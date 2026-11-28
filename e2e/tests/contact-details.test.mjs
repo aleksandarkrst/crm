@@ -1,9 +1,10 @@
-// Contact details and personal details (CD-361): the New contact dialog asks for job title, role in
-// the decision and owner; the contact page saves Org unit, Source, Influence and the Personal section;
-// the company's contact list flags a contact with no role in the decision.
+// Contact details and personal details (CD-361, the company's dialog and list since CD-534): the New
+// contact dialog on the company's Contacts tab takes the job title and the role in the decision, the
+// contact owned by whoever adds it; the contact page saves Org unit, Source, Influence and the Personal
+// section; the company's contact list flags a contact with no role in the decision.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
 
 describe('contact details and personal details', () => {
   const browser = useBrowser();
@@ -12,40 +13,55 @@ describe('contact details and personal details', () => {
   let company;
   let contactId;
 
-  step('the New contact dialog asks for job title and role, with you as the owner', async () => {
+  /** Opens one of the company page's tabs (CD-534, 28 Nov boards): Details, Contacts, Opportunities, Meetings, Tasks, Projects, History. */
+  const openTab = async (key) => {
+    await click(page, `[data-testid=tab-${key}]`);
+    await page.waitForFunction((key) => document.querySelector(`[data-testid=tab-${key}]`)?.getAttribute('aria-selected') === 'true', {}, key);
+  };
+
+  // CD-534 (board C-Company, 28 Nov) replaced the dialog: only the full name is required, the role is one of
+  // the new five as pills, and the API makes whoever adds the contact its owner (the dialog has no owner field).
+  step('the New contact dialog takes the job title and the role in the decision, with you as the owner', async () => {
     page = await browser.person('details');
     await newUserWithWorkspace(page, { label: 'details', name: 'Dora Details', workspace: 'Details Co' });
     company = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Acme d.o.o.' }) });
     await page.goto(`${BASE_URL}/companies/${company.id}`, { waitUntil: 'networkidle0' });
-    await click(page, 'button[aria-label="Add a contact"]');
-    await page.waitForSelector('.modal input[placeholder="e.g. Ana Marković"]');
-    assert.match(await page.$eval('[data-testid=new-contact-owner]', (el) => el.selectedOptions[0].textContent), /\(you\)$/);
-    await page.type('.modal input[placeholder="e.g. Ana Marković"]', 'Rita Role');
-    await clickButton(page, 'Add contact');
-    await page.waitForFunction(() => /Enter their job title/.test(document.querySelector('.modal')?.innerText ?? ''));
-    assert.match(await page.$eval('.modal', (el) => el.innerText), /Pick their role in the decision/);
+    await openTab('contacts');
+    await click(page, '[data-testid=company-add-contact]');
+    await page.waitForSelector('[data-testid=company-contact-dialog]');
+    assert.equal(await page.$eval('[data-testid=company-contact-dialog] h2', (el) => el.textContent), 'New contact at Acme d.o.o.');
+    const roles = await page.$$eval('[data-testid=contact-dialog-roles] button', (els) => els.map((el) => el.textContent));
+    assert.deepEqual(roles, ['Decision maker', 'Signs off budget', 'Influencer', 'User', 'Not involved']);
 
-    await page.type('.modal input[placeholder="e.g. Marketing Director"]', 'Head of purchasing');
-    await page.evaluate(() => {
-      const select = [...document.querySelectorAll('.modal select')].find((el) => [...el.options].some((o) => o.value === 'Champion'));
-      select.value = 'Champion';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await clickButton(page, 'Add contact');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await page.type('[data-testid=contact-dialog-name]', 'Rita Role');
+    await page.type('[data-testid=contact-dialog-title]', 'Head of purchasing');
+    await click(page, '[data-testid=contact-dialog-roles] button::-p-text(Decision maker)');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=contact-dialog-roles] button[aria-pressed=true]')].map((el) => el.textContent).join() === 'Decision maker');
+    await click(page, '[data-testid=contact-dialog-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=company-contact-dialog]'));
     const saved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Rita Role'));
     assert.equal(saved.jobTitle, 'Head of purchasing');
-    assert.equal(saved.buyerRole, 'Champion');
+    assert.equal(saved.buyerRole, 'Decision maker');
+    assert.equal(saved.companyId, company.id);
+    assert.equal(saved.ownerName, 'Dora Details');
     contactId = saved.id;
   });
 
-  step('a contact with no role in the decision is flagged on the company', async () => {
+  step('a contact with no role in the decision is flagged on the company; an older role still counts', async () => {
     await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Nino Norole', companyId: company.id }) });
+    // "Champion" is one of the roles from before CD-534: it is no longer offered, but a contact keeps it and it counts.
+    await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Cleo Champion', companyId: company.id, buyerRole: 'Champion' }) });
     await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=company-contacts]')?.innerText.includes('Nino Norole'));
-    const flagged = await page.$$eval('[data-testid=company-contacts] button', (els) => els.filter((el) => el.querySelector('[data-testid=no-role-badge]')).map((el) => el.innerText));
-    assert.equal(flagged.length, 1, flagged.join(' | '));
-    assert.match(flagged[0], /Nino Norole/);
+    await openTab('contacts');
+    await page.waitForFunction(() => ['Rita Role', 'Nino Norole', 'Cleo Champion'].every((n) => document.querySelector('[data-testid=company-contacts]')?.innerText.includes(n)));
+    const rows = await page.$$eval('[data-testid=company-contact]', (els) =>
+      els.map((el) => ({ name: el.querySelector('[data-testid=company-contact-name]').textContent, role: el.querySelector('[data-testid=contact-role]').dataset.value, flagged: !!el.querySelector('[data-testid=no-role-badge]') })),
+    );
+    const byName = Object.fromEntries(rows.map((r) => [r.name, r]));
+    assert.equal(rows.filter((r) => r.flagged).length, 1, JSON.stringify(rows));
+    assert.deepEqual(byName['Nino Norole'], { name: 'Nino Norole', role: '', flagged: true });
+    assert.deepEqual(byName['Rita Role'], { name: 'Rita Role', role: 'Decision maker', flagged: false });
+    assert.deepEqual(byName['Cleo Champion'], { name: 'Cleo Champion', role: 'Champion', flagged: false });
   });
 
   step('the contact page saves Details and Personal, and they survive a reload', async () => {
