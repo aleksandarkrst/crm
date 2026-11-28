@@ -1,4 +1,4 @@
-// Projects (CD-234, CD-144 TC 1, 5, 16): create from a company page, the company's Projects card,
+// Projects (CD-234, CD-144 TC 1, 5, 16): create from a company page, the company's Projects tab,
 // the "+" menu ("Deal task" T, "Project" J), the Projects board and list, the project page (health,
 // cancel with a reason, reopen, another company clears the deal), Ctrl/⌘K, the workspace setting
 // and delete.
@@ -26,10 +26,22 @@ describe('projects', () => {
     dealId = deal.id;
   });
 
-  step('the company page has an empty Projects card; "+" starts a project for it (TC 1)', async () => {
+  /** Opens one of the company page's tabs (CD-534, 28 Nov boards): Details, Contacts, Opportunities, Meetings, Tasks, Projects, History. */
+  const openCompanyTab = async (key) => {
+    await click(page, `[data-testid=tab-${key}]`);
+    await page.waitForFunction((key) => document.querySelector(`[data-testid=tab-${key}]`)?.getAttribute('aria-selected') === 'true', {}, key);
+  };
+
+  step('the company page has an empty Projects tab; "+" → Project starts a project for it (TC 1)', async () => {
     await page.goto(BASE_URL + '/companies/' + acme.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=company-projects]')?.innerText.includes('No projects for this company yet.'));
-    await click(page, '[data-testid=company-add-project]');
+    // Projects are a tab since CD-534 (board C-Company, 28 Nov), with its count; empty, it says where a project comes from.
+    await page.waitForFunction(() => /^Projects\s*0$/.test(document.querySelector('[data-testid=tab-projects]')?.innerText ?? ''));
+    await openCompanyTab('projects');
+    await page.waitForFunction(() => document.querySelector('[data-testid=projects-empty]')?.innerText.includes('No projects yet'));
+    assert.match(await page.$eval('[data-testid=projects-empty]', (el) => el.innerText), /A project starts here when an opportunity with Acme is won\./);
+    // The tab has no "+" of its own (the board): the header's "+" → Project starts one with the company fixed.
+    await click(page, '[data-testid=new-menu]');
+    await click(page, '[data-testid=new-project]');
     await page.waitForSelector('[data-testid=project-company-fixed]');
     assert.equal(await page.$eval('[data-testid=project-company-fixed]', (el) => el.value), 'Acme');
     // The deal picker offers the won deal.
@@ -48,8 +60,16 @@ describe('projects', () => {
     assert.equal(p.code, 'SRV-26');
     assert.equal(p.dealId, dealId);
 
+    // Back on the company, the Projects tab counts it and lists it: code and name, then its stage, lead and opportunity.
     await page.goto(BASE_URL + '/companies/' + acme.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=company-project]')?.innerText.includes('SRV-26 · Service 2026'));
+    await page.waitForFunction(() => /^Projects\s*1$/.test(document.querySelector('[data-testid=tab-projects]')?.innerText ?? ''));
+    await openCompanyTab('projects');
+    await page.waitForFunction(() => document.querySelector('[data-testid=company-project]')?.innerText.includes('SRV-26, Service 2026'));
+    const row = await page.$eval('[data-testid=company-project]', (el) => el.innerText);
+    assert.match(row, /Pia Projects/);
+    assert.match(row, /from Acme service opportunity/);
+    assert.match(row, /In progress/);
+    assert.equal(await page.$eval('[data-testid=company-project]', (el) => el.getAttribute('href')), '/projects/' + projectId);
   });
 
   step('the "+" menu has "Opportunity task" (T) and "Project" (J); J opens New project (TC 16)', async () => {

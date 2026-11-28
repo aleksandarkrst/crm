@@ -2,10 +2,11 @@
 // records, and of the records they belong to (a deal's company and contact). Custom fields come
 // from their definitions, so a new one shows up without code.
 import { type ApiMeeting, type CustomFieldEntity, LOST_REASONS } from '../lib/api';
+import { buyerRoleFilterRoles } from './buyerRoles';
 import { FREQUENCIES } from './dealMath';
 import { type FilterField, type FilterOption, type FilterPerson, GROUP } from './filters';
 import { MEETING_STATUSES, MEETING_TYPES, STATUS_LABEL } from './meetings';
-import { BUYER_ROLES, INDUSTRIES, SALE_TYPE_OPTIONS, SOURCES, TEAM_SIZES } from './seed';
+import { INDUSTRIES, SALE_TYPE_OPTIONS, SOURCES, TEAM_SIZES } from './seed';
 import { allPeople, APPROVAL_LABELS, type ApprovalStatus, approvalStatusOf, COMPANY_STATUS_LABELS, companyIdOfPerson, companyLabels, type CompanyRecord, companyRecords, curOf, currencySymbol, customFieldsOf, needsNextStep, salesPeople, stagesFor, valueNum } from './selectors';
 import { instantToZoned } from './time';
 import type { CatalogItem, Lead, Person, SegKey, State } from './types';
@@ -95,7 +96,8 @@ function contactFields<R>(s: State, toPerson: (r: R) => Person | undefined, opts
     text('email', 'Email', (x) => x.email),
     text('phone', 'Phone', (x) => x.phone),
     text('linkedin', 'LinkedIn', (x) => x.linkedin),
-    { id: p + 'buyerRole', label: 'Buyer role', group, kind: 'list', options: optionsOf([...BUYER_ROLES, NO_ROLE], []), get: (r) => (toPerson(r) ? toPerson(r)!.buyerRole || NO_ROLE : null) },
+    // An older role (Economic buyer …) is offered while a contact still carries it (buyerRoles.ts).
+    { id: p + 'buyerRole', label: 'Buyer role', group, kind: 'list', options: optionsOf([...buyerRoleFilterRoles(people.map((x) => x.buyerRole)), NO_ROLE], []), get: (r) => (toPerson(r) ? toPerson(r)!.buyerRole || NO_ROLE : null) },
     text('orgUnit', 'Org unit', (x) => x.orgUnit),
     { id: p + 'source', label: 'Source', group, kind: 'list', options: optionsOf(SOURCES, people.map((x) => x.source)), get: (r) => toPerson(r)?.source },
     text('influence', 'Influence on the opportunity', (x) => x.influence),

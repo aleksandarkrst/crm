@@ -1364,11 +1364,10 @@ project has logged hours. Complete or cancel it instead."), and a completed or c
 no time until it is reopened (the lock on time entries).
 - **Logged hours** (CD-277): every project read carries `loggedMinutes` (every time entry on its
   tasks and work orders, any day status) and `monthMinutes` (this calendar month in the workspace's
-  time zone). The company page's Projects card shows "64.5 h this month · 412 h total" and per
-  project "41.5 h this month" and "126 of 120 h" (red over the budget) or "286 h logged · no
-  budget"; the Projects table has This month and Logged / budget (a bar: green, amber from 95 %,
+  time zone). The Projects table has This month and Logged / budget (a bar: green, amber from 95 %,
   red over, grey without a budget); board cards show this month's hours. A `timesheet` live hint
-  reads projects again.
+  reads projects again. The company page shows no hours: its old Projects card had them, and the
+  CD-534 Projects tab left them out (Aleksandar, 28 Nov 2026: dropped from the company page).
 
 - **Project types** (`project_types`, `project_stages`): like funnels, a set of ordered stages for
   one kind of project (design v2; CD-255 adopted them instead of the CD-143 hierarchy). Complete and
@@ -1469,7 +1468,7 @@ no time until it is reopened (the lock on time entries).
     admins). The list shows every type: Project (code · name, company), Lead, Type, Stage, Health,
     Status, Finish. Won deals without a project get a hint with "New project".
   - **New project** (`modals/NewProjectDialog.tsx`, `s.newProject`): from the board or "+" →
-    Project (J) a company picker; from a company page the company fixed; from a won deal "New
+    Project (J) a company picker; from a company page ("+" → Project there) the company fixed; from a won deal "New
     project from deal" with the deal fixed. The deal picker lists the company's won deals first,
     then open ones marked "Open"; lost deals aren't offered. Name, type, lead, code, start and end.
     "+" → Task is now "Deal task" (T).
@@ -1504,8 +1503,10 @@ no time until it is reopened (the lock on time entries).
     newest first, with "New email", which logs one there the same way, to the deal's contact.
     Without a deal it says to link one. There is no mail integration yet (Later: Integrations), so
     nothing is sent from here, as in the composer.
-  - **Company page**: a Projects card below Deals (open projects with stage, lead and health;
-    "Show closed (N)"; "+" with the company fixed; "No projects for this company yet.").
+  - **Company page**: the Projects tab since CD-534 (see "The company page"): every project of the
+    company with its stage, lead and opportunity and an "In progress" / "Complete" tag, or "A
+    project starts here when an opportunity with X is won."; the tab has no "+" of its own, the
+    header's "+" → Project starts one with the company fixed (e2e `projects.test.mjs` TC 1).
   - **Ctrl/⌘K** finds projects by code, name or company (read while the palette is open).
   - **Settings → Workspace**: "Create a project when a deal is won" (owners and admins).
 

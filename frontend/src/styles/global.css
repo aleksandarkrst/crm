@@ -1580,6 +1580,9 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
   .gs-main { margin-left: 0; }
   .gs-side { position: static; width: auto; flex: none; min-height: 0; margin: 12px 12px 0; flex-direction: row; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-radius: 999px; padding: 6px; gap: 4px; }
   .gs-side::-webkit-scrollbar { display: none; }
+  /* The head (the Home mark) keeps its width: when the pills don't fit, the row scrolls. Shrunk, the
+     first pill slid under the mark, and a tap on it went Home (e2e phone, CD-534). */
+  .gs-side-head { flex: none; }
   .gs-home { margin: 0 4px 0 0; }
   .gs-side-ws { display: none; }
   .gs-nav { flex-direction: row; gap: 4px; }

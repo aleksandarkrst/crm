@@ -52,6 +52,19 @@ describe('phones and tablets', () => {
     });
     assert.ok(row.top < 100 && row.left >= 0 && row.right <= 390, JSON.stringify(row));
     assert.equal(await page.$('[data-testid=nav-more]'), null, 'no bottom bar "More" in the CRM');
+    // Nothing covers a pill: no two links overlap, and a tap on a pill's centre lands on that pill
+    // (a shrunk head once slid Overview under the Home mark, so a tap on it went Home).
+    const covered = await page.$$eval('[data-testid=crm-sidebar] a', (links) => {
+      const boxes = links.map((a) => ({ href: a.getAttribute('href'), r: a.getBoundingClientRect() }));
+      const overlaps = boxes.slice(1).filter((b, i) => b.r.left < boxes[i].r.right).map((b) => `${b.href} overlaps the link before it`);
+      const missed = links.filter((a) => {
+        a.scrollIntoView({ inline: 'center', block: 'nearest' });
+        const r = a.getBoundingClientRect();
+        return !a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }).map((a) => `${a.getAttribute('href')} is covered`);
+      return [...overlaps, ...missed];
+    });
+    assert.deepEqual(covered, []);
     // Every CRM page, Meetings (the Calendar) included; the current one is marked.
     for (const path of ['/calendar', '/today', '/overview', '/companies', '/contacts', '/products', '/pipeline']) {
       await click(page, `[data-testid=crm-sidebar] a.gs-nav-row[href="${path}"]`);
