@@ -1364,11 +1364,10 @@ project has logged hours. Complete or cancel it instead."), and a completed or c
 no time until it is reopened (the lock on time entries).
 - **Logged hours** (CD-277): every project read carries `loggedMinutes` (every time entry on its
   tasks and work orders, any day status) and `monthMinutes` (this calendar month in the workspace's
-  time zone). The company page's Projects card shows "64.5 h this month · 412 h total" and per
-  project "41.5 h this month" and "126 of 120 h" (red over the budget) or "286 h logged · no
-  budget"; the Projects table has This month and Logged / budget (a bar: green, amber from 95 %,
+  time zone). The Projects table has This month and Logged / budget (a bar: green, amber from 95 %,
   red over, grey without a budget); board cards show this month's hours. A `timesheet` live hint
-  reads projects again.
+  reads projects again. The company page shows no hours: its old Projects card had them, and the
+  CD-534 Projects tab left them out (Aleksandar, 28 Nov 2026: dropped from the company page).
 
 - **Project types** (`project_types`, `project_stages`): like funnels, a set of ordered stages for
   one kind of project (design v2; CD-255 adopted them instead of the CD-143 hierarchy). Complete and

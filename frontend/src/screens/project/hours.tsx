@@ -39,9 +39,3 @@ export function LoggedBudget({ project }: { project: ApiProject }) {
     </span>
   );
 }
-
-/** "126 of 120 h" (red over the budget) or "286 h logged · no budget": the company card's total per project. */
-export function loggedTotalText(p: ApiProject, h: (minutes: number) => string): string {
-  const budget = budgetMinutesOf(p);
-  return budget ? `${h(p.loggedMinutes).replace(' h', '')} of ${h(budget)}` : `${h(p.loggedMinutes)} logged · no budget`;
-}
