@@ -2555,6 +2555,18 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
   .cp-kpi-value { font-size: 22px; line-height: 28px; }
 }
 
+/* The contact page (CD-538, board C-Contact laid out like the Company page): the round avatar, three KPIs. */
+.ct-avatar { width: 52px; height: 52px; font-size: 17px; font-weight: 700; }
+.ct-meta { font-size: 13.5px; }
+.cp-kpis.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gs a.gs-btn { color: var(--gs-ink); }
+.gs a.gs-btn.primary { color: var(--white); }
+.ct-role { display: block; }
+@media (max-width: 560px) {
+  .cp-kpis.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ct-actions { flex-wrap: wrap; }
+}
+
 /* The New opportunity dialog in the glass kit (CD-534): the company picker's list, the lead notice, the sale type and funnel cards. */
 .nd-pop { width: 320px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px; border-radius: 14px; background: var(--gs-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--gs-pop-shadow); display: flex; flex-direction: column; gap: 4px; font-family: var(--gs-font); color: var(--gs-ink); }
 .nd-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
