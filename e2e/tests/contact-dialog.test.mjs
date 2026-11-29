@@ -44,7 +44,7 @@ describe('contact dialog and contact page', () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await createNew(page, 'contact');
     await page.waitForSelector(dialog);
-    assert.match(await page.$eval(dialog, (el) => el.innerText), /The fields marked \* make the contact complete/);
+    assert.match(await page.$eval(dialog, (el) => el.innerText), /The fields marked\s*\* make the contact complete/);
     // The required fields carry the New company dialog's red asterisk (CD-538), not an amber "Required".
     const marked = await page.$$eval(`${dialog} .gs-label`, (els) => els.filter((el) => el.querySelector(':scope > span > .gs-req')).map((el) => el.firstElementChild.firstChild.textContent.trim()));
     assert.deepEqual(marked, ['Full name', 'Company', 'Job title', 'Role in the decision']);
