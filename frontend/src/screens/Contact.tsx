@@ -13,7 +13,7 @@ import { Confirm, Dropdown, type Opt, RowMenu, useEscape } from './settings/part
 import { historyRows } from '../store/companyHistory';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
 import { companyTasks, longDate, nextMeetingKpi, taskSummary } from '../store/companyTabs';
-import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, type ContactTab, lastContacted, meetingLine, opportunityLine } from '../store/contactPage';
+import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, type ContactTab, contactTouches, lastContacted, meetingLine, opportunityLine } from '../store/contactPage';
 import { useCompanyProjects } from '../store/projects';
 import { fold, foldIncludes } from '../store/search';
 import { BUYER_ROLES, COMPANY_SOURCES } from '../store/seed';
@@ -99,8 +99,8 @@ export function Contact() {
   const activities = deals.flatMap((l) => timelineFor(s, l.id));
   const historyList = historyRows(changes.entries ?? [], activities, 'contact');
   // Last contacted (Aleksandar, CD-538): held meetings with the contact as a guest, and emails on their opportunities.
-  const touches = [...meetings.filter((m) => m.status === 'held').map((m) => ({ at: m.startsAt, what: `Meeting · ${m.title}` })), ...deals.flatMap((l) => timelineFor(s, l.id).filter((a) => a.channel === 'EM').map((a) => ({ at: a.at, what: `Email · ${opportunityName(l)}` })))];
-  const contacted = lastContacted(touches, Date.now(), dayOf, today);
+  const emails = deals.flatMap((l) => timelineFor(s, l.id).map((a) => ({ channel: a.channel, at: a.at, opportunity: opportunityName(l) })));
+  const contacted = lastContacted(contactTouches(meetings, emails), Date.now(), dayOf, today);
   const kpis: Kpi[] = [
     { label: 'Open tasks', value: String(taskStats.open), sub: taskStats.kpiSub, red: taskStats.late > 0, testId: 'kpi-open-tasks' },
     // An empty value is a plain "-" (Aleksandar, 29 Nov); nextMeetingKpi says "None" for the Company page.
@@ -174,7 +174,7 @@ export function Contact() {
                 <h2>Contact information</h2>
                 <span className="cp-sub">Changes save as you type</span>
               </div>
-              <TextRow label="Full name" value={p.name} placeholder="Name and surname" maxLength={200} onSave={patch('name')} />
+              <NameRow value={p.name} onSave={patch('name')} />
               <TextRow label="Job title" value={p.role === '—' ? '' : p.role} placeholder="Job title" maxLength={200} onSave={patch('role')} />
               <Row label="Role in the decision" hint={role ? undefined : 'Needed for a complete contact'}>
                 <span className={'cp-role ct-role' + (role ? '' : ' missing')}>
@@ -368,6 +368,50 @@ function TextRow({ label, value, placeholder, maxLength, narrow, onSave }: { lab
   return (
     <Row label={label} narrow={narrow}>
       <input className="gs-input s" aria-label={label} placeholder={placeholder} maxLength={maxLength} value={value} onChange={(e) => onSave(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    </Row>
+  );
+}
+
+/**
+ * Full name: saves as it is typed, like the Company page's Name (CD-478), but never empty. Cleared, it
+ * turns red with "A contact needs a name." and nothing is sent; the name it had when the field got
+ * focus goes back to the store at once (so a fragment typed on the way down, "A", isn't saved), and
+ * back into the field when it is left.
+ */
+function NameRow({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  const atFocus = useRef(value);
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
+  const problem = draft.trim() ? null : 'A contact needs a name.';
+  return (
+    <Row label="Full name" error={problem}>
+      <input
+        className="gs-input s"
+        aria-label="Full name"
+        data-testid="contact-field-name"
+        placeholder="Name and surname"
+        maxLength={200}
+        value={draft}
+        aria-invalid={!!problem}
+        onFocus={() => {
+          focused.current = true;
+          atFocus.current = value;
+        }}
+        onBlur={() => {
+          focused.current = false;
+          if (problem) setDraft(atFocus.current);
+        }}
+        onChange={(e) => {
+          const v = e.target.value;
+          setDraft(v);
+          if (v.trim()) onSave(v.trim());
+          else if (value !== atFocus.current) onSave(atFocus.current);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
     </Row>
   );
 }

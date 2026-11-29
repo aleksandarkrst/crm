@@ -104,6 +104,22 @@ describe('contact details and personal details', () => {
     assert.equal((await api(page, '/crm/contacts')).find((x) => x.id === contactId).birthday, '2000-04-12');
   });
 
+  // CD-478's guard on the glass page (CD-538 review): a cleared name is refused, and a fragment typed on
+  // the way down ("R") isn't saved either; leaving the field puts the name back.
+  step('Full name can\'t be cleared: red, nothing saved, the name comes back', async () => {
+    const name = '[data-testid=contact-field-name]';
+    await page.focus(name);
+    await setValue(page, name, 'R');
+    await setValue(page, name, '');
+    await page.waitForFunction(() => document.querySelector('[data-testid=contact-details] [data-testid=field-problem]')?.textContent === 'A contact needs a name.');
+    assert.equal(await page.$eval('[data-testid=record-name]', (el) => el.textContent), 'Rita Role', 'the heading keeps the name');
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal((await api(page, '/crm/contacts')).find((x) => x.id === contactId).fullName, 'Rita Role', 'neither "" nor "R" was saved');
+    await page.$eval(name, (el) => el.blur());
+    await page.waitForFunction((sel) => document.querySelector(sel)?.value === 'Rita Role', {}, name);
+    assert.equal(await page.$('[data-testid=contact-details] [data-testid=field-problem]'), null);
+  });
+
   step('a contact without a role in the decision is amber on its page until one is picked', async () => {
     const nino = (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Nino Norole');
     await page.goto(`${BASE_URL}/contacts/${nino.id}`, { waitUntil: 'networkidle0' });

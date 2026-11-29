@@ -92,7 +92,9 @@ describe('stage conversion on Overview', () => {
     await pickOption(page, 'close', 'before');
     await closePopover(page);
     await page.waitForFunction(() => document.querySelector('[data-testid=stage-conversion]').innerText.includes('(0 so far)'));
-    assert.match(await text(page), /5 without a closing date hidden/);
+    // No "N without a closing date hidden" line any more (Aleksandar, CD-538): the Open pipeline card counts none.
+    assert.match(await text(page), /(^|\D)0 open opportunities in the current filter/);
+    assert.doesNotMatch(await text(page), /without a closing date hidden/);
     await clearFilters(page);
     assert.equal(await chipText(page, 'pipeline'), 'Pipeline All pipelines');
     assert.equal(await chipText(page, 'close'), 'Closing date Any');

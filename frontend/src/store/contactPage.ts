@@ -87,6 +87,16 @@ export interface Touch {
 }
 
 /**
+ * What counts for Last contacted: the meetings with the contact as a guest that were held (a planned
+ * one doesn't, even when its time has passed), and the email entries (channel EM) on their
+ * opportunities' timelines. An email entry comes from a logged email, minutes sent, or a ticked
+ * email-channel stage to-do: each means an email went out.
+ */
+export function contactTouches(meetings: readonly { status: string; startsAt: string; title: string }[], timeline: readonly { channel: string; at: string | undefined; opportunity: string }[]): Touch[] {
+  return [...meetings.filter((m) => m.status === 'held').map((m) => ({ at: m.startsAt, what: `Meeting · ${m.title}` })), ...timeline.filter((a) => a.channel === 'EM').map((a) => ({ at: a.at, what: `Email · ${a.opportunity}` }))];
+}
+
+/**
  * The Last contacted card (Aleksandar, CD-538 local check: "It should count emails and meetings"):
  * the newest held meeting where the contact was a guest, or email logged on one of their
  * opportunities; calls, LinkedIn and WhatsApp don't count. Its day ("3 days ago") and what it was;

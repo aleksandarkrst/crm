@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { changeSentence, historyRows } from '../src/store/companyHistory.ts';
-import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, lastContacted, meetingLine, opportunityLine } from '../src/store/contactPage.ts';
+import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, contactTouches, lastContacted, meetingLine, opportunityLine } from '../src/store/contactPage.ts';
 
 describe('the contact page tabs', () => {
   it('are Details, Company, Opportunities, Meetings, Tasks, Projects, History', () => {
@@ -115,5 +115,24 @@ describe('Last contacted (Aleksandar: "It should count emails and meetings")', (
 
   it('is a plain "-" with no meeting or email', () => {
     assert.deepEqual(lastContacted([], now, day, '2026-11-29'), { value: '-', sub: 'No meeting or email yet' });
+  });
+
+  it('counts a held meeting with the contact, not a planned one whose time has passed, and only email entries', () => {
+    const meetings = [
+      { status: 'planned', startsAt: '2026-11-28T09:00:00Z', title: 'Missed review' },
+      { status: 'held', startsAt: '2026-11-26T09:00:00Z', title: 'Kickoff at Umbrella' },
+    ];
+    const timeline = [
+      { channel: 'PH', at: '2026-11-28T15:00:00Z', opportunity: 'Umbrella rollout' },
+      { channel: 'LI', at: '2026-11-28T16:00:00Z', opportunity: 'Umbrella rollout' },
+      { channel: 'MT', at: '2026-11-28T17:00:00Z', opportunity: 'Umbrella rollout' },
+    ];
+    const touches = contactTouches(meetings, timeline);
+    assert.deepEqual(touches, [{ at: '2026-11-26T09:00:00Z', what: 'Meeting · Kickoff at Umbrella' }]);
+    assert.deepEqual(lastContacted(touches, now, day, '2026-11-29'), { value: '3 days ago', sub: 'Meeting · Kickoff at Umbrella' });
+    // Planned only: nothing counts.
+    assert.deepEqual(contactTouches(meetings.slice(0, 1), []), []);
+    // An email entry (a logged email, minutes sent, a ticked email to-do) counts.
+    assert.deepEqual(contactTouches([], [{ channel: 'EM', at: '2026-11-27T10:00:00Z', opportunity: 'Umbrella rollout' }]), [{ at: '2026-11-27T10:00:00Z', what: 'Email · Umbrella rollout' }]);
   });
 });
