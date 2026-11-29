@@ -19,8 +19,9 @@ describe('contact details and personal details', () => {
     await page.waitForFunction((key) => document.querySelector(`[data-testid=tab-${key}]`)?.getAttribute('aria-selected') === 'true', {}, key);
   };
 
-  // CD-534 (board C-Company, 28 Nov) replaced the dialog: only the full name is required, the role is one of
-  // the new five as pills, and the API makes whoever adds the contact its owner (the dialog has no owner field).
+  // CD-534 (board C-Company, 28 Nov) replaced the dialog: only the full name is required and the role is one of
+  // the new five as pills. The dialog has no owner field: the API gives the contact its company's owner (CD-537),
+  // here Dora, who created Acme.
   step('the New contact dialog takes the job title and the role in the decision, with you as the owner', async () => {
     page = await browser.person('details');
     await newUserWithWorkspace(page, { label: 'details', name: 'Dora Details', workspace: 'Details Co' });

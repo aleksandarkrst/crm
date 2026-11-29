@@ -25,6 +25,8 @@ describe('contact dialog and contact page', () => {
   let kes;
   let contactId;
   let me;
+  let busyDeal;
+  let busyCompanyId;
 
   step('sets up two companies without deals, and a deal at a third', async () => {
     page = await browser.person('contacts');
@@ -33,8 +35,9 @@ describe('contact dialog and contact page', () => {
     tide = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Tide d.o.o.' }) });
     kes = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'TEST-Kes d.o.o.' }) });
     const otherId = await createReadyCompany(page, 'Busy Deals d.o.o.');
+    busyCompanyId = otherId;
     const funnels = await api(page, '/crm/funnels');
-    await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Busy deal', funnelId: funnels[0].id, companyId: otherId }) });
+    busyDeal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Busy deal', funnelId: funnels[0].id, companyId: otherId }) });
   });
 
   step('an empty try marks the four Required fields; a bad phone or email is refused; nothing is saved', async () => {
@@ -127,6 +130,25 @@ describe('contact dialog and contact page', () => {
     await click(page, '[data-testid=contacts-no-match] button');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 3);
     assert.equal(await page.$eval('[data-testid=list-search]', (el) => el.value), '');
+  });
+
+  step('from an opportunity: its company is fixed, the contact joins it, and a custom field is saved', async () => {
+    await api(page, '/crm/custom-fields', { method: 'POST', body: JSON.stringify({ entity: 'contact', label: 'Department', type: 'text' }) });
+    const field = await eventually(async () => (await api(page, '/crm/custom-fields')).find((f) => f.entity === 'contact' && f.label === 'Department'));
+    await page.goto(`${BASE_URL}/deals/${busyDeal.id}`, { waitUntil: 'networkidle0' });
+    await createNew(page, 'contact');
+    await page.waitForSelector(dialog);
+    const company = await page.$eval('[data-testid=new-contact-company]', (el) => ({ value: el.value, disabled: el.disabled }));
+    assert.deepEqual(company, { value: busyCompanyId, disabled: true });
+    await page.type('[data-testid=new-contact-name]', 'Olga Opportunity');
+    await page.type('::-p-xpath(//*[@data-testid="new-contact-dialog"]//label[contains(., "Department")]//input)', 'Procurement');
+    await click(page, '[data-testid=new-contact-create]');
+    await page.waitForFunction((d) => !document.querySelector(d), {}, dialog);
+    const saved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Olga Opportunity'));
+    assert.equal(saved.companyId, busyCompanyId);
+    assert.equal(saved.customFields?.[field.id], 'Procurement');
+    const deal = (await api(page, '/crm/deals')).find((r) => r.deal.id === busyDeal.id);
+    assert.ok(deal.contactIds.includes(saved.id), 'on the opportunity it was added from');
   });
 
   step('the new contact shows no other deal, touch or history', async () => {

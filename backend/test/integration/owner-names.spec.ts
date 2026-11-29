@@ -19,8 +19,9 @@ describe('owner names in lists', () => {
     const funnel = await firstFunnel(owner, tenant);
     const company = await ok('POST', '/crm/companies', { ...as(), body: { pib: testPib(), name: 'Owned Co', ownerUserId: seller.userId, ...READY_IDENTITY } });
     const contact = await ok('POST', '/crm/contacts', { ...as(), body: { fullName: 'Owned Person', companyId: company.id, ownerUserId: seller.userId, jobTitle: 'CEO', buyerRole: 'Decision maker' } });
-    // A contact owned by someone else than the deal owner shows their own owner, not the deal's.
-    const ownContact = await ok('POST', '/crm/contacts', { ...as(), body: { fullName: 'Owner Person', companyId: company.id } });
+    // A contact owned by someone else than the deal owner shows their own owner, not the deal's. Picked
+    // here: without one it would start as the company's owner (CD-537), the seller.
+    const ownContact = await ok('POST', '/crm/contacts', { ...as(), body: { fullName: 'Owner Person', companyId: company.id, ownerUserId: owner.userId } });
     const deal = await ok('POST', '/crm/deals', { ...as(), body: { title: 'Owned deal', funnelId: funnel.id, companyId: company.id, ownerUserId: seller.userId } });
     const task = await ok('POST', `/crm/deals/${deal.id}/tasks`, {
       ...as(),

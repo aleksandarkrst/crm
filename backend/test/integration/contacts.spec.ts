@@ -71,6 +71,15 @@ describe('owner of a new contact (CD-537)', () => {
     // Still editable on the contact.
     expect(await ok('PATCH', `/crm/contacts/${atCompany.id}`, { ...as(), body: { ownerUserId: owner.userId } }, 200)).toMatchObject({ ownerUserId: owner.userId });
   });
+
+  it("falls back to whoever creates it once the company's owner has left the workspace", async () => {
+    const leaver = await signIn('contacts-leaver');
+    await addMember(owner, tenant, leaver, 'member');
+    const company = await ok<{ id: string }>('POST', '/crm/companies', { ...as(), body: { pib: testPib(), name: 'Left d.o.o.', ownerUserId: leaver.userId } });
+    await ok('DELETE', `/team/members/${leaver.userId}`, as());
+    const contact = await ok<{ ownerUserId: string }>('POST', '/crm/contacts', { ...as(), body: { fullName: 'Dara Fallback', companyId: company.id } });
+    expect(contact.ownerUserId).toBe(owner.userId);
+  });
 });
 
 describe('details and personal details (CD-361)', () => {
