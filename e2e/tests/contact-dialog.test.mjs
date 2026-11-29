@@ -151,23 +151,31 @@ describe('contact dialog and contact page', () => {
     assert.ok(deal.contactIds.includes(saved.id), 'on the opportunity it was added from');
   });
 
-  step('the new contact shows no other deal, touch or history', async () => {
+  step('the new contact shows no other deal, and its tabs say so in one line', async () => {
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=contact-summary]');
+    await page.waitForSelector('[data-testid=contact-details]');
     const body = await page.evaluate(() => document.body.innerText);
     assert.ok(!body.includes('Busy deal'), 'no deal of another company');
-    assert.ok(!/Last touch \d+ day/.test(body), 'no last touch');
+    // The list tabs' empty states (CD-538).
+    const panel = async (key, testId) => {
+      await click(page, `[data-testid=tab-${key}]`);
+      return page.$eval(`[data-testid=${testId}]`, (el) => el.innerText);
+    };
+    assert.match(await panel('opportunities', 'contact-opportunities'), /No opportunities yet\./);
+    assert.match(await panel('meetings', 'contact-meetings'), /No meetings yet\./);
+    assert.match(await panel('projects', 'contact-projects'), /No projects yet\./);
+    await click(page, '[data-testid=tab-details]');
   });
 
-  step('a refused email leaves no Email link to the old address (CD-516)', async () => {
+  step('a refused email turns the header Email off, and the saved address is kept (CD-516)', async () => {
     await api(page, `/crm/contacts/${contactId}`, { method: 'PATCH', body: JSON.stringify({ email: 'nina@tide.test' }) });
     await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=contact-summary] a[href="mailto:nina@tide.test"]');
+    await page.waitForSelector('a[data-testid=contact-email][href="mailto:nina@tide.test"]');
     await page.focus('input[aria-label="Email"]');
     await setValue(page, 'input[aria-label="Email"]', 'not an email');
     await page.$eval('input[aria-label="Email"]', (el) => el.blur());
-    await page.waitForSelector('[data-testid=contact-summary] [data-testid=field-error]');
-    assert.equal(await page.$('[data-testid=contact-summary] a[href^="mailto:"]'), null, 'no mailto link while the refused email is in the field');
+    await page.waitForSelector('[data-testid=contact-details] [data-testid=field-error]');
+    assert.equal(await page.$('a[href^="mailto:"]'), null, 'no mailto link while the refused email is in the field');
     assert.equal((await api(page, '/crm/contacts')).find((c) => c.id === contactId).email, 'nina@tide.test', 'the saved email is kept');
     await page.reload({ waitUntil: 'networkidle0' });
   });
@@ -177,18 +185,20 @@ describe('contact dialog and contact page', () => {
     await page.focus('input[aria-label="Phone"]');
     await setValue(page, 'input[aria-label="Phone"]', 'abc123!!');
     await page.$eval('input[aria-label="Phone"]', (el) => el.blur());
-    await page.waitForSelector('[data-testid=contact-summary] [data-testid=field-error]');
+    await page.waitForSelector('[data-testid=contact-details] [data-testid=field-error]');
     assert.equal(await page.$('a[href^="tel:"]'), null, 'no Call link: there is no calling from Pultly');
     assert.equal((await api(page, '/crm/contacts')).find((c) => c.id === contactId).phone, '+381 60 123 4567');
   });
 
-  step('the Company picker lists companies without deals and moves the contact there', async () => {
+  step('Change on the Company tab lists companies without deals and moves the contact there', async () => {
     await page.reload({ waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=contact-summary] .picker-search');
-    await page.waitForSelector('.picker-item');
-    const items = await page.$$eval('.picker-item', (els) => els.map((el) => el.innerText.trim()));
+    await click(page, '[data-testid=tab-company]');
+    await click(page, '[data-testid=contact-company-change]');
+    await page.waitForSelector('[data-testid=contact-company-option]');
+    const items = await page.$$eval('[data-testid=contact-company-option]', (els) => els.map((el) => el.innerText.trim()));
     assert.ok(items.some((t) => t.includes('TEST-Kes d.o.o.')), items.join(' | '));
-    await page.evaluate(() => [...document.querySelectorAll('.picker-item')].find((el) => el.innerText.includes('TEST-Kes d.o.o.')).click());
+    await setValue(page, '[data-testid=contact-company-search]', 'TEST-Kes');
+    await page.evaluate(() => [...document.querySelectorAll('[data-testid=contact-company-option]')].find((el) => el.innerText.includes('TEST-Kes d.o.o.')).click());
     const moved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.id === contactId && c.companyId === kes.id));
     assert.ok(moved, 'moved to TEST-Kes');
     const rows = await api(page, '/crm/deals');

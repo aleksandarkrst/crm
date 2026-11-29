@@ -194,7 +194,7 @@ export function Contact() {
               <Row label="LinkedIn" link={!linkedinUnsaved && linkedin ? { href: linkedin, label: `Open ${p.name} on LinkedIn`, text: 'Open' } : undefined}>
                 <CheckedInput className="gs-input s" aria-label="LinkedIn" placeholder="linkedin.com/in/name" value={p.linkedin ?? ''} check={checkLinkedin} onSave={patch('linkedin')} onUnsaved={setLinkedinUnsaved} />
               </Row>
-              {/* Kept from before (nothing on today's page is lost): the notes and the custom fields. */}
+              {/* Kept from the old page: the notes and the custom fields. (Its Documents stay on the opportunity, Last touch became the Last activity card, the company details are on the Company page.) */}
               <Row label="Notes" top>
                 <textarea className="gs-input cp-notes" aria-label="Notes" rows={2} value={p.notes ?? ''} onChange={(e) => store.patchPerson(p.id, { notes: e.target.value })} placeholder="Anything worth knowing" />
               </Row>
@@ -235,7 +235,7 @@ export function Contact() {
                   <span className="cp-sub">Visible to everyone with CRM access</span>
                 </div>
                 <Row label="Birthday" narrow>
-                  <CheckedInput className="gs-input s" aria-label="Birthday" placeholder="14.03." inputMode="numeric" value={birthdayText(p.birthday)} check={checkBirthday} onSave={(v) => store.patchPerson(p.id, { birthday: birthdayIso(v, p.birthday) })} />
+                  <CheckedInput className="gs-input s" aria-label="Birthday" placeholder="14.03." inputMode="decimal" value={birthdayText(p.birthday)} check={checkBirthday} onSave={(v) => store.patchPerson(p.id, { birthday: birthdayIso(v, p.birthday) })} />
                 </Row>
                 <TextRow label="Spouse" value={p.spouseName ?? ''} placeholder="Name" maxLength={200} narrow onSave={patch('spouseName')} />
                 <TextRow label="Children" value={p.children ?? ''} placeholder="Names and ages" maxLength={500} narrow onSave={patch('children')} />

@@ -27,13 +27,14 @@ export function birthdayText(iso: string | null | undefined): string {
 }
 
 /**
- * A typed birthday checked when the field is left: day and month ("14.03.", "14.3", "1.3."),
- * saved as "14.03."; empty clears it. A day the month doesn't have is refused.
+ * A typed birthday checked when the field is left: day and month ("14.03.", "14.3", "1.3.", and
+ * "14,03" or "1403" from a phone keypad without a dot), saved as "14.03."; empty clears it. A day
+ * the month doesn't have is refused.
  */
 export function checkBirthday(input: string): { ok: true; value: string } | { ok: false; error: string } {
   const raw = input.trim();
   if (!raw) return { ok: true, value: '' };
-  const m = /^(\d{1,2})\s*[./-]\s*(\d{1,2})\s*\.?$/.exec(raw);
+  const m = /^(\d{1,2})\s*[.,/-]\s*(\d{1,2})\s*[.,]?$/.exec(raw) ?? /^(\d{2})(\d{2})$/.exec(raw);
   const day = m ? Number(m[1]) : 0;
   const month = m ? Number(m[2]) : 0;
   if (!m || month < 1 || month > 12 || day < 1 || day > MONTH_DAYS[month - 1]!) return { ok: false, error: 'Enter the day and month, such as 14.03.' };

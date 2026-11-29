@@ -37,7 +37,7 @@ export interface Kpi {
 /** The figures over the tabs, one glass card each (five on a company, three on a contact). */
 export function RecordKpis({ kpis, testId, className = '' }: { kpis: Kpi[]; testId: string; className?: string }) {
   return (
-    <div className={'cp-kpis ' + className} data-testid={testId}>
+    <div className={'cp-kpis' + (className ? ' ' + className : '')} data-testid={testId}>
       {kpis.map((k) => (
         <div key={k.label} className="gs-glass cp-kpi" data-testid={k.testId}>
           <span className="cp-kpi-label">{k.label}</span>

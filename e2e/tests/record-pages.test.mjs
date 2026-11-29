@@ -192,18 +192,34 @@ describe('company and contact pages', () => {
     await page.evaluate(() => (window.__noReload = true));
     await click(page, '[data-testid=company-contact-name]');
     await page.waitForFunction((id) => location.pathname === `/contacts/${id}`, {}, contact.id);
-    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.value === 'Alice Abernathy');
+    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.textContent === 'Alice Abernathy');
     assert.equal(await page.evaluate(() => window.__noReload), true, 'navigated inside the app');
   });
 
-  step('the contact page: header, summary, company and opportunities', async () => {
+  // The glass contact page (CD-538): breadcrumb, header with Email and Schedule a meeting, three KPIs,
+  // then tabs; the Company and Opportunities tabs link to the records.
+  step('the contact page: header, company and opportunities tabs', async () => {
     await page.goto(`${BASE_URL}/contacts/${contact.id}`, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.value === 'Alice Abernathy');
+    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.textContent === 'Alice Abernathy');
     assert.equal(await page.$eval('header.crm-topbar h1', (el) => el.textContent), 'Contacts');
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.innerText.replace(/\s+/g, ' ')), 'Contacts / Alice Abernathy');
+    assert.equal(await page.$eval('a[data-testid=contact-email]', (el) => el.getAttribute('href')), 'mailto:alice@umbrella.test');
+    assert.match(await page.$eval('[data-testid=tab-company]', (el) => el.innerText), /^Company\s*1$/);
+    await click(page, '[data-testid=tab-company]');
+    assert.equal(await page.$eval('[data-testid=contact-company-row]', (el) => el.getAttribute('href')), `/companies/${company.id}`);
     assert.match(await page.$eval('[data-testid=contact-company]', (el) => el.innerText), /Umbrella d\.o\.o\./);
-    assert.match(await page.$eval('[data-testid=record-deals]', (el) => el.innerText), /Umbrella rollout/);
-    assert.ok(await setByLabel(page, 'Role', 'Chief Operating Officer'), 'Role field found');
-    assert.ok(await eventually(async () => (await api(page, '/crm/contacts/' + contact.id)).jobTitle === 'Chief Operating Officer'), 'role saved');
+    await click(page, '[data-testid=tab-opportunities]');
+    assert.match(await page.$eval('[data-testid=contact-opportunity]', (el) => el.innerText), /Umbrella rollout[\s\S]*Decision maker/);
+    await click(page, '[data-testid=tab-details]');
+    assert.ok(await setByLabel(page, 'Job title', 'Chief Operating Officer'), 'Job title field found');
+    assert.ok(await eventually(async () => (await api(page, '/crm/contacts/' + contact.id)).jobTitle === 'Chief Operating Officer'), 'job title saved');
+  });
+
+  step('Schedule a meeting opens the new meeting with the contact as a guest (CD-538)', async () => {
+    await click(page, '[data-testid=contact-schedule-meeting]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-guests-list]')?.innerText.includes('Alice Abernathy'));
+    await page.goto(`${BASE_URL}/contacts/${contact.id}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=contact-details]');
   });
 
   step('the contact page edits LinkedIn, a link when it is a web address (CD-209)', async () => {
@@ -216,7 +232,9 @@ describe('company and contact pages', () => {
     assert.equal(await page.$eval('a[aria-label="Open Alice Abernathy on LinkedIn"]', (el) => el.getAttribute('href')), 'https://linkedin.com/in/alice-abernathy');
     assert.ok((await changesInclude('LinkedIn')).includes('alice-abernathy'));
 
-    // Anything else shows an error when the field is left and is not saved (CD-224).
+    // Anything else shows an error when the field is left and is not saved (CD-224). The history was on
+    // its own tab (CD-538): back to Details.
+    await openTab('details');
     await typeAndLeave('LinkedIn', 'not a url');
     await page.waitForFunction(() => document.querySelector('[data-testid=field-error]')?.textContent.includes('linkedin.com/in/name'));
     await new Promise((r) => setTimeout(r, 1500));

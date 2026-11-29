@@ -24,6 +24,9 @@ describe('the birthday as day and month', () => {
     assert.deepEqual(checkBirthday('14.3'), { ok: true, value: '14.03.' });
     assert.deepEqual(checkBirthday(' 1.3. '), { ok: true, value: '01.03.' });
     assert.deepEqual(checkBirthday('29.02.'), { ok: true, value: '29.02.' });
+    // A phone keypad without a dot (CD-538 review): a comma, or the four digits.
+    assert.deepEqual(checkBirthday('14,03'), { ok: true, value: '14.03.' });
+    assert.deepEqual(checkBirthday('1403'), { ok: true, value: '14.03.' });
     assert.deepEqual(checkBirthday(''), { ok: true, value: '' });
   });
 

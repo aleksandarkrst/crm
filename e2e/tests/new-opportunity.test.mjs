@@ -34,6 +34,8 @@ describe('new opportunity', () => {
 
   step('opened for the lead, the dialog says what is missing and cannot be submitted', async () => {
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
+    // On the contact page (CD-538) New opportunity is the plus on its Opportunities tab.
+    await click(page, '[data-testid=tab-opportunities]');
     await click(page, '[data-testid=record-new-deal]');
     await page.waitForSelector('[data-testid=new-deal-lead]');
     const notice = await page.$eval('[data-testid=new-deal-lead]', (el) => el.innerText);
@@ -85,6 +87,8 @@ describe('new opportunity', () => {
     // "Not involved" doesn't count (CD-534): the form asks for the role, and doesn't offer Not involved.
     const person = (await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ companyId: id, fullName: 'Ana Petrović', buyerRole: 'Not involved', ownerUserId: me }) })).id;
     await page.goto(`${BASE_URL}/contacts/${person}`, { waitUntil: 'networkidle0' });
+    // On the contact page (CD-538) New opportunity is the plus on its Opportunities tab.
+    await click(page, '[data-testid=tab-opportunities]');
     await click(page, '[data-testid=record-new-deal]');
     await page.waitForSelector('[data-testid=new-deal-complete-form]');
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), true);

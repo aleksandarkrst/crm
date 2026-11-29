@@ -103,8 +103,9 @@ describe('phones and tablets', () => {
 
   step('a contact can be emailed with one tap on the address (there is no calling, CD-516)', async () => {
     await page.goto(`${BASE_URL}/contacts/${deal.primaryContactId}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=contact-summary] .linked-field-face a');
-    const links = await page.$$eval('[data-testid=contact-summary] a[href^="mailto:"], [data-testid=contact-summary] a[href^="tel:"]', (as) => as.map((a) => a.getAttribute('href')));
+    // The header's Email (CD-538) opens the mail client; there is no Call.
+    await page.waitForSelector('a[data-testid=contact-email]');
+    const links = await page.$$eval('a[href^="mailto:"], a[href^="tel:"]', (as) => as.map((a) => a.getAttribute('href')));
     assert.deepEqual(links, ['mailto:stefan@kestrel.example.com']);
   });
 });

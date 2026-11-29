@@ -2559,8 +2559,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .ct-avatar { width: 52px; height: 52px; font-size: 17px; font-weight: 700; }
 .ct-meta { font-size: 13.5px; }
 .cp-kpis.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.gs a.gs-btn { color: var(--gs-ink); }
-.gs a.gs-btn.primary { color: var(--white); }
+.ct-actions a.gs-btn { color: var(--gs-ink); }
 .ct-role { display: block; }
 @media (max-width: 560px) {
   .cp-kpis.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }

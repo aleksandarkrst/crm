@@ -60,7 +60,7 @@ export const CONTACT_FIELD_LABELS: Record<string, string> = {
   companyId: 'Company',
 };
 const LABELS: Record<HistoryKind, Record<string, string>> = { company: COMPANY_FIELD_LABELS, contact: CONTACT_FIELD_LABELS };
-const OWNERSHIP:Record<string, string> = { private: 'Private', state: 'Public' };
+const OWNERSHIP: Record<string, string> = { private: 'Private', state: 'Public' };
 const SYSTEM = 'System';
 
 /** A value in a sentence: "empty" when there is none, a name when the API gave one, Private/Public for ownership. */

@@ -1,10 +1,11 @@
 // Contact details and personal details (CD-361, the company's dialog and list since CD-534): the New
 // contact dialog on the company's Contacts tab takes the job title and the role in the decision, the
 // contact owned by whoever adds it; the contact page saves Org unit, Source, Influence and the Personal
-// section; the company's contact list flags a contact with no role in the decision.
+// section; the company's contact list flags a contact with no role in the decision. The contact page
+// in the glass design (CD-538): header, three KPIs and tabs, Details first; the birthday is day and month.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
 
 describe('contact details and personal details', () => {
   const browser = useBrowser();
@@ -67,24 +68,50 @@ describe('contact details and personal details', () => {
 
   step('the contact page saves Details and Personal, and they survive a reload', async () => {
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
+    // The glass page (CD-538): three KPIs, the tabs in the board's order with Details open.
     await page.waitForSelector('[data-testid=contact-personal]');
+    assert.deepEqual(await page.$$eval('[data-testid=contact-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Open tasks', 'Next meeting', 'Last activity']);
+    assert.deepEqual(
+      await page.$$eval('[role=tablist] [role=tab]', (els) => els.map((el) => el.firstChild.textContent)),
+      ['Details', 'Company', 'Opportunities', 'Meetings', 'Tasks', 'Projects', 'History'],
+    );
+    assert.equal(await page.$eval('[data-testid=tab-details]', (el) => el.getAttribute('aria-selected')), 'true');
     await setValue(page, 'input[aria-label="Org unit"]', 'Procurement');
-    await page.select('select[aria-label="Source"]', 'Referral');
+    await chooseOption(page, '[data-testid=contact-source]', 'Referral');
     await setValue(page, 'textarea[aria-label="Influence on the opportunity"]', 'Signs off on budgets over 10k');
-    await click(page, 'button[aria-label="Birthday"]');
-    await setValue(page, 'input[aria-label="Birthday"]', '1985-04-12');
+    // Day and month (CD-538): with no year stored, 2000 is kept, so 29 February works too.
+    await page.focus('input[aria-label="Birthday"]');
+    await setValue(page, 'input[aria-label="Birthday"]', '12.4');
+    await page.$eval('input[aria-label="Birthday"]', (el) => el.blur());
     await setValue(page, 'input[aria-label="Spouse"]', 'Marko');
     await setValue(page, 'input[aria-label="Children"]', 'Ana (7)');
     await setValue(page, 'input[aria-label="Pets"]', 'Dog Rex');
     const saved = await eventually(async () => {
       const c = (await api(page, '/crm/contacts')).find((x) => x.id === contactId);
-      return c.orgUnit === 'Procurement' && c.source === 'Referral' && c.influence === 'Signs off on budgets over 10k' && c.birthday === '1985-04-12' && c.spouseName === 'Marko' && c.children === 'Ana (7)' && c.pets === 'Dog Rex' && c;
+      return c.orgUnit === 'Procurement' && c.source === 'Referral' && c.influence === 'Signs off on budgets over 10k' && c.birthday === '2000-04-12' && c.spouseName === 'Marko' && c.children === 'Ana (7)' && c.pets === 'Dog Rex' && c;
     });
     assert.ok(saved, 'details and personal details saved');
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=contact-personal]');
     assert.equal(await page.$eval('input[aria-label="Spouse"]', (el) => el.value), 'Marko');
     assert.equal(await page.$eval('input[aria-label="Org unit"]', (el) => el.value), 'Procurement');
+    assert.equal(await page.$eval('input[aria-label="Birthday"]', (el) => el.value), '12.04.');
+    // A day the month doesn't have is refused and the saved one is kept.
+    await page.focus('input[aria-label="Birthday"]');
+    await setValue(page, 'input[aria-label="Birthday"]', '31.04.');
+    await page.$eval('input[aria-label="Birthday"]', (el) => el.blur());
+    await page.waitForSelector('[data-testid=contact-personal] [data-testid=field-error]');
+    assert.equal((await api(page, '/crm/contacts')).find((x) => x.id === contactId).birthday, '2000-04-12');
+  });
+
+  step('a contact without a role in the decision is amber on its page until one is picked', async () => {
+    const nino = (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Nino Norole');
+    await page.goto(`${BASE_URL}/contacts/${nino.id}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=contact-details] .cp-role.missing');
+    assert.match(await page.$eval('[data-testid=contact-details]', (el) => el.innerText), /Needed for a complete contact/);
+    await chooseOption(page, '[data-testid=contact-buyer-role]', 'Influencer');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=contact-details] .cp-role.missing'));
+    assert.ok(await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.id === nino.id).buyerRole === 'Influencer'), 'role saved');
   });
 
   it('throws no uncaught errors in the page', () => {

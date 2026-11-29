@@ -88,7 +88,7 @@ describe('command palette, + menu and account menu', () => {
     await page.keyboard.press('Enter');
     // The route changes in a transition: wait for the contact screen itself.
     await page.waitForFunction(() => location.pathname.startsWith('/contacts/'));
-    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.value === 'Ana Marković');
+    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.textContent === 'Ana Marković');
     // The header names the screen, not the record: the CRM's glass top bar names the list (CD-530).
     assert.equal(await page.$eval('header.crm-topbar h1', (el) => el.textContent), 'Contacts');
     // A clean contact id in the address, no "%3Ap" (CD-224); an old person-id link redirects to it.
