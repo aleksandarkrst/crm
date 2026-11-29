@@ -15,3 +15,19 @@ export function buyerRoleFilterRoles(inUse: Iterable<string | null | undefined>)
   const used = new Set(inUse);
   return [...BUYER_ROLES, ...LEGACY_BUYER_ROLES.filter((r) => used.has(r))];
 }
+
+/**
+ * The value a filter stores for "no role in the decision" (CD-361). It stays "No role yet", so filters saved
+ * in this browser keep matching (usePageFilters restores saved values as they are); only its label changed.
+ */
+export const NO_ROLE = 'No role yet';
+/** What the filter shows for it: "Missing", as the Contacts list tags a contact without a role (CD-537). */
+export const NO_ROLE_LABEL = 'Missing';
+
+/** A contact's value for the role filters: its role, or NO_ROLE without one. */
+export const buyerRoleValue = (role: string | null | undefined): string => role || NO_ROLE;
+
+/** The role filter's options: the roles (buyerRoleFilterRoles), then "Missing" for no role, stored as NO_ROLE. */
+export function buyerRoleFilterOptions(inUse: Iterable<string | null | undefined>): { id: string; name: string }[] {
+  return [...buyerRoleFilterRoles(inUse).map((r) => ({ id: r, name: r })), { id: NO_ROLE, name: NO_ROLE_LABEL }];
+}
