@@ -10,7 +10,7 @@ import { incompleteNote, LIST_STATUS_ORDER, lastActivityText, matchesSearch } fr
 import { companiesCsv } from '../store/exportCsv';
 import { companyPageFields, filterPeople } from '../store/filterFields';
 import { applyFilters, clearAll } from '../store/filters';
-import { COMPANY_STATUS_LABELS, companyReadiness, type CompanyRecord, companyRecords, initialsOf, isoInZone, stagesFor, todayIso, valueTotal } from '../store/selectors';
+import { COMPANY_STATUS_LABELS, EMPTY, companyReadiness, type CompanyRecord, companyRecords, initialsOf, isoInZone, stagesFor, todayIso, valueTotal } from '../store/selectors';
 import { useStore } from '../store/store';
 import type { CompanyStatus } from '../store/types';
 import { usePageFilters } from '../store/usePageFilters';
@@ -167,7 +167,7 @@ export function Companies() {
                         <span className="cl-sub">No owner</span>
                       )}
                     </td>
-                    <td className="num">{c.value ? <b>{c.valueLabel}</b> : <span className="cl-none" role="img" aria-label="None" />}</td>
+                    <td className="num">{c.value ? <b>{c.valueLabel}</b> : EMPTY}</td>
                     <td className="num">{c.lifetimeLabel}</td>
                     <td className="num">{c.contactCount}</td>
                     <td>

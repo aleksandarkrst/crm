@@ -13,14 +13,14 @@ import { allOpen, applyFilters, type FilterValue, isActive, markSeen, pruneList,
 import { initialsOf } from '../store/initials';
 import { conversionMetrics, daysLabel, MIN_MOVED_DEALS, TIME_BUCKETS } from '../store/metrics';
 import { bandShade, bandWidth, dayCount, daysSince, PIPELINE_KEY, pipelineFilters, type PipelineTarget, STALL_DAYS } from '../store/overview';
-import { APPROVAL_LABELS, approvalStatusOf, billedShare, bonusOf, bonusRule, closeIsoOf, curOf, currencySymbol, dealPayments, funnelOptions, memberName, moneyTotal, num, opportunityName, salesPeople, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, valueNum, valueTotal } from '../store/selectors';
+import { APPROVAL_LABELS, EMPTY, orEmpty, approvalStatusOf, billedShare, bonusOf, bonusRule, closeIsoOf, curOf, currencySymbol, dealPayments, funnelOptions, memberName, moneyTotal, num, opportunityName, salesPeople, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, valueNum, valueTotal } from '../store/selectors';
 import { useStore } from '../store/store';
 import { usePageFilters } from '../store/usePageFilters';
 import type { Drill, Lead, SegKey } from '../store/types';
 
 const BONUS_COLS = 'minmax(0,1.6fr) 90px 120px 120px 120px 120px';
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const pct = (r: number | null) => (r === null ? '—' : Math.round(r * 100) + '%');
+const pct = (r: number | null) => (r === null ? EMPTY : Math.round(r * 100) + '%');
 const shadeVar = (i: number, n: number, won: boolean) => {
   const { shade } = bandShade(i, n, won);
   return `var(--ov-shade-${shade})`;
@@ -239,7 +239,7 @@ export function Dashboard() {
                   >
                     <b className="ov-band-name">{st.name}</b>
                     <span className="ov-band-count">{rows.length}</span>
-                    <b className="ov-band-value">{rows.length ? valueTotal(s, rows, true) : '—'}</b>
+                    <b className="ov-band-value">{rows.length ? valueTotal(s, rows, true) : EMPTY}</b>
                   </button>
                 );
               })}
@@ -277,7 +277,7 @@ export function Dashboard() {
                     style={{ width: bandWidth(b.i, dueBands.length, 46), background: `var(--ov-due-${b.i})` }}
                   >
                     <b className="ov-band-name">{b.label}</b>
-                    {b.ids.length ? <b className="ov-band-value">{b.short}</b> : <span className="ov-band-dash" aria-hidden="true" />}
+                    <b className="ov-band-value">{b.ids.length ? b.short : EMPTY}</b>
                   </button>
                 );
               })}
@@ -298,7 +298,7 @@ export function Dashboard() {
               <div className="ov-empty">Nothing is late. Every opportunity is within its stage target.</div>
             ) : (
               late.map((l) => {
-                const owner = memberName(s, stageOwnerId(s, l));
+                const owner = orEmpty(memberName(s, stageOwnerId(s, l)));
                 const target = stageTargetDays(s, l);
                 return (
                   <Link key={l.id} to={paths.lead(l.id)} className="ov-row" data-testid="late-row">
@@ -478,7 +478,7 @@ function SidePanel({ panelKey, label, color, title, subtitle, stats, note, prev,
 /** One opportunity in a side panel: owner, name, a line about it, tags, and an amount. */
 function PanelRow({ lead, line, amount, amountNote }: { lead: Lead; line: string; amount: string; amountNote: string }) {
   const { s } = useStore();
-  const owner = memberName(s, lead.ownerId, lead.owner);
+  const owner = orEmpty(memberName(s, lead.ownerId, lead.owner));
   const approval = approvalStatusOf(s, lead);
   return (
     <Link to={paths.lead(lead.id)} className="ov-row ov-opp" data-testid="stage-panel-row">
@@ -527,8 +527,8 @@ function StagePanel({ seg, stageId, leads, onClose, onPick }: { seg: SegKey; sta
       subtitle={`${s.funnels[seg]?.label}, stage ${i + 1} of ${stages.length}`}
       stats={[
         { k: 'Opportunities', v: String(rows.length) },
-        { k: 'Value', v: rows.length ? valueTotal(s, rows, true) : '—' },
-        { k: 'Weighted', v: rows.length ? moneyTotal(s, rows.map((l) => ({ currency: l.currency, amount: (valueNum(l.value) * prob) / 100 })), true) : '—' },
+        { k: 'Value', v: rows.length ? valueTotal(s, rows, true) : EMPTY },
+        { k: 'Weighted', v: rows.length ? moneyTotal(s, rows.map((l) => ({ currency: l.currency, amount: (valueNum(l.value) * prob) / 100 })), true) : EMPTY },
       ]}
       note={
         stageOwner ? (
@@ -575,7 +575,7 @@ function DuePanel({ bands, index, leads, onClose, onPick }: { bands: DueBand[]; 
       subtitle={`Funnel by payment due date, period ${index + 1} of ${bands.length}`}
       stats={[
         { k: 'Opportunities', v: String(rows.length) },
-        { k: 'Due', v: b.ids.length ? b.short : '—' },
+        { k: 'Due', v: b.ids.length ? b.short : EMPTY },
         { k: 'Payments', v: String(b.count) },
       ]}
       note={<span>Won opportunities only. Product and service payments falling due in this period, without VAT.</span>}
@@ -587,7 +587,7 @@ function DuePanel({ bands, index, leads, onClose, onPick }: { bands: DueBand[]; 
       onClose={onClose}
     >
       {rows.map((l) => (
-        <PanelRow key={l.id} lead={l} line={`${l.company}, ${plural(b.counts[l.id] ?? 0, 'payment')} in this period`} amount={b.amounts[l.id] ?? '—'} amountNote={`of ${valueTotal(s, [l])} won`} />
+        <PanelRow key={l.id} lead={l} line={`${l.company}, ${plural(b.counts[l.id] ?? 0, 'payment')} in this period`} amount={b.amounts[l.id] ?? EMPTY} amountNote={`of ${valueTotal(s, [l])} won`} />
       ))}
     </SidePanel>
   );
@@ -607,7 +607,7 @@ function StageConversion({ leads, seg }: { leads: Lead[]; seg: SegKey }) {
     { label: 'Win rate', value: pct(m.winRate), note: m.won + m.lost ? `${m.won} won, ${m.lost} lost` : 'No won or lost opportunities yet' },
     {
       label: m.proposal ? `To ${m.proposal.name}` : 'To proposal',
-      value: daysLabel(m.toProposalDays),
+      value: orEmpty(daysLabel(m.toProposalDays)),
       note: !m.proposal ? 'This funnel has no proposal stage' : m.toProposalDeals ? `Average from ${stages[0]!.name}, ${plural(m.toProposalDeals, 'opportunity', 'opportunities')}` : 'No opportunity has reached it yet',
     },
     { label: 'Opportunities that moved', value: String(m.moved), note: `of ${plural(inFunnel.length, 'opportunity', 'opportunities')} in view` },
@@ -665,7 +665,7 @@ function StageConversion({ leads, seg }: { leads: Lead[]; seg: SegKey }) {
                   <td className="num ov-sub">
                     {r.advanced.length}/{r.reached.length}
                   </td>
-                  <td className="num ov-sub">{daysLabel(r.avgDays)}</td>
+                  <td className="num ov-sub">{orEmpty(daysLabel(r.avgDays))}</td>
                 </tr>
               ))}
             </tbody>
@@ -706,7 +706,7 @@ function Bonuses({ leads, owners, drill }: { leads: Lead[]; owners: string[]; dr
       totalPending.push(...pending);
       return { ownerId, owner, rule, earned, pending, earnedIds, pendingIds };
     });
-  const ruleText = (v: number | string, suffix = '') => (v === '' ? '—' : String(v) + suffix);
+  const ruleText = (v: number | string, suffix = '') => (v === '' ? EMPTY : String(v) + suffix);
 
   return (
     <section className="gs-glass ov-card" data-testid="bonus-card">

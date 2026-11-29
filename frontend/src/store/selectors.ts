@@ -105,6 +105,10 @@ export function isoInZone(d: Date, tz?: string): string {
 }
 /** Today as an ISO date (yyyy-mm-dd) in the time zone (pass the workspace's), for comparing with due dates. */
 export const todayIso = (tz?: string): string => isoInZone(new Date(), tz);
+/** An empty value as the redesigned pages show it (Aleksandar, 29 Nov): a plain hyphen, never "—" or a grey bar. */
+export const EMPTY = '-';
+/** The value, or EMPTY when it is missing or the store's "—" placeholder. */
+export const orEmpty = (v: string | null | undefined): string => (!v || v.trim() === '—' ? EMPTY : v);
 /** "2026-09-23" → "23 Sep". */
 export const isoLabel = (iso: string): string => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—');
 /** A moment (ISO date-time) as "23 Sep" on the calendar of the time zone. */

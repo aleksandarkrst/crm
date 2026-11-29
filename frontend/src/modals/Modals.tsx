@@ -10,7 +10,6 @@ import { DateRangePicker } from '../components/DateRangePicker';
 import { Icon } from '../components/icons';
 import { Confirm, Dropdown, Modal as GlassModal, useEscape } from '../screens/settings/parts';
 import { STATUS_TAG_TONE } from '../store/companyPage';
-import { checkEmail, checkLinkedin, checkPhone } from '../lib/validate';
 import { countsInDecision, NOT_INVOLVED } from '../store/companyBoard';
 import { BUYER_ROLES, CHANNEL_LABELS, FIELD_TYPES, SALE_TYPES } from '../store/seed';
 import { allPeople, COMPANY_STATUS_LABELS, companyContacts, companyLabels, companyReadiness, companyRecords, customFieldsOf, memberLabels, opportunityName, pipelineBlocked, leadById, stageOf, stagesFor, todayIso, valueTotal } from '../store/selectors';
@@ -21,6 +20,7 @@ import { GenerationModal, NewTemplateModal } from './DocumentModals';
 import { DealProductsDialog } from './DealProductsDialog';
 import { MeetingDialog } from './MeetingDialog';
 import { NewCompanyDialog } from './NewCompanyDialog';
+import { NewContactDialog } from './NewContactDialog';
 import { NewProjectDialog } from './NewProjectDialog';
 import { NewTaskDialog } from './NewTaskDialog';
 import { NewWorkOrderDialog } from './NewWorkOrderDialog';
@@ -37,7 +37,7 @@ export function Modals() {
       {s.newLeadOpen && <NewDealModal />}
       {s.newCompanyOpen && <NewCompanyDialog />}
       {s.taskOpen && <NewTaskModal />}
-      {s.contactOpen && <NewContactModal />}
+      {s.contactOpen && <NewContactDialog />}
       {s.personaOpen && <NewPersonaModal />}
       {s.templateOpen && <NewTemplateModal />}
       {s.fieldOpen && <NewFieldModal />}
@@ -623,162 +623,6 @@ function TaskModal() {
 
 /** Every channel a task can have (CD-28), labelled as on the timeline. */
 const TASK_CHANNELS = Object.keys(CHANNEL_LABELS) as ChannelCode[];
-
-/**
- * New contact (CD-464): at a company picked from every company (or the one it was opened from), and
- * on a deal only when it was opened from that deal. Name, email and phone are checked in the dialog.
- */
-function NewContactModal() {
-  const { s, set, session, createContact } = useStore();
-  const [busy, setBusy] = useState(false);
-  const nc = s.newContact;
-  // Owner (CD-361): whoever adds the contact, unless they pick another member.
-  const members = s.team.filter((m) => m.status === 'Active');
-  const ownerId = nc.ownerId || session.userId;
-  const deal = leadById(s, s.contactDealId);
-  const fixedCompanyId = s.contactCompanyId ?? deal?.companyId ?? null;
-  const companies = companyRecords(s);
-  const fixedCompany = fixedCompanyId ? companies.find((c) => c.id === fixedCompanyId) : undefined;
-  const [companyId, setCompanyId] = useState('');
-  const [custom, setCustom] = useState<CustomFieldPatch>({});
-  const [errors, setErrors] = useState<{ name?: string; role?: string; buyerRole?: string; email?: string; phone?: string; linkedin?: string; form?: string }>({});
-  const setNc = (k: keyof typeof nc) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const v = e.target.value;
-    set((x) => ({ newContact: { ...x.newContact, [k]: v } }));
-    if (k === 'name' || k === 'role' || k === 'buyerRole' || k === 'email' || k === 'phone' || k === 'linkedin') setErrors((x) => ({ ...x, [k]: undefined, form: undefined }));
-  };
-  const close = () => set({ contactOpen: false, contactCompanyId: null, contactDealId: '' });
-  const create = async () => {
-    const email = checkEmail(nc.email);
-    const phone = checkPhone(nc.phone);
-    // The same check as on the contact page (CD-502): "notalink" is refused, "in/ana" is saved as linkedin.com/in/ana.
-    const linkedin = checkLinkedin(nc.linkedin);
-    const fields = customFieldsForCreate(customFieldsOf(s, 'contact'), custom);
-    const next = {
-      name: nc.name.trim() ? undefined : "Enter the contact's full name.",
-      // A contact added here is complete (CD-361): job title and role in the decision.
-      role: nc.role.trim() ? undefined : 'Enter their job title.',
-      buyerRole: nc.buyerRole ? undefined : 'Pick their role in the decision.',
-      email: email.ok ? undefined : email.error,
-      phone: phone.ok ? undefined : phone.error,
-      linkedin: linkedin.ok ? undefined : linkedin.error,
-      form: 'missing' in fields ? `Fill in ${fields.missing}.` : undefined,
-    };
-    setErrors(next);
-    if (next.name || next.role || next.buyerRole || next.email || next.phone || next.linkedin || next.form || !email.ok || !phone.ok || !linkedin.ok || 'missing' in fields) return;
-    setBusy(true);
-    await createContact(
-      { ...nc, name: nc.name.trim(), role: nc.role.trim(), email: email.value, phone: phone.value, linkedin: linkedin.value, ownerId },
-      deal?.id,
-      customFieldsOf(s, 'contact').length ? fields.values : undefined,
-      (fixedCompanyId ?? companyId) || undefined,
-    );
-    setBusy(false);
-  };
-  const fieldError = (text: string | undefined) =>
-    text ? (
-      <span className="subform-hint" role="alert" data-testid="field-error" style={{ color: 'var(--danger)' }}>
-        {text}
-      </span>
-    ) : null;
-  return (
-    <Modal maxWidth={580} onClose={close}>
-      <ModalHeader title="New contact" sub="Pick their company, so they show up on its record and can be added to its opportunities." />
-      <div className="contact-form-grid">
-        <label className="form-label">
-          Full name
-          <input className="form-input" placeholder="e.g. Ana Marković" value={nc.name} onChange={setNc('name')} aria-invalid={!!errors.name || undefined} />
-          {fieldError(errors.name)}
-        </label>
-        <label className="form-label">
-          Job title
-          <input className="form-input" placeholder="e.g. Marketing Director" value={nc.role} onChange={setNc('role')} aria-invalid={!!errors.role || undefined} />
-          {fieldError(errors.role)}
-        </label>
-        <label className="form-label">
-          Email
-          <input className="form-input" type="email" placeholder="name@company.com" value={nc.email} onChange={setNc('email')} aria-invalid={!!errors.email || undefined} />
-          {fieldError(errors.email)}
-        </label>
-        <label className="form-label">
-          Phone
-          <input className="form-input" type="tel" placeholder="+381 …" value={nc.phone} onChange={setNc('phone')} aria-invalid={!!errors.phone || undefined} />
-          {fieldError(errors.phone)}
-        </label>
-        <label className="form-label">
-          LinkedIn
-          <input className="form-input" placeholder="linkedin.com/in/…" value={nc.linkedin} onChange={setNc('linkedin')} aria-invalid={!!errors.linkedin || undefined} />
-          {fieldError(errors.linkedin)}
-        </label>
-        {fixedCompanyId ? (
-          <label className="form-label">
-            Company
-            <input className="form-input" value={fixedCompany?.name ?? deal?.company ?? ''} readOnly />
-          </label>
-        ) : (
-          <label className="form-label">
-            Company
-            <select className="form-input" data-testid="new-contact-company" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-              <option value="">No company</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {deal && (
-          <label className="form-label" style={{ gridColumn: '1 / -1' }}>
-            Opportunity
-            <input className="form-input" value={`${deal.company}${deal.title && deal.title !== deal.company ? ' · ' + deal.title : ''} · ${stageOf(s, deal).name}`} readOnly />
-          </label>
-        )}
-      </div>
-      <div className="contact-form-grid">
-        <label className="form-label">
-          Role in the decision
-          <select className="form-input" value={nc.buyerRole} onChange={setNc('buyerRole')} aria-invalid={!!errors.buyerRole || undefined}>
-            <option value="">Pick a role</option>
-            {BUYER_ROLES.map((b) => (
-              <option key={b}>{b}</option>
-            ))}
-          </select>
-          {fieldError(errors.buyerRole)}
-        </label>
-        <label className="form-label">
-          Owner
-          <select className="form-input" data-testid="new-contact-owner" value={ownerId} onChange={(e) => set((x) => ({ newContact: { ...x.newContact, ownerId: e.target.value } }))}>
-            {!members.some((m) => m.id === ownerId) && <option value={ownerId}>You</option>}
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.id === session.userId ? `${m.name} (you)` : m.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <CustomFieldInputs entity="contact" values={custom} onChange={setCustom} />
-      <label className="form-label">
-        Notes
-        <textarea className="form-input" rows={3} placeholder="Anything worth knowing" value={nc.notes} onChange={(e) => set((x) => ({ newContact: { ...x.newContact, notes: e.target.value } }))} />
-      </label>
-      {errors.form && (
-        <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>
-          {errors.form}
-        </div>
-      )}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
-          Cancel
-        </button>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void create()}>
-          {busy ? 'Adding…' : 'Add contact'}
-        </button>
-      </div>
-    </Modal>
-  );
-}
 
 /** New funnel (CD-10): a target persona's playbook, copied from another funnel or a small default set. */
 function NewPersonaModal() {

@@ -4,9 +4,9 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { AuditService } from '../../../shared/audit/audit.service';
 import type { TenantContext } from '../../../shared/authorization';
-import { DatabaseService } from '../../../shared/database/database.service';
+import { DatabaseService, type Tx } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
-import { BUYER_ROLES, contacts, deals, meetingParticipants, meetings } from '../../../shared/database/schema';
+import { BUYER_ROLES, companies, contacts, deals, meetingParticipants, meetings, memberships } from '../../../shared/database/schema';
 import { ListQuery, nonEmptyPatch, optionalText } from '../../../shared/validation/common';
 import { PHONE_MESSAGE, phoneValid } from '../../../shared/validation/phone';
 import { CustomFieldsService, CustomFieldValuesInput } from '../custom-fields/custom-fields.service';
@@ -94,7 +94,7 @@ export class ContactsService {
         const cf = await this.customFields.validate(tx, 'contact', cfInput, { requireAll: cfInput !== undefined });
         const [row] = await tx
           .insert(contacts)
-          .values({ ownerUserId: ctx.userId, ...fields, customFields: cf.set, tenantId: ctx.tenantId })
+          .values({ ownerUserId: await this.defaultOwner(tx, ctx, input.companyId), ...fields, customFields: cf.set, tenantId: ctx.tenantId })
           .returning();
         await this.audit.record(tx, ctx, { action: 'contact.created', entityType: 'contact', entityId: row!.id });
         // A qualified contact counts towards the company's Opportunity status (CD-358).
@@ -102,6 +102,20 @@ export class ContactsService {
         return row!;
       })
       .catch(mapDbError);
+  }
+
+  /**
+   * The owner of a contact created without one (CD-537, Aleksandar 29 Nov): its company's owner while
+   * they are still a member, else whoever creates it. It stays editable on the contact.
+   */
+  private async defaultOwner(tx: Tx, ctx: TenantContext, companyId: string | null | undefined): Promise<string> {
+    if (!companyId) return ctx.userId;
+    const [row] = await tx
+      .select({ ownerUserId: companies.ownerUserId })
+      .from(companies)
+      .innerJoin(memberships, and(eq(memberships.tenantId, ctx.tenantId), eq(memberships.userId, companies.ownerUserId)))
+      .where(eq(companies.id, companyId));
+    return row?.ownerUserId ?? ctx.userId;
   }
 
   /** With a `version` (If-Match), a field someone else changed since then is a 409 conflict (CD-20). */

@@ -2,7 +2,7 @@
 // records, and of the records they belong to (a deal's company and contact). Custom fields come
 // from their definitions, so a new one shows up without code.
 import { type ApiMeeting, type CustomFieldEntity, LOST_REASONS } from '../lib/api';
-import { buyerRoleFilterRoles } from './buyerRoles';
+import { buyerRoleFilterOptions, buyerRoleValue, NO_ROLE } from './buyerRoles';
 import { FREQUENCIES } from './dealMath';
 import { type FilterField, type FilterOption, type FilterPerson, GROUP } from './filters';
 import { MEETING_STATUSES, MEETING_TYPES, STATUS_LABEL } from './meetings';
@@ -11,8 +11,8 @@ import { allPeople, APPROVAL_LABELS, type ApprovalStatus, approvalStatusOf, COMP
 import { instantToZoned } from './time';
 import type { CatalogItem, Lead, Person, SegKey, State } from './types';
 
-/** Shown (and filtered on) for a contact with no role in the decision yet (CD-361). */
-export const NO_ROLE = 'No role yet';
+/** Filtered on for a contact with no role in the decision yet (CD-361), shown as "Missing" (buyerRoles.ts). */
+export { NO_ROLE };
 
 /** Options from the known values first, then any other value records have, A–Z. */
 function optionsOf(known: readonly string[], seen: Iterable<string | null | undefined>): FilterOption[] {
@@ -97,7 +97,7 @@ function contactFields<R>(s: State, toPerson: (r: R) => Person | undefined, opts
     text('phone', 'Phone', (x) => x.phone),
     text('linkedin', 'LinkedIn', (x) => x.linkedin),
     // An older role (Economic buyer …) is offered while a contact still carries it (buyerRoles.ts).
-    { id: p + 'buyerRole', label: 'Buyer role', group, kind: 'list', options: optionsOf([...buyerRoleFilterRoles(people.map((x) => x.buyerRole)), NO_ROLE], []), get: (r) => (toPerson(r) ? toPerson(r)!.buyerRole || NO_ROLE : null) },
+    { id: p + 'buyerRole', label: 'Buyer role', group, kind: 'list', options: buyerRoleFilterOptions(people.map((x) => x.buyerRole)), get: (r) => (toPerson(r) ? buyerRoleValue(toPerson(r)!.buyerRole) : null) },
     text('orgUnit', 'Org unit', (x) => x.orgUnit),
     { id: p + 'source', label: 'Source', group, kind: 'list', options: optionsOf(SOURCES, people.map((x) => x.source)), get: (r) => toPerson(r)?.source },
     text('influence', 'Influence on the opportunity', (x) => x.influence),
@@ -200,14 +200,21 @@ export function companyPageFields(s: State): FilterField<CompanyRecord>[] {
   ];
 }
 
-/** Contacts: every contact field, and their company. */
+/**
+ * Contacts: every contact field, and their company. Company, Role in the decision and Owner are the
+ * pinned chips (CD-537), in that order; Owner is the contact's own owner, which starts as its
+ * company's owner and can be changed per contact (Aleksandar, 29 Nov).
+ */
 export function contactPageFields(s: State): FilterField<Person>[] {
   const records = companyRecords(s);
   const labels = companyLabels(records);
+  const own = contactFields(s, (p: Person) => p, { group: 'Contact', prefix: '', own: true }).map((f) => (f.id === 'role' ? { ...f, label: 'Job title' } : f));
+  const role: FilterField<Person> = { ...own.find((f) => f.id === 'buyerRole')!, label: 'Role in the decision', pinned: true };
   return [
-    { id: 'owner', label: 'Salesperson', group: 'Contact', kind: 'person', pinned: true, get: (p) => p.ownerId },
-    ...contactFields(s, (p: Person) => p, { group: 'Contact', prefix: '', own: true }),
-    { id: 'company', label: 'Company', group: 'Company', kind: 'list', icon: 'company', options: records.map((c) => ({ id: c.id, name: labels.get(c.id) ?? c.name })).sort((a, b) => a.name.localeCompare(b.name)), get: (p) => companyIdOfPerson(s, p) },
+    { id: 'company', label: 'Company', group: 'Company', kind: 'list', icon: 'company', pinned: true, options: records.map((c) => ({ id: c.id, name: labels.get(c.id) ?? c.name })).sort((a, b) => a.name.localeCompare(b.name)), get: (p) => companyIdOfPerson(s, p) },
+    role,
+    { id: 'owner', label: 'Owner', group: 'Contact', kind: 'person', pinned: true, get: (p) => p.ownerId },
+    ...own.filter((f) => f.id !== 'buyerRole'),
   ];
 }
 

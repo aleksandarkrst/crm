@@ -144,9 +144,12 @@ describe('company identity', () => {
     assert.match(rows['Vega Logistika d.o.o.'].text, /Lead\s+6 of 7 ready[\s\S]*Incomplete record, no contact/);
     // The Contacts list and his page show the new company.
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
-    await page.waitForSelector('.table-row.clickable');
-    assert.match(await page.$eval('.table-row.clickable', (el) => el.innerText), /Marko Petrović[\s\S]*Brightline Studio/);
-    await click(page, '.table-row.clickable');
+    // The glass table (CD-537): his row names the new company, and his name opens his page (the row's middle is
+    // the Company cell, a link to the company).
+    const row = '//tr[@data-testid="contact-row"][.//b[normalize-space(.)="Marko Petrović"]]';
+    await page.waitForSelector(`::-p-xpath(${row})`);
+    assert.match(await page.$eval(`::-p-xpath(${row})`, (el) => el.innerText), /Marko Petrović[\s\S]*Brightline Studio/);
+    await click(page, `::-p-xpath(${row}/td[1]//a)`);
     await page.waitForFunction(() => /^\/contacts\/[0-9a-f-]+$/.test(location.pathname));
     // The contact screen is a lazy chunk: wait for the page itself (its Summary card) before reading it.
     // Not for page text: the Get started checklist's "✓ Company" is on screen before the chunk renders.

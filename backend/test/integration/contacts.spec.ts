@@ -59,6 +59,29 @@ describe('a company without deals', () => {
   });
 });
 
+describe('owner of a new contact (CD-537)', () => {
+  it("starts as its company's owner, unless one is picked; without a company it is whoever creates it", async () => {
+    const company = await ok<{ id: string }>('POST', '/crm/companies', { ...as(), body: { pib: testPib(), name: 'Owned d.o.o.', ownerUserId: member.userId } });
+    const atCompany = await ok<{ id: string; ownerUserId: string }>('POST', '/crm/contacts', { ...as(), body: { fullName: 'Ana Owned', companyId: company.id } });
+    expect(atCompany.ownerUserId).toBe(member.userId);
+    const picked = await ok<{ ownerUserId: string }>('POST', '/crm/contacts', { ...as(), body: { fullName: 'Bora Picked', companyId: company.id, ownerUserId: owner.userId } });
+    expect(picked.ownerUserId).toBe(owner.userId);
+    const alone = await ok<{ ownerUserId: string }>('POST', '/crm/contacts', { ...as(), body: { fullName: 'Ceca Alone' } });
+    expect(alone.ownerUserId).toBe(owner.userId);
+    // Still editable on the contact.
+    expect(await ok('PATCH', `/crm/contacts/${atCompany.id}`, { ...as(), body: { ownerUserId: owner.userId } }, 200)).toMatchObject({ ownerUserId: owner.userId });
+  });
+
+  it("falls back to whoever creates it once the company's owner has left the workspace", async () => {
+    const leaver = await signIn('contacts-leaver');
+    await addMember(owner, tenant, leaver, 'member');
+    const company = await ok<{ id: string }>('POST', '/crm/companies', { ...as(), body: { pib: testPib(), name: 'Left d.o.o.', ownerUserId: leaver.userId } });
+    await ok('DELETE', `/team/members/${leaver.userId}`, as());
+    const contact = await ok<{ ownerUserId: string }>('POST', '/crm/contacts', { ...as(), body: { fullName: 'Dara Fallback', companyId: company.id } });
+    expect(contact.ownerUserId).toBe(owner.userId);
+  });
+});
+
 describe('details and personal details (CD-361)', () => {
   const asMember = () => ({ token: member.token, tenant });
   const details = { orgUnit: 'Procurement', source: 'Referral', influence: 'Signs off on budgets over 10k', birthday: '1985-04-12', spouseName: 'Marko', children: 'Ana (7)', pets: 'Dog Rex' };

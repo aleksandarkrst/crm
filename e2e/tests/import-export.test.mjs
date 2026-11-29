@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe } from 'node:test';
 import { api, BASE_URL, click, clickButton, eventually, newUserWithWorkspace, READY_IDENTITY, RUN, steps, testPib, useBrowser } from '../lib/harness.mjs';
-import { addFilter, closePopover, pickOption } from '../lib/filters.mjs';
+import { closePopover, pickOption } from '../lib/filters.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'pultly-e2e-csv-'));
 const downloads = join(dir, 'downloads');
@@ -153,11 +153,10 @@ describe('CSV import and export', () => {
   step('export follows the filters on screen', async () => {
     rmSync(downloads, { recursive: true, force: true });
     const globexId = (await api(page, '/crm/companies')).find((c) => c.name === globex).id;
-    // The Company filter is a chip of the filter row now (CD-366), not a select.
-    await addFilter(page, 'company');
+    // The Company filter is a pinned chip of the filter row (CD-366, CD-537).
     await pickOption(page, 'company', globexId);
     await closePopover(page);
-    await page.waitForFunction(() => document.querySelectorAll('.table-row').length === 3);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 3);
     await exportList(page);
     const name = await eventually(() => existsSync(downloads) && readdirSync(downloads).find((f) => f.endsWith('.csv')), { timeout: 10_000 });
     const lines = readFileSync(join(downloads, name), 'utf8').split('\r\n').filter(Boolean);

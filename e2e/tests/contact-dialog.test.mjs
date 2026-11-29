@@ -1,9 +1,21 @@
-// Contact dialog and contact page fixes (CD-464): the dialog lists companies (also those without deals),
-// links no deal of its own accord, shows inline errors for an empty name and a bad phone or email, and
-// the contact page checks the phone and moves the contact to a company that has no deals.
+// New contact and the contact page (CD-464, the glass dialog of CD-537): the dialog lists every company
+// (also those without deals) and searches them, needs only a name and a company, says after a refused
+// try which Required fields are empty, checks the phone and email, links no deal of its own accord and
+// gives the contact its company's owner; the toast says whether the contact is complete. The contact
+// page checks the phone and moves the contact to a company that has no deals.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, createNew, createReadyCompany, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, createNew, createReadyCompany, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+
+const dialog = '[data-testid=new-contact-dialog]';
+const hints = (page) => page.$$eval(`${dialog} [data-testid=field-error]`, (els) => els.map((el) => el.textContent));
+async function pickCompany(page, id, search) {
+  await click(page, '[data-testid=new-contact-company]');
+  if (search) await setValue(page, '[data-testid=new-contact-company-search]', search);
+  await click(page, `[data-testid=new-contact-company-option][value="${id}"]`);
+  await page.waitForFunction((id) => document.querySelector('[data-testid=new-contact-company]')?.value === id, {}, id);
+}
+const toast = (page, text) => page.waitForFunction((t) => document.querySelector('.toast')?.innerText.includes(t), {}, text);
 
 describe('contact dialog and contact page', () => {
   const browser = useBrowser();
@@ -12,60 +24,131 @@ describe('contact dialog and contact page', () => {
   let tide;
   let kes;
   let contactId;
+  let me;
+  let busyDeal;
+  let busyCompanyId;
 
   step('sets up two companies without deals, and a deal at a third', async () => {
     page = await browser.person('contacts');
     await newUserWithWorkspace(page, { label: 'contacts', name: 'Cora Contacts', workspace: 'Contacts Co' });
+    me = (await api(page, '/profile')).userId;
     tide = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Tide d.o.o.' }) });
     kes = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'TEST-Kes d.o.o.' }) });
     const otherId = await createReadyCompany(page, 'Busy Deals d.o.o.');
+    busyCompanyId = otherId;
     const funnels = await api(page, '/crm/funnels');
-    await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Busy deal', funnelId: funnels[0].id, companyId: otherId }) });
+    busyDeal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Busy deal', funnelId: funnels[0].id, companyId: otherId }) });
   });
 
-  step('an empty form and a bad phone or email show inline errors, and nothing is saved', async () => {
+  step('an empty try marks the four Required fields; a bad phone or email is refused; nothing is saved', async () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await createNew(page, 'contact');
-    await page.waitForSelector('.modal input[placeholder="e.g. Ana Marković"]');
-    await clickButton(page, 'Add contact');
-    await page.waitForSelector('.modal [data-testid=field-error]');
-    assert.match(await page.$eval('.modal', (el) => el.innerText), /Enter the contact's full name/);
+    await page.waitForSelector(dialog);
+    assert.match(await page.$eval(dialog, (el) => el.innerText), /Fields marked Required make the contact complete/);
+    await click(page, '[data-testid=new-contact-create]');
+    await page.waitForFunction((d) => document.querySelectorAll(`${d} [data-testid=field-error]`).length === 4, {}, dialog);
+    assert.deepEqual(await hints(page), [
+      'Fill this in to create the contact.',
+      'Fill this in to create the contact.',
+      'Fill this in, or leave the contact incomplete for now.',
+      'Fill this in, or leave the contact incomplete for now.',
+    ]);
 
-    await page.type('.modal input[placeholder="e.g. Ana Marković"]', 'Nina Tide');
-    // A contact added here is complete (CD-361): the job title and the role in the decision are required too.
-    await page.type('.modal input[placeholder="e.g. Marketing Director"]', 'Logistics manager');
-    await page.select('::-p-xpath(//*[contains(@class,"modal")]//label[contains(., "Role in the decision")]//select)', 'Decision maker');
-    await page.type('.modal input[type=tel]', 'abc123!!');
-    await page.type('.modal input[type=email]', 'nina@tide');
-    await clickButton(page, 'Add contact');
-    await page.waitForFunction(() => document.querySelectorAll('.modal [data-testid=field-error]').length === 2);
-    const modal = await page.$eval('.modal', (el) => el.innerText);
-    assert.match(modal, /Enter a phone number/);
-    assert.match(modal, /Enter an email address/);
+    await page.type('[data-testid=new-contact-name]', 'Nina Tide');
+    // The company list searches; companies without deals are in it.
+    await pickCompany(page, tide.id, 'tide');
+    await page.type('[data-testid=new-contact-phone]', 'abc123!!');
+    await page.type('[data-testid=new-contact-email]', 'nina@tide');
+    await click(page, '[data-testid=new-contact-create]');
+    await page.waitForFunction((d) => /Enter a phone number/.test(document.querySelector(d).innerText) && /Enter an email address/.test(document.querySelector(d).innerText), {}, dialog);
     assert.ok(!(await api(page, '/crm/contacts')).some((c) => c.fullName === 'Nina Tide'), 'nothing saved');
   });
 
   step('the dialog fits a phone screen without sideways scrolling', async () => {
     await page.setViewport({ width: 360, height: 780 });
-    const overflow = await page.$eval('.modal', (el) => el.scrollWidth - el.clientWidth);
+    const overflow = await page.$eval(dialog, (el) => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 1, `no sideways scroll (${overflow}px)`);
     await page.setViewport({ width: 1400, height: 1000 });
   });
 
-  step('picks a company without deals and links no deal', async () => {
-    await setValue(page, '.modal input[type=tel]', '+381 60 123 4567');
-    await setValue(page, '.modal input[type=email]', 'nina@tide.example.com');
-    const options = await page.$$eval('[data-testid=new-contact-company] option', (els) => els.map((el) => el.textContent));
-    assert.ok(options.includes('Tide d.o.o.') && options.includes('TEST-Kes d.o.o.'), options.join(' | '));
-    await page.select('[data-testid=new-contact-company]', tide.id);
-    await clickButton(page, 'Add contact');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+  step('a name and a company create it: incomplete, at a company without deals, on no deal, owned by its company owner', async () => {
+    await setValue(page, '[data-testid=new-contact-phone]', '+381 60 123 4567');
+    await setValue(page, '[data-testid=new-contact-email]', 'nina@tide.example.com');
+    assert.equal(await page.$eval('[data-testid=new-contact-owner]', (el) => el.dataset.value), me, 'Tide is yours, so the contact is too');
+    await click(page, '[data-testid=new-contact-create]');
+    await page.waitForFunction((d) => !document.querySelector(d), {}, dialog);
+    await toast(page, 'Contact created. It is incomplete until the required fields are in.');
     const saved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Nina Tide'));
     assert.equal(saved.companyId, tide.id);
     assert.equal(saved.phone, '+381 60 123 4567');
+    assert.equal(saved.ownerUserId, me);
     contactId = saved.id;
     const rows = await api(page, '/crm/deals');
     assert.ok(!rows.some((r) => r.deal.primaryContactId === contactId || r.contactIds.includes(contactId)), 'on no deal');
+  });
+
+  step('all four Required fields in: "Contact created."', async () => {
+    await createNew(page, 'contact');
+    await page.waitForSelector(dialog);
+    await page.type('[data-testid=new-contact-name]', 'Ivo Kes');
+    await pickCompany(page, kes.id);
+    await page.type('[data-testid=new-contact-job-title]', 'CFO');
+    await click(page, '[data-testid=new-contact-buyer-role]');
+    await click(page, '::-p-xpath(//*[@role="option"][normalize-space(.)="Signs off budget"])');
+    await click(page, '[data-testid=new-contact-create]');
+    await page.waitForFunction((d) => !document.querySelector(d), {}, dialog);
+    await toast(page, 'Contact created.');
+    assert.ok(!(await page.$eval('.toast', (el) => el.innerText)).includes('incomplete'));
+    const saved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Ivo Kes'));
+    assert.deepEqual([saved.jobTitle, saved.buyerRole, saved.companyId], ['CFO', 'Signs off budget', kes.id]);
+  });
+
+  step('the list: summary, Missing tag, count, sort, search and both empty states', async () => {
+    await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=contacts-table]');
+    // Busy Deals' qualified contact, Nina (no role) and Ivo.
+    assert.equal(await page.$eval('[data-testid=contacts-summary]', (el) => el.textContent), '3 contacts at 3 companies, 1 without a role in the decision');
+    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '3 of 3 contacts');
+    const names = () => page.$$eval('[data-testid=contact-row] td:first-child b', (els) => els.map((el) => el.textContent));
+    // By company, then name.
+    assert.deepEqual(await names(), ['Petar Nikolić', 'Ivo Kes', 'Nina Tide']);
+    const nina = await page.$$eval('[data-testid=contact-row]', (rows) => rows.find((r) => r.innerText.includes('Nina Tide')).innerText);
+    assert.match(nina, /Missing/);
+    // Her empty job title is a plain hyphen (Aleksandar, 29 Nov), and the primary button has no "+".
+    const ninaTitle = await page.$$eval('[data-testid=contact-row]', (rows) => rows.find((r) => r.innerText.includes('Nina Tide')).cells[1].textContent);
+    assert.equal(ninaTitle, '-');
+    assert.equal(await page.$eval('[data-testid=contacts-new]', (el) => el.textContent.trim()), 'New contact');
+    // Role in the decision sorts, empty last.
+    await click(page, '::-p-xpath(//th//button[starts-with(normalize-space(.), "Role in the decision")])');
+    assert.equal((await names()).at(-1), 'Nina Tide');
+    // The top bar search filters as you type; the count follows.
+    await page.type('[data-testid=list-search]', 'tide');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 1);
+    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '1 of 3 contacts');
+    await page.type('[data-testid=list-search]', ' nobody');
+    await page.waitForSelector('[data-testid=contacts-no-match]');
+    await click(page, '[data-testid=contacts-no-match] button');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 3);
+    assert.equal(await page.$eval('[data-testid=list-search]', (el) => el.value), '');
+  });
+
+  step('from an opportunity: its company is fixed, the contact joins it, and a custom field is saved', async () => {
+    await api(page, '/crm/custom-fields', { method: 'POST', body: JSON.stringify({ entity: 'contact', label: 'Department', type: 'text' }) });
+    const field = await eventually(async () => (await api(page, '/crm/custom-fields')).find((f) => f.entity === 'contact' && f.label === 'Department'));
+    await page.goto(`${BASE_URL}/deals/${busyDeal.id}`, { waitUntil: 'networkidle0' });
+    await createNew(page, 'contact');
+    await page.waitForSelector(dialog);
+    const company = await page.$eval('[data-testid=new-contact-company]', (el) => ({ value: el.value, disabled: el.disabled }));
+    assert.deepEqual(company, { value: busyCompanyId, disabled: true });
+    await page.type('[data-testid=new-contact-name]', 'Olga Opportunity');
+    await page.type('::-p-xpath(//*[@data-testid="new-contact-dialog"]//label[contains(., "Department")]//input)', 'Procurement');
+    await click(page, '[data-testid=new-contact-create]');
+    await page.waitForFunction((d) => !document.querySelector(d), {}, dialog);
+    const saved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Olga Opportunity'));
+    assert.equal(saved.companyId, busyCompanyId);
+    assert.equal(saved.customFields?.[field.id], 'Procurement');
+    const deal = (await api(page, '/crm/deals')).find((r) => r.deal.id === busyDeal.id);
+    assert.ok(deal.contactIds.includes(saved.id), 'on the opportunity it was added from');
   });
 
   step('the new contact shows no other deal, touch or history', async () => {

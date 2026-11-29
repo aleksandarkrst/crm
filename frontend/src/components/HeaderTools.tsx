@@ -14,8 +14,9 @@ export function HeaderCenter({ create = true }: { create?: boolean }) {
   const { pathname } = useLocation();
   // The Projects module searches its own records first (CD-229).
   const placeholder = currentModule(pathname, session.userId).id === 'projects' ? 'Search projects, tasks, opportunities' : 'Search opportunities, companies, contacts';
-  // On Companies the search filters the table as you type (CD-533); Ctrl K still opens the palette.
-  if (pathname === paths.companies)
+  // On Companies and Contacts the search filters the table as you type (CD-533, CD-537); Ctrl K still opens the palette.
+  const listNoun = pathname === paths.companies ? 'companies' : pathname === paths.contacts ? 'contacts' : null;
+  if (listNoun)
     return (
       <div className="header-center">
         <label className="search-trigger search-field">
@@ -27,8 +28,8 @@ export function HeaderCenter({ create = true }: { create?: boolean }) {
             type="search"
             className="search-input"
             data-testid="list-search"
-            aria-label="Search companies"
-            placeholder="Search companies"
+            aria-label={`Search ${listNoun}`}
+            placeholder={`Search ${listNoun}`}
             value={s.listSearch}
             onChange={(e) => set({ listSearch: e.target.value })}
           />

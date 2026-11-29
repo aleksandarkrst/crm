@@ -1137,7 +1137,9 @@ the store is the one place that talks to the backend.
   members share a name. The deal, company, contact and task lists also return the owner's name, so
   a deal whose owner left the workspace shows "<name> (former member)" and can still be filtered.
   The Contacts list and a contact's screen show the contact's own owner, not the owner of a deal
-  they are on. The API accepts an `ownerUserId` (deals,
+  they are on. A contact created without an owner gets its company's owner while that person is a
+  member, else whoever creates it (CD-537, `ContactsService.defaultOwner`); it can be changed per contact.
+  The API accepts an `ownerUserId` (deals,
   companies, contacts) only if that user is a member of the tenant, and returns 400 otherwise.
 - Updates: every PATCH body goes through `nonEmptyPatch` (`shared/validation/common.ts`), so an
   update with no fields gets 400 "Nothing to update" instead of reaching the database.
@@ -2687,6 +2689,17 @@ channel on any of the company's opportunities or a held meeting with it, never o
 future. New company (`modals/NewCompanyDialog.tsx`) asks for the name, PIB, matični broj and šifra
 delatnosti, and optionally the industry, ownership and a contact: an existing one moves to the new
 company, and "+ New contact" opens a stacked glass sheet whose contact is created with the company.
+
+**Contacts list (CD-537)**, the glass table of board C-Contacts (`screens/Contacts.tsx`, the `cl-*` table
+with `kl-*` additions): a summary line "N contacts at N companies, N without a role in the decision",
+pinned filters Company, Role in the decision and Owner (the contact's own owner) with the count "N of N
+contacts", the top bar search on this page (`matchesSearch`), and the default order by company, then name,
+contacts without a company last (`store/contactList.ts`, unit-tested in `test/contactList.test.ts`). A
+contact without a role shows an amber "Missing" tag (also the filter's option for no role). New contact
+(`modals/NewContactDialog.tsx`, from Contacts, the create menu, the palette and an opportunity) marks Full
+name, Company, Job title and Role in the decision as Required: only the name and the company are needed;
+the toast says whether the contact is complete. Empty values on the redesigned pages are a plain "-"
+(`EMPTY` / `orEmpty` in `store/selectors.ts`), and primary buttons carry no "+" (Aleksandar, 29 Nov).
 
 ### Pipeline entry and sale type (CD-360)
 

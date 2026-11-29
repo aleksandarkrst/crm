@@ -113,7 +113,7 @@ export function RecordHeader({
   ownerName?: string | null;
   onOwner?: (id: string) => void;
   onNewDeal: () => void;
-  /** Why "+ Opportunity" can't be used here (a lead, CD-360); the button is disabled with it as its hint. */
+  /** Why "New opportunity" can't be used here (a lead, CD-360); the button is disabled with it as its hint. */
   newDealBlocked?: string;
   onDelete?: () => void;
   deleteLabel: string;
@@ -154,7 +154,7 @@ export function RecordHeader({
             )}
           </label>
           <button type="button" className="btn btn-primary" data-testid="record-new-deal" disabled={!!newDealBlocked} title={newDealBlocked} onClick={onNewDeal}>
-            + Opportunity
+            New opportunity
           </button>
           {(onDelete || menuItems.length > 0) && (
             <>

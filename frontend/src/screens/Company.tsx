@@ -18,7 +18,7 @@ import { COMPANY_TABS, type CompanyTab, companyTasks, lastActivityKpi, lifetimeL
 import { MEETING_TYPES } from '../store/meetings';
 import { useCompanyProjects } from '../store/projects';
 import { BUYER_ROLES, COMPANY_SOURCES, INDUSTRIES, TEAM_SIZES } from '../store/seed';
-import { COMPANY_STATUS_LABELS, COMPANY_STATUS_RANK, companyPeople, companyReadiness, companyRecords, initialsOf, isoInZone, isoLabel, memberLabels, memberName, moneyTotal, pipelineBlocked, stageOf, timelineFor, todayIso, valueNum } from '../store/selectors';
+import { COMPANY_STATUS_LABELS, EMPTY, orEmpty, COMPANY_STATUS_RANK, companyPeople, companyReadiness, companyRecords, initialsOf, isoInZone, isoLabel, memberLabels, memberName, moneyTotal, pipelineBlocked, stageOf, timelineFor, todayIso, valueNum } from '../store/selectors';
 import { type CompanyFieldKey, useStore } from '../store/store';
 import { addDays, instantToZoned } from '../store/time';
 import { dueTag } from '../store/today';
@@ -182,7 +182,7 @@ export function Company() {
   const counts: Partial<Record<CompanyTab, string>> = { contacts: String(people.length), opportunities: String(rec.leads.length), meetings: meetings.length + (moreMeetings ? '+' : ''), tasks: String(taskStats.open), projects: String(projectCount), history: historyList.length + (changes.more ? '+' : '') };
 
   // The Opportunities tab.
-  const groups = opportunityGroups(rec.leads, { stageName: (l) => stageOf(s, l).name, ownerName: (l) => memberName(s, l.ownerId, l.owner), valueNum: (l) => valueNum(l.value), tz, dayLabel: (iso) => isoLabel(iso).replace(/^0/, '') });
+  const groups = opportunityGroups(rec.leads, { stageName: (l) => stageOf(s, l).name, ownerName: (l) => orEmpty(memberName(s, l.ownerId, l.owner)), valueNum: (l) => valueNum(l.value), tz, dayLabel: (iso) => isoLabel(iso).replace(/^0/, '') });
   const groupTotal = (g: { rows: { valueNum: number }[]; key: string }) => moneyTotal(s, rec.leads.filter((l) => l.outcome === g.key).map((l) => ({ currency: l.currency, amount: valueNum(l.value) })));
   const oppEmpty = opportunitiesEmpty(status, rec.name, missingTags.length);
 
@@ -322,7 +322,7 @@ export function Company() {
                   <span className={'gs-badge ' + STATUS_TAG_TONE[status]}>{statusTagText(status, manual)}</span>
                 </Row>
                 <Row label="Created" narrow>
-                  <span className="cp-text" data-testid="company-created">{created ? `${created}${creator ? `, by ${creator}` : ''}` : '—'}</span>
+                  <span className="cp-text" data-testid="company-created">{created ? `${created}${creator ? `, by ${creator}` : ''}` : EMPTY}</span>
                 </Row>
               </div>
               <div className="gs-glass cp-card" data-testid="company-address">
@@ -787,7 +787,7 @@ function TasksPanel({ companyName, tasks, line, today, leadId }: { companyName: 
               <button type="button" className={'cp-task-title' + (t.done ? ' done' : '')} onClick={() => openLead(t.leadId)}>
                 {t.title}
               </button>
-              <span className="cp-sub">{memberName(s, t.ownerId || null, t.ownerName)}</span>
+              <span className="cp-sub">{orEmpty(memberName(s, t.ownerId || null, t.ownerName))}</span>
             </span>
             <span className={'gs-badge ' + tone}>{tag.text}</span>
           </div>

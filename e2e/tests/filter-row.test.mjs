@@ -148,28 +148,31 @@ describe('filter row', () => {
     assert.equal(await page.$eval('.cl-sort.on', (el) => el.textContent), 'Company↓');
   });
 
-  step('Contacts: Buyer role and Email contains, then Email is empty; remembered after a reload', async () => {
+  step('Contacts: Role in the decision and Email contains, then Email is empty; remembered after a reload', async () => {
+    const rows = '[data-testid=contact-row]';
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
-    await waitRows(page, 2);
-    await addFilter(page, 'buyerRole');
+    await waitRows(page, 2, rows);
+    // Company, Role in the decision and Owner are pinned (CD-537); an older role is offered while a contact has it.
+    assert.deepEqual(await chips(page), ['company', 'buyerRole', 'owner']);
     await pickOption(page, 'buyerRole', 'Economic buyer');
     await closePopover(page);
     await addFilter(page, 'email');
     await typeText(page, 'email', 'acme');
     await closePopover(page);
     assert.equal(await chipText(page, 'email'), 'Email contains “acme”');
-    await waitRows(page, 1);
-    assert.match((await rowsText(page))[0], /Ana Acme/);
+    await waitRows(page, 1, rows);
+    assert.match((await rowsText(page, rows))[0], /Ana Acme/);
+    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '1 of 2 contacts');
     await page.reload({ waitUntil: 'networkidle0' });
-    await waitRows(page, 1);
-    assert.deepEqual(await chips(page), ['owner', 'buyerRole', 'email']);
+    await waitRows(page, 1, rows);
+    assert.deepEqual(await chips(page), ['company', 'buyerRole', 'owner', 'email']);
     // Is empty, with the buyer role unticked again: only the contact without an email.
     await setOp(page, 'email', 'isempty');
     await closePopover(page);
     await pickOption(page, 'buyerRole', 'Economic buyer');
     await closePopover(page);
-    await waitRows(page, 1);
-    assert.match((await rowsText(page))[0], /Bob Bolt/);
+    await waitRows(page, 1, rows);
+    assert.match((await rowsText(page, rows))[0], /Bob Bolt/);
   });
 
   step('Products: Billing frequency and Unit price together; each page keeps its own filters', async () => {
@@ -193,8 +196,8 @@ describe('filter row', () => {
     await waitRows(page, 2, rows);
     // Contacts still has its own.
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
-    await waitRows(page, 1);
-    assert.deepEqual(await chips(page), ['owner', 'buyerRole', 'email']);
+    await waitRows(page, 1, '[data-testid=contact-row]');
+    assert.deepEqual(await chips(page), ['company', 'buyerRole', 'owner', 'email']);
   });
 
   it('throws no uncaught errors in the page', () => {
