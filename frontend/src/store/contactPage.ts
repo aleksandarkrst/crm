@@ -1,5 +1,5 @@
 // The contact page (CD-538, board C-Contact laid out like the Company page): its tabs, the birthday
-// as day and month ("14.03."), the Meetings and Opportunities lines and the Last activity card.
+// as day and month ("14.03."), the Meetings and Opportunities lines and the Last contacted card.
 // Pure (no React, no store imports), so it is unit-tested with Node's runner (test/contactPage.test.ts).
 import { dayAgo } from './companyList.ts';
 
@@ -95,6 +95,7 @@ export interface Touch {
 export function lastContacted(touches: readonly Touch[], now: number, day: (at: string) => string, today: string): { value: string; sub: string } {
   const at = (t: Touch) => (t.at ? Date.parse(t.at) : now);
   const last = touches.filter((t) => at(t) <= now).sort((a, b) => at(b) - at(a))[0];
+  // "-" is EMPTY (store/selectors.ts), written out because this module imports nothing from the store.
   if (!last) return { value: '-', sub: 'No meeting or email yet' };
   const when = last.at ? dayAgo(day(last.at), today) : 'today';
   return { value: when.charAt(0).toUpperCase() + when.slice(1), sub: last.what };

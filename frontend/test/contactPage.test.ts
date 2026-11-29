@@ -76,7 +76,7 @@ describe('the lines under a company, meeting and opportunity', () => {
   });
 });
 
-describe('the contact history and Last activity', () => {
+describe('the contact history', () => {
   const change = (over: Record<string, unknown>) => ({ id: 'x', action: 'updated', field: 'email', oldValue: null, newValue: 'ana@acme.com', oldLabel: null, newLabel: null, label: null, actor: { id: 'u', name: 'Dora Details' }, changedAt: '2026-11-20T10:00:00Z', ...over }) as Parameters<typeof changeSentence>[0] & { id: string; changedAt: string };
 
   it('names contact fields and says the contact was created', () => {

@@ -104,11 +104,9 @@ export function NewContactDialog() {
       title="New contact"
       desc={
         <>
+          {/* Read aloud here (not aria-hidden), so the sentence makes sense to a screen reader. */}
           A name and a company are enough to create it. The fields marked
-          <span className="gs-req" aria-hidden="true">
-            *
-          </span>{' '}
-          make the contact complete, which helps the company become an opportunity.
+          <span className="gs-req">*</span> make the contact complete, which helps the company become an opportunity.
         </>
       }
       onClose={dismiss}

@@ -50,7 +50,6 @@ export function tickedToday(t: { done: boolean; doneAt?: string }, today: string
   return t.done && !!t.doneAt && instantToZoned(t.doneAt, tz).date === today;
 }
 
-
 /** Pultly suggests (the board's rule): meetings of the last seven days that were held and still have no minutes. */
 export function minutesSuggestion(count: number): string | null {
   if (count <= 0) return null;

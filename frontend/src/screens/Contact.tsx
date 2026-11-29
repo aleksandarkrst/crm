@@ -103,7 +103,8 @@ export function Contact() {
   const contacted = lastContacted(touches, Date.now(), dayOf, today);
   const kpis: Kpi[] = [
     { label: 'Open tasks', value: String(taskStats.open), sub: taskStats.kpiSub, red: taskStats.late > 0, testId: 'kpi-open-tasks' },
-    { label: 'Next meeting', value: nextMeeting.value, sub: nextMeeting.sub, testId: 'kpi-next-meeting' },
+    // An empty value is a plain "-" (Aleksandar, 29 Nov); nextMeetingKpi says "None" for the Company page.
+    { label: 'Next meeting', value: nextMeeting.value === 'None' ? EMPTY : nextMeeting.value, sub: nextMeeting.sub, testId: 'kpi-next-meeting' },
     { label: 'Last contacted', value: contacted.value, sub: contacted.sub, testId: 'kpi-last-contacted' },
   ];
   const projectCount = companyId ? (projects?.length ?? 0) : 0;
