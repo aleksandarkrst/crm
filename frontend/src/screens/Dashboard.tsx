@@ -9,11 +9,11 @@ import { VisitProgressCard } from '../components/VisitProgressCard';
 import { VISIT_PLANS_ENABLED } from '../lib/features';
 import { paths } from '../lib/paths';
 import { filterPeople, opportunityFields } from '../store/filterFields';
-import { allOpen, applyFilters, type FilterValue, isActive, markSeen, pruneList, valueText, withNewSubs } from '../store/filters';
+import { allOpen, applyFilters, type FilterValue, markSeen, pruneList, withNewSubs } from '../store/filters';
 import { initialsOf } from '../store/initials';
 import { conversionMetrics, daysLabel, MIN_MOVED_DEALS, TIME_BUCKETS } from '../store/metrics';
 import { bandShade, bandWidth, dayCount, daysSince, PIPELINE_KEY, pipelineFilters, type PipelineTarget, STALL_DAYS } from '../store/overview';
-import { APPROVAL_LABELS, EMPTY, orEmpty, approvalStatusOf, billedShare, bonusOf, bonusRule, closeIsoOf, curOf, currencySymbol, dealPayments, funnelOptions, memberName, moneyTotal, num, opportunityName, salesPeople, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, valueNum, valueTotal } from '../store/selectors';
+import { APPROVAL_LABELS, EMPTY, orEmpty, approvalStatusOf, billedShare, bonusOf, bonusRule, curOf, currencySymbol, dealPayments, funnelOptions, memberName, moneyTotal, num, opportunityName, salesPeople, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, valueNum, valueTotal } from '../store/selectors';
 import { useStore } from '../store/store';
 import { usePageFilters } from '../store/usePageFilters';
 import type { Drill, Lead, SegKey } from '../store/types';
@@ -65,13 +65,8 @@ export function Dashboard() {
   const inPipeline = pipeline ? s.leads.filter((l) => l.segment === pipeline) : s.leads;
   // "This quarter" is a fiscal one, and "today" is the workspace's (CD-73).
   const ctx = { today: todayIso(s.workspace.timezone), fiscalMonth: s.workspace.fiscalMonth };
-  const closeField = fields.find((x) => x.id === 'close')!;
-  const closeOn = isActive(closeField, filters.f.close);
   // Every card below works on these opportunities, so the filter chips (the closing date too) apply everywhere.
-  const beforeDates = applyFilters(inPipeline, fields, { ...filters, order: filters.order.filter((id) => id !== 'close') }, ctx);
-  const dashLeads = applyFilters(beforeDates, fields, filters, ctx);
-  const undatedHidden = closeOn ? beforeDates.filter((l) => !closeIsoOf(l)).length : 0;
-  const closeText = valueText(closeField, filters.f.close, { today: ctx.today });
+  const dashLeads = applyFilters(inPipeline, fields, filters, ctx);
   const owners = filters.f.owner?.vals ?? [];
   const drill = (kicker: string, title: string, leadIds: string[], extra?: Pick<Drill, 'amounts' | 'summary'>) => set({ drill: { kicker, title, leadIds, ...extra } });
   /** The Pipeline with Overview's filter (the funnel the cards show), and Status as the card says. */
@@ -156,17 +151,14 @@ export function Dashboard() {
   };
 
   const late = openLeads.filter((l) => l.lateDays > 0).sort((a, b) => b.lateDays - a.lateDays);
-  const countLine = `${plural(openLeads.length, 'open opportunity', 'open opportunities')} in view, ${closeOn ? 'closing ' + closeText.charAt(0).toLowerCase() + closeText.slice(1) : 'any closing date'}${undatedHidden ? `, ${undatedHidden} without a closing date hidden` : ''}`;
 
   return (
     <Screen title="Overview">
       <div className="ov" data-testid="overview">
         <div className="ov-fbar">
           <PipelineChip value={pipeline} onPick={pickPipeline} />
+          {/* No "N open opportunities in view" line next to the filters (Aleksandar, CD-538): the Open pipeline card counts them. */}
           <FilterRow fields={fields} value={filters} onChange={setFilters} people={filterPeople(s, me)} me={me} forceClear={pipeline !== null} />
-          <span className="ov-count" data-testid="overview-count">
-            {countLine}
-          </span>
         </div>
 
         {s.leads.length === 0 && (

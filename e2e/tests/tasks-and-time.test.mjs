@@ -151,8 +151,8 @@ describe('workspace currency, fiscal year and counters', () => {
     await page.reload({ waitUntil: 'networkidle0' });
     await pickFilterOption(page, 'close', 'quarter');
     await closePopover(page);
-    // Overview's count line (CD-531): the open opportunities in view.
-    await page.waitForFunction(() => document.querySelector('[data-testid=overview-count]')?.textContent.startsWith('1 open opportunity in view, closing this quarter'));
+    // The open opportunities in view: the Open pipeline card's line (no count line next to the filters since CD-538).
+    await page.waitForFunction(() => /(^|\D)1 open opportunity in the current filter/.test(document.querySelector('[data-testid=overview]')?.innerText ?? ''));
   });
 
   it('throws no uncaught errors in the page', () => {

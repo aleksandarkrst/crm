@@ -2185,7 +2185,6 @@ a.task-card-project:hover { color: var(--brand); }
 .ov { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .ov-fbar { position: relative; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ov-fbar .fr-row { display: contents; }
-.ov-count { margin-left: auto; font-size: 13.5px; color: var(--gs-text-2); }
 /* A list page's toolbar (Aleksandar, CD-538): the filters on the left, the page's buttons on the right of the
    same top row, centred on the chips (40 px high); while the chips wrap, the buttons stay on the first row. */
 .ov-fbar.top { flex-wrap: nowrap; align-items: flex-start; }
@@ -2299,7 +2298,6 @@ a.task-card-project:hover { color: var(--brand); }
 }
 @media (max-width: 560px) {
   .ov-kpis, .ov-minis { grid-template-columns: minmax(0, 1fr); }
-  .ov-count { margin-left: 0; flex-basis: 100%; }
   .ov-scrim { padding: 6px; }
   .ov-panel { padding: 18px; }
   .ov-row { padding: 12px 14px; }

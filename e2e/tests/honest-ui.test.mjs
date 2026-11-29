@@ -32,9 +32,9 @@ async function pickClose(page, preset) {
   await closePopover(page);
 }
 
-/** Overview's count line next to the filters (CD-531): the open opportunities in view. */
-const metaText = (page) => page.evaluate(() => document.querySelector('[data-testid=overview-count]')?.textContent ?? '');
-const metaIs = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('[data-testid=overview-count]')?.textContent ?? ''), {}, re.source);
+/** The open opportunities in view: the Open pipeline card's line (Overview has no count line next to its filters since CD-538). */
+const openNote = (page) => page.evaluate(() => /\d+ open opportunit(?:y|ies) in the current filter/.exec(document.querySelector('[data-testid=overview]')?.innerText ?? '')?.[0] ?? '');
+const openIs = (page, n) => page.waitForFunction((n) => new RegExp(`(^|\\D)${n} open opportunit(y|ies) in the current filter`).test(document.querySelector('[data-testid=overview]')?.innerText ?? ''), {}, n);
 
 describe('honest UI', () => {
   const browser = useBrowser();
@@ -75,24 +75,23 @@ describe('honest UI', () => {
     // The empty "Documents generated" card is gone (CD-531) rather than showing made-up counts.
     for (const fake of ['41%', 'Proposal → won', 'Days to proposal', 'Docs generated', 'Documents generated', 'Up from 24%', '57h saved', 'nudge sent automatically']) assert.ok(!body.includes(fake), `no "${fake}"`);
     assert.ok(body.includes('Conversion rates appear once at least 5 opportunities in view have moved between stages (0 so far)'), 'conversion empty state');
-    assert.match(body, /2 open opportunities in the current filter/);
-    assert.match(await metaText(page), /^2 open opportunities in view, any closing date$/);
+    assert.equal(await openNote(page), '2 open opportunities in the current filter');
+    // No count line next to the filters (Aleksandar, CD-538): the Open pipeline card counts them.
+    assert.equal(await page.$('[data-testid=overview-count]'), null);
   });
 
   step('the closing-date filter changes what Overview counts', async () => {
     await pickClose(page, 'next30');
-    await metaIs(page, /^1 open opportunity in view/);
-    assert.match(await metaText(page), /^1 open opportunity in view, closing next 30 days, 1 without a closing date hidden$/);
-    assert.match(await text(page), /1 open opportunity in the current filter/);
+    await openIs(page, 1);
+    assert.equal(await openNote(page), '1 open opportunity in the current filter');
 
     await pickClose(page, 'before');
-    await metaIs(page, /^0 open opportunities in view/);
-    assert.match(await text(page), /0 open opportunities in the current filter/);
+    await openIs(page, 0);
 
     await openChip(page, 'close');
     await click(page, '[data-testid=filter-clear-selection]');
     await closePopover(page);
-    await metaIs(page, /^2 open opportunities in view/);
+    await openIs(page, 2);
   });
 
   step('templates and funnels can be created, and nothing is made up', async () => {
