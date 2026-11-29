@@ -111,6 +111,10 @@ describe('contact dialog and contact page', () => {
     assert.deepEqual(await names(), ['Petar Nikolić', 'Ivo Kes', 'Nina Tide']);
     const nina = await page.$$eval('[data-testid=contact-row]', (rows) => rows.find((r) => r.innerText.includes('Nina Tide')).innerText);
     assert.match(nina, /Missing/);
+    // Her empty job title is a plain hyphen (Aleksandar, 29 Nov), and the primary button has no "+".
+    const ninaTitle = await page.$$eval('[data-testid=contact-row]', (rows) => rows.find((r) => r.innerText.includes('Nina Tide')).cells[1].textContent);
+    assert.equal(ninaTitle, '-');
+    assert.equal(await page.$eval('[data-testid=contacts-new]', (el) => el.textContent.trim()), 'New contact');
     // Role in the decision sorts, empty last.
     await click(page, '::-p-xpath(//th//button[starts-with(normalize-space(.), "Role in the decision")])');
     assert.equal((await names()).at(-1), 'Nina Tide');

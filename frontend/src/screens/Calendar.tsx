@@ -326,7 +326,7 @@ export function Calendar() {
             ))}
           </div>
           <button type="button" className="btn btn-primary" data-testid="cal-new" onClick={() => openDialog({ companyId: company || null, dealId: deal || null, contactId: contact || null, type: seed.type, organizerUserId: seed.organizerUserId })}>
-            + New meeting
+            New meeting
           </button>
         </div>
 

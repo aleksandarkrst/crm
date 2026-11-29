@@ -9,7 +9,7 @@ import { byCompanyThenName, compareColumn, contactSummary } from '../store/conta
 import { contactsCsv } from '../store/exportCsv';
 import { contactPageFields, filterPeople } from '../store/filterFields';
 import { applyFilters, clearAll } from '../store/filters';
-import { allPeople, companyIdOfPerson, companyOfPerson, initialsOf, memberName, todayIso } from '../store/selectors';
+import { allPeople, companyIdOfPerson, companyOfPerson, EMPTY, initialsOf, memberName, todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
 import { usePageFilters } from '../store/usePageFilters';
 
@@ -23,8 +23,8 @@ const COLUMNS: { key: Key; label: string }[] = [
   { key: 'phone', label: 'Phone' },
 ];
 
-/** A grey line for an empty cell (the board's "—"), read out as "None". */
-const None = () => <span className="cl-none" role="img" aria-label="None" />;
+/** A value the store marks as missing with "—" (a deal's primary contact without a title, say) is empty here. */
+const text = (v: string | undefined) => (v && v.trim() !== '—' ? v : '');
 
 /**
  * Contacts (CD-537, board C-Contacts): every contact across companies with their role in the
@@ -50,14 +50,14 @@ export function Contacts() {
         id: p.id,
         href: paths.contact(p.contactId ?? p.id),
         name: p.name,
-        email: p.email,
-        title: p.role,
+        email: text(p.email),
+        title: text(p.role),
         companyId,
         company: company && company !== '—' ? company : null,
         buyerRole: p.buyerRole ?? '',
         // The contact's own owner (from the contacts API), not the owner of a deal they are on.
         owner: p.ownerId ? memberName(s, p.ownerId, p.ownerName) : '',
-        phone: p.phone,
+        phone: text(p.phone),
       };
     })
     .filter((r) => matchesSearch(s.listSearch, [r.name, r.email, r.title, r.company, r.phone]));
@@ -79,7 +79,7 @@ export function Contacts() {
         </span>
         <span className="cl-actions">
           <button type="button" className="gs-btn primary cl-new" data-testid="contacts-new" onClick={newContact}>
-            + New contact
+            New contact
           </button>
           <DataActions type="contacts" count={rows.length} exportCsv={() => contactsCsv(s, rows.map((r) => ({ id: r.id, company: r.company ?? '', companyId: r.companyId })))} />
         </span>
@@ -96,7 +96,7 @@ export function Contacts() {
           <div className="cl-empty" data-testid="contacts-empty">
             <span>No contacts yet. Add the first one.</span>
             <button type="button" className="gs-btn primary" onClick={newContact}>
-              + New contact
+              New contact
             </button>
           </div>
         ) : rows.length === 0 ? (
@@ -139,14 +139,14 @@ export function Contacts() {
                         </span>
                       </Link>
                     </td>
-                    <td>{r.title || <None />}</td>
+                    <td>{r.title || EMPTY}</td>
                     <td>
                       {r.companyId && r.company ? (
                         <Link to={paths.company(r.companyId)} className="kl-company" data-testid="contact-row-company" onClick={(e) => e.stopPropagation()}>
                           {r.company}
                         </Link>
                       ) : (
-                        (r.company ?? <None />)
+                        (r.company ?? EMPTY)
                       )}
                     </td>
                     <td>
@@ -156,8 +156,8 @@ export function Contacts() {
                         </span>
                       )}
                     </td>
-                    <td className="kl-nw">{r.owner || <None />}</td>
-                    <td className="kl-nw kl-phone">{r.phone || <None />}</td>
+                    <td className="kl-nw">{r.owner || EMPTY}</td>
+                    <td className="kl-nw kl-phone">{r.phone || EMPTY}</td>
                   </tr>
                 ))}
               </tbody>

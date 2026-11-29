@@ -43,7 +43,7 @@ describe('first-run onboarding', () => {
     }
     // Contacts and Companies have the glass list's own empty line and button (CD-537, CD-533).
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
-    assert.match(await page.$eval('[data-testid=contacts-empty]', (el) => el.innerText), /No contacts yet\. Add the first one\.\s+\+ New contact/);
+    assert.match(await page.$eval('[data-testid=contacts-empty]', (el) => el.innerText), /No contacts yet\. Add the first one\.\s+New contact/);
     await page.goto(BASE_URL + '/companies', { waitUntil: 'networkidle0' });
     assert.match(await page.$eval('[data-testid=companies-empty]', (el) => el.innerText), /No companies yet\. Add the first one\.\s+Add company/);
     // The action works: "New product" from the empty state opens the dialog.
