@@ -11,7 +11,7 @@ import { CHANNEL_LABELS } from '../store/seed';
 import { leadById, opportunityName, stageOf, stagesFor } from '../store/selectors';
 import { useStore } from '../store/store';
 import { addDays, datesRange, dayRange, instantToZoned, todayIn } from '../store/time';
-import { APPROVAL_TASK_TITLE, dueTag, type DueTone, groupOf, leftText, minutesSuggestion, tickedToday, TODAY_GROUPS, type TodayGroup } from '../store/today';
+import { APPROVAL_TASK_TITLE, dueTag, type DueTone, groupOf, minutesSuggestion, tickedToday, TODAY_GROUPS, type TodayGroup } from '../store/today';
 import { usePageFilters } from '../store/usePageFilters';
 import { useMeetingList } from '../store/useMeetings';
 import { paths } from '../lib/paths';
@@ -30,7 +30,6 @@ interface TodayRow extends FilterTask {
   rank: string;
 }
 
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const whereOf = (l: Lead) => (l.title?.trim() ? `${opportunityName(l)}, ${l.company}` : l.company);
 
 /**
@@ -38,7 +37,8 @@ const whereOf = (l: Lead) => (l.title?.trim() ? `${opportunityName(l)}, ${l.comp
  * Late, Today and After the win hold the to-dos (from New task, minutes and approval requests) and
  * each open opportunity's next stage step; a ticked to-do stays struck through until the day ends,
  * also after a reload. "Today" is your own day: this device's time zone, else the workspace's.
- * Without the Salesperson filter (in + Filter) it shows your own to-dos and meetings.
+ * Without the Salesperson filter (in + Filter) it shows your own to-dos and meetings. No date line or
+ * "N to-dos in view" count (Aleksandar, CD-538 local check): Add task sits on the filters' row, top right.
  */
 export function Today() {
   const { s, set, toggleLeadTask, session } = useStore();
@@ -120,26 +120,16 @@ export function Today() {
   const fields = taskFields(s, allRows);
   const rows = applyFilters(allRows, fields, saved, { today, fiscalMonth: s.workspace.fiscalMonth });
   const groups = TODAY_GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id).sort((a, b) => a.rank.localeCompare(b.rank)) })).filter((g) => g.rows.length > 0);
-  const open = rows.filter((r) => !r.done).length;
   const noMatch = allRows.length > 0 && rows.length === 0;
-  const dateText = new Date(Date.parse(today + 'T12:00:00Z')).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/^(\w+) /, '$1, ');
 
   return (
     <Screen title="Today">
       <div className="td" data-testid="today">
-        <div className="td-head">
-          <span className="td-summary" data-testid="today-summary">
-            {dateText}, {leftText(open)}
-          </span>
+        <div className="ov-fbar top">
+          <FilterRow fields={fields} value={saved} onChange={setFilters} people={filterPeople(s, me)} me={me} />
           <button type="button" className="gs-btn primary td-new" data-testid="today-new-todo" onClick={() => set({ taskOpen: true, taskEditId: null, taskQuick: true })}>
             Add task
           </button>
-        </div>
-        <div className="ov-fbar">
-          <FilterRow fields={fields} value={saved} onChange={setFilters} people={filterPeople(s, me)} me={me} />
-          <span className="ov-count" data-testid="today-count">
-            {plural(rows.length, 'to-do')} in view
-          </span>
         </div>
 
         {s.leads.length === 0 ? (

@@ -5,7 +5,7 @@ import { FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { matchesSearch } from '../store/companyList';
-import { byCompanyThenName, compareColumn, contactSummary } from '../store/contactList';
+import { byCompanyThenName, compareColumn } from '../store/contactList';
 import { contactsCsv } from '../store/exportCsv';
 import { contactPageFields, filterPeople } from '../store/filterFields';
 import { applyFilters, clearAll } from '../store/filters';
@@ -32,6 +32,8 @@ const text = (v: string | undefined) => (v && v.trim() !== '—' ? v : '');
  * Company, Role in the decision and Owner (the contact's own owner, which starts as its company's
  * owner); "+ Filter" adds any other. The top bar search filters the table as you type. By default the
  * rows are by company, then name, contacts without a company last; a header sorts by its column.
+ * No summary line or "N of M contacts" count (Aleksandar, CD-538 local check): New contact and ⋯ sit
+ * on the filters' row, top right.
  */
 export function Contacts() {
   const { s, set, openContact, session } = useStore();
@@ -69,25 +71,16 @@ export function Contacts() {
     set({ listSearch: '' });
   };
   const newContact = () => set({ contactOpen: true, contactDealId: '', contactCompanyId: null });
-  const summary = contactSummary(all.map((p) => ({ companyId: companyIdOfPerson(s, p), buyerRole: p.buyerRole })));
 
   return (
     <Screen title="Contacts">
-      <div className="kl-head">
-        <span className="kl-summary" data-testid="contacts-summary">
-          {summary}
-        </span>
+      <div className="ov-fbar top cl-bar">
+        <FilterRow fields={fields} value={filters} onChange={setFilters} people={filterPeople(s, session.userId)} me={session.userId} />
         <span className="cl-actions">
           <button type="button" className="gs-btn primary cl-new" data-testid="contacts-new" onClick={newContact}>
             New contact
           </button>
           <DataActions type="contacts" count={rows.length} exportCsv={() => contactsCsv(s, rows.map((r) => ({ id: r.id, company: r.company ?? '', companyId: r.companyId })))} />
-        </span>
-      </div>
-      <div className="ov-fbar cl-bar">
-        <FilterRow fields={fields} value={filters} onChange={setFilters} people={filterPeople(s, session.userId)} me={session.userId} />
-        <span className="kl-count" data-testid="contacts-count">
-          {rows.length} of {all.length} contacts
         </span>
       </div>
 

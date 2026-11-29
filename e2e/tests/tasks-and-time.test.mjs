@@ -85,17 +85,16 @@ describe('tasks: overdue, editing and channels', () => {
     assert.equal(await page.$('[data-testid="nav-badge"]'), null, 'no overdue badge any more');
   });
 
-  step('ticking it on Today strikes it through, counts it, can be undone, and stays after a reload (CD-532)', async () => {
+  // Today has no "N to-dos left" line or "N to-dos in view" count any more (Aleksandar, CD-538 local check).
+  step('ticking it on Today strikes it through, can be undone, and stays after a reload (CD-532)', async () => {
     const box = `[role=checkbox][aria-label="Chase the countersigned NDA"]`;
-    const left = () => page.$eval('[data-testid=today-summary]', (el) => el.innerText);
-    const before = await left();
+    assert.equal(await page.$('[data-testid=today-summary]'), null);
+    assert.equal(await page.$('[data-testid=today-count]'), null);
     await waitForToastToClear(page).catch(() => {});
     await page.click(box);
     await page.waitForSelector(`${box}[aria-checked=true]`);
-    assert.notEqual(await left(), before, 'the summary counts open to-dos only');
     await page.click('[data-testid=toast-action]');
     await page.waitForSelector(`${box}[aria-checked=false]`);
-    assert.equal(await left(), before);
     await page.click(box);
     await eventually(async () => (await api(page, '/crm/deal-tasks')).find((x) => x.id === task.id)?.done);
     await page.reload({ waitUntil: 'networkidle0' });

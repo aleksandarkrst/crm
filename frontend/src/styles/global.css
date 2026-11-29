@@ -2186,6 +2186,16 @@ a.task-card-project:hover { color: var(--brand); }
 .ov-fbar { position: relative; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ov-fbar .fr-row { display: contents; }
 .ov-count { margin-left: auto; font-size: 13.5px; color: var(--gs-text-2); }
+/* Filters with the page's buttons on one row, top-aligned: the buttons stay top right while the chips wrap (Aleksandar, CD-538). */
+.ov-fbar.top { flex-wrap: nowrap; align-items: flex-start; }
+.ov-fbar.top .fr-row { display: flex; flex: 1 1 auto; }
+.ov-fbar.top > .cl-actions, .ov-fbar.top > .td-new { flex: none; }
+@media (max-width: 700px) {
+  /* Phones: the buttons on their own line at the right, the chips (scrolling sideways) under them. */
+  .ov-fbar.top { flex-wrap: wrap; }
+  .ov-fbar.top > .cl-actions, .ov-fbar.top > .td-new { order: -1; margin-left: auto; }
+  .ov-fbar.top .fr-row { flex-basis: 100%; }
+}
 .ov-sub { font-size: 12.5px; line-height: 18px; color: var(--gs-text-2); }
 .ov-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .ov-kpi-hint { margin: -6px 0 0 4px; font-size: 12.5px; }
@@ -2299,8 +2309,6 @@ a.task-card-project:hover { color: var(--brand); }
 
 /* ------------------------------------------------------------------ Today (CD-532, board C-Today) */
 .td { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.td-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.td-summary { margin-right: auto; font-size: 14px; color: var(--gs-text-2); }
 .td-new { height: 36px; padding: 0 16px; }
 .td-cols { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
 .td-main { flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -2480,11 +2488,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 @media (max-width: 560px) {
   .cl-actions { margin-left: 0; flex-basis: 100%; justify-content: flex-end; }
 }
-/* Contacts (CD-537, board C-Contacts): the summary line over the filter bar, the count at its right end. */
-.kl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
-.kl-summary { margin-right: auto; font-size: 14px; line-height: 18px; color: var(--gs-text-2); }
-.kl-head .cl-actions { margin-left: 0; }
-.kl-count { margin-left: auto; font-size: 13.5px; color: var(--gs-text-2); white-space: nowrap; }
+/* Contacts (CD-537, board C-Contacts): the table cells. New contact and its menu are on the filter bar (.ov-fbar.top, CD-538). */
 .gs a.kl-company, .kl-company { color: var(--gs-ink); }
 .gs a.kl-company:hover, .kl-company:hover { color: var(--gs-green); text-decoration: underline; }
 .kl-nw { white-space: nowrap; }
@@ -2492,9 +2496,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 /* New contact: a required field whose dropdown is empty after a refused try. */
 .kn-bad .gs-ddb { box-shadow: inset 0 0 0 1.5px var(--gs-danger); background: var(--gs-danger-field); }
 .kn-row { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-@media (max-width: 560px) {
-  .kl-head .cl-actions { flex-basis: auto; }
-}
 /* The 28 Nov boards (C-Company, C-Company-Client): five KPIs over tabs. */
 .cp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .cp-kpi { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 14px 18px; border-radius: 18px; }

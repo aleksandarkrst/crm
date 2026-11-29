@@ -107,12 +107,14 @@ describe('contact dialog and contact page', () => {
     assert.deepEqual([saved.jobTitle, saved.buyerRole, saved.companyId], ['CFO', 'Signs off budget', kes.id]);
   });
 
-  step('the list: summary, Missing tag, count, sort, search and both empty states', async () => {
+  step('the list: Missing tag, sort, search and both empty states, with no summary line or count', async () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=contacts-table]');
+    // No summary line and no "N of M contacts" (Aleksandar, CD-538 local check).
+    assert.equal(await page.$('[data-testid=contacts-summary]'), null);
+    assert.equal(await page.$('[data-testid=contacts-count]'), null);
     // Busy Deals' qualified contact, Nina (no role) and Ivo.
-    assert.equal(await page.$eval('[data-testid=contacts-summary]', (el) => el.textContent), '3 contacts at 3 companies, 1 without a role in the decision');
-    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '3 of 3 contacts');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 3);
     const names = () => page.$$eval('[data-testid=contact-row] td:first-child b', (els) => els.map((el) => el.textContent));
     // By company, then name.
     assert.deepEqual(await names(), ['Petar Nikolić', 'Ivo Kes', 'Nina Tide']);
@@ -125,10 +127,9 @@ describe('contact dialog and contact page', () => {
     // Role in the decision sorts, empty last.
     await click(page, '::-p-xpath(//th//button[starts-with(normalize-space(.), "Role in the decision")])');
     assert.equal((await names()).at(-1), 'Nina Tide');
-    // The top bar search filters as you type; the count follows.
+    // The top bar search filters as you type.
     await page.type('[data-testid=list-search]', 'tide');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 1);
-    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '1 of 3 contacts');
     await page.type('[data-testid=list-search]', ' nobody');
     await page.waitForSelector('[data-testid=contacts-no-match]');
     await click(page, '[data-testid=contacts-no-match] button');

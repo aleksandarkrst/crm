@@ -162,7 +162,6 @@ describe('filter row', () => {
     assert.equal(await chipText(page, 'email'), 'Email contains “acme”');
     await waitRows(page, 1, rows);
     assert.match((await rowsText(page, rows))[0], /Ana Acme/);
-    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '1 of 2 contacts');
     await page.reload({ waitUntil: 'networkidle0' });
     await waitRows(page, 1, rows);
     assert.deepEqual(await chips(page), ['company', 'buyerRole', 'owner', 'email']);
