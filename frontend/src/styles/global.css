@@ -2489,8 +2489,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .gs a.kl-company:hover, .kl-company:hover { color: var(--gs-green); text-decoration: underline; }
 .kl-nw { white-space: nowrap; }
 .kl-phone { font-size: 13.5px; color: var(--gs-text-2); }
-/* New contact: the amber Required next to a label. */
-.kn-req { color: var(--gs-amber); font-weight: 600; }
+/* New contact: a required field whose dropdown is empty after a refused try. */
 .kn-bad .gs-ddb { box-shadow: inset 0 0 0 1.5px var(--gs-danger); background: var(--gs-danger-field); }
 .kn-row { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 @media (max-width: 560px) {

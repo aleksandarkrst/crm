@@ -1,6 +1,6 @@
 // New contact and the contact page (CD-464, the glass dialog of CD-537): the dialog lists every company
 // (also those without deals) and searches them, needs only a name and a company, says after a refused
-// try which Required fields are empty, checks the phone and email, links no deal of its own accord and
+// try which required fields (a red asterisk, as on New company: CD-538) are empty, checks the phone and email, links no deal of its own accord and
 // gives the contact its company's owner; the toast says whether the contact is complete. The contact
 // page checks the phone and moves the contact to a company that has no deals.
 import assert from 'node:assert/strict';
@@ -40,11 +40,15 @@ describe('contact dialog and contact page', () => {
     busyDeal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Busy deal', funnelId: funnels[0].id, companyId: otherId }) });
   });
 
-  step('an empty try marks the four Required fields; a bad phone or email is refused; nothing is saved', async () => {
+  step('an empty try marks the four required fields; a bad phone or email is refused; nothing is saved', async () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await createNew(page, 'contact');
     await page.waitForSelector(dialog);
-    assert.match(await page.$eval(dialog, (el) => el.innerText), /Fields marked Required make the contact complete/);
+    assert.match(await page.$eval(dialog, (el) => el.innerText), /The fields marked \* make the contact complete/);
+    // The required fields carry the New company dialog's red asterisk (CD-538), not an amber "Required".
+    const marked = await page.$$eval(`${dialog} .gs-label`, (els) => els.filter((el) => el.querySelector(':scope > span > .gs-req')).map((el) => el.firstElementChild.firstChild.textContent.trim()));
+    assert.deepEqual(marked, ['Full name', 'Company', 'Job title', 'Role in the decision']);
+    assert.equal(await page.$(`${dialog} .kn-req`), null, 'no amber Required word');
     await click(page, '[data-testid=new-contact-create]');
     await page.waitForFunction((d) => document.querySelectorAll(`${d} [data-testid=field-error]`).length === 4, {}, dialog);
     assert.deepEqual(await hints(page), [
@@ -87,7 +91,7 @@ describe('contact dialog and contact page', () => {
     assert.ok(!rows.some((r) => r.deal.primaryContactId === contactId || r.contactIds.includes(contactId)), 'on no deal');
   });
 
-  step('all four Required fields in: "Contact created."', async () => {
+  step('all four required fields in: "Contact created."', async () => {
     await createNew(page, 'contact');
     await page.waitForSelector(dialog);
     await page.type('[data-testid=new-contact-name]', 'Ivo Kes');
