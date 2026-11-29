@@ -30,7 +30,6 @@ describe('first-run onboarding', () => {
   step('each main screen has an empty state with the action that fills it', async () => {
     const screens = [
       ['/pipeline', 'No opportunities yet', 'New opportunity'],
-      ['/contacts', 'No contacts yet', 'New contact'],
       ['/products', 'No products or services yet', 'New product'],
       ['/today', 'Nothing to do yet', 'New opportunity'],
       ['/overview', 'Nothing to measure yet', 'New opportunity'],
@@ -42,7 +41,9 @@ describe('first-run onboarding', () => {
       const hasAction = await page.$$eval('[data-testid=empty-state] button', (bs, action) => bs.some((b) => b.textContent.trim() === action), action);
       assert.ok(hasAction, `${path}: ${action}`);
     }
-    // Companies has the glass list's own empty line and button (CD-533).
+    // Contacts and Companies have the glass list's own empty line and button (CD-537, CD-533).
+    await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
+    assert.match(await page.$eval('[data-testid=contacts-empty]', (el) => el.innerText), /No contacts yet\. Add the first one\.\s+\+ New contact/);
     await page.goto(BASE_URL + '/companies', { waitUntil: 'networkidle0' });
     assert.match(await page.$eval('[data-testid=companies-empty]', (el) => el.innerText), /No companies yet\. Add the first one\.\s+Add company/);
     // The action works: "New product" from the empty state opens the dialog.

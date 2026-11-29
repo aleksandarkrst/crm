@@ -1898,8 +1898,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       /**
        * New contact at the company of the chosen lead, linked to that lead; or at `companyId` with no
        * deal. Returns its id (the meeting dialog adds it as a participant, CD-131), or null if not saved.
+       * `toast` replaces the "… added" toast (New contact says whether the contact is complete, CD-537).
        */
-      createContact: async (draft: NewContactDraft, leadId: string | undefined, customFields?: CustomFieldPatch, companyId?: string): Promise<string | null> => {
+      createContact: async (draft: NewContactDraft, leadId: string | undefined, customFields?: CustomFieldPatch, companyId?: string, toast?: string): Promise<string | null> => {
         const lead = companyId ? undefined : leadById(cur(), leadId);
         try {
           const c = await crmApi.createContact({
@@ -1910,7 +1911,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
             linkedin: draft.linkedin,
             buyerRole: draft.buyerRole || null,
             notes: draft.notes,
-            // The dialog's owner; without one the API makes whoever creates it the owner.
+            // The dialog's owner; without one the API gives it its company's owner, else whoever creates it (CD-537).
             ...(draft.ownerId ? { ownerUserId: draft.ownerId } : {}),
             companyId: companyId ?? lead?.companyId ?? null,
             ...(customFields ? { customFields } : {}),
@@ -1920,7 +1921,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           const company = companyId ? companyRecords(cur()).find((x) => x.id === companyId)?.name : undefined;
           await reload();
           set({ contactOpen: false, contactCompanyId: null, contactDealId: '', newContact: EMPTY_CONTACT });
-          flash(draft.name + ' added' + (company ? ' to ' + company : lead ? ' to ' + lead.company : ''));
+          flash(toast ?? draft.name + ' added' + (company ? ' to ' + company : lead ? ' to ' + lead.company : ''));
           return c.id;
         } catch (err) {
           flash('Not saved: ' + errText(err));

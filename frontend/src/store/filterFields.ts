@@ -11,8 +11,8 @@ import { allPeople, APPROVAL_LABELS, type ApprovalStatus, approvalStatusOf, COMP
 import { instantToZoned } from './time';
 import type { CatalogItem, Lead, Person, SegKey, State } from './types';
 
-/** Shown (and filtered on) for a contact with no role in the decision yet (CD-361). */
-export const NO_ROLE = 'No role yet';
+/** Filtered on for a contact with no role in the decision yet (CD-361); "Missing", as the Contacts list tags it (CD-537). */
+export const NO_ROLE = 'Missing';
 
 /** Options from the known values first, then any other value records have, A–Z. */
 function optionsOf(known: readonly string[], seen: Iterable<string | null | undefined>): FilterOption[] {
@@ -200,14 +200,21 @@ export function companyPageFields(s: State): FilterField<CompanyRecord>[] {
   ];
 }
 
-/** Contacts: every contact field, and their company. */
+/**
+ * Contacts: every contact field, and their company. Company, Role in the decision and Owner are the
+ * pinned chips (CD-537), in that order; Owner is the contact's own owner, which starts as its
+ * company's owner and can be changed per contact (Aleksandar, 29 Nov).
+ */
 export function contactPageFields(s: State): FilterField<Person>[] {
   const records = companyRecords(s);
   const labels = companyLabels(records);
+  const own = contactFields(s, (p: Person) => p, { group: 'Contact', prefix: '', own: true }).map((f) => (f.id === 'role' ? { ...f, label: 'Job title' } : f));
+  const role: FilterField<Person> = { ...own.find((f) => f.id === 'buyerRole')!, label: 'Role in the decision', pinned: true };
   return [
-    { id: 'owner', label: 'Salesperson', group: 'Contact', kind: 'person', pinned: true, get: (p) => p.ownerId },
-    ...contactFields(s, (p: Person) => p, { group: 'Contact', prefix: '', own: true }),
-    { id: 'company', label: 'Company', group: 'Company', kind: 'list', icon: 'company', options: records.map((c) => ({ id: c.id, name: labels.get(c.id) ?? c.name })).sort((a, b) => a.name.localeCompare(b.name)), get: (p) => companyIdOfPerson(s, p) },
+    { id: 'company', label: 'Company', group: 'Company', kind: 'list', icon: 'company', pinned: true, options: records.map((c) => ({ id: c.id, name: labels.get(c.id) ?? c.name })).sort((a, b) => a.name.localeCompare(b.name)), get: (p) => companyIdOfPerson(s, p) },
+    role,
+    { id: 'owner', label: 'Owner', group: 'Contact', kind: 'person', pinned: true, get: (p) => p.ownerId },
+    ...own.filter((f) => f.id !== 'buyerRole'),
   ];
 }
 
