@@ -127,9 +127,11 @@ export function Today() {
       <div className="td" data-testid="today">
         <div className="ov-fbar top">
           <FilterRow fields={fields} value={saved} onChange={setFilters} people={filterPeople(s, me)} me={me} />
-          <button type="button" className="gs-btn primary td-new" data-testid="today-new-todo" onClick={() => set({ taskOpen: true, taskEditId: null, taskQuick: true })}>
-            Add task
-          </button>
+          <span className="cl-actions">
+            <button type="button" className="gs-btn primary td-new" data-testid="today-new-todo" onClick={() => set({ taskOpen: true, taskEditId: null, taskQuick: true })}>
+              Add task
+            </button>
+          </span>
         </div>
 
         {s.leads.length === 0 ? (

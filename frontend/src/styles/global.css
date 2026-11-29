@@ -2186,14 +2186,15 @@ a.task-card-project:hover { color: var(--brand); }
 .ov-fbar { position: relative; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ov-fbar .fr-row { display: contents; }
 .ov-count { margin-left: auto; font-size: 13.5px; color: var(--gs-text-2); }
-/* Filters with the page's buttons on one row, top-aligned: the buttons stay top right while the chips wrap (Aleksandar, CD-538). */
+/* A list page's toolbar (Aleksandar, CD-538): the filters on the left, the page's buttons on the right of the
+   same top row, centred on the chips (40 px high); while the chips wrap, the buttons stay on the first row. */
 .ov-fbar.top { flex-wrap: nowrap; align-items: flex-start; }
 .ov-fbar.top .fr-row { display: flex; flex: 1 1 auto; }
-.ov-fbar.top > .cl-actions, .ov-fbar.top > .td-new { flex: none; }
+.ov-fbar.top > .cl-actions { flex: none; min-height: 40px; }
 @media (max-width: 700px) {
   /* Phones: the buttons on their own line at the right, the chips (scrolling sideways) under them. */
   .ov-fbar.top { flex-wrap: wrap; }
-  .ov-fbar.top > .cl-actions, .ov-fbar.top > .td-new { order: -1; margin-left: auto; }
+  .ov-fbar.top > .cl-actions { order: -1; margin-left: auto; }
   .ov-fbar.top .fr-row { flex-basis: 100%; }
 }
 .ov-sub { font-size: 12.5px; line-height: 18px; color: var(--gs-text-2); }

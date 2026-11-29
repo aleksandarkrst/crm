@@ -70,7 +70,7 @@ describe('contact details and personal details', () => {
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
     // The glass page (CD-538): three KPIs, the tabs in the board's order with Details open.
     await page.waitForSelector('[data-testid=contact-personal]');
-    assert.deepEqual(await page.$$eval('[data-testid=contact-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Open tasks', 'Next meeting', 'Last activity']);
+    assert.deepEqual(await page.$$eval('[data-testid=contact-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Open tasks', 'Next meeting', 'Last contacted']);
     assert.deepEqual(
       await page.$$eval('[role=tablist] [role=tab]', (els) => els.map((el) => el.firstChild.textContent)),
       ['Details', 'Company', 'Opportunities', 'Meetings', 'Tasks', 'Projects', 'History'],

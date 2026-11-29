@@ -215,6 +215,20 @@ describe('company and contact pages', () => {
     assert.ok(await eventually(async () => (await api(page, '/crm/contacts/' + contact.id)).jobTitle === 'Chief Operating Officer'), 'job title saved');
   });
 
+  // Last contacted (Aleksandar, CD-538): emails and held meetings count, a call or a field change doesn't.
+  step('Last contacted counts an email on her opportunity, not a call; "-" before', async () => {
+    const card = () => page.$eval('[data-testid=kpi-last-contacted]', (el) => el.innerText.replace(/\s+/g, ' ').trim());
+    assert.match(await card(), /^LAST CONTACTED - No meeting or email yet$/i, 'her job title changed: not a contact');
+    await api(page, `/crm/deals/${deal.id}/activities`, { method: 'POST', body: JSON.stringify({ channel: 'PH', title: 'Call', detail: 'Went through the offer' }) });
+    await page.reload({ waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=kpi-last-contacted]');
+    assert.match(await card(), /No meeting or email yet/, 'a call does not count');
+    await api(page, `/crm/deals/${deal.id}/activities`, { method: 'POST', body: JSON.stringify({ channel: 'EM', title: 'Email', detail: 'Sent the offer' }) });
+    await page.reload({ waitUntil: 'networkidle0' });
+    await page.waitForFunction(() => /Email · Umbrella rollout/.test(document.querySelector('[data-testid=kpi-last-contacted]')?.innerText ?? ''));
+    assert.match(await card(), /^LAST CONTACTED Today Email · Umbrella rollout$/i);
+  });
+
   step('Schedule a meeting opens the new meeting with the contact as a guest (CD-538)', async () => {
     await click(page, '[data-testid=contact-schedule-meeting]');
     await page.waitForFunction(() => document.querySelector('[data-testid=meeting-guests-list]')?.innerText.includes('Alice Abernathy'));

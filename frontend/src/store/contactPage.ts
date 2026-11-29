@@ -78,14 +78,24 @@ export function opportunityLine(outcome: 'open' | 'won' | 'lost', stage: string,
 /** Open first, then won, then lost; the list keeps its order inside each. */
 export const byOutcome = <T extends { outcome: 'open' | 'won' | 'lost' }>(rows: readonly T[]): T[] => (['open', 'won', 'lost'] as const).flatMap((o) => rows.filter((r) => r.outcome === o));
 
+/** A time someone was in touch with the contact: a held meeting they were a guest at, or an email. */
+export interface Touch {
+  /** ISO time; undefined for an email logged a moment ago (it has no time yet): now. */
+  at: string | undefined;
+  /** "Meeting · Kickoff at Umbrella", "Email · Umbrella rollout". */
+  what: string;
+}
+
 /**
- * The Last activity card: the newest row of the contact's history (an activity on their
- * opportunities or a change to the contact), its day and what it was ("Call", "Email changed").
- * Rows just made, without a time yet, are today's.
+ * The Last contacted card (Aleksandar, CD-538 local check: "It should count emails and meetings"):
+ * the newest held meeting where the contact was a guest, or email logged on one of their
+ * opportunities; calls, LinkedIn and WhatsApp don't count. Its day ("3 days ago") and what it was;
+ * "-" when there is none. A touch dated after `now` (a planned email) doesn't count.
  */
-export function contactLastActivity(rows: readonly { at: string; short: string }[], day: (at: string) => string, today: string): { value: string; sub: string } {
-  const last = rows[0];
-  if (!last) return { value: 'None', sub: 'Nothing yet' };
-  const when = !last.at || last.at === '9' ? 'today' : dayAgo(day(last.at), today);
-  return { value: when.charAt(0).toUpperCase() + when.slice(1), sub: last.short };
+export function lastContacted(touches: readonly Touch[], now: number, day: (at: string) => string, today: string): { value: string; sub: string } {
+  const at = (t: Touch) => (t.at ? Date.parse(t.at) : now);
+  const last = touches.filter((t) => at(t) <= now).sort((a, b) => at(b) - at(a))[0];
+  if (!last) return { value: '-', sub: 'No meeting or email yet' };
+  const when = last.at ? dayAgo(day(last.at), today) : 'today';
+  return { value: when.charAt(0).toUpperCase() + when.slice(1), sub: last.what };
 }

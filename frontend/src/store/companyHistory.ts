@@ -15,8 +15,6 @@ export interface HistoryRow {
   /** Who did it; null for the system. */
   actor: string | null;
   text: string;
-  /** A few words for the Last activity card: "Call", "Email changed", "Contact created". */
-  short: string;
 }
 
 /** Whose history it is: the field names and the "created" sentence differ. */
@@ -99,23 +97,14 @@ export function activitySentence(a: Pick<LogEntry, 'title' | 'detail'>): string 
   return detail ? `${title}: ${detail}` : title;
 }
 
-/** A change in a few words, for the Last activity card: "Email changed", "Contact created". */
-function changeShort(e: Pick<ApiHistoryEntry, 'action' | 'field'>, kind: HistoryKind): string {
-  if (e.action === 'created') return kind === 'company' ? 'Company created' : 'Contact created';
-  if (kind === 'company' && e.field === 'contact') return 'Contacts changed';
-  if (kind === 'company' && e.field === 'contactRole') return 'Role in the decision changed';
-  const field = e.field ?? '';
-  return `${LABELS[kind][field] ?? field} changed`;
-}
-
 /** Field changes and activity merged, newest first; entries just made (no time) on top. */
 export function historyRows(changes: Pick<ApiHistoryEntry, 'id' | 'action' | 'field' | 'oldValue' | 'newValue' | 'oldLabel' | 'newLabel' | 'label' | 'actor' | 'changedAt'>[], activity: LogEntry[], kind: HistoryKind = 'company'): HistoryRow[] {
   const rows: HistoryRow[] = [];
   for (const e of changes) {
     const text = changeSentence(e, kind);
-    if (text) rows.push({ key: 'c' + e.id, at: e.changedAt, actor: e.actor?.name ?? null, text, short: changeShort(e, kind) });
+    if (text) rows.push({ key: 'c' + e.id, at: e.changedAt, actor: e.actor?.name ?? null, text });
   }
-  activity.forEach((a, i) => rows.push({ key: 'a' + i + (a.at ?? ''), at: a.at ?? '9', actor: a.actor, text: activitySentence(a), short: a.title.replace(/ · /g, ', ') }));
+  activity.forEach((a, i) => rows.push({ key: 'a' + i + (a.at ?? ''), at: a.at ?? '9', actor: a.actor, text: activitySentence(a) }));
   return rows.sort((a, b) => b.at.localeCompare(a.at));
 }
 

@@ -13,11 +13,11 @@ import { Confirm, Dropdown, type Opt, RowMenu, useEscape } from './settings/part
 import { historyRows } from '../store/companyHistory';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
 import { companyTasks, longDate, nextMeetingKpi, taskSummary } from '../store/companyTabs';
-import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, type ContactTab, contactLastActivity, meetingLine, opportunityLine } from '../store/contactPage';
+import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, type ContactTab, lastContacted, meetingLine, opportunityLine } from '../store/contactPage';
 import { useCompanyProjects } from '../store/projects';
 import { fold, foldIncludes } from '../store/search';
 import { BUYER_ROLES, COMPANY_SOURCES } from '../store/seed';
-import { allPeople, companyIdOfPerson, companyLabels, companyRecords, contactsForLead, EMPTY, initialsOf, isoInZone, memberLabels, memberName, moneyTotal, personById, stageOf, timelineFor, todayIso, valueNum } from '../store/selectors';
+import { allPeople, companyIdOfPerson, companyLabels, companyRecords, contactsForLead, EMPTY, initialsOf, isoInZone, memberLabels, memberName, moneyTotal, opportunityName, personById, stageOf, timelineFor, todayIso, valueNum } from '../store/selectors';
 import { useStore } from '../store/store';
 import { addDays, instantToZoned } from '../store/time';
 import type { Person } from '../store/types';
@@ -41,7 +41,7 @@ const withCurrent = (known: readonly string[], cur: string): Opt[] => [...new Se
 
 /**
  * A contact (CD-538, board C-Contact laid out like the Company page, CD-534): breadcrumb and header
- * with Email and Schedule a meeting, three KPIs (Open tasks, Next meeting, Last activity), then tabs:
+ * with Email and Schedule a meeting, three KPIs (Open tasks, Next meeting, Last contacted), then tabs:
  * Details (Contact information, Sales, Personal), Company, Opportunities, Meetings, Tasks, Projects
  * and History. Fields save as they are typed or picked.
  */
@@ -98,11 +98,13 @@ export function Contact() {
   const nextMeeting = nextMeetingKpi(meetings.filter((m) => m.status === 'planned'), Date.now(), dayOf, today);
   const activities = deals.flatMap((l) => timelineFor(s, l.id));
   const historyList = historyRows(changes.entries ?? [], activities, 'contact');
-  const lastActivity = contactLastActivity(historyList, dayOf, today);
+  // Last contacted (Aleksandar, CD-538): held meetings with the contact as a guest, and emails on their opportunities.
+  const touches = [...meetings.filter((m) => m.status === 'held').map((m) => ({ at: m.startsAt, what: `Meeting · ${m.title}` })), ...deals.flatMap((l) => timelineFor(s, l.id).filter((a) => a.channel === 'EM').map((a) => ({ at: a.at, what: `Email · ${opportunityName(l)}` })))];
+  const contacted = lastContacted(touches, Date.now(), dayOf, today);
   const kpis: Kpi[] = [
     { label: 'Open tasks', value: String(taskStats.open), sub: taskStats.kpiSub, red: taskStats.late > 0, testId: 'kpi-open-tasks' },
     { label: 'Next meeting', value: nextMeeting.value, sub: nextMeeting.sub, testId: 'kpi-next-meeting' },
-    { label: 'Last activity', value: lastActivity.value, sub: lastActivity.sub, testId: 'kpi-last-activity' },
+    { label: 'Last contacted', value: contacted.value, sub: contacted.sub, testId: 'kpi-last-contacted' },
   ];
   const projectCount = companyId ? (projects?.length ?? 0) : 0;
   const counts: Partial<Record<ContactTab, string>> = { company: company ? '1' : '0', opportunities: String(deals.length), meetings: meetings.length + (moreMeetings ? '+' : ''), tasks: String(taskStats.open), projects: String(projectCount), history: historyList.length + (changes.more ? '+' : '') };
@@ -194,7 +196,7 @@ export function Contact() {
               <Row label="LinkedIn" link={!linkedinUnsaved && linkedin ? { href: linkedin, label: `Open ${p.name} on LinkedIn`, text: 'Open' } : undefined}>
                 <CheckedInput className="gs-input s" aria-label="LinkedIn" placeholder="linkedin.com/in/name" value={p.linkedin ?? ''} check={checkLinkedin} onSave={patch('linkedin')} onUnsaved={setLinkedinUnsaved} />
               </Row>
-              {/* Kept from the old page: the notes and the custom fields. (Its Documents stay on the opportunity, Last touch became the Last activity card, the company details are on the Company page.) */}
+              {/* Kept from the old page: the notes and the custom fields. (Its Documents stay on the opportunity, Last touch became the Last contacted card, the company details are on the Company page.) */}
               <Row label="Notes" top>
                 <textarea className="gs-input cp-notes" aria-label="Notes" rows={2} value={p.notes ?? ''} onChange={(e) => store.patchPerson(p.id, { notes: e.target.value })} placeholder="Anything worth knowing" />
               </Row>

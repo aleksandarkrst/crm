@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { changeSentence, historyRows } from '../src/store/companyHistory.ts';
-import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, contactLastActivity, meetingLine, opportunityLine } from '../src/store/contactPage.ts';
+import { birthdayIso, birthdayText, byOutcome, checkBirthday, companyLine, CONTACT_TABS, lastContacted, meetingLine, opportunityLine } from '../src/store/contactPage.ts';
 
 describe('the contact page tabs', () => {
   it('are Details, Company, Opportunities, Meetings, Tasks, Projects, History', () => {
@@ -86,11 +86,34 @@ describe('the contact history and Last activity', () => {
     assert.equal(changeSentence(change({ action: 'created', field: null })), 'Dora Details created the company');
   });
 
-  it('takes the newest history row for Last activity', () => {
+  it('merges the contact\'s changes with the activity on their opportunities, newest first', () => {
     const rows = historyRows([change({ id: 'a', changedAt: '2026-11-20T10:00:00Z' })], [{ date: '27 Nov', channel: 'PH', title: 'Call', detail: 'ok', actor: 'Ana', at: '2026-11-27T09:00:00Z' }], 'contact');
-    const day = (at: string) => at.slice(0, 10);
-    assert.deepEqual(contactLastActivity(rows, day, '2026-11-29'), { value: '2 days ago', sub: 'Call' });
-    assert.deepEqual(contactLastActivity(rows.slice(1), day, '2026-11-29'), { value: '9 days ago', sub: 'Email changed' });
-    assert.deepEqual(contactLastActivity([], day, '2026-11-29'), { value: 'None', sub: 'Nothing yet' });
+    assert.deepEqual(
+      rows.map((r) => r.text),
+      ['Call: ok', 'Dora Details changed Email from empty to ana@acme.com'],
+    );
+  });
+});
+
+describe('Last contacted (Aleksandar: "It should count emails and meetings")', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  const day = (at: string) => at.slice(0, 10);
+
+  it('is the newest held meeting or email: its day and what it was', () => {
+    const touches = [
+      { at: '2026-11-26T09:00:00Z', what: 'Meeting · Kickoff at Umbrella' },
+      { at: '2026-11-27T15:00:00Z', what: 'Email · Umbrella rollout' },
+    ];
+    assert.deepEqual(lastContacted(touches, now, day, '2026-11-29'), { value: '2 days ago', sub: 'Email · Umbrella rollout' });
+    assert.deepEqual(lastContacted(touches.slice(0, 1), now, day, '2026-11-29'), { value: '3 days ago', sub: 'Meeting · Kickoff at Umbrella' });
+  });
+
+  it('counts an email logged a moment ago (no time yet) as today, and nothing dated later', () => {
+    assert.deepEqual(lastContacted([{ at: undefined, what: 'Email · Umbrella rollout' }], now, day, '2026-11-29'), { value: 'Today', sub: 'Email · Umbrella rollout' });
+    assert.deepEqual(lastContacted([{ at: '2026-12-02T09:00:00Z', what: 'Email · Later' }], now, day, '2026-11-29'), { value: '-', sub: 'No meeting or email yet' });
+  });
+
+  it('is a plain "-" with no meeting or email', () => {
+    assert.deepEqual(lastContacted([], now, day, '2026-11-29'), { value: '-', sub: 'No meeting or email yet' });
   });
 });
