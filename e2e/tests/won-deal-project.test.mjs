@@ -80,7 +80,8 @@ describe('won opportunity → project', () => {
     await page.waitForSelector('[data-testid=open-project]');
     assert.equal(await page.$('[data-testid=create-project]'), null);
     const row = await page.waitForSelector('[data-testid=deal-projects]');
-    assert.match(await row.evaluate((el) => el.innerText), /Northwind rollout\s*Completed/);
+    // Summary's Project row (CD-536): the project and its glass status tag.
+    assert.match(await row.evaluate((el) => el.innerText), /Northwind rollout\s*Complete/);
     await click(page, '[data-testid=open-project]');
     await page.waitForFunction((id) => location.pathname === '/projects/' + id, {}, projectId);
   });

@@ -3032,17 +3032,38 @@ their own email reminders: a number of minutes, hours or days before the start, 
   (a typed number after a pause). Rows stay where they are on screen when one changes; the API lists
   them earliest first, which is the order after a reload.
 
-## Deal page (CD-83)
+## Deal page (CD-83, glass redesign CD-536)
 
-- The header shows the funnel and stage ("SMB → Proposal"), the deal name (editable), the owner,
-  **Won** (moves the deal to the funnel's won stage) and **Lost**, a menu with **Delete deal**
-  (owners and admins), and the stage bar: stages as chevrons, the current one with its days in
-  the stage; clicking a stage moves the deal there. The screen title is "Deal", not the name.
-- On the side: **Summary** (icons instead of labels, the deal value first with a "+ Products" or
-  "N products" link and ACV, ARR and MRR), **Company**, **Products** (each product with its
-  quantity, amount and billing, the installments when there are any, and a pencil to open the
-  products dialog), **Discovery** and **Fit score**. The activity composer no longer has a
-  Products tab.
+The Opportunity page (`/deals/:id`, `screens/lead/LeadScreen.tsx`, board C-Opportunity). Its texts
+and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend/test/opportunity-page.test.ts`).
+
+- **Header:** breadcrumb Pipeline / company / opportunity; the name as the title (an input that saves
+  as you type and can't be cleared, CD-477); the meta line (company link, its status tag, "funnel,
+  value", Qualified). **Mark as lost** opens the glass dialog in `modals/Modals.tsx` (a reason from
+  `LOST_REASONS`, required, and a note); its toast "Marked as lost." has Undo, which reopens it.
+  **Mark as won** goes through `movePlanFor` like a Pipeline drop: refused with what blocks, or the
+  "Mark … as won?" sheet at a value of 0. Closed, the buttons give way to "Won today" / "Lost on 3 Nov"
+  (`closedText`), the project action (Create or Open project) once won, and **Reopen** for everyone:
+  a lost one reopens where it was lost (`reopenLead`), a won one moves back to the last stage before
+  Won and its project stays. ⋯ has Delete opportunity (owners and admins) with the glass confirm.
+- **Stage bar card:** chevrons (past light green, current green, Won lime once won). A later stage
+  runs `movePlanFor`; a refusal says `Can't move forward: …` with `moveBlockers` (the route to Won,
+  no skipping a gated stage, then the gate of the stage it leaves, CD-363 and CD-535). An earlier
+  stage moves back with Undo. Under it: "[owner] owns [stage]", target and days in the stage, the
+  late tag, Remind the owner, and the amber **Locked** line with the blockers for the next stage.
+- **Tabs** (`RecordTabs`, counts on To-do, Products, Documents and Meetings; `?tab=docs` opens
+  Documents). **To-do** (`screens/lead/TodoTab.tsx`): the current stage's card (playbook to-dos with a
+  round tick and their details: script, outcome, what happened, Skip with reason; off-playbook ones
+  named in place; tasks from "New task"; the "Documentation complete" gate row; an add row that
+  creates a named off-playbook to-do), then "Left open in earlier stages" (ticked one by one; Dismiss
+  all and Complete all are a follow-up). **Meetings** lists the opportunity's meetings (`MeetingRow`)
+  with Schedule a meeting (the New meeting page with it picked). Qualification (`Discovery`), Products
+  (`DealProducts`), Documents (`DealDocuments`), Notes (the composer's Note and Email) and Activity
+  (`History`) keep their earlier cards until CD-536b and CD-536c rebuild them.
+- **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
+  Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
+  Projects, Created from the record history, custom fields) and Contacts (title and role, the
+  Sponsor or Power sponsor tag from Qualification, Add from the contact directory, × to take one off).
 
 ## Meetings: screens (CD-130)
 
@@ -3094,8 +3115,8 @@ their own email reminders: a number of minutes, hours or days before the start, 
   the prefill (`paths.newMeeting`: `companyId`, `dealId`, `contactId`, `type`, `organizer`,
   `start`, `end`, `title`); guests, location and agenda from the popover come in the history state
   (`meetingSeedOf`). Close and Save go back where it was opened from (opened from a link, Save
-  opens the meeting). The deal Composer's Meeting tab is the same form (`inline` shape, "Schedule
-  meeting"). `screens/meeting/MeetingForm.tsx` holds the rules for all three shapes: defaults per
+  opens the meeting). The `inline` shape ("Schedule meeting") was the deal Composer's Meeting tab;
+  since CD-536 the Opportunity page's Schedule a meeting opens this page instead. `screens/meeting/MeetingForm.tsx` holds the rules for all three shapes: defaults per
   spec 4.2 (title "Meeting with <company>", Customer visit, an hour, the company's HQ for a visit,
   the company's only open deal, organizer = you, the contact it was opened from); **picking a
   deal invites its primary contact** (also when the only open deal is picked for you); the

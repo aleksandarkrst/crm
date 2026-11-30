@@ -136,6 +136,7 @@ describe('funnels and stages', () => {
 
   step('the opportunity screen shows the move on its timeline', async () => {
     await page.goto(BASE_URL + '/deals/' + dealId, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('The stage Discovery was deleted.'));
     assert.match(await text(page), /Moved to Proposal/);
   });

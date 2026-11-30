@@ -26,6 +26,9 @@ function SideRow({ label, children, testId }: { label: string; children: ReactNo
   );
 }
 
+/** A company name worth showing: companyOfPerson says "—" when it doesn't know one. */
+const knownCompany = (name: string): boolean => !!name.trim() && name !== '—';
+
 const face = (name: string) => (
   <span className="gs-face soft cp-face-sm" aria-hidden="true">
     {initialsOf(name)}
@@ -189,7 +192,7 @@ function AddContact({ lead, assigned }: { lead: Lead; assigned: Set<string> }) {
               >
                 <span>
                   {p.name}
-                  {companyOfPerson(s, p) && <span className="cp-sub"> {companyOfPerson(s, p)}</span>}
+                  {knownCompany(companyOfPerson(s, p)) && <span className="cp-sub"> {companyOfPerson(s, p)}</span>}
                 </span>
               </button>
             ))}

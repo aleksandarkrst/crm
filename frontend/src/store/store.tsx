@@ -1002,14 +1002,19 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       flash('Marked done · added to the activity timeline');
     };
 
-    /** An off-playbook to-do on a stage: blank to be named in place, or with its name (the Opportunity page's add row, CD-536). */
-    const addTodo = (leadId: string, stageId: string, label = '') => {
+    /**
+     * An off-playbook to-do on a stage: blank to be named in place, or with its name (the Opportunity
+     * page's add row, CD-536). Resolves whether it was saved; a refusal is already said by `save`.
+     */
+    const addTodo = async (leadId: string, stageId: string, label = ''): Promise<boolean> => {
       const key = leadId + '::' + stageId;
       const position = (cur().extraTodos[key] || []).length;
       const name = label.trim();
-      return save(
+      let saved = false;
+      await save(
         async () => {
           const row = await crmApi.createTask(leadId, { stageId, label: name, position });
+          saved = true;
           set((x) => ({
             extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), name] },
             extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
@@ -1019,6 +1024,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
         name ? () => refreshLog(leadId) : undefined,
         'the to-do',
       );
+      return saved;
     };
     const renameExtra = (leadId: string, stageId: string, extraIdx: number, val: string) => {
       const key = leadId + '::' + stageId;

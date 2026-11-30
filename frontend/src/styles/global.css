@@ -2547,17 +2547,20 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-closed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
 .gs-badge.op-closed-tag { height: 32px; padding: 0 14px; font-size: 13px; }
 .op-stagecard { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow: visible; }
-.op-stages { display: flex; gap: 4px; min-width: 0; }
-.op-stg { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--gs-ink-3); background: var(--gs-chip); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%); transition: background 0.15s ease; }
-.op-stg:first-child { border-radius: 10px 0 0 10px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
-.op-stg:last-child { border-radius: 0 10px 10px 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); }
-.op-stg:only-child { clip-path: none; border-radius: 10px; }
+.op-stages { display: flex; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+/* The <li> is the chevron's shape; its button fills it. */
+.op-stages > li { flex: 1; min-width: 0; display: flex; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%); }
+.op-stages > li:first-child { border-radius: 10px 0 0 10px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+.op-stages > li:last-child { border-radius: 0 10px 10px 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); }
+.op-stages > li:only-child { clip-path: none; border-radius: 10px; }
+.op-stg { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--gs-ink-3); background: var(--gs-chip); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.15s ease; }
 .op-stg.done { background: var(--ov-shade-0); color: var(--gs-green); }
 .op-stg.current { background: var(--gs-green); color: var(--white); cursor: default; }
 .op-stg.won { background: var(--ov-shade-won); color: var(--gs-green-dark); }
 .op-stg:hover:not(:disabled) { filter: brightness(0.97); }
 .op-stg:disabled:not(.current) { cursor: default; opacity: 0.7; }
-.op-stg:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+/* Inside the chevron: the <li>'s shape would clip an outline drawn outside it. */
+.op-stg:focus-visible { outline: 2px solid var(--gs-green-dark); outline-offset: -4px; }
 .op-stageline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 13.5px; }
 .op-stageline .cp-sub { font-size: 13.5px; }
 .op-owner { display: inline-flex; align-items: center; gap: 8px; }
@@ -2595,7 +2598,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-sval { flex: 1; min-width: 0; display: flex; justify-content: flex-end; font-size: 13.5px; text-align: right; }
 .op-sval .gs-field, .op-sval .gs-input { width: 100%; max-width: 190px; }
 .op-stext { overflow-wrap: anywhere; }
-.op-value { display: inline-flex; align-items: baseline; gap: 10px; }
+.op-value { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
+.op-sheet-text { margin: 0; }
 .op-value b { font-size: 15px; }
 .cp-link.op-small-link, .cp-link.op-add-link { font-size: 12.5px; }
 .op-add-link { display: inline-flex; align-items: center; gap: 4px; }
@@ -2610,7 +2614,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 }
 @media (max-width: 700px) {
   .op-stages { overflow-x: auto; scrollbar-width: none; }
-  .op-stg { flex: 0 0 auto; min-width: 96px; }
+  .op-stages > li { flex: 0 0 auto; min-width: 96px; }
   .op-locked { margin-left: 0; }
   .op-title { font-size: 24px; line-height: 30px; }
   .op-todo-more { padding-left: 18px; }

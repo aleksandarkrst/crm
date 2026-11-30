@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons';
 import { leftOpenMeta, openLine, todoMeta } from '../../store/opportunityPage';
 import { RemoveX } from '../settings/parts';
 import { CHANNEL_LABELS, SCRIPTS } from '../../store/seed';
-import { memberName, momentLabel, script, stageOf, stageOwnerId, stagesFor, taskOf, todayIso, todoItemsFor } from '../../store/selectors';
+import { EMPTY, memberName, momentLabel, script, stageOf, stageOwnerId, stagesFor, taskOf, todayIso, todoItemsFor } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { dueTag } from '../../store/today';
 import type { Lead, LeadTask, State } from '../../store/types';
@@ -41,7 +41,9 @@ export function TodoTab({ lead }: { lead: Lead }) {
   const { s } = store;
   const today = todayIso(s.workspace.timezone);
   const { current, now, open, earlier } = todosOf(s, lead);
-  const owner = memberName(s, stageOwnerId(s, lead));
+  const ownerId = stageOwnerId(s, lead);
+  // Nobody: the line leaves the owner out rather than show a dash in it.
+  const owner = ownerId ? memberName(s, ownerId) : null;
   const docs = lead.docsComplete[current.id];
   const [expanded, setExpanded] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
@@ -52,9 +54,10 @@ export function TodoTab({ lead }: { lead: Lead }) {
     e.preventDefault();
     if (!draft.trim() || adding) return;
     setAdding(true);
-    await store.addTodo(lead.id, current.id, draft);
+    const saved = await store.addTodo(lead.id, current.id, draft);
     setAdding(false);
-    setDraft('');
+    // A refused save keeps what was typed (the store says why).
+    if (saved) setDraft('');
   };
 
   return (
@@ -103,7 +106,7 @@ export function TodoTab({ lead }: { lead: Lead }) {
             <Tick done={!!docs} label="Documentation complete" onClick={() => store.setDocsComplete(lead.id, current.id, !docs)} />
             <span className="cp-contact-text">
               <b>Documentation complete, ready to send</b>
-              <span className="cp-sub">{docs ? `Ticked by ${memberName(s, docs.by)}${docs.at ? ' on ' + momentLabel(docs.at, s.workspace.timezone) : ''}` : 'Tick when the proposal and its attachments are final. Needed to advance.'}</span>
+              <span className="cp-sub">{docs ? `Ticked${docs.by ? ' by ' + memberName(s, docs.by) : ''}${docs.at ? ' on ' + momentLabel(docs.at, s.workspace.timezone) : ''}` : 'Tick when the proposal and its attachments are final. Needed to advance.'}</span>
             </span>
             <span className="gs-badge amber">Stage gate</span>
           </div>
@@ -133,7 +136,7 @@ export function TodoTab({ lead }: { lead: Lead }) {
               <div key={x.st.id + ':' + x.i} className="cp-row cp-task" data-testid="todo-left-row">
                 <Tick done={false} label={x.item.label || 'To-do'} onClick={() => store.completeTask(lead, x.st.id, x.i, x.item.label)} />
                 <span className="cp-contact-text">
-                  <span className="op-todo-text">{x.item.label || 'Unnamed to-do'}</span>
+                  <span className="op-todo-text">{x.item.label || EMPTY}</span>
                   <span className="cp-sub">{leftOpenMeta(x.st.name)}</span>
                 </span>
               </div>
@@ -165,10 +168,10 @@ function TaskRow({ t, today, meta }: { t: LeadTask; today: string; meta?: string
       <Tick done={t.done} label={t.title} onClick={() => toggleLeadTask(t.id)} />
       <span className="cp-contact-text">
         <span className={'op-todo-text' + (t.done ? ' done' : '')}>{t.title}</span>
-        <span className="cp-sub">{meta ?? todoMeta(CHANNEL_LABELS[t.channel] || t.channel, memberName(s, t.ownerId, t.ownerName))}</span>
+        <span className="cp-sub">{meta ?? todoMeta(CHANNEL_LABELS[t.channel] || t.channel, t.ownerId ? memberName(s, t.ownerId, t.ownerName) : null)}</span>
       </span>
       <span className={'gs-badge ' + TONE[tag.tone]}>{tag.text}</span>
-      <button type="button" className="gs-x plain" aria-label={`Edit ${t.title}`} title="Edit" onClick={() => set({ taskOpen: true, taskEditId: t.id })}>
+      <button type="button" className="gs-x plain" aria-label={`Edit ${t.title}`} title="Edit this task" onClick={() => set({ taskOpen: true, taskEditId: t.id })}>
         <Icon name="pencil" size={13} />
       </button>
       <RemoveX label={`Remove ${t.title}`} onClick={() => removeLeadTask(t.id)} />

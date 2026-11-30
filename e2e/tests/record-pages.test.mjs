@@ -157,7 +157,7 @@ describe('company and contact pages', () => {
 
   step("Escape closes the opportunity's ⋯ menu and gives the focus back to ⋯ (CD-490)", async () => {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
-    await click(page, '.deal-header button[aria-label="More actions"]');
+    await click(page, '[data-testid=deal-menu-more]');
     await page.waitForSelector('[data-testid=delete-deal]');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('[data-testid=delete-deal]'));

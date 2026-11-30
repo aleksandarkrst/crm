@@ -46,7 +46,7 @@ describe('tasks: overdue, editing and channels', () => {
   step('the opportunity screen highlights the overdue task', async () => {
     await page.goto(BASE_URL + '/deals/' + deal.id, { waitUntil: 'networkidle0' });
     await page.waitForSelector(`[data-lead-task="${task.id}"][data-overdue]`);
-    assert.match(await page.$eval(`[data-lead-task="${task.id}"]`, (el) => el.innerText), /Overdue · due/);
+    assert.match(await page.$eval(`[data-lead-task="${task.id}"]`, (el) => el.innerText), /\d+ days? late/);
   });
 
   step('the task dialog offers all seven channels, Call and Note included', async () => {
@@ -70,7 +70,8 @@ describe('tasks: overdue, editing and channels', () => {
     await page.waitForSelector('::-p-text(Edit task)');
     const titleInput = 'input[placeholder="e.g. Send revised scope to procurement"]';
     await setValue(page, titleInput, 'Chase the countersigned NDA');
-    await setValue(page, '.overlay input[type=date], input[type=date]', isoDay(5));
+    // The dialog's due date, not the Summary's Closing date (CD-536).
+    await setValue(page, '.overlay input[type=date]', isoDay(5));
     await clickButton(page, 'Save task');
     const saved = await eventually(async () => {
       const t = (await api(page, '/crm/deal-tasks')).find((x) => x.id === task.id);

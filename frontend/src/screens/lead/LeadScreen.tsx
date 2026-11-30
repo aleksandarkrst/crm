@@ -10,7 +10,7 @@ import { meetingLine } from '../../store/contactPage';
 import { chevronTone, closedText, daysSince, forwardBlockedText, lockedText, OPPORTUNITY_TABS, type OpportunityTab, stageTimeText, tabFromLink } from '../../store/opportunityPage';
 import { lateLabel } from '../../store/pipeline';
 import { useDealProjects } from '../../store/projects';
-import { curOf, initialsOf, isoInZone, isoLabel, leadById, linesOf, memberName, money, moneyExact, moveBlockers, movePlanFor, opportunityName, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, totalsOf, valueNum } from '../../store/selectors';
+import { curOf, EMPTY, initialsOf, isoInZone, isoLabel, leadById, linesOf, memberName, money, moneyExact, moveBlockers, movePlanFor, opportunityName, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, totalsOf, valueNum } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { useTerms } from '../../store/terms';
 import { instantToZoned } from '../../store/time';
@@ -156,26 +156,27 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
         </header>
 
         <section className="gs-glass cp-card op-stagecard" aria-label="Stage">
-          <div className="op-stages" data-testid="stage-bar" role="list" aria-label="Stages">
+          {/* A list of buttons: each chevron stays a button for screen readers; the <li> carries the chevron's shape. */}
+          <ol className="op-stages" data-testid="stage-bar" aria-label="Stages">
             {stages.map((st, i) => {
               const tone = chevronTone(i, idx, outcome, !!st.won);
               const current = tone === 'current';
               return (
-                <button
-                  key={st.id}
-                  type="button"
-                  role="listitem"
-                  className={'op-stg ' + tone}
-                  aria-current={current ? 'step' : undefined}
-                  title={current ? `${st.name} (current stage)` : i < idx ? `Move back to ${st.name}` : `Move to ${st.name}`}
-                  disabled={current || outcome === 'lost'}
-                  onClick={() => moveTo(st)}
-                >
-                  {st.name}
-                </button>
+                <li key={st.id}>
+                  <button
+                    type="button"
+                    className={'op-stg ' + tone}
+                    aria-current={current ? 'step' : undefined}
+                    title={current ? `${st.name} (current stage)` : i < idx ? `Move back to ${st.name}` : `Move to ${st.name}`}
+                    disabled={current || outcome === 'lost'}
+                    onClick={() => moveTo(st)}
+                  >
+                    {st.name}
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ol>
           {open && <StageLine lead={lead} stage={stage} next={stages[idx + 1]} />}
         </section>
 
@@ -240,7 +241,7 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
 
       {asking && (
         <Modal title={`Mark ${name} as won?`} desc={asking.text} onClose={() => setAsking(null)} testId="won-zero">
-          <p className="gs-sub" style={{ margin: 0 }}>
+          <p className="gs-sub op-sheet-text">
             The company becomes a client and a project is created from this opportunity. You can undo this for a few seconds.
           </p>
           <div className="gs-sheet-actions">
@@ -282,7 +283,8 @@ function StageLine({ lead, stage, next }: { lead: Lead; stage: Stage; next: Stag
           </span>
         )}
         <span>
-          <b data-testid="stage-owner">{owner ?? 'Nobody'}</b> <span className="cp-sub">owns {stage.name}</span>
+          {/* No owner is a plain "-" (Aleksandar, 29 Nov). */}
+          <b data-testid="stage-owner">{owner ?? EMPTY}</b> <span className="cp-sub">owns {stage.name}</span>
         </span>
       </span>
       {time && <span className="cp-sub">{time}</span>}
@@ -366,7 +368,7 @@ function DeleteMenu({ lead }: { lead: Lead }) {
             setAsking(false);
             void deleteDeal(lead.id);
           }}
-          testId="delete-deal-confirm"
+          testId="glass-confirm"
         />
       )}
     </>
