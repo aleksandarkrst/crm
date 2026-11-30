@@ -68,6 +68,28 @@ describe('the to-do gate', () => {
     expect((await move(deal.id, stage(1).id)).status).toBe(200);
   });
 
+  it('an Undo back into Won keeps the win as it was: its time and date, and no second won job (CD-535)', async () => {
+    const other = await createTenant(owner, 'Undo won');
+    const as = { token: owner.token, tenant: other };
+    const [f] = await ok<Funnel[]>('GET', '/crm/funnels', as);
+    const wonStage = f!.stages.find((s) => s.isWon)!;
+    const first = f!.stages.filter((s) => !s.isWon).sort((a, b) => a.position - b.position)[0]!;
+    const company = await readyCompany(owner, other, 'Undo Won Co');
+    const deal = await ok<{ id: string }>('POST', '/crm/deals', { ...as, body: { title: 'Won long ago', funnelId: f!.id, companyId: company.id } });
+    type Row = { closedAt: string | null; closeDate: string | null; stageEnteredAt: string };
+    const won = await ok<Row>('POST', `/crm/deals/${deal.id}/move`, { ...as, body: { stageId: wonStage.id } }, 200);
+    await new Promise((r) => setTimeout(r, 1100));
+    // Dragged out of Won by mistake, then undone.
+    expect((await ok<Row>('POST', `/crm/deals/${deal.id}/move`, { ...as, body: { stageId: first.id } }, 200)).closedAt).toBeNull();
+    const back = await ok<Row>('POST', `/crm/deals/${deal.id}/move`, { ...as, body: { stageId: wonStage.id } }, 200);
+    expect(back.closedAt).toBe(won.closedAt);
+    expect(back.stageEnteredAt).toBe(won.stageEnteredAt);
+    expect(back.closeDate).toBe(won.closeDate);
+    // At most one crm.deal-won job: the win, not the Undo (the worker may have cleared it already).
+    const jobs = await asTenantSql<{ n: number }>(other, `select count(*)::int as n from pgboss.job where name = 'crm.deal-won' and data->>'dealId' = $1`, [deal.id]);
+    expect(jobs[0]!.n).toBeLessThanOrEqual(1);
+  });
+
   it('moves backward freely, with open to-dos in the stage it leaves', async () => {
     const deal = await newDeal('Gate · backward');
     await tickAll(deal.id, 0);

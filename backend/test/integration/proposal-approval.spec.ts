@@ -217,7 +217,8 @@ describe('a pending approval as a move gate (CD-535)', () => {
     expect((await move(deal.id, working()[2]!.id)).status).toBe(200);
     expect((await step(seller, deal.id, 'approval/request')).status).toBe(200);
     expect((await move(deal.id, working()[1]!.id)).status).toBe(200);
-    expect((await move(deal.id, working()[2]!.id)).status).toBe(409);
+    // Forward again is refused (the seller's own Undo would pass: it only puts the deal back, isUndo).
+    expect((await call('POST', `/crm/deals/${deal.id}/move`, { ...as(owner), body: { stageId: working()[2]!.id } })).status).toBe(409);
   });
 });
 

@@ -150,6 +150,11 @@ export function Pipeline() {
         </section>
       ) : view === 'table' ? (
         <PipelineTable s={s} stages={stages} leads={shown} onClear={clear} />
+      ) : inFunnel.length > 0 && shown.length === 0 ? (
+        // The funnel has opportunities, the filters hide them all: say so, with the way back.
+        <section className="gs-glass cl-card">
+          <NoMatch onClear={clear} />
+        </section>
       ) : (
         <PipelineBoard s={s} stages={stages} leads={shown} avgDays={avgDays} onDrop={drop} />
       )}
@@ -218,7 +223,7 @@ function PipelineBoard({ s, stages, leads, avgDays, onDrop }: { s: State; stages
             >
               <div className="pl-colhead">
                 <span className="pl-dot" style={{ background: dotOf(i, stages.length, !!st.won) }} aria-hidden="true" />
-                <b>{st.name}</b>
+                <span className="pl-colname">{st.name}</span>
                 <span className="pl-count">{cards.length}</span>
               </div>
               <div className="pl-colsub" data-testid="pipeline-column-owner">
@@ -277,7 +282,7 @@ function PipelineCard({ s, lead: l, today, dragging, onDragStart, onDragEnd }: {
       draggable={!lost}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      aria-label={`${name}, ${l.company}, ${l.value}`}
+      aria-label={`${name}, ${l.company || EMPTY}, ${l.value || EMPTY}`}
     >
       <span className="pl-card-top">
         <span className="pl-card-co">{l.company || EMPTY}</span>
@@ -318,6 +323,18 @@ function PipelineCard({ s, lead: l, today, dragging, onDragStart, onDragEnd }: {
   );
 }
 
+/** Nothing passes the filters, pills and search (both views); Clear filters is the way back. */
+function NoMatch({ onClear }: { onClear: () => void }) {
+  return (
+    <div className="cl-empty" data-testid="pipeline-no-match">
+      <span>No opportunities match these filters.</span>
+      <button type="button" className="cl-link" onClick={onClear}>
+        Clear filters
+      </button>
+    </div>
+  );
+}
+
 const COLUMNS: { key: TableKey; label: string; className?: string }[] = [
   { key: 'name', label: 'Opportunity' },
   { key: 'stage', label: 'Stage' },
@@ -353,12 +370,7 @@ function PipelineTable({ s, stages, leads, onClear }: { s: State; stages: Stage[
   return (
     <section className="gs-glass cl-card">
       {rows.length === 0 ? (
-        <div className="cl-empty" data-testid="pipeline-no-match">
-          <span>No opportunities match these filters.</span>
-          <button type="button" className="cl-link" onClick={onClear}>
-            Clear filters
-          </button>
-        </div>
+        <NoMatch onClear={onClear} />
       ) : (
         <div className="cl-scroll">
           <table className="cl-table pl-table" data-testid="pipeline-table">

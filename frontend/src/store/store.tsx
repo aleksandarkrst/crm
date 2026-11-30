@@ -765,7 +765,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
         // After the move is saved, so the API sees the two in order.
         const undo = () => {
           set({ toast: '', toastAction: undefined });
-          void saved.then(() => moveLead(leadId, before.stage, { quiet: true, undoing: true, ...(stage.won ? { restoreClose: before.closeDate } : {}) }));
+          void saved.then(() => moveLead(leadId, before.stage, { quiet: true, undoing: true, ...(stage.won || wasWon ? { restoreClose: before.closeDate } : {}) }));
         };
         flash(movedText(stage.name), UNDO_TOAST_MS, false, { label: 'Undo', run: undo });
       } else flash('Moved to ' + stage.name + ' · next activity: ' + stage.activity);
