@@ -130,6 +130,25 @@ describe('contact details and personal details', () => {
     assert.ok(await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.id === nino.id).buyerRole === 'Influencer'), 'role saved');
   });
 
+  // CD-538 QA (30 Nov): an opportunity's primary contact with no job title, email or phone showed "—" as the
+  // value of the Email and Phone inputs, to be deleted before typing. Empty values are empty (rule CD-530).
+  step("an opportunity's primary contact with no email or phone has empty fields, not a dash", async () => {
+    const nino = (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Nino Norole');
+    const funnels = await api(page, '/crm/funnels');
+    await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Nino rollout', funnelId: funnels[0].id, companyId: company.id, primaryContactId: nino.id }) });
+    await page.goto(`${BASE_URL}/contacts/${nino.id}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=contact-details] input[aria-label="Email"]');
+    const fields = await page.$$eval('[data-testid=contact-details] input[aria-label="Job title"], [data-testid=contact-details] input[aria-label="Email"], [data-testid=contact-details] input[aria-label="Phone"]', (els) =>
+      els.map((el) => [el.getAttribute('aria-label'), el.value, el.placeholder]),
+    );
+    assert.deepEqual(fields, [
+      ['Job title', '', 'Job title'],
+      ['Email', '', 'name@company.com'],
+      ['Phone', '', '+381 60 123 4567'],
+    ]);
+    assert.doesNotMatch(await page.$eval('[data-testid=record-name]', (el) => el.parentElement.innerText), /—/, 'no long dash in the header');
+  });
+
   it('throws no uncaught errors in the page', () => {
     assert.deepEqual(browser.errors, []);
   });
