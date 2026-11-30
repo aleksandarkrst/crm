@@ -790,9 +790,12 @@ function DrillModal() {
   );
 }
 
-/** "Mark as lost": a reason from the pick list and an optional note (CD-60). */
+/**
+ * "Mark as lost" (CD-60, glass in CD-536): a reason from the pick list, required, and an optional note.
+ * The toast offers Undo, which reopens it where it was.
+ */
 function MarkLostModal() {
-  const { s, set, flash, markLost } = useStore();
+  const { s, set, flash, markLost, reopenLead } = useStore();
   const lead = leadById(s, s.lostLeadId);
   const [reason, setReason] = useState<LostReason | ''>('');
   const [note, setNote] = useState('');
@@ -806,40 +809,49 @@ function MarkLostModal() {
     setBusy(true);
     const ok = await markLost(lead.id, reason, note);
     setBusy(false);
-    if (ok) {
-      close();
-      flash((lead.title || lead.company) + ' marked as lost · hidden from the pipeline board');
-    }
+    if (!ok) return;
+    close();
+    flash('Marked as lost.', 4000, false, { label: 'Undo', run: () => reopenLead(lead.id) });
   };
   return (
-    <Modal maxWidth={500} onBackdrop={close}>
-      <ModalHeader title="Mark as lost" sub={`${lead.title || lead.company} leaves the pipeline board and stops counting towards open pipeline. You can reopen it later.`} />
-      <label className="form-label">
-        Reason
-        <select className="form-input" value={reason} autoFocus onChange={(e) => setReason(e.target.value as LostReason)}>
-          <option value="" disabled>
-            Pick a reason
-          </option>
-          {LOST_REASONS.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
+    <GlassModal title={`Mark ${opportunityName(lead)} as lost?`} desc="It leaves the Pipeline board and stops counting towards open pipeline. You can reopen it later." onClose={close} testId="mark-lost-dialog">
+      <div className="gs-label">
+        <span>
+          Reason
+          <span className="gs-req" aria-hidden="true">
+            *
+          </span>
+        </span>
+        <Dropdown
+          label="Reason"
+          value={reason}
+          placeholder="Pick a reason"
+          options={LOST_REASONS.map((r) => ({ value: r, label: r }))}
+          onChange={(r) => {
+            setReason(r as LostReason);
+            setError('');
+          }}
+          width="100%"
+          testId="lost-reason"
+        />
+        {error && (
+          <span className="gs-error" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+      <label className="gs-label">
+        <span>Note</span>
+        <textarea className="gs-input" rows={3} maxLength={1000} placeholder="For example: went with a cheaper studio, revisit in Q3" value={note} onChange={(e) => setNote(e.target.value)} data-testid="lost-note" />
       </label>
-      <label className="form-label">
-        Note (optional)
-        <textarea className="form-input" rows={3} maxLength={1000} placeholder="e.g. Went with a cheaper studio, revisit in Q3" value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      {error && <div style={{ fontSize: 12.5, color: 'var(--danger)' }}>{error}</div>}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submit()}>
-          {busy ? 'Saving…' : 'Mark as lost'}
+        <button type="button" className="gs-btn primary" disabled={busy} data-testid="lost-save" onClick={() => void submit()}>
+          {busy ? 'Saving' : 'Mark as lost'}
         </button>
       </div>
-    </Modal>
+    </GlassModal>
   );
 }
