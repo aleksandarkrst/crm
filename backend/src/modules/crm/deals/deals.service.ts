@@ -18,7 +18,7 @@ import { assertOwnerIsMember, userNameOf } from '../owner';
 import { RecordHistoryService } from '../history/record-history.service';
 import { APPROVAL_STATUSES, approvalStatus, approvalStatusSql, resetApproval } from './proposal-approval';
 import { StageHistoryService } from './stage-history.service';
-import { advanceBlockers, skipBlocker, stageLateDays, wonBlocker } from './stage-gate';
+import { advanceBlockers, approvalBlocker, skipBlocker, stageLateDays, wonBlocker } from './stage-gate';
 
 const money = z.union([z.number(), z.string()]).transform((v) => String(v)).pipe(z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Invalid amount'));
 // CHAMP and the fit score are switched off (CD-362); the columns stay until a later contract migration.
@@ -528,20 +528,24 @@ export class DealsService {
 
   /**
    * The advance gate (CD-363): a forward move needs the current stage's gates to pass, and in a gated
-   * funnel Won is reached only from the last stage before it. Backward moves pass. 409 with the reasons.
+   * funnel Won is reached only from the last stage before it. A pending proposal approval stops it too
+   * (CD-535). Backward moves pass. 409 with the reasons.
    */
   private async assertCanAdvance(tx: Tx, deal: typeof deals.$inferSelect, target: typeof funnelStages.$inferSelect) {
     const stages = await tx.select().from(funnelStages).where(and(eq(funnelStages.funnelId, deal.funnelId), isNull(funnelStages.deletedAt)));
     const current = stages.find((s) => s.id === deal.stageId);
     if (!current || target.position <= current.position) return;
-    const [tasks, [state]] = await Promise.all([
+    const [tasks, [state], [funnel]] = await Promise.all([
       tx
         .select({ checklistItemId: dealTasks.checklistItemId, offPlaybook: dealTasks.offPlaybook, blocksAdvance: dealTasks.blocksAdvance, done: dealTasks.done })
         .from(dealTasks)
         .where(and(eq(dealTasks.dealId, deal.id), eq(dealTasks.stageId, current.id))),
       tx.select({ docsComplete: dealStageStates.docsComplete }).from(dealStageStates).where(and(eq(dealStageStates.dealId, deal.id), eq(dealStageStates.stageId, current.id))),
+      tx.select({ proposalApproval: funnels.proposalApproval }).from(funnels).where(eq(funnels.id, deal.funnelId)),
     ]);
     const blockers = advanceBlockers({ stage: current, tasks, stageState: state ?? null });
+    const approval = approvalBlocker(approvalStatus(!!funnel?.proposalApproval, deal));
+    if (approval) blockers.push(approval);
     const route = target.isWon ? wonBlocker(current, stages) : skipBlocker(current, target, stages);
     if (route) blockers.unshift(route);
     if (blockers.length) throw new ConflictException({ message: `This opportunity can't move to ${target.name} yet: ${blockers.join('; ')}.`, blockers });

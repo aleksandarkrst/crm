@@ -1,7 +1,8 @@
 /**
  * The advance gate (CD-363), as plain rules: what stops an opportunity from moving forward out of
- * its stage. DealsService.moveToStage refuses a forward move (409) while this returns anything;
- * backward moves and Lost are never gated. The frontend shows the same reasons on the Advance button.
+ * its stage. DealsService.moveToStage refuses a forward move (409) while this returns anything, or
+ * while the proposal approval is pending (approvalBlocker); backward moves and Lost are never gated.
+ * The frontend shows the same reasons on the Advance button and on a Pipeline drag.
  */
 
 export interface GateStage {
@@ -41,6 +42,16 @@ export function advanceBlockers(input: { stage: GateStage; tasks: GateTask[]; st
   if (stage.gateDocsComplete && !stageState?.docsComplete) out.push(`Documentation isn't marked complete in ${stage.name}`);
   return out;
 }
+
+/** What a pending proposal approval says when it stops a forward move. */
+export const APPROVAL_PENDING = 'Proposal approval is pending';
+
+/**
+ * A proposal approval that was asked for and not given yet stops every forward move, from any stage
+ * (Aleksandar, 29 Nov, CD-535): the approver answers first. Not required, Not requested and Approved
+ * don't block. Null when the move may go on.
+ */
+export const approvalBlocker = (status: 'not_required' | 'not_requested' | 'pending' | 'approved'): string | null => (status === 'pending' ? APPROVAL_PENDING : null);
 
 /** A funnel has gates when any of its working stages has one switched on. */
 export const funnelIsGated = (stages: GateStage[]): boolean => stages.some((s) => !s.isWon && (s.gateTodos || s.gateDocsComplete));

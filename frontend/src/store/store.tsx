@@ -9,8 +9,8 @@ import { meetingActions, meetingKey, newMeetingRuntime, upcomingQuery } from './
 import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
 import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
+import { movedText } from './pipeline';
 import {
-  advanceBlockers,
   allPeople,
   COMPANY_STATUS_LABELS,
   companyIdOfPerson,
@@ -22,9 +22,9 @@ import {
   memberName,
   momentLabel,
   money,
+  movePlanFor,
   num,
   personById,
-  skipBlocker,
   stageOf,
   stagesFor,
   taskKey,
@@ -32,7 +32,6 @@ import {
   todayIso,
   todayLabel,
   todoItemsFor,
-  wonBlocker,
 } from './selectors';
 import { bonusRuleProblems, dealTotals } from './dealMath';
 import { sortPlans, type VisitPlan } from './visitPlans';
@@ -723,35 +722,51 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       void loadTemplates();
     };
 
-    const moveLead = (leadId: string, stageId: string) => {
+    /**
+     * Moves a deal to another stage of its funnel. The advance gate (CD-363, and a pending approval,
+     * CD-535) is checked here as the API applies it, so a refused move says why instead of moving and
+     * snapping back; the API refuses it anyway (409). The question before Won with no value is the
+     * caller's (movePlanFor says when). `undo`: the toast is "Moved to [stage]." with Undo, which moves
+     * it back, the closing date the win replaced too (the Pipeline, CD-535). `restoreClose` is that
+     * Undo: the closing date to put back after the move.
+     */
+    const moveLead = (leadId: string, stageId: string, opts: { undo?: boolean; quiet?: boolean; restoreClose?: string } = {}) => {
       const lead = leadById(cur(), leadId);
-      if (!lead || lead.stage === stageId) return;
-      if (lead.outcome === 'lost') {
-        flash('This opportunity is lost. Reopen it before moving it to another stage.');
+      if (!lead) return;
+      const plan = movePlanFor(cur(), lead, stageId);
+      if (plan.kind === 'stay') return;
+      if (plan.kind === 'refused') {
+        flash(plan.message, 7000, true);
         return;
       }
       const stages = stagesFor(cur(), lead.segment);
-      const stage = stages.find((st) => st.id === stageId);
-      // The advance gate (CD-363), as the API applies it: forward moves only, Won only from the last stage
-      // in a gated funnel, no jumping over a gated stage. Said here instead of moving and snapping back;
-      // the API refuses it anyway (409).
-      if (stage && stages.indexOf(stage) > stages.findIndex((st) => st.id === lead.stage)) {
-        const blockers = advanceBlockers(cur(), lead);
-        const route = stage.won ? wonBlocker(cur(), lead) : skipBlocker(cur(), lead, stage);
-        if (route) blockers.unshift(route);
-        if (blockers.length) {
-          flash(`Can't move to ${stage.name} yet: ${blockers.join('; ')}.`, 7000);
-          return;
-        }
-      }
+      const stage = stages.find((st) => st.id === stageId)!;
+      const before = { stage: lead.stage, closeDate: lead.closeDate ?? '' };
       // Won today closes it today (CD-477), as the API records it; out of Won it has no closing date again.
       const wasWon = stages.find((st) => st.id === lead.stage)?.won;
-      const closeDate = stage?.won ? { closeDate: todayIso(cur().workspace.timezone) } : wasWon ? { closeDate: '' } : {};
-      mapLead(leadId, (l) => ({ ...l, ...closeDate, stage: stageId, stall: 0, lateDays: 0, outcome: stage?.won ? 'won' : 'open', stageSince: new Date().toISOString() }));
-      void save(() => crmApi.moveDeal(leadId, stageId), () => refreshLog(leadId), 'the stage move');
+      const closeDate = opts.restoreClose !== undefined ? { closeDate: opts.restoreClose } : stage.won ? { closeDate: todayIso(cur().workspace.timezone) } : wasWon ? { closeDate: '' } : {};
+      mapLead(leadId, (l) => ({ ...l, ...closeDate, stage: stageId, stall: 0, lateDays: 0, outcome: stage.won ? 'won' : 'open', stageSince: new Date().toISOString() }));
+      const restore = opts.restoreClose;
+      void save(
+        async () => {
+          const moved = await crmApi.moveDeal(leadId, stageId);
+          // Undo out of Won: the closing date it had before the win, based on the version the move left.
+          if (restore !== undefined && (moved.closeDate ?? '') !== restore) await crmApi.updateDeal(leadId, { closeDate: restore || null }, moved.updatedAt);
+        },
+        () => refreshLog(leadId),
+        'the stage move',
+      );
+      if (opts.quiet) return;
       // Not when it has its proposal already (one per opportunity, CD-120).
-      if (stage && stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId])) startGeneration(leadId);
-      else if (stage) flash('Moved to ' + stage.name + ' · next activity: ' + stage.activity);
+      if (stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId])) startGeneration(leadId);
+      else if (opts.undo) {
+        // Undo after Won moves it back; the project the win created stays (Aleksandar, 29 Nov).
+        const undo = () => {
+          set({ toast: '', toastAction: undefined });
+          moveLead(leadId, before.stage, { quiet: true, ...(stage.won ? { restoreClose: before.closeDate } : {}) });
+        };
+        flash(movedText(stage.name), UNDO_TOAST_MS, false, { label: 'Undo', run: undo });
+      } else flash('Moved to ' + stage.name + ' · next activity: ' + stage.activity);
     };
 
     /** A timeline entry made here, by the signed-in person unless `actor` says otherwise (CD-318). */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { NEXT_BEST_ACTION_ENABLED } from '../../lib/features';
 import { CHANNEL_LABELS, OBJECTIONS } from '../../store/seed';
 import { initialsOf, script, stageOf, todayLabel } from '../../store/selectors';
 import { useStore } from '../../store/store';
@@ -21,7 +22,7 @@ type TabKey = (typeof TABS)[number]['k'] | 'whatsapp' | 'linkedin';
 const DEFAULT_TAB: Record<string, TabKey> = { EM: 'email', /* WA: 'whatsapp', LI: 'linkedin', */ MT: 'meeting' };
 const SEND_LABEL: Partial<Record<TabKey, string>> = { email: 'Send & log', whatsapp: 'Send on WhatsApp', linkedin: 'Send on LinkedIn', note: 'Save note' };
 
-/** "Next best action": the stage's playbook step, with a composer per channel. */
+/** "Next best action" (switched off, NEXT_BEST_ACTION_ENABLED): the stage's playbook step, with a composer per channel. */
 export function Composer({ lead }: { lead: Lead }) {
   const store = useStore();
   const { s } = store;
@@ -71,6 +72,7 @@ export function Composer({ lead }: { lead: Lead }) {
 
   return (
     <div ref={card} className="card" style={{ overflow: 'hidden', scrollMarginTop: 'calc(var(--screen-header-h, 0px) + 12px)' }}>
+      {NEXT_BEST_ACTION_ENABLED && (
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 18px', background: 'var(--brand-tint)', borderBottom: '1px solid var(--border)' }}>
         <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <span className="caps" style={{ color: 'var(--brand)' }}>
@@ -91,8 +93,9 @@ export function Composer({ lead }: { lead: Lead }) {
           Objection handling
         </button>
       </div>
+      )}
 
-      {objectionsOpen && (
+      {NEXT_BEST_ACTION_ENABLED && objectionsOpen && (
         <div style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 10, borderBottom: '1px solid var(--divider)', background: 'var(--panel)' }}>
           {OBJECTIONS.map((o) => (
             <div key={o.q} style={{ borderLeft: '2px solid var(--brand)', paddingLeft: 12 }}>

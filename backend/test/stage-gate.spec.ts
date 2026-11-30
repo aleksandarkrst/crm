@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceBlockers, funnelIsGated, type GateStage, type GateTask, skipBlocker, stageLateDays, wonBlocker } from '../src/modules/crm/deals/stage-gate';
+import { advanceBlockers, APPROVAL_PENDING, approvalBlocker, funnelIsGated, type GateStage, type GateTask, skipBlocker, stageLateDays, wonBlocker } from '../src/modules/crm/deals/stage-gate';
 
 const stage = (over: Partial<GateStage> = {}): GateStage => ({
   id: 's1',
@@ -92,6 +92,13 @@ describe('skipping stages (CD-363)', () => {
   it('allows the next stage, and jumps over ungated stages', () => {
     expect(skipBlocker(funnel[0]!, funnel[1]!, funnel)).toBeNull();
     expect(skipBlocker(funnel[1]!, funnel[3]!, funnel)).toBeNull();
+  });
+});
+
+describe('approvalBlocker (CD-535)', () => {
+  it('stops a forward move only while the approval is pending', () => {
+    expect(approvalBlocker('pending')).toBe(APPROVAL_PENDING);
+    for (const status of ['not_required', 'not_requested', 'approved'] as const) expect(approvalBlocker(status), status).toBeNull();
   });
 });
 

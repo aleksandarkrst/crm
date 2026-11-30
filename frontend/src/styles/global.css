@@ -2487,6 +2487,51 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 @media (max-width: 560px) {
   .cl-actions { margin-left: 0; flex-basis: 100%; justify-content: flex-end; }
 }
+/* Pipeline (CD-535, board C-Pipeline): the Pipeline chip, the row's chips and the Open / Won / Lost
+   pills wrap on the left; the view switch, New opportunity and ⋯ sit on the right of the same row. */
+.pl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.ov-fbar.top .pl-filters .fr-row { display: contents; }
+.pl-bar > .cl-actions .gs-seg { flex: none; }
+.pl-pills { display: inline-flex; gap: 6px; }
+.pl-pill { height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; font-weight: 500; color: var(--gs-ink); cursor: pointer; transition: background 0.15s ease; }
+.pl-pill:hover { background: var(--white); }
+.pl-pill.on { background: var(--gs-ink); color: var(--white); box-shadow: none; }
+/* The board scrolls sideways when its columns don't fit (CD-530 narrow widths). */
+.pl-board-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px 6px; }
+.pl-board { display: grid; gap: 12px; align-items: start; }
+.pl-col { display: flex; flex-direction: column; gap: 8px; min-height: 360px; padding: 10px; border-radius: 20px; background: var(--gs-drop-faint); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); box-shadow: inset 0 0 0 1px var(--gs-glass-line); transition: background 0.15s ease, box-shadow 0.15s ease; }
+.pl-col.over { background: var(--gs-check-bg); box-shadow: inset 0 0 0 2px var(--gs-green); }
+.pl-colhead { display: flex; align-items: center; gap: 8px; padding: 4px 6px 0; }
+.pl-colhead b { min-width: 0; font-size: 14px; font-weight: 600; line-height: 18px; }
+.pl-count { margin-left: auto; font-size: 13px; color: var(--gs-text-2); }
+.pl-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; }
+.pl-colsub { display: flex; align-items: center; gap: 6px; min-height: 18px; padding: 0 6px 4px; font-size: 11.5px; color: var(--gs-text-2); }
+.pl-colsub b { font-size: 12.5px; color: var(--gs-ink); white-space: nowrap; }
+.pl-colline { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-face.pl-face-xs { width: 18px; height: 18px; font-size: 8px; }
+.gs-face.pl-face-sm { width: 22px; height: 22px; font-size: 9.5px; }
+.gs a.pl-card, .pl-card { display: flex; flex-direction: column; gap: 7px; padding: 12px; border-radius: 14px; background: var(--gs-glass-strong); box-shadow: inset 0 0 0 1px var(--gs-divider-2), 0 2px 8px rgba(0, 0, 0, 0.04); color: var(--gs-ink); cursor: grab; transition: transform 0.12s ease-out, box-shadow 0.2s ease, opacity 0.15s ease; }
+.gs a.pl-card:hover, .pl-card:hover { color: var(--gs-ink); box-shadow: inset 0 0 0 1px var(--gs-outline), var(--gs-tile-hover-shadow); }
+.pl-card:active { transform: scale(0.98); cursor: grabbing; }
+.pl-card.dragging { opacity: 0.35; }
+.pl-card.lost { cursor: pointer; opacity: 0.75; }
+.pl-card:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+.pl-card-top { display: flex; align-items: center; gap: 6px; }
+.pl-card-co { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--gs-text-2); }
+.pl-card-name { font-size: 14px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+.pl-card-next { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--gs-text-2); }
+.pl-card-next.late { color: var(--gs-danger); }
+.pl-card-next svg { flex: none; }
+.pl-card-next span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-card-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--gs-divider-2); font-size: 13px; }
+.pl-card-foot b { font-weight: 600; white-space: nowrap; }
+.pl-card-close { margin-left: auto; font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
+.pl-empty { padding: 16px 8px; border: 1.5px dashed var(--gs-dash); border-radius: 12px; text-align: center; font-size: 12.5px; color: var(--gs-muted); }
+.pl-table .cl-status { gap: 6px; }
+.cl-table .pl-center { text-align: center; }
+.pl-mk { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: var(--gs-chip); color: var(--gs-green); vertical-align: middle; }
+.pl-mk.on { background: var(--gs-green-soft); }
 /* Contacts (CD-537, board C-Contacts): the table cells. New contact and its menu are on the filter bar (.ov-fbar.top, CD-538). */
 .gs a.kl-company, .kl-company { color: var(--gs-ink); }
 .gs a.kl-company:hover, .kl-company:hover { color: var(--gs-green); text-decoration: underline; }
