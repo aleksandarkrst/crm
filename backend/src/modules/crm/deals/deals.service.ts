@@ -7,7 +7,7 @@ import { AuditService } from '../../../shared/audit/audit.service';
 import type { TenantContext } from '../../../shared/authorization';
 import { DatabaseService, type Tx } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
-import { activities, companies, contacts, DEAL_OUTCOMES, SALE_TYPES, dealContacts, dealDocuments, type DealOutcome, deals, dealStageStates, dealTasks, funnels, funnelStages, LOST_REASONS, meetings, QUALIFICATION_STEPS, tenants, users } from '../../../shared/database/schema';
+import { activities, companies, contacts, DEAL_OUTCOMES, SALE_TYPES, dealContacts, dealDocuments, type DealOutcome, deals, dealStageHistory, dealStageStates, dealTasks, funnels, funnelStages, LOST_REASONS, meetings, QUALIFICATION_STEPS, tenants, users } from '../../../shared/database/schema';
 import { JobsService } from '../../../shared/events/jobs.service';
 import { ListQuery, nonEmptyPatch, optionalText } from '../../../shared/validation/common';
 import { currencyCode } from '../currency';
@@ -18,7 +18,7 @@ import { assertOwnerIsMember, userNameOf } from '../owner';
 import { RecordHistoryService } from '../history/record-history.service';
 import { APPROVAL_STATUSES, approvalStatus, approvalStatusSql, resetApproval } from './proposal-approval';
 import { StageHistoryService } from './stage-history.service';
-import { advanceBlockers, approvalBlocker, skipBlocker, stageLateDays, wonBlocker } from './stage-gate';
+import { advanceBlockers, approvalBlocker, isUndo, skipBlocker, stageLateDays, wonBlocker } from './stage-gate';
 
 const money = z.union([z.number(), z.string()]).transform((v) => String(v)).pipe(z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Invalid amount'));
 // CHAMP and the fit score are switched off (CD-362); the columns stay until a later contract migration.
@@ -340,7 +340,7 @@ export class DealsService {
         if (!stage) throw new BadRequestException("Stage does not belong to this opportunity's funnel");
         if (deal.lostAt) throw new ConflictException('This opportunity is lost. Reopen it before moving it to another stage.');
         if (stage.id === deal.stageId) return { ...deal, outcome: dealOutcome(deal, stage.isWon) };
-        await this.assertCanAdvance(tx, deal, stage);
+        await this.assertCanAdvance(tx, ctx, deal, stage);
         const [from] = await tx.select({ isWon: funnelStages.isWon }).from(funnelStages).where(eq(funnelStages.id, deal.stageId));
 
         const now = new Date();
@@ -529,12 +529,15 @@ export class DealsService {
   /**
    * The advance gate (CD-363): a forward move needs the current stage's gates to pass, and in a gated
    * funnel Won is reached only from the last stage before it. A pending proposal approval stops it too
-   * (CD-535). Backward moves pass. 409 with the reasons.
+   * (CD-535). Backward moves pass, and so does the Undo of the deal's last move (isUndo). 409 with
+   * the reasons.
    */
-  private async assertCanAdvance(tx: Tx, deal: typeof deals.$inferSelect, target: typeof funnelStages.$inferSelect) {
+  private async assertCanAdvance(tx: Tx, ctx: TenantContext, deal: typeof deals.$inferSelect, target: typeof funnelStages.$inferSelect) {
     const stages = await tx.select().from(funnelStages).where(and(eq(funnelStages.funnelId, deal.funnelId), isNull(funnelStages.deletedAt)));
     const current = stages.find((s) => s.id === deal.stageId);
     if (!current || target.position <= current.position) return;
+    const [last] = await tx.select().from(dealStageHistory).where(eq(dealStageHistory.dealId, deal.id)).orderBy(desc(dealStageHistory.changedAt)).limit(1);
+    if (isUndo(last, { fromStageId: deal.stageId, toStageId: target.id, userId: ctx.userId, now: new Date() })) return;
     const [tasks, [state], [funnel]] = await Promise.all([
       tx
         .select({ checklistItemId: dealTasks.checklistItemId, offPlaybook: dealTasks.offPlaybook, blocksAdvance: dealTasks.blocksAdvance, done: dealTasks.done })

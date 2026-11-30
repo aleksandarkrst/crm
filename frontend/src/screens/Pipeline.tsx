@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { askConfirm } from '../components/ConfirmDialog';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { DataActions } from '../components/DataActions';
 import { FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
@@ -18,6 +17,7 @@ import { useStore } from '../store/store';
 import type { Lead, Stage, State } from '../store/types';
 import { useBoardView } from '../store/useBoardView';
 import { usePageFilters } from '../store/usePageFilters';
+import { Modal } from './settings/parts';
 
 /** The column's dot: light green to green 700 over the working stages, lime for Won (Overview's shades). */
 const dotOf = (i: number, n: number, won: boolean) => `var(--ov-shade-${bandShade(i, n, won).shade})`;
@@ -41,7 +41,8 @@ const PILLS: { key: Pill; label: string }[] = [
  */
 export function Pipeline() {
   const store = useStore();
-  const { s, set, session, refreshHistory } = store;
+  const { s, set, session, refreshHistory, canEditWorkspace } = store;
+  const navigate = useNavigate();
   // A card on Overview (CD-531) opens the Pipeline with Overview's filters. They are not saved until
   // the person changes one; that change becomes their saved Pipeline filter.
   const linked = (useLocation().state as { filters?: FilterValue } | null)?.filters;
@@ -85,14 +86,16 @@ export function Pipeline() {
     set({ listSearch: '' });
   };
 
+  /** Won with no value asks first (the board's "Mark … as won?" sheet). */
+  const [asking, setAsking] = useState<{ id: string; stageId: string; name: string; text: string } | null>(null);
   /** A card dropped on a column: refused with a toast, asked first (Won with no value), or moved with Undo. */
-  const drop = async (id: string, stageId: string) => {
+  const drop = (id: string, stageId: string) => {
     const lead = s.leads.find((l) => l.id === id);
     if (!lead) return;
     const plan = movePlanFor(s, lead, stageId);
     if (plan.kind === 'stay') return;
     if (plan.kind === 'refused') return store.flash(plan.message, 7000, true);
-    if (plan.confirm && !(await askConfirm({ title: `Mark ${opportunityName(lead)} as won?`, message: plan.confirm, confirmLabel: 'Mark as won' }))) return;
+    if (plan.confirm) return setAsking({ id, stageId, name: opportunityName(lead), text: plan.confirm });
     store.moveLead(id, stageId, { undo: true });
   };
 
@@ -100,7 +103,17 @@ export function Pipeline() {
     <Screen title="Pipeline">
       <div className="ov-fbar top cl-bar pl-bar">
         <div className="pl-filters">
-          <PipelineChip value={seg} options={funnelOptions(s).map((o) => ({ id: o.value, name: o.label }))} onPick={pickFunnel} />
+          <span className="pl-funnel">
+            <PipelineChip value={seg} options={funnelOptions(s).map((o) => ({ id: o.value, name: o.label }))} onPick={pickFunnel} />
+            {/* Workspace settings are for owners and admins (CD-523): no pencil for members. */}
+            {canEditWorkspace && (
+              <button type="button" className="gs-x plain" title="Edit funnel in Workspace settings" aria-label="Edit funnel" data-testid="pipeline-edit-funnel" onClick={() => navigate(paths.settings('funnel'))}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
+                </svg>
+              </button>
+            )}
+          </span>
           <FilterRow fields={rowFields} value={filters} onChange={setRow} people={filterPeople(s, me)} me={me} onClearAll={() => set({ listSearch: '' })} />
           <span className="pl-pills" role="group" aria-label="Status">
             {PILLS.map((p) => (
@@ -112,10 +125,10 @@ export function Pipeline() {
         </div>
         <span className="cl-actions">
           <span className="gs-seg" role="group" aria-label="View" data-testid="pipeline-view">
-            <button type="button" className={view === 'board' ? 'on' : ''} aria-pressed={view === 'board'} onClick={() => setView('board')}>
+            <button type="button" className={view === 'board' ? 'on' : ''} data-testid="pipeline-view-board" aria-pressed={view === 'board'} onClick={() => setView('board')}>
               Kanban
             </button>
-            <button type="button" className={view === 'table' ? 'on' : ''} aria-pressed={view === 'table'} onClick={() => setView('table')}>
+            <button type="button" className={view === 'table' ? 'on' : ''} data-testid="pipeline-view-table" aria-pressed={view === 'table'} onClick={() => setView('table')}>
               Table
             </button>
           </span>
@@ -138,7 +151,31 @@ export function Pipeline() {
       ) : view === 'table' ? (
         <PipelineTable s={s} stages={stages} leads={shown} onClear={clear} />
       ) : (
-        <PipelineBoard s={s} stages={stages} leads={shown} avgDays={avgDays} onDrop={(id, stageId) => void drop(id, stageId)} />
+        <PipelineBoard s={s} stages={stages} leads={shown} avgDays={avgDays} onDrop={drop} />
+      )}
+
+      {asking && (
+        <Modal title={`Mark ${asking.name} as won?`} desc={asking.text} onClose={() => setAsking(null)} testId="pipeline-won-zero">
+          <p className="gs-sub" style={{ margin: 0 }}>
+            The company becomes a client and a project is created from this opportunity. You can undo this for a few seconds.
+          </p>
+          <div className="gs-sheet-actions">
+            <button type="button" className="gs-btn" onClick={() => setAsking(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="gs-btn primary"
+              data-testid="pipeline-won-confirm"
+              onClick={() => {
+                store.moveLead(asking.id, asking.stageId, { undo: true });
+                setAsking(null);
+              }}
+            >
+              Mark as won
+            </button>
+          </div>
+        </Modal>
       )}
     </Screen>
   );
@@ -151,7 +188,7 @@ function PipelineBoard({ s, stages, leads, avgDays, onDrop }: { s: State; stages
   const today = todayIso(s.workspace.timezone);
   return (
     <div className="pl-board-scroll">
-      <div className="pl-board" data-testid="pipeline-board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(184px, 1fr))`, minWidth: stages.length * 196 }}>
+      <div className="pl-board" data-testid="pipeline-board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(172px, 1fr))`, minWidth: stages.length * 184 - 12 }}>
         {stages.map((st, i) => {
           const cards = leads.filter((l) => l.stage === st.id);
           const live = cards.filter((l) => l.outcome !== 'lost');
@@ -236,6 +273,7 @@ function PipelineCard({ s, lead: l, today, dragging, onDragStart, onDragEnd }: {
       to={paths.lead(l.id)}
       className={'pl-card' + (dragging ? ' dragging' : '') + (lost ? ' lost' : '')}
       data-testid="pipeline-card"
+      data-lost={lost || undefined}
       draggable={!lost}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
@@ -345,7 +383,7 @@ function PipelineTable({ s, stages, leads, onClear }: { s: State; stages: Stage[
                 const i = st ? stages.indexOf(st) : 0;
                 const lost = l.outcome === 'lost';
                 return (
-                  <tr key={l.id} className="cl-row" data-testid="pipeline-table-row" onClick={() => openLead(l.id)}>
+                  <tr key={l.id} className="cl-row" data-testid="pipeline-table-row" data-lost={lost || undefined} onClick={() => openLead(l.id)}>
                     <td>
                       {/* The row opens the opportunity; the link is there for keyboards and a new tab. */}
                       <Link to={paths.lead(l.id)} className="cl-co" onClick={(e) => e.stopPropagation()}>

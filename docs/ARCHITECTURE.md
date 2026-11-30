@@ -258,6 +258,13 @@ the Overview audience filter).
   more stages is refused while a stage in between has a gate on ("Move it through X first"). The frontend
   mirrors the same rules (`advanceBlockers`, `wonBlocker` in `selectors.ts`) to say why instead of
   moving and snapping back.
+- A **pending proposal approval** (requested, not yet approved) stops every forward move too, from any
+  stage, with the blocker "Proposal approval is pending" (`approvalBlocker`, Aleksandar 29 Nov,
+  CD-535); Not required, Not requested and Approved don't block.
+- **Undo** (the Pipeline's "Moved to [stage]." toast, CD-535) is a move back to where the deal's last
+  move took it from, by the same person within a minute (`isUndo`, read from `deal_stage_history`):
+  it passes the gate, so undoing a move back always works. Undo out of Won puts the old closing date
+  back; the project the win created stays (Aleksandar, 29 Nov).
 - **`deal_stage_states`** (tenant, deal, stage; RLS like every tenant table) holds per-deal, per-stage
   state: "Documentation complete, ready to send" with who and when.
   `PUT /api/crm/deals/:id/stages/:stageId/docs-complete` `{ complete }` sets or clears it and logs
@@ -336,15 +343,29 @@ the Overview audience filter).
   (by default it is "Open, Won", CD-366). Overview leaves lost deals out of open and weighted
   pipeline, stalled deals, the funnel, payments due and bonuses.
 
-### Pipeline views (CD-274)
+### Pipeline views (CD-274, glass redesign CD-535)
 
-- The Pipeline bar starts with a **Kanban / Table** toggle, the **funnel select** with a pencil that
-  opens Settings → Funnel builder (which edits the selected funnel), then the filter row (see below),
-  the meta line, "⋯" (import and export) and **New opportunity**.
-- **Table** shows the same deals as the board, with the same filters: one band per stage that has
-  deals (stage name, open value, count), with the columns Deal (company and title), Contact, Stage,
-  Value, Fit, Last contact, Owner and Next step. A row opens the deal; no rows show "No deals
-  match these filters."
+- One top row (`screens/Pipeline.tsx`, board C-Pipeline): the **Pipeline** chip (one funnel, required;
+  `s.segment`) with a pencil for owners and admins that opens Settings → CRM, the filter row with
+  **Salesperson** (me by default) and **Closing date** pinned, then the **Open / Won / Lost** pills
+  (Open and Won on). On the right the **Kanban / Table** switch, **New opportunity** and "⋯" (import
+  and export). No summary line and no count (CD-530 rule). The top bar search narrows both views by
+  opportunity, company or contact name.
+- The pills are saved as the Status filter value (`store/pipeline.ts` `pillsOf` / `statusOfPills`:
+  the "Open" group, Won, Lost), so Overview's links ("Won" opens the Won pill only) and older saved
+  values still read; the Status field is not a chip.
+- **Kanban**: one glass column per stage (dot, name, count; the stage owner and their average days in
+  the stage from the stage history, `conversionMetrics`; the column's value, Lost left out). Cards:
+  company with a red "N days late" tag, name, the next open to-do (the open task due first, else the
+  stage's first open playbook to-do), tags (N to-dos, Qualified, Approved, Pending approval), owner,
+  value and closing date. A drag uses `movePlanFor` (`selectors.ts`, `planMove` in
+  `store/pipeline.ts`): back always; forward through the gate of the stage it leaves, refused with
+  "Can't move [name] to [stage]: [what blocks]."; Won with a value of 0 asks first; a move says
+  "Moved to [stage]." with Undo (see the advance gate above).
+- **Table** shows the same deals with the same filters, flat: Opportunity (company under it), Stage
+  (late tag), Owner, Value, Closing date, Approval, Qualified. Value high to low by default; every
+  header sorts (`compareRows`). A row opens the opportunity; no rows show "No opportunities match
+  these filters." with Clear filters.
 - The chosen view is a per-browser convenience (`localStorage` `crm.pipelineView.<userId>.<tenantId>`,
   in try/catch; without storage it starts on Kanban).
 
@@ -361,9 +382,9 @@ the Overview audience filter).
 - What each page offers is in `store/filterFields.ts`: every system field of the page's records and
   of the records they belong to (a deal's company and primary contact, a meeting's company), plus
   every custom field (CD-15) by its type, so a new custom field needs no code.
-- The funnel is not a chip (owner's call, 24 Oct). Pipeline: the select next to the view toggle is
-  `s.segment` (the funnel the rest of the app opens); Status ("Open, Won" by default) replaces the
-  old "lost" view (Won and Lost are values next to the open stages) and picks the columns. Overview:
+- The funnel is not a filter-row chip. Pipeline: the Pipeline chip before the row is `s.segment`
+  (the funnel the rest of the app opens); Status ("Open, Won" by default) shows as the Open / Won /
+  Lost pills (CD-535), and every stage of the funnel is a column. Overview:
   the **Pipeline** chip (all pipelines or one, CD-531), kept with the page's filters, so Clear filters resets
   it; on all funnels Status lists every funnel's stages.
 - The value is a per-browser convenience like the Pipeline view: `localStorage`

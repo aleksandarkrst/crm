@@ -2491,6 +2491,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
    pills wrap on the left; the view switch, New opportunity and ⋯ sit on the right of the same row. */
 .pl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
 .ov-fbar.top .pl-filters .fr-row { display: contents; }
+.pl-funnel { display: inline-flex; align-items: center; gap: 2px; }
 .pl-bar > .cl-actions .gs-seg { flex: none; }
 .pl-pills { display: inline-flex; gap: 6px; }
 .pl-pill { height: 30px; padding: 0 13px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; font-weight: 500; color: var(--gs-ink); cursor: pointer; transition: background 0.15s ease; }

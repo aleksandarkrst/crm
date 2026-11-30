@@ -727,15 +727,16 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * CD-535) is checked here as the API applies it, so a refused move says why instead of moving and
      * snapping back; the API refuses it anyway (409). The question before Won with no value is the
      * caller's (movePlanFor says when). `undo`: the toast is "Moved to [stage]." with Undo, which moves
-     * it back, the closing date the win replaced too (the Pipeline, CD-535). `restoreClose` is that
-     * Undo: the closing date to put back after the move.
+     * it back, the closing date the win replaced too (the Pipeline, CD-535). `undoing` is that Undo: no
+     * gate here (the API lets the person put the deal back where it just was, isUndo in stage-gate.ts),
+     * and `restoreClose` is the closing date to put back after the move.
      */
-    const moveLead = (leadId: string, stageId: string, opts: { undo?: boolean; quiet?: boolean; restoreClose?: string } = {}) => {
+    const moveLead = (leadId: string, stageId: string, opts: { undo?: boolean; quiet?: boolean; undoing?: boolean; restoreClose?: string } = {}) => {
       const lead = leadById(cur(), leadId);
-      if (!lead) return;
+      if (!lead || lead.stage === stageId) return;
       const plan = movePlanFor(cur(), lead, stageId);
       if (plan.kind === 'stay') return;
-      if (plan.kind === 'refused') {
+      if (plan.kind === 'refused' && !opts.undoing) {
         flash(plan.message, 7000, true);
         return;
       }
@@ -747,7 +748,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       const closeDate = opts.restoreClose !== undefined ? { closeDate: opts.restoreClose } : stage.won ? { closeDate: todayIso(cur().workspace.timezone) } : wasWon ? { closeDate: '' } : {};
       mapLead(leadId, (l) => ({ ...l, ...closeDate, stage: stageId, stall: 0, lateDays: 0, outcome: stage.won ? 'won' : 'open', stageSince: new Date().toISOString() }));
       const restore = opts.restoreClose;
-      void save(
+      const saved = save(
         async () => {
           const moved = await crmApi.moveDeal(leadId, stageId);
           // Undo out of Won: the closing date it had before the win, based on the version the move left.
@@ -761,9 +762,10 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       if (stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId])) startGeneration(leadId);
       else if (opts.undo) {
         // Undo after Won moves it back; the project the win created stays (Aleksandar, 29 Nov).
+        // After the move is saved, so the API sees the two in order.
         const undo = () => {
           set({ toast: '', toastAction: undefined });
-          moveLead(leadId, before.stage, { quiet: true, ...(stage.won ? { restoreClose: before.closeDate } : {}) });
+          void saved.then(() => moveLead(leadId, before.stage, { quiet: true, undoing: true, ...(stage.won ? { restoreClose: before.closeDate } : {}) }));
         };
         flash(movedText(stage.name), UNDO_TOAST_MS, false, { label: 'Undo', run: undo });
       } else flash('Moved to ' + stage.name + ' · next activity: ' + stage.activity);

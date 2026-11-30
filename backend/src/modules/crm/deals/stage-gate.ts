@@ -53,6 +53,22 @@ export const APPROVAL_PENDING = 'Proposal approval is pending';
  */
 export const approvalBlocker = (status: 'not_required' | 'not_requested' | 'pending' | 'approved'): string | null => (status === 'pending' ? APPROVAL_PENDING : null);
 
+/** How long after a move its Undo is still an Undo (the toast shows for a few seconds). */
+export const UNDO_WINDOW_MS = 60_000;
+
+/**
+ * Undo on the Pipeline (CD-535): the move puts the deal back in the stage its last move took it out
+ * of, by the same person, within UNDO_WINDOW_MS. It was in that stage a moment ago, so the gate
+ * doesn't apply: undoing a move back (forward again, maybe past a gated stage) must always work.
+ */
+export function isUndo(
+  last: { kind: string; fromStageId: string | null; toStageId: string; changedAt: Date; changedByUserId: string | null } | undefined,
+  move: { fromStageId: string; toStageId: string; userId: string; now: Date },
+): boolean {
+  if (!last || last.kind !== 'moved') return false;
+  return last.fromStageId === move.toStageId && last.toStageId === move.fromStageId && last.changedByUserId === move.userId && move.now.getTime() - last.changedAt.getTime() <= UNDO_WINDOW_MS;
+}
+
 /** A funnel has gates when any of its working stages has one switched on. */
 export const funnelIsGated = (stages: GateStage[]): boolean => stages.some((s) => !s.isWon && (s.gateTodos || s.gateDocsComplete));
 

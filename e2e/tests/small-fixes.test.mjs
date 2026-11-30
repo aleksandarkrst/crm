@@ -25,7 +25,7 @@ describe('read-only funnels', () => {
     // Home (CD-288), then the Pipeline itself.
     await member.waitForSelector('[data-testid=home-modules]');
     await member.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
-    await member.waitForSelector('[data-testid=pipeline-funnel]');
+    await member.waitForSelector('[data-testid=filter-chip-pipeline]');
     assert.equal(await member.$('[data-testid=funnels-read-only]'), null, 'no funnel settings');
     assert.equal(await member.$('[data-testid=pipeline-edit-funnel]'), null, 'no Edit funnel pencil');
   });

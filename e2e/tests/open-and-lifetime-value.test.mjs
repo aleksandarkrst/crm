@@ -23,9 +23,14 @@ describe('open and lifetime value', () => {
     await api(page, `/crm/deals/${lost.id}/lost`, { method: 'POST', body: JSON.stringify({ reason: 'Price' }) });
   });
 
-  step('the Pipeline summary counts and totals only the open opportunity', async () => {
+  // No summary line since CD-535: a column's value counts its open (or Won) opportunities, never a Lost one.
+  step("the Pipeline's column values leave the Lost opportunity out", async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => /1 open opportunity · €2,500/.test(document.body.innerText));
+    await page.click('[data-testid=pipeline-pill-lost]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=pipeline-card]').length === 3);
+    const values = await page.$$eval('[data-testid=pipeline-column-owner]', (els) => els.map((el) => el.querySelector('b')?.textContent ?? ''));
+    assert.equal(values[0], '€2.5k', 'the first stage: the open one, not the lost one beside it');
+    assert.equal(values.at(-1), '€1.2k', 'Won');
   });
 
   step('the company: Open value is the open deal, Lifetime value the Won one', async () => {

@@ -1,17 +1,41 @@
-// Pipeline views (CD-274): the Kanban / Table toggle, the table with the same filters as the
-// board (the filter row, CD-366), the remembered view, the funnel select's pencil and New opportunity.
+// Pipeline views (CD-274, the glass redesign CD-535): the Kanban / Table switch, one funnel at a time
+// (the Pipeline chip), Salesperson and Closing date pinned, the Open / Won / Lost pills, the flat
+// table sorted by value, the remembered view and filters, a move back with Undo, and the pencil.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, createReadyCompany, BASE_URL, newUserWithWorkspace, steps, text, useBrowser } from '../lib/harness.mjs';
-import { addFilter, chips, chipText, clearFilters, closePopover, pickOption, setOp, setRange, typeText } from '../lib/filters.mjs';
+import { api, createReadyCompany, BASE_URL, eventually, newUserWithWorkspace, steps, text, useBrowser } from '../lib/harness.mjs';
+import { addFilter, chips, chipText, clearFilters, closePopover, setRange, typeText } from '../lib/filters.mjs';
 
 const tableRows = (page) => page.$$eval('[data-testid=pipeline-table-row]', (els) => els.map((el) => ({ text: el.innerText, lost: el.hasAttribute('data-lost') })));
+const names = async (page) => (await tableRows(page)).map((r) => r.text.split('\n')[0]);
+const pill = (page, key) => page.$eval(`[data-testid=pipeline-pill-${key}]`, (el) => el.getAttribute('aria-pressed'));
+const rowCount = (page, n) => page.waitForFunction((n) => document.querySelectorAll('[data-testid=pipeline-table-row]').length === n, {}, n);
+
+/** Drags a card (by its text) onto a column (by its stage name), as the browser would. */
+const drag = (page, cardText, stage) =>
+  page.evaluate(
+    (cardText, stage) => {
+      const card = [...document.querySelectorAll('[data-testid=pipeline-card]')].find((el) => el.innerText.includes(cardText));
+      const col = [...document.querySelectorAll('[data-testid=pipeline-column]')].find((el) => el.getAttribute('aria-label') === stage);
+      if (!card || !col) return `card found: ${!!card}, column found: ${!!col}`;
+      const dt = new DataTransfer();
+      card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      col.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      col.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      card.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+      return 'ok';
+    },
+    cardText,
+    stage,
+  );
+const columnOf = (page, cardText) => page.evaluate((t) => [...document.querySelectorAll('[data-testid=pipeline-column]')].find((c) => c.innerText.includes(t))?.getAttribute('aria-label') ?? null, cardText);
 
 describe('pipeline views', () => {
   const browser = useBrowser();
   const step = steps(browser, 'pipeline-views');
   let page;
   let funnel;
+  let beta;
 
   step('sets up a workspace with opportunities in two stages, one of them lost', async () => {
     page = await browser.person('vic');
@@ -24,41 +48,57 @@ describe('pipeline views', () => {
       return d;
     };
     await deal('Alpha Ltd', 0);
-    await deal('Beta Ltd', 1);
+    beta = await deal('Beta Ltd', 1);
     const gone = await deal('Gamma Ltd', 0);
     await api(page, `/crm/deals/${gone.id}/lost`, { method: 'POST', body: JSON.stringify({ reason: 'No budget' }) });
   });
 
-  step('starts on the board, with the Funnel, Salesperson and Status chips and New opportunity in the bar', async () => {
+  step('starts on the board: Pipeline, Salesperson and Closing date chips, Open and Won on, no summary line', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=pipeline-view-board][aria-pressed=true]');
     assert.equal(await page.$('[data-testid=pipeline-table]'), null);
-    // The funnel is the select next to the view toggle, not a chip (CD-366).
-    assert.equal(await page.$eval('[data-testid=pipeline-funnel]', (el) => el.value), funnel.id);
-    assert.deepEqual(await chips(page), ['owner', 'status']);
+    assert.deepEqual(await chips(page), ['pipeline', 'owner', 'close']);
+    assert.equal(await chipText(page, 'pipeline'), `Pipeline ${funnel.label}`);
     assert.equal(await chipText(page, 'owner'), 'Salesperson Me');
-    assert.equal(await chipText(page, 'status'), 'Status Open, Won');
-    assert.ok(await page.$$eval('.filter-actions .btn-primary', (bs) => bs.some((b) => b.textContent.trim() === 'New opportunity')));
+    assert.deepEqual([await pill(page, 'open'), await pill(page, 'won'), await pill(page, 'lost')], ['true', 'true', 'false']);
+    assert.equal(await page.$eval('[data-testid=pipeline-new]', (el) => el.textContent.trim()), 'New opportunity');
+    // No summary line and no count (Aleksandar, CD-538).
+    assert.doesNotMatch(await text(page), /open opportunit/);
+    // One column per stage; the lost one is not on the board; an empty column says so.
+    assert.equal((await page.$$('[data-testid=pipeline-column]')).length, funnel.stages.length);
+    assert.equal(await columnOf(page, 'Alpha Ltd rollout'), funnel.stages[0].name);
+    assert.equal(await columnOf(page, 'Beta Ltd rollout'), funnel.stages[1].name);
+    assert.equal(await columnOf(page, 'Gamma Ltd'), null);
+    assert.match(await text(page), /Nothing in this stage/);
   });
 
-  step('the table is a flat list in stage order, sortable by a column, and a row opens the opportunity', async () => {
+  step('a move back says "Moved to [stage]." and its Undo puts it back', async () => {
+    assert.equal(await drag(page, 'Beta Ltd rollout', funnel.stages[0].name), 'ok');
+    await page.waitForFunction((t) => document.querySelector('.toast')?.innerText.includes(t), {}, `Moved to ${funnel.stages[0].name}.`);
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + beta.id)).stageId === funnel.stages[0].id), 'moved back');
+    await page.click('[data-testid=toast-action]');
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + beta.id)).stageId === funnel.stages[1].id), 'Undo moved it forward again');
+    await page.waitForFunction((stage) => [...document.querySelectorAll('[data-testid=pipeline-column]')].find((c) => c.innerText.includes('Beta Ltd rollout'))?.getAttribute('aria-label') === stage, {}, funnel.stages[1].name);
+  });
+
+  step('the table is flat, by value then name, sorts by a header both ways, and a row opens the opportunity', async () => {
     await page.click('[data-testid=pipeline-view-table]');
     await page.waitForSelector('[data-testid=pipeline-table]');
-    assert.equal(await page.$('.pipeline-table-band'), null, 'no stage bands (CD-318)');
-    let rows = await tableRows(page);
-    // The opportunity's name leads the row, its company under it (CD-477).
-    assert.deepEqual(rows.map((r) => r.text.split('\n')[0]), ['Alpha Ltd rollout', 'Beta Ltd rollout']);
-    // Sorting by Deal: a second click on the header sorts descending, a third goes back.
-    await page.click('[data-testid=pipeline-table] .sort-btn');
-    await page.click('[data-testid=pipeline-table] .sort-btn');
-    rows = await tableRows(page);
-    assert.deepEqual(rows.map((r) => r.text.split('\n')[0]), ['Beta Ltd rollout', 'Alpha Ltd rollout']);
-    await page.click('[data-testid=pipeline-table] .sort-btn');
-    rows = await tableRows(page);
+    // No value on either: the name decides.
+    assert.deepEqual(await names(page), ['Alpha Ltd rollout', 'Beta Ltd rollout']);
+    const sortBy = async (label) => {
+      const buttons = await page.$$('[data-testid=pipeline-table] th button');
+      const labels = await Promise.all(buttons.map((b) => b.evaluate((el) => el.textContent)));
+      await buttons[labels.findIndex((t) => t.startsWith(label))].click();
+    };
+    await sortBy('Stage');
+    assert.deepEqual(await names(page), ['Alpha Ltd rollout', 'Beta Ltd rollout']);
+    await sortBy('Stage');
+    assert.deepEqual(await names(page), ['Beta Ltd rollout', 'Alpha Ltd rollout']);
+    const rows = await tableRows(page);
     assert.equal(rows.length, 2, 'the lost opportunity is hidden like on the board');
-    assert.match(rows[0].text, /Alpha Ltd/);
-    assert.match(rows[0].text, /Alpha Ltd rollout/);
     assert.match(rows[0].text, /Vic Viewer/, 'owner column');
+    assert.match(rows[0].text, /Not required|Not requested/, 'approval column');
     await page.click('[data-testid=pipeline-table-row]');
     await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
   });
@@ -70,47 +110,47 @@ describe('pipeline views', () => {
     await page.waitForSelector('[data-testid=pipeline-view-table][aria-pressed=true]');
   });
 
-  step('the filter row applies to the table: Lost is a Status value', async () => {
-    await pickOption(page, 'status', '__lost');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid=pipeline-table-row]').length === 3);
+  step('the Lost pill adds the lost one; Open off leaves only it', async () => {
+    await page.click('[data-testid=pipeline-pill-lost]');
+    await rowCount(page, 3);
     const lost = (await tableRows(page)).find((r) => r.text.includes('Gamma Ltd'));
     assert.ok(lost.lost);
-    assert.match(lost.text, /Lost · No budget/);
-    assert.doesNotMatch(await text(page), /lost hidden/);
+    assert.match(lost.text, /Lost/);
+    await page.click('[data-testid=pipeline-pill-open]');
+    await rowCount(page, 1);
+    await page.click('[data-testid=pipeline-pill-open]');
+    await page.click('[data-testid=pipeline-pill-lost]');
+    await rowCount(page, 2);
   });
 
-  step('combines Status is not, an added text filter and the salesperson, and remembers them', async () => {
-    // Status "is not" Lost: the ticks stay, the operator turns them around.
-    await pickOption(page, 'status', '__group');
-    await pickOption(page, 'status', '__won');
-    await setOp(page, 'status', 'isnot');
-    await closePopover(page);
-    assert.equal(await chipText(page, 'status'), 'Status is not Lost');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid=pipeline-table-row]').length === 2);
+  step('an added text filter narrows the table, and the filters stay after a reload and on the board', async () => {
     await addFilter(page, 'title');
     await typeText(page, 'title', 'beta');
     await closePopover(page);
     assert.equal(await chipText(page, 'title'), 'Opportunity name contains “beta”');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid=pipeline-table-row]').length === 1);
+    await rowCount(page, 1);
     assert.match((await tableRows(page))[0].text, /Beta Ltd/);
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=pipeline-table-row]');
-    assert.deepEqual(await chips(page), ['owner', 'status', 'title']);
+    assert.deepEqual(await chips(page), ['pipeline', 'owner', 'close', 'title']);
     assert.equal((await tableRows(page)).length, 1);
+    await page.click('[data-testid=pipeline-view-board]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=pipeline-card]').length === 1);
+    await page.click('[data-testid=pipeline-view-table]');
   });
 
-  step('shows the no-results card, and Clear filters keeps the funnel', async () => {
+  step('shows the no-results card, and Clear filters keeps the funnel and the pills', async () => {
     await addFilter(page, 'value');
     await setRange(page, 'value', { min: '1' });
     await closePopover(page);
-    await page.waitForSelector('[data-testid=filter-empty]');
-    assert.match(await page.$eval('[data-testid=filter-empty]', (el) => el.innerText), /No opportunities match these filters[\s\S]*Change or clear a filter to see more/);
+    await page.waitForSelector('[data-testid=pipeline-no-match]');
+    assert.match(await page.$eval('[data-testid=pipeline-no-match]', (el) => el.innerText), /No opportunities match these filters/);
     await clearFilters(page);
-    // The funnel is the select next to the view toggle, not a chip (CD-366).
-    assert.equal(await page.$eval('[data-testid=pipeline-funnel]', (el) => el.value), funnel.id);
-    assert.deepEqual(await chips(page), ['owner', 'status']);
+    assert.deepEqual(await chips(page), ['pipeline', 'owner', 'close']);
+    assert.equal(await chipText(page, 'pipeline'), `Pipeline ${funnel.label}`);
     assert.equal(await chipText(page, 'owner'), 'Salesperson Any');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid=pipeline-table-row]').length === 3);
+    assert.deepEqual([await pill(page, 'open'), await pill(page, 'won'), await pill(page, 'lost')], ['true', 'true', 'false']);
+    await rowCount(page, 2);
   });
 
   step('the pencil opens the funnels in Settings → CRM', async () => {

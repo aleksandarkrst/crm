@@ -56,6 +56,18 @@ describe('the to-do gate', () => {
     expect((await move(deal.id, stage(1).id)).status).toBe(200);
   });
 
+  it("the Pipeline's Undo of a move back passes the gate, for the person who moved it (CD-535)", async () => {
+    const deal = await newDeal('Gate · undo');
+    await tickAll(deal.id, 0);
+    expect((await move(deal.id, stage(1).id)).status).toBe(200);
+    expect((await move(deal.id, stage(0).id)).status).toBe(200);
+    // An open to-do in the stage it is back in would stop a plain forward move...
+    await ok('POST', `/crm/deals/${deal.id}/tasks`, { ...asSeller(), body: { stageId: stage(0).id, label: 'New blocker' } });
+    expect((await call('POST', `/crm/deals/${deal.id}/move`, { ...asOwner(), body: { stageId: stage(1).id } })).status).toBe(409);
+    // ...but the seller's Undo puts it back where it was.
+    expect((await move(deal.id, stage(1).id)).status).toBe(200);
+  });
+
   it('moves backward freely, with open to-dos in the stage it leaves', async () => {
     const deal = await newDeal('Gate · backward');
     await tickAll(deal.id, 0);

@@ -349,12 +349,15 @@ describe('the Approval status filter', () => {
   it('finds each status whatever the stage, and revoking moves a deal back', async () => {
     const notRequired = await newDeal('Filter · not required', free);
     const notRequested = await newDeal('Filter · not requested');
-    const pending = await pendingDeal('Filter · pending');
     const approved = await pendingDeal('Filter · approved');
     await step(approver, approved.id, 'approval/approve');
-    // Different stages, so the filter can't be about the stage.
+    // Different stages, so the filter can't be about the stage. Moved before the request: a pending
+    // approval stops forward moves (CD-535).
     const second = gated.stages.filter((s) => !s.isWon).sort((a, b) => a.position - b.position)[1]!;
+    const pending = await newDeal('Filter · pending');
+    await uploadProposal(pending.id);
     await ok('POST', `/crm/deals/${pending.id}/move`, { ...as(owner), body: { stageId: second.id } }, 200);
+    expect((await step(seller, pending.id, 'approval/request')).status).toBe(200);
 
     const mine = [notRequired.id, notRequested.id, pending.id, approved.id];
     const found = async (status: string) => {
