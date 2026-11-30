@@ -85,17 +85,16 @@ describe('tasks: overdue, editing and channels', () => {
     assert.equal(await page.$('[data-testid="nav-badge"]'), null, 'no overdue badge any more');
   });
 
-  step('ticking it on Today strikes it through, counts it, can be undone, and stays after a reload (CD-532)', async () => {
+  // Today has no "N to-dos left" line or "N to-dos in view" count any more (Aleksandar, CD-538 local check).
+  step('ticking it on Today strikes it through, can be undone, and stays after a reload (CD-532)', async () => {
     const box = `[role=checkbox][aria-label="Chase the countersigned NDA"]`;
-    const left = () => page.$eval('[data-testid=today-summary]', (el) => el.innerText);
-    const before = await left();
+    assert.equal(await page.$('[data-testid=today-summary]'), null);
+    assert.equal(await page.$('[data-testid=today-count]'), null);
     await waitForToastToClear(page).catch(() => {});
     await page.click(box);
     await page.waitForSelector(`${box}[aria-checked=true]`);
-    assert.notEqual(await left(), before, 'the summary counts open to-dos only');
     await page.click('[data-testid=toast-action]');
     await page.waitForSelector(`${box}[aria-checked=false]`);
-    assert.equal(await left(), before);
     await page.click(box);
     await eventually(async () => (await api(page, '/crm/deal-tasks')).find((x) => x.id === task.id)?.done);
     await page.reload({ waitUntil: 'networkidle0' });
@@ -152,8 +151,8 @@ describe('workspace currency, fiscal year and counters', () => {
     await page.reload({ waitUntil: 'networkidle0' });
     await pickFilterOption(page, 'close', 'quarter');
     await closePopover(page);
-    // Overview's count line (CD-531): the open opportunities in view.
-    await page.waitForFunction(() => document.querySelector('[data-testid=overview-count]')?.textContent.startsWith('1 open opportunity in view, closing this quarter'));
+    // The open opportunities in view: the Open pipeline card's line (no count line next to the filters since CD-538).
+    await page.waitForFunction(() => /(^|\D)1 open opportunity in the current filter/.test(document.querySelector('[data-testid=overview]')?.innerText ?? ''));
   });
 
   it('throws no uncaught errors in the page', () => {

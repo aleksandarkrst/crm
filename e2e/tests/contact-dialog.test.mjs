@@ -1,6 +1,6 @@
 // New contact and the contact page (CD-464, the glass dialog of CD-537): the dialog lists every company
 // (also those without deals) and searches them, needs only a name and a company, says after a refused
-// try which Required fields are empty, checks the phone and email, links no deal of its own accord and
+// try which required fields (a red asterisk, as on New company: CD-538) are empty, checks the phone and email, links no deal of its own accord and
 // gives the contact its company's owner; the toast says whether the contact is complete. The contact
 // page checks the phone and moves the contact to a company that has no deals.
 import assert from 'node:assert/strict';
@@ -40,11 +40,15 @@ describe('contact dialog and contact page', () => {
     busyDeal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Busy deal', funnelId: funnels[0].id, companyId: otherId }) });
   });
 
-  step('an empty try marks the four Required fields; a bad phone or email is refused; nothing is saved', async () => {
+  step('an empty try marks the four required fields; a bad phone or email is refused; nothing is saved', async () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await createNew(page, 'contact');
     await page.waitForSelector(dialog);
-    assert.match(await page.$eval(dialog, (el) => el.innerText), /Fields marked Required make the contact complete/);
+    assert.match(await page.$eval(dialog, (el) => el.innerText), /The fields marked\s*\* make the contact complete/);
+    // The required fields carry the New company dialog's red asterisk (CD-538), not an amber "Required".
+    const marked = await page.$$eval(`${dialog} .gs-label`, (els) => els.filter((el) => el.querySelector(':scope > span > .gs-req')).map((el) => el.firstElementChild.firstChild.textContent.trim()));
+    assert.deepEqual(marked, ['Full name', 'Company', 'Job title', 'Role in the decision']);
+    assert.equal(await page.$(`${dialog} .kn-req`), null, 'no amber Required word');
     await click(page, '[data-testid=new-contact-create]');
     await page.waitForFunction((d) => document.querySelectorAll(`${d} [data-testid=field-error]`).length === 4, {}, dialog);
     assert.deepEqual(await hints(page), [
@@ -87,7 +91,7 @@ describe('contact dialog and contact page', () => {
     assert.ok(!rows.some((r) => r.deal.primaryContactId === contactId || r.contactIds.includes(contactId)), 'on no deal');
   });
 
-  step('all four Required fields in: "Contact created."', async () => {
+  step('all four required fields in: "Contact created."', async () => {
     await createNew(page, 'contact');
     await page.waitForSelector(dialog);
     await page.type('[data-testid=new-contact-name]', 'Ivo Kes');
@@ -103,12 +107,14 @@ describe('contact dialog and contact page', () => {
     assert.deepEqual([saved.jobTitle, saved.buyerRole, saved.companyId], ['CFO', 'Signs off budget', kes.id]);
   });
 
-  step('the list: summary, Missing tag, count, sort, search and both empty states', async () => {
+  step('the list: Missing tag, sort, search and both empty states, with no summary line or count', async () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=contacts-table]');
+    // No summary line and no "N of M contacts" (Aleksandar, CD-538 local check).
+    assert.equal(await page.$('[data-testid=contacts-summary]'), null);
+    assert.equal(await page.$('[data-testid=contacts-count]'), null);
     // Busy Deals' qualified contact, Nina (no role) and Ivo.
-    assert.equal(await page.$eval('[data-testid=contacts-summary]', (el) => el.textContent), '3 contacts at 3 companies, 1 without a role in the decision');
-    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '3 of 3 contacts');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 3);
     const names = () => page.$$eval('[data-testid=contact-row] td:first-child b', (els) => els.map((el) => el.textContent));
     // By company, then name.
     assert.deepEqual(await names(), ['Petar Nikolić', 'Ivo Kes', 'Nina Tide']);
@@ -121,10 +127,9 @@ describe('contact dialog and contact page', () => {
     // Role in the decision sorts, empty last.
     await click(page, '::-p-xpath(//th//button[starts-with(normalize-space(.), "Role in the decision")])');
     assert.equal((await names()).at(-1), 'Nina Tide');
-    // The top bar search filters as you type; the count follows.
+    // The top bar search filters as you type.
     await page.type('[data-testid=list-search]', 'tide');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=contact-row]').length === 1);
-    assert.equal(await page.$eval('[data-testid=contacts-count]', (el) => el.textContent), '1 of 3 contacts');
     await page.type('[data-testid=list-search]', ' nobody');
     await page.waitForSelector('[data-testid=contacts-no-match]');
     await click(page, '[data-testid=contacts-no-match] button');
@@ -151,23 +156,31 @@ describe('contact dialog and contact page', () => {
     assert.ok(deal.contactIds.includes(saved.id), 'on the opportunity it was added from');
   });
 
-  step('the new contact shows no other deal, touch or history', async () => {
+  step('the new contact shows no other deal, and its tabs say so in one line', async () => {
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=contact-summary]');
+    await page.waitForSelector('[data-testid=contact-details]');
     const body = await page.evaluate(() => document.body.innerText);
     assert.ok(!body.includes('Busy deal'), 'no deal of another company');
-    assert.ok(!/Last touch \d+ day/.test(body), 'no last touch');
+    // The list tabs' empty states (CD-538).
+    const panel = async (key, testId) => {
+      await click(page, `[data-testid=tab-${key}]`);
+      return page.$eval(`[data-testid=${testId}]`, (el) => el.innerText);
+    };
+    assert.match(await panel('opportunities', 'contact-opportunities'), /No opportunities yet\./);
+    assert.match(await panel('meetings', 'contact-meetings'), /No meetings yet\./);
+    assert.match(await panel('projects', 'contact-projects'), /No projects yet\./);
+    await click(page, '[data-testid=tab-details]');
   });
 
-  step('a refused email leaves no Email link to the old address (CD-516)', async () => {
+  step('a refused email turns the header Email off, and the saved address is kept (CD-516)', async () => {
     await api(page, `/crm/contacts/${contactId}`, { method: 'PATCH', body: JSON.stringify({ email: 'nina@tide.test' }) });
     await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=contact-summary] a[href="mailto:nina@tide.test"]');
+    await page.waitForSelector('a[data-testid=contact-email][href="mailto:nina@tide.test"]');
     await page.focus('input[aria-label="Email"]');
     await setValue(page, 'input[aria-label="Email"]', 'not an email');
     await page.$eval('input[aria-label="Email"]', (el) => el.blur());
-    await page.waitForSelector('[data-testid=contact-summary] [data-testid=field-error]');
-    assert.equal(await page.$('[data-testid=contact-summary] a[href^="mailto:"]'), null, 'no mailto link while the refused email is in the field');
+    await page.waitForSelector('[data-testid=contact-details] [data-testid=field-error]');
+    assert.equal(await page.$('a[href^="mailto:"]'), null, 'no mailto link while the refused email is in the field');
     assert.equal((await api(page, '/crm/contacts')).find((c) => c.id === contactId).email, 'nina@tide.test', 'the saved email is kept');
     await page.reload({ waitUntil: 'networkidle0' });
   });
@@ -177,18 +190,20 @@ describe('contact dialog and contact page', () => {
     await page.focus('input[aria-label="Phone"]');
     await setValue(page, 'input[aria-label="Phone"]', 'abc123!!');
     await page.$eval('input[aria-label="Phone"]', (el) => el.blur());
-    await page.waitForSelector('[data-testid=contact-summary] [data-testid=field-error]');
+    await page.waitForSelector('[data-testid=contact-details] [data-testid=field-error]');
     assert.equal(await page.$('a[href^="tel:"]'), null, 'no Call link: there is no calling from Pultly');
     assert.equal((await api(page, '/crm/contacts')).find((c) => c.id === contactId).phone, '+381 60 123 4567');
   });
 
-  step('the Company picker lists companies without deals and moves the contact there', async () => {
+  step('Change on the Company tab lists companies without deals and moves the contact there', async () => {
     await page.reload({ waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=contact-summary] .picker-search');
-    await page.waitForSelector('.picker-item');
-    const items = await page.$$eval('.picker-item', (els) => els.map((el) => el.innerText.trim()));
+    await click(page, '[data-testid=tab-company]');
+    await click(page, '[data-testid=contact-company-change]');
+    await page.waitForSelector('[data-testid=contact-company-option]');
+    const items = await page.$$eval('[data-testid=contact-company-option]', (els) => els.map((el) => el.innerText.trim()));
     assert.ok(items.some((t) => t.includes('TEST-Kes d.o.o.')), items.join(' | '));
-    await page.evaluate(() => [...document.querySelectorAll('.picker-item')].find((el) => el.innerText.includes('TEST-Kes d.o.o.')).click());
+    await setValue(page, '[data-testid=contact-company-search]', 'TEST-Kes');
+    await page.evaluate(() => [...document.querySelectorAll('[data-testid=contact-company-option]')].find((el) => el.innerText.includes('TEST-Kes d.o.o.')).click());
     const moved = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.id === contactId && c.companyId === kes.id));
     assert.ok(moved, 'moved to TEST-Kes');
     const rows = await api(page, '/crm/deals');

@@ -84,7 +84,8 @@ describe('funnels and stages', () => {
     await page.waitForFunction(() => document.body.innerText.includes('Umbrella Corp'));
     await page.goto(BASE_URL + '/overview', { waitUntil: 'networkidle0' });
     await pickOption(page, 'pipeline', funnel.id);
-    await page.waitForFunction(() => /^1 open opportunity in view/.test(document.querySelector('[data-testid=overview-count]')?.textContent ?? ''));
+    // Its Open pipeline card counts the one opportunity (no count line next to the filters since CD-538).
+    await page.waitForFunction(() => /(^|\D)1 open opportunity in the current filter/.test(document.querySelector('[data-testid=overview]')?.innerText ?? ''));
   });
 
   step('adds a stage, then removes a stage with the opportunity in it (the opportunity moves)', async () => {

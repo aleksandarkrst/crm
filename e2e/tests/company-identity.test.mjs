@@ -151,17 +151,18 @@ describe('company identity', () => {
     assert.match(await page.$eval(`::-p-xpath(${row})`, (el) => el.innerText), /Marko Petrović[\s\S]*Brightline Studio/);
     await click(page, `::-p-xpath(${row}/td[1]//a)`);
     await page.waitForFunction(() => /^\/contacts\/[0-9a-f-]+$/.test(location.pathname));
-    // The contact screen is a lazy chunk: wait for the page itself (its Summary card) before reading it.
+    // The contact screen is a lazy chunk: wait for the page itself (its Details tab) before reading it.
     // Not for page text: the Get started checklist's "✓ Company" is on screen before the chunk renders.
-    await page.waitForSelector('[data-testid=contact-summary]');
-    // His History (loaded after the page) records the move; wait for it so the page is read whole.
-    await page.waitForFunction(() => document.body.innerText.includes('Company: Vega Logistika d.o.o. → Brightline Studio'));
-    const contactPage = await text(page);
-    // The Summary's first row is his company; the company card repeats it after its initials tile.
-    assert.match(contactPage, /Summary\s+Brightline Studio/);
-    assert.match(contactPage, /Company\s+(?:BS\s+)?Brightline Studio/);
-    for (const card of ['contact-summary', 'contact-company']) assert.doesNotMatch(await page.$eval(`[data-testid=${card}]`, (el) => el.innerText), /Vega Logistika/, card);
-    // The old company is named nowhere else on his page: only in that History line.
-    assert.equal(contactPage.match(/Vega Logistika/g)?.length, 1);
+    await page.waitForSelector('[data-testid=contact-details]');
+    // The glass page (CD-538): the header names his company, and so does the Company tab.
+    assert.match(await page.$eval('[data-testid=contact-meta]', (el) => el.innerText), /Brightline Studio/);
+    await click(page, '[data-testid=tab-company]');
+    const companyTab = await page.$eval('[data-testid=contact-company]', (el) => el.innerText);
+    assert.match(companyTab, /Brightline Studio/);
+    assert.doesNotMatch(companyTab, /Vega Logistika/);
+    // His History records the move; the old company is named nowhere else on his page.
+    await click(page, '[data-testid=tab-history]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=contact-history]')?.innerText.includes('changed Company from Vega Logistika d.o.o. to Brightline Studio'));
+    assert.equal((await text(page)).match(/Vega Logistika/g)?.length, 1);
   });
 });

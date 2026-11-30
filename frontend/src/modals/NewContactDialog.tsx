@@ -14,9 +14,10 @@ import { useStore } from '../store/store';
 
 /**
  * New contact (CD-537, board C-Contacts): from Contacts, the create menu, the command palette and an
- * opportunity's page. Full name, Company, Job title and Role in the decision are marked Required:
- * together they make the contact complete, which helps the company become an opportunity. Only the
- * name and the company are needed to create it; after a refused try every empty Required field says
+ * opportunity's page. Full name, Company, Job title and Role in the decision carry a red asterisk, as
+ * on New company (Aleksandar, CD-538 local check): together they make the contact complete, which helps
+ * the company become an opportunity. Only the name and the company are needed to create it; after a
+ * refused try every empty marked field says
  * so, and the toast says whether the contact is complete. Opened from an opportunity, its company is
  * fixed and the contact joins that opportunity. The owner starts as the company's owner and can be
  * changed (Aleksandar, 29 Nov); custom fields are as before.
@@ -103,7 +104,9 @@ export function NewContactDialog() {
       title="New contact"
       desc={
         <>
-          Fields marked <b className="kn-req">Required</b> make the contact complete, which helps the company become an opportunity.
+          {/* Read aloud here (not aria-hidden), so the sentence makes sense to a screen reader. */}
+          A name and a company are enough to create it. The fields marked
+          <span className="gs-req">*</span> make the contact complete, which helps the company become an opportunity.
         </>
       }
       onClose={dismiss}
@@ -214,13 +217,17 @@ export function NewContactDialog() {
   );
 }
 
-/** A labelled field with an amber "Required" when it makes the contact complete, and its hint under it. `div` for a dropdown, which is a button of its own. */
+/** A labelled field with a red asterisk when it makes the contact complete (as New company's), and its hint under it. `div` for a dropdown, which is a button of its own. */
 function Field({ label, required, error, div, children }: { label: string; required?: boolean; error?: string | null; div?: boolean; children: ReactNode }) {
   const body = (
     <>
       <span>
         {label}
-        {required && <span className="kn-req"> Required</span>}
+        {required && (
+          <span className="gs-req" aria-hidden="true">
+            *
+          </span>
+        )}
       </span>
       {children}
       {error && (

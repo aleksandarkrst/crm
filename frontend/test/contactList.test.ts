@@ -1,26 +1,9 @@
 // The Contacts list and New contact (CD-537): `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { byCompanyThenName, canCreate, compareColumn, contactSummary, CREATED, CREATED_INCOMPLETE, createdToast, emptyRequired, requiredHint } from '../src/store/contactList.ts';
+import { byCompanyThenName, canCreate, compareColumn, CREATED, CREATED_INCOMPLETE, createdToast, emptyRequired, requiredHint } from '../src/store/contactList.ts';
 
 const draft = (d: Partial<Record<'name' | 'company' | 'jobTitle' | 'buyerRole', string>>) => ({ name: '', company: '', jobTitle: '', buyerRole: '', ...d });
-
-describe('the summary line', () => {
-  it('counts contacts, the companies they are at and those without a role in the decision', () => {
-    const list = [
-      { companyId: 'a', buyerRole: 'Decision maker' },
-      { companyId: 'a', buyerRole: '' },
-      { companyId: 'b', buyerRole: null },
-      { companyId: null, buyerRole: 'Influencer' },
-    ];
-    assert.equal(contactSummary(list), '4 contacts at 2 companies, 2 without a role in the decision');
-  });
-
-  it('says one contact and one company, and an empty workspace reads plainly', () => {
-    assert.equal(contactSummary([{ companyId: 'a', buyerRole: 'User' }]), '1 contact at 1 company, 0 without a role in the decision');
-    assert.equal(contactSummary([]), '0 contacts at 0 companies, 0 without a role in the decision');
-  });
-});
 
 describe('the default order', () => {
   it('is by company, then name, with contacts without a company last, ignoring accents and case', () => {

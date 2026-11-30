@@ -1,23 +1,14 @@
-// The Contacts list and the New contact dialog (CD-537): the summary line, the default order, and
-// which fields a new contact needs. Pure (no React, no store imports), so it is unit-tested with
-// Node's runner (test/contactList.test.ts).
+// The Contacts list and the New contact dialog (CD-537): the default order, and which fields a new
+// contact needs (the summary line went in CD-538). Pure (no React, no store imports), so it is
+// unit-tested with Node's runner (test/contactList.test.ts).
 
-/** What the summary line and the default order read of a contact. */
+/** What the default order reads of a contact. */
 export interface ListedContact {
   name: string;
   /** The company's name, or null for a contact without one (they sort last). */
   company: string | null;
   companyId: string | null;
   buyerRole?: string | null;
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** "12 contacts at 5 companies, 3 without a role in the decision". */
-export function contactSummary(contacts: Omit<ListedContact, 'name' | 'company'>[]): string {
-  const companies = new Set(contacts.map((c) => c.companyId).filter(Boolean)).size;
-  const noRole = contacts.filter((c) => !c.buyerRole).length;
-  return `${plural(contacts.length, 'contact', 'contacts')} at ${plural(companies, 'company', 'companies')}, ${noRole} without a role in the decision`;
 }
 
 const collator = new Intl.Collator('sr-Latn', { sensitivity: 'base' });

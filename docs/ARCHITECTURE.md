@@ -2691,15 +2691,44 @@ delatnosti, and optionally the industry, ownership and a contact: an existing on
 company, and "+ New contact" opens a stacked glass sheet whose contact is created with the company.
 
 **Contacts list (CD-537)**, the glass table of board C-Contacts (`screens/Contacts.tsx`, the `cl-*` table
-with `kl-*` additions): a summary line "N contacts at N companies, N without a role in the decision",
-pinned filters Company, Role in the decision and Owner (the contact's own owner) with the count "N of N
-contacts", the top bar search on this page (`matchesSearch`), and the default order by company, then name,
+with `kl-*` additions): pinned filters Company, Role in the decision and Owner (the contact's own owner),
+the top bar search on this page (`matchesSearch`), and the default order by company, then name,
 contacts without a company last (`store/contactList.ts`, unit-tested in `test/contactList.test.ts`). A
 contact without a role shows an amber "Missing" tag (also the filter's option for no role). New contact
 (`modals/NewContactDialog.tsx`, from Contacts, the create menu, the palette and an opportunity) marks Full
-name, Company, Job title and Role in the decision as Required: only the name and the company are needed;
-the toast says whether the contact is complete. Empty values on the redesigned pages are a plain "-"
-(`EMPTY` / `orEmpty` in `store/selectors.ts`), and primary buttons carry no "+" (Aleksandar, 29 Nov).
+name, Company, Job title and Role in the decision with New company's red asterisk (`gs-req`, CD-538):
+only the name and the company are needed; the toast says whether the contact is complete. Empty values on
+the redesigned pages are a plain "-" (`EMPTY` / `orEmpty` in `store/selectors.ts`), and primary buttons
+carry no "+" (Aleksandar, 29 Nov).
+
+**List toolbars (Aleksandar, CD-538 local check):** a list page has no summary line and no "N of N" or
+"N in view" count. Its filters and its buttons share one row (`.ov-fbar.top` in `styles/global.css`): the
+filters on the left, the primary button and ⋯ (`cl-actions`) on the right, centred on the 40 px chips and
+staying on the first row while the chips wrap; on a phone the buttons take their own line above the chips.
+Contacts, Today and Companies use it; Overview lost its count line too (its Open pipeline card counts the
+opportunities in the filter). Pages not redesigned yet (Pipeline, Meetings, the project module) follow
+the rule when they are.
+
+**The contact page (CD-538, board C-Contact laid out like the company page)**, `screens/Contact.tsx`: the
+company page's parts, shared through `components/GlassRecord.tsx` (breadcrumb, KPI row, tabs with
+counts, `Row`, `HistoryList`, meeting and project rows, `TasksPanel`) and `store/useRecordChanges.ts`
+(the field history of a company, contact or deal). Breadcrumb "Contacts / name", a round initials
+avatar, the job title and company under the name, "Email" (mailto, off without a valid saved address)
+and "Schedule a meeting" (the meeting dialog with the contact as a guest), Delete contact in ⋯. Three
+KPIs: Open tasks, Next meeting and Last contacted, the newest held meeting the contact was a guest at or
+email logged on one of their opportunities (Aleksandar: "It should count emails and meetings"; an email
+is per opportunity, so it counts for every contact on it), "-" when there is none. Tabs, Details first:
+- *Details*: Contact information (Full name, Job title, Role in the decision amber with "Needed for a
+  complete contact" while empty, Org unit, Source from the company list, Influence, Email, Phone,
+  LinkedIn with "Open", Notes and the custom fields), Sales (Owner, editable, starting as the company's
+  owner; Added from the history's `created` row) and Personal (Birthday as "14.03.", keeping the stored
+  year or 2000 without one; Spouse, Children, Pets). `store/contactPage.ts` holds the pure parts
+  (unit-tested in `test/contactPage.test.ts`).
+- *Company* (its industry, city and status tag; "Change" moves the contact), *Opportunities* (stage or
+  Won/Lost and value, the contact's role as the tag; "+" starts New opportunity), *Meetings* (as the
+  company's, "date, time, place" or "minutes sent"), *Tasks* and *Projects* (its company's) as on the
+  company page, and *History* (`historyRows(…, 'contact')`: the contact's field changes and the activity
+  on their opportunities). Each list tab has a one-line empty state. Old `<deal>:p` links redirect.
 
 ### Pipeline entry and sale type (CD-360)
 

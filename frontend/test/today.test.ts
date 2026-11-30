@@ -1,7 +1,7 @@
 // Today's groups, due tags and ticked to-dos (CD-532): `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { daysBetween, dueTag, groupOf, leftText, minutesSuggestion, tickedToday } from '../src/store/today.ts';
+import { daysBetween, dueTag, groupOf, minutesSuggestion, tickedToday } from '../src/store/today.ts';
 
 const today = '2026-11-22'; // a Sunday
 
@@ -46,11 +46,6 @@ describe('Ticked to-dos stay until the day ends (CD-532)', () => {
 });
 
 describe('Today texts (CD-532)', () => {
-  it('counts what is left', () => {
-    assert.equal(leftText(0), 'all done for today');
-    assert.equal(leftText(1), '1 to-do left');
-    assert.equal(leftText(4), '4 to-dos left');
-  });
   it('suggests writing the minutes only when some are missing', () => {
     assert.equal(minutesSuggestion(0), null);
     assert.match(minutesSuggestion(1)!, /^1 meeting last week still has no minutes\./);

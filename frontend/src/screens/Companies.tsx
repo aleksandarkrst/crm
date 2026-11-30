@@ -89,7 +89,7 @@ export function Companies() {
 
   return (
     <Screen title="Companies">
-      <div className="ov-fbar cl-bar">
+      <div className="ov-fbar top cl-bar">
         <FilterRow fields={fields} value={filters} onChange={setFilters} people={filterPeople(s, session.userId)} me={session.userId} />
         <span className="cl-actions">
           <button type="button" className="gs-btn primary cl-new" data-testid="companies-new" onClick={addCompany}>

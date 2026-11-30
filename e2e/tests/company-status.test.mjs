@@ -2,7 +2,7 @@
 // once its contact is complete; it can be set back by hand and handed back to the automation.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, eventually, newUserWithWorkspace, setValue, steps, testPib, text, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, eventually, newUserWithWorkspace, setValue, steps, testPib, text, useBrowser } from '../lib/harness.mjs';
 
 describe('company status', () => {
   const browser = useBrowser();
@@ -73,9 +73,9 @@ describe('company status', () => {
 
   step('a role picked on the contact page counts the same way', async () => {
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
-    await setValue(page, 'select[aria-label="Role in the decision"]', '');
+    await chooseOption(page, '[data-testid=contact-buyer-role]', 'No role yet');
     assert.ok(await eventually(async () => (await api(page, `/crm/companies/${companyId}`)).status === 'lead'), 'no role: a lead again');
-    await setValue(page, 'select[aria-label="Role in the decision"]', 'Decision maker');
+    await chooseOption(page, '[data-testid=contact-buyer-role]', 'Decision maker');
     assert.ok(await eventually(async () => (await api(page, `/crm/companies/${companyId}`)).status === 'opportunity'), 'the API moved it');
     await page.goto(`${BASE_URL}/companies/${companyId}`, { waitUntil: 'networkidle0' });
     assert.equal(await statusText(), 'Opportunity, automatic');
@@ -98,10 +98,10 @@ describe('company status', () => {
     const companyNow = async () => api(page, `/crm/companies/${companyId}`);
     // The contact loses its role: the facts change, so the automation takes over (still a lead).
     await page.goto(`${BASE_URL}/contacts/${contactId}`, { waitUntil: 'networkidle0' });
-    await setValue(page, 'select[aria-label="Role in the decision"]', '');
+    await chooseOption(page, '[data-testid=contact-buyer-role]', 'No role yet');
     assert.ok(await eventually(async () => (await companyNow()).statusSetManually === false), 'no longer held by hand');
     // ...and the role back makes it an opportunity by itself again.
-    await setValue(page, 'select[aria-label="Role in the decision"]', 'Decision maker');
+    await chooseOption(page, '[data-testid=contact-buyer-role]', 'Decision maker');
     assert.ok(await eventually(async () => (await companyNow()).status === 'opportunity'), 'the API moved it');
     await page.goto(`${BASE_URL}/companies/${companyId}`, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => /^Opportunity, automatic$/.test(document.querySelector('[data-testid=company-status]')?.innerText ?? ''));

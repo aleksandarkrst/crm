@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { CompanyContactDialog, type ContactDraft } from '../components/CompanyContactDialog';
 import { CustomFieldRows } from '../components/CustomFields';
+import { HistoryList, type Kpi, MeetingRow, ProjectRow, RecordCrumb, RecordKpis, RecordTabs, Row, TasksPanel } from '../components/GlassRecord';
 import { Icon } from '../components/icons';
 import { Screen } from '../components/Layout';
 import { CheckedInput } from '../components/ui';
-import { type ApiHistoryEntry, LOST_REASONS, type LostReason, type MeetingQuery } from '../lib/api';
+import { LOST_REASONS, type LostReason, type MeetingQuery } from '../lib/api';
 import { mapsSearchUrl } from '../lib/maps';
 import { paths } from '../lib/paths';
-import type { ApiProject } from '../lib/projectsApi';
 import { checkDomain } from '../lib/validate';
 import { Confirm, Dropdown, Modal, type Opt, RowMenu } from './settings/parts';
 import { countsInDecision, READINESS_TAGS } from '../store/companyBoard';
-import { historyRows, whenText } from '../store/companyHistory';
+import { historyRows } from '../store/companyHistory';
 import { cleanValue, type CompanyTextField, contactLine, fieldProblem, metaLine, missingToast, NEEDED_FIELDS, readyLine, STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
 import { COMPANY_TABS, type CompanyTab, companyTasks, lastActivityKpi, lifetimeLine, longDate, nextMeetingKpi, openValueLine, opportunitiesEmpty, opportunityGroups, taskSummary, winRateLine } from '../store/companyTabs';
 import { MEETING_TYPES } from '../store/meetings';
@@ -21,9 +21,9 @@ import { BUYER_ROLES, COMPANY_SOURCES, INDUSTRIES, TEAM_SIZES } from '../store/s
 import { COMPANY_STATUS_LABELS, EMPTY, orEmpty, COMPANY_STATUS_RANK, companyPeople, companyReadiness, companyRecords, initialsOf, isoInZone, isoLabel, memberLabels, memberName, moneyTotal, pipelineBlocked, stageOf, timelineFor, todayIso, valueNum } from '../store/selectors';
 import { type CompanyFieldKey, useStore } from '../store/store';
 import { addDays, instantToZoned } from '../store/time';
-import { dueTag } from '../store/today';
 import type { CompanyStatus, LogEntry, Person } from '../store/types';
 import { useMeetingList } from '../store/useMeetings';
+import { useRecordChanges } from '../store/useRecordChanges';
 
 /** The website of a domain such as "acme.com" (or a full http(s) address); '' when it isn't one. */
 function websiteHref(value: string): string {
@@ -36,7 +36,6 @@ function websiteHref(value: string): string {
 const MEETINGS_FROM = '2000-01-01T00:00:00.000Z';
 const MEETINGS_TO = '2100-01-01T00:00:00.000Z';
 const MEETINGS_LIMIT = 50;
-const PROJECT_TAG: Record<ApiProject['status'], { label: string; tone: string }> = { open: { label: 'In progress', tone: 'blue' }, completed: { label: 'Complete', tone: '' }, cancelled: { label: 'Cancelled', tone: 'red' } };
 
 /**
  * A company (CD-534, boards C-Company and C-Company-Client, 28 Nov): breadcrumb and header with the
@@ -95,7 +94,7 @@ export function Company() {
     .map((p) => `${p.contactId ?? p.id}:${p.buyerRole ?? ''}`)
     .join();
   const rev = JSON.stringify([rec?.name, rec?.industry, rec?.hq, rec?.size, current?.source, current?.ownerId, current?.domain, current?.notes, current?.pib, current?.mb, current?.activityCode, current?.ownershipType, current?.address, current?.city, current?.postalCode, roleRev]);
-  const changes = useCompanyChanges(id, rev);
+  const changes = useRecordChanges('company', id, rev);
   if (!rec) return <Navigate to={paths.companies} replace />;
   const extra = s.extraCompanies.find((c) => c.id === rec.id);
   const status: CompanyStatus = extra?.status ?? 'lead';
@@ -169,7 +168,7 @@ export function Company() {
   const dayOf = (at: string) => isoInZone(new Date(at), tz);
   const nextMeeting = nextMeetingKpi(meetings.filter((m) => m.status === 'planned'), Date.now(), dayOf, today);
   const lastActivity = lastActivityKpi(extra?.lastActivity, activities, dayOf, today);
-  const kpis: { label: string; value: string; sub: string; red?: boolean; testId: string }[] = [
+  const kpis: Kpi[] = [
     // Both values are figures, "€0" included (Aleksandar, 28 Nov), in the workspace currency; an
     // opportunity that kept another currency is listed apart (moneyTotal never adds currencies).
     { label: 'Open value', value: rec.valueLabel, sub: openValueLine(open), testId: 'kpi-open-value' },
@@ -194,11 +193,7 @@ export function Company() {
   return (
     <Screen title="Company" parent={{ label: 'Companies', to: paths.companies }}>
       <div className="cp" data-testid="company-page">
-        <nav aria-label="Breadcrumb" className="cp-crumb">
-          <Link to={paths.companies}>Companies</Link>
-          <span aria-hidden="true">/</span>
-          <span className="cp-crumb-here">{rec.name}</span>
-        </nav>
+        <RecordCrumb parent={{ label: 'Companies', to: paths.companies }} name={rec.name} />
         <header className="cp-head">
           <span className="cp-tile" aria-hidden="true">
             {initialsOf(rec.name)}
@@ -244,24 +239,9 @@ export function Company() {
           </div>
         )}
 
-        <div className="cp-kpis" data-testid="company-kpis">
-          {kpis.map((k) => (
-            <div key={k.label} className="gs-glass cp-kpi" data-testid={k.testId}>
-              <span className="cp-kpi-label">{k.label}</span>
-              <b className="cp-kpi-value">{k.value}</b>
-              <span className={'cp-sub cp-kpi-sub' + (k.red ? ' red' : '')}>{k.sub}</span>
-            </div>
-          ))}
-        </div>
+        <RecordKpis kpis={kpis} testId="company-kpis" />
 
-        <div className="gs-seg cp-tabs" role="tablist" aria-label="Company">
-          {COMPANY_TABS.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} data-testid={`tab-${t.key}`} onClick={() => setTab(t.key)}>
-              {t.label}
-              {counts[t.key] !== undefined && <span className="cp-tab-n">{counts[t.key]}</span>}
-            </button>
-          ))}
-        </div>
+        <RecordTabs label="Company" tabs={COMPANY_TABS} tab={tab} counts={counts} onTab={setTab} />
 
         {tab === 'details' && (
           <div className="cp-dgrid" role="tabpanel" data-testid="panel-details">
@@ -450,20 +430,7 @@ export function Company() {
               const a = instantToZoned(m.startsAt, tz);
               const type = MEETING_TYPES.find((t) => t.value === m.type);
               const sub = [type?.value === 'visit' ? 'On site' : type?.short, m.location || a.time, m.organizerName ?? undefined, m.internalMinutes === 'recorded' ? 'minutes written' : undefined].filter(Boolean).join(', ');
-              const tag = m.status === 'held' ? { label: 'Held', tone: 'green' } : m.status === 'planned' ? { label: 'Planned', tone: 'blue' } : { label: 'Cancelled', tone: '' };
-              return (
-                <Link key={m.id} to={paths.meeting(m.id)} className="cp-row cp-mrow" data-testid="company-meeting">
-                  <span className="cp-dblk" aria-hidden="true">
-                    <b>{Number(a.date.slice(8, 10))}</b>
-                    <span>{isoLabel(a.date).split(' ')[1]}</span>
-                  </span>
-                  <span className="cp-contact-text">
-                    <b>{m.title}</b>
-                    <span className="cp-sub">{sub}</span>
-                  </span>
-                  <span className={'gs-badge ' + tag.tone}>{tag.label}</span>
-                </Link>
-              );
+              return <MeetingRow key={m.id} m={m} tz={tz} sub={sub} testId="company-meeting" />;
             })}
             {moreMeetings && (
               <div className="cp-row cp-more">
@@ -475,7 +442,7 @@ export function Company() {
           </div>
         )}
 
-        {tab === 'tasks' && <TasksPanel companyName={rec.name} tasks={tasks} line={taskStats.line} today={today} leadId={taskLead?.id ?? null} />}
+        {tab === 'tasks' && <TasksPanel name={rec.name} tasks={tasks} line={taskStats.line} today={today} leadId={taskLead?.id ?? null} prefix="company" />}
 
         {tab === 'projects' && (
           <div className="gs-glass cp-card" role="tabpanel" data-testid="company-projects">
@@ -490,15 +457,7 @@ export function Company() {
                 <span className="cp-sub">A project starts here when an opportunity with {rec.name} is won.</span>
               </div>
             )}
-            {projects?.map((p) => (
-              <Link key={p.id} to={paths.project(p.id)} className="cp-row cp-mrow" data-testid="company-project">
-                <span className="cp-contact-text">
-                  <b>{p.code ? `${p.code}, ${p.name}` : p.name}</b>
-                  <span className="cp-sub">{[p.stageName, p.leadName ?? 'No lead', p.dealTitle ? `from ${p.dealTitle}` : ''].filter(Boolean).join(', ')}</span>
-                </span>
-                <span className={'gs-badge ' + PROJECT_TAG[p.status].tone}>{PROJECT_TAG[p.status].label}</span>
-              </Link>
-            ))}
+            {projects?.map((p) => <ProjectRow key={p.id} p={p} testId="company-project" />)}
           </div>
         )}
 
@@ -565,32 +524,6 @@ export function Company() {
   );
 }
 
-/** A row of a glass card: the label on the left (150 px, `narrow` 96 px), the control on the right, an optional link after it. */
-function Row({ label, hint, link, top, narrow, error, children }: { label: string; hint?: string; link?: { href: string; label: string; text?: string }; top?: boolean; narrow?: boolean; error?: string | null; children: React.ReactNode }) {
-  return (
-    <div className={'cp-row' + (top ? ' top' : '')}>
-      {/* The label is a text node of its span: the e2e harness finds a field by the span that reads its label. */}
-      <span className={'cp-label' + (narrow ? ' narrow' : '')}>
-        {label}
-        {hint && <span className="cp-hint">{hint}</span>}
-      </span>
-      <span className="cp-control">
-        {children}
-        {error && (
-          <span className="gs-error" role="alert" data-testid="field-problem">
-            {error}
-          </span>
-        )}
-      </span>
-      {link && (
-        <a className="cp-link" href={link.href} target="_blank" rel="noopener noreferrer" aria-label={link.label}>
-          {link.text ?? link.label}
-        </a>
-      )}
-    </div>
-  );
-}
-
 /**
  * A text field that saves as it is typed (the store debounces), unless the value is wrong: then the
  * field turns red with the message under it and nothing is sent. On a lead, a field it needs shows
@@ -628,172 +561,6 @@ function TextRow({ label, field, value, placeholder, numeric, lead, narrow, onSa
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     </Row>
-  );
-}
-
-/**
- * The company's field changes (CD-69), read a page at a time, again shortly after this tab's own
- * edits and after a live update. A read that a newer one overtook, or that finishes after the page
- * moved on, is dropped.
- */
-function useCompanyChanges(id: string, rev: string): { entries: ApiHistoryEntry[] | null; more: boolean; failed: boolean; loadMore: () => void } {
-  const { s, loadChanges } = useStore();
-  const [entries, setEntries] = useState<ApiHistoryEntry[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const shown = useRef(30);
-  const touched = s.changedAt[id] ?? 0;
-  const latest = useRef(0);
-  useEffect(() => {
-    setEntries(null);
-    shown.current = 30;
-    return () => {
-      latest.current = -1;
-    };
-  }, [id]);
-  const load = useCallback(
-    (count: number) => {
-      const run = ++latest.current;
-      return loadChanges('company', id, 0)
-        .then(async (first) => {
-          let all = first.entries;
-          let hasMore = first.more;
-          while (hasMore && all.length < count) {
-            const next = await loadChanges('company', id, all.length);
-            all = [...all, ...next.entries];
-            hasMore = next.more;
-          }
-          if (latest.current !== run) return;
-          setEntries(all);
-          setMore(hasMore);
-          setFailed(false);
-        })
-        .catch(() => latest.current === run && setFailed(true));
-    },
-    [id, loadChanges],
-  );
-  // On open at once; after an edit or a live update once the store has sent it (typed fields and the
-  // source go out after a 600 ms pause; the owner at once).
-  useEffect(() => {
-    const t = setTimeout(() => void load(shown.current), entries === null ? 0 : 1100);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `entries` only picks the delay
-  }, [load, touched, rev]);
-  const loadMore = useCallback(() => {
-    shown.current += 30;
-    void load(shown.current);
-  }, [load]);
-  return { entries, more, failed, loadMore };
-}
-
-/** The History tab (CD-534): one list as sentences, four rows, then "Show more" and "Show less". */
-function HistoryList({ rows, more, failed, loaded, tz, onMore }: { rows: ReturnType<typeof historyRows>; more: boolean; failed: boolean; loaded: boolean; tz?: string; onMore: () => void }) {
-  const [expanded, setExpanded] = useState(false);
-  const visible = expanded ? rows : rows.slice(0, 4);
-  return (
-    <div data-testid="change-history">
-      {visible.map((r) => (
-        <div key={r.key} className="cp-row cp-hist" data-testid="history-row">
-          <span className="gs-face soft cp-face-sm" aria-hidden="true">
-            {r.actor ? initialsOf(r.actor) : 'P'}
-          </span>
-          <span className="cp-hist-text">
-            <span>{r.text}</span>
-            <span className="cp-sub">{whenText(r.at, tz)}</span>
-          </span>
-        </div>
-      ))}
-      {rows.length === 0 && (loaded || failed) && <div className="cp-empty">{failed ? "Couldn't load the history. It loads when the connection is back." : 'Nothing here yet.'}</div>}
-      {(!expanded && rows.length > 4) || (expanded && more) ? (
-        <div className="cp-row cp-more">
-          <button
-            type="button"
-            className="cp-link"
-            data-testid="history-more"
-            onClick={() => {
-              setExpanded(true);
-              if (expanded && more) onMore();
-            }}
-          >
-            Show more
-          </button>
-        </div>
-      ) : null}
-      {expanded && rows.length > 4 && (
-        <div className="cp-row cp-more">
-          <button type="button" className="cp-link" data-testid="history-less" onClick={() => setExpanded(false)}>
-            Show less
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The Tasks tab (CD-534): the to-dos on the company's opportunities, open ones first, each ticked
- * here; a new to-do goes on its open opportunity's current stage. Without an opportunity the add is
- * off: to-dos belong to opportunities (company-level to-dos are a follow-up).
- */
-function TasksPanel({ companyName, tasks, line, today, leadId }: { companyName: string; tasks: ReturnType<typeof companyTasks>; line: string; today: string; leadId: string | null }) {
-  const { s, flash, session, addLeadTask, toggleLeadTask, openLead } = useStore();
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState('');
-  const [busy, setBusy] = useState(false);
-  const noLead = 'To-dos belong to opportunities: add one first';
-  const add = async () => {
-    const lead = s.leads.find((l) => l.id === leadId);
-    if (!lead || !title.trim() || busy) return;
-    setBusy(true);
-    const stage = stageOf(s, lead);
-    const ok = await addLeadTask({ leadId: lead.id, stageId: stage.id, title: title.trim(), channel: stage.channel, due: today, ownerId: session.userId, note: '' });
-    setBusy(false);
-    if (ok) {
-      setTitle('');
-      setAdding(false);
-      flash('To-do added');
-    }
-  };
-  return (
-    <div className="gs-glass cp-card" role="tabpanel" data-testid="company-tasks">
-      <div className="cp-card-head">
-        <h2>Tasks</h2>
-        <span className="cp-sub">{line}</span>
-        <button type="button" className={'cp-iconb' + (leadId ? '' : ' off')} aria-label="New to-do" title={leadId ? 'New to-do' : noLead} aria-expanded={adding} data-testid="company-add-task" onClick={() => (leadId ? setAdding((a) => !a) : flash(noLead, 5000))}>
-          <Icon name="plus" size={15} />
-        </button>
-      </div>
-      {adding && (
-        <div className="cp-row cp-task-add">
-          <input className="gs-input s" aria-label="New to-do" placeholder={`What needs to be done for ${companyName}?`} value={title} autoFocus data-testid="company-task-title" onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
-          <button type="button" className="gs-btn" onClick={() => setAdding(false)}>
-            Cancel
-          </button>
-          <button type="button" className="gs-btn primary" data-testid="company-task-save" disabled={busy || !title.trim()} onClick={() => void add()}>
-            Add
-          </button>
-        </div>
-      )}
-      {tasks.length === 0 && <div className="cp-empty">No to-dos for {companyName} yet.</div>}
-      {tasks.map((t) => {
-        const tag = t.due ? dueTag(t.due, today, t.done) : t.done ? { text: 'Done', tone: 'done' as const } : { text: 'No date', tone: 'later' as const };
-        const tone = tag.tone === 'late' ? 'red' : tag.tone === 'today' ? 'green' : '';
-        return (
-          <div key={t.id} className="cp-row cp-task" data-testid="company-task">
-            <button type="button" role="checkbox" aria-checked={t.done} aria-label={t.title} className={'cp-chk' + (t.done ? ' on' : '')} onClick={() => toggleLeadTask(t.id)}>
-              <Icon name="check" size={12} />
-            </button>
-            <span className="cp-contact-text">
-              <button type="button" className={'cp-task-title' + (t.done ? ' done' : '')} onClick={() => openLead(t.leadId)}>
-                {t.title}
-              </button>
-              <span className="cp-sub">{orEmpty(memberName(s, t.ownerId || null, t.ownerName))}</span>
-            </span>
-            <span className={'gs-badge ' + tone}>{tag.text}</span>
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
