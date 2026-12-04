@@ -1,33 +1,31 @@
-// The New opportunity dialog (CD-556): the optional value as typed, a lead's reason, the name, the
-// funnel cards and the toast.
+// The New opportunity dialog (CD-556): the contacts it offers, a lead's reason, the name, the funnel
+// cards and the toast.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createdToast, dealTitle, dealValueInput, funnelCard, leadReason } from '../src/store/newDeal.ts';
-import type { Funnel, Stage } from '../src/store/types.ts';
+import { companyContactsToPick, contactLine, createdToast, dealTitle, funnelCard, leadReason } from '../src/store/newDeal.ts';
+import type { Funnel, Person, Stage } from '../src/store/types.ts';
 
 const stage = (name: string, won = false): Stage => ({ id: name, name, activity: '', channel: 'call' as Stage['channel'], doc: 'None', checklist: [], checklistIds: [], prob: '', won, ownerId: null, targetDays: null }) as Stage;
 const funnel: Funnel = { id: 'f', label: 'SMB', note: 'The owner decides', targetDays: null, proposalApproval: false, approverId: null, stages: [stage('New opportunity'), stage('Proposal'), stage('Negotiation'), stage('Won', true)] };
 
-describe('dealValueInput', () => {
-  it('is no value when empty', () => {
-    assert.deepEqual(dealValueInput(''), { ok: true, amount: null });
-    assert.deepEqual(dealValueInput('  '), { ok: true, amount: null });
+const person = (name: string, companyId: string | null, contactId?: string): Person => ({ id: contactId ?? name, leadId: '', contactId, companyId, primary: false, name, role: '', email: '', phone: '', initials: '' });
+
+describe('companyContactsToPick', () => {
+  it("offers the company's contacts once each, by name, and nothing typed by hand", () => {
+    const people = [person('Zoran', 'c1', 'z'), person('Ana', 'c1', 'a'), person('Ana', 'c1', 'a'), person('Other', 'c2', 'o'), person('No id', 'c1')];
+    assert.deepEqual(
+      companyContactsToPick(people, 'c1').map((p) => p.contactId),
+      ['a', 'z'],
+    );
+    assert.deepEqual(companyContactsToPick(people, 'c3'), []);
   });
-  it('reads thousands separators, a decimal comma, spaces and the euro sign', () => {
-    assert.deepEqual(dealValueInput('12.500'), { ok: true, amount: '12500.00' });
-    assert.deepEqual(dealValueInput('12,500'), { ok: true, amount: '12500.00' });
-    assert.deepEqual(dealValueInput('€ 12 500'), { ok: true, amount: '12500.00' });
-    assert.deepEqual(dealValueInput('12500,5'), { ok: true, amount: '12500.50' });
-    assert.deepEqual(dealValueInput('1.234.567,89 €'), { ok: true, amount: '1234567.89' });
-  });
-  it("reads the workspace's own currency", () => {
-    assert.deepEqual(dealValueInput('$5,000', { code: 'USD', symbol: '$' }), { ok: true, amount: '5000.00' });
-    assert.deepEqual(dealValueInput('5.000 RSD', { code: 'RSD', symbol: 'RSD' }), { ok: true, amount: '5000.00' });
-  });
-  it('says why text or a negative value is not a value', () => {
-    assert.equal(dealValueInput('abc').ok, false);
-    assert.equal(dealValueInput('-5').ok, false);
-    assert.equal(dealValueInput('9999999999999').ok, false);
+});
+
+describe('contactLine', () => {
+  it('reads the job title and the role, else a dash', () => {
+    assert.equal(contactLine('CEO', 'Decision maker'), 'CEO · Decision maker');
+    assert.equal(contactLine('', 'Decision maker'), 'Decision maker');
+    assert.equal(contactLine(' ', undefined), '-');
   });
 });
 

@@ -2775,9 +2775,14 @@ is per opportunity, so it counts for every contact on it), "-" when there is non
   and once it is an opportunity the dialog goes on. "New company" at the foot of the list opens the
   New company dialog over this one (`stacked`); `createCompany` then puts the new company in
   `newLeadCompanyId` instead of opening its page, and the dialog selects it (a lead, so it says what
-  it misses). The opportunity name (optional: empty, it is the company's name) and value
-  (optional, `dealValueInput`: "12.500", "12,500", "12 500 €" and "12500,50" read as numbers) go to
-  `POST /crm/deals` as `title` and `amount`. Each funnel is a card with its stage count (before
+  it misses). The selected company shows no status tag (only the list does). The opportunity name
+  (optional: empty, it is the company's name) goes to `POST /crm/deals` as `title`; there is no value
+  field: the value comes from the opportunity's products (Aleksandar, CD-556 local check). The
+  primary contact is picked from the company's contacts (`companyContactsToPick`; the passed-in one,
+  else the first), never typed: "New contact" at the foot of that list opens the New contact dialog
+  over this one with the company fixed, and the new contact comes back selected (`newLeadContactId`).
+  The inline completion's owner and role, and custom fields in glass dialogs (a list, a date, a
+  yes/no), are glass controls, not native ones. Each funnel is a card with its stage count (before
   Won), its note, a bar of its stages in the Pipeline's shades and "first to last". The sale type
   has no default (Aleksandar, 29 Nov) and is required. "Create opportunity" opens the new
   opportunity with the toast "Opportunity created in [funnel] · [first stage]." A company page's

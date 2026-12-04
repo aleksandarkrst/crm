@@ -6,6 +6,8 @@ import type { CustomFieldEntity, CustomFieldPatch, CustomValue } from '../lib/ap
 import { customFieldsOf } from '../store/selectors';
 import { useStore } from '../store/store';
 import type { CustomFieldDef } from '../store/types';
+import { CheckButton, Dropdown } from '../screens/settings/parts';
+import { DateRangePicker } from './DateRangePicker';
 import { FieldRow, GhostInput, GhostSelect } from './ui';
 
 /** The label of a field in a row: required fields get an asterisk. */
@@ -28,11 +30,19 @@ export function CustomFieldRows({ entity, recordId }: { entity: CustomFieldEntit
   );
 }
 
-/** The input for one field; `ghost` for record screens, form inputs for dialogs (`glass` ones in a glass sheet, CD-534). */
+/**
+ * The input for one field; `ghost` for record screens, form inputs for dialogs (`glass` ones in a glass
+ * sheet, CD-534: there a list, a date and a yes/no are the glass dropdown, date picker and check, CD-556).
+ */
 function CustomInput({ field: f, value, ghost, glass, onChange }: { field: CustomFieldDef; value: CustomValue | undefined; ghost?: boolean; glass?: boolean; onChange: (v: CustomValue | null) => void }) {
   const text = value === undefined || value === null ? '' : String(value);
   const data = { 'data-custom-field': f.label };
   const cls = glass ? 'gs-input s' : 'form-input';
+  if (glass && f.type === 'checkbox') return <CheckButton on={value === true} label={value === true ? 'Yes' : 'No'} onChange={(on) => onChange(on)} />;
+  if (glass && f.type === 'select')
+    return <Dropdown label={f.label} value={text} placeholder="-" options={[{ value: '', label: '-' }, ...f.options.map((o) => ({ value: o.id, label: o.label }))]} onChange={(v) => onChange(v || null)} width="100%" testId={'custom-' + f.id} />;
+  if (glass && f.type === 'date')
+    return <DateRangePicker glass single label={f.label} value={text ? { from: text, to: text } : null} month={(text || new Date().toISOString()).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => onChange(r.from)} testId={'custom-' + f.id} />;
   if (f.type === 'checkbox')
     return (
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: ghost ? '6px 9px' : '4px 0', fontSize: 13.5, cursor: 'pointer' }}>
@@ -79,12 +89,16 @@ export function CustomFieldInputs({ entity, values, onChange, glass }: { entity:
   if (fields.length === 0) return null;
   return (
     <div className={glass ? 'td-dialog-row' : undefined} style={glass ? undefined : { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-      {fields.map((f) => (
-        <label key={f.id} className={glass ? 'gs-label' : 'form-label'}>
-          {glass ? <span>{labelOf(f)}</span> : labelOf(f)}
-          <CustomInput field={f} value={values[f.id] ?? undefined} glass={glass} onChange={(v) => onChange({ ...values, [f.id]: v })} />
-        </label>
-      ))}
+      {fields.map((f) => {
+        // A glass list, date or yes/no is a button: a label around it would open it from anywhere in the row.
+        const Wrap = glass && (f.type === 'select' || f.type === 'date' || f.type === 'checkbox') ? 'div' : 'label';
+        return (
+          <Wrap key={f.id} className={glass ? 'gs-label' : 'form-label'}>
+            {glass ? <span>{labelOf(f)}</span> : labelOf(f)}
+            <CustomInput field={f} value={values[f.id] ?? undefined} glass={glass} onChange={(v) => onChange({ ...values, [f.id]: v })} />
+          </Wrap>
+        );
+      })}
     </div>
   );
 }

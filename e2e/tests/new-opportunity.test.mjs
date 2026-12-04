@@ -1,11 +1,13 @@
 // New opportunity (CD-360, redesigned in CD-556): only an opportunity or a client enters the Pipeline. A
 // lead is listed in the dialog's company list but can't be picked, and says what it misses; opened for a
 // lead (from its contact's page) the dialog says why and can't be submitted. Once the company is complete
-// it can, with the sale type (no default), a name and a value. New company comes back selected, and only
-// from the meeting form is a lead completed right in the dialog.
+// it can, with the sale type (no default) and a name; there is no value (it comes from the products).
+// The primary contact is picked from the company's contacts (no free text), and New contact there comes
+// back selected; the selected company shows no status tag. New company comes back selected, and only
+// from the meeting form is a lead completed right in the dialog (its selects are glass dropdowns).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, createNew, eventually, newUserWithWorkspace, READY_IDENTITY, RUN, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, createNew, eventually, newUserWithWorkspace, pickDealCompany, READY_IDENTITY, RUN, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
 
 describe('new opportunity', () => {
   const browser = useBrowser();
@@ -74,11 +76,18 @@ describe('new opportunity', () => {
     await page.waitForFunction(() => /^Opportunity/.test(document.querySelector('[data-testid=company-status]')?.innerText ?? ''));
   });
 
-  step('creates the opportunity with its sale type, name and value; the toast names the funnel and stage', async () => {
+  step('creates the opportunity with its sale type, name and contact; the toast names the funnel and stage', async () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=record-new-deal]')?.disabled === false);
     await click(page, '[data-testid=record-new-deal]');
     await page.waitForSelector('[data-testid=new-deal-create]');
     assert.equal(await page.$eval('[data-testid=new-deal-company]', (el) => el.value), companyId);
+    // The selected company carries no status tag; the list does (Aleksandar, CD-556).
+    assert.equal(await page.$('[data-testid=new-deal-company] .gs-badge'), null, 'no tag on the field');
+    // No value: it comes from the products (Aleksandar, CD-556).
+    assert.equal(await page.$('[data-testid=new-deal-value]'), null, 'no Value field');
+    // The primary contact is the company's own contact, picked from a list, not typed.
+    assert.equal(await page.$eval('[data-testid=new-deal-contact]', (el) => el.value), contactId);
+    assert.equal(await page.$('[data-testid=new-deal-dialog] input[aria-label="New contact\'s full name"]'), null, 'no free-text contact');
     // The sale type is required.
     await click(page, '[data-testid=new-deal-create]');
     await page.waitForFunction(() => document.body.innerText.includes('Pick the sale type.'));
@@ -86,10 +95,6 @@ describe('new opportunity', () => {
     assert.deepEqual(await page.$$eval('[data-testid^=new-deal-sale-]', (els) => els.map((el) => el.getAttribute('aria-checked'))), ['false', 'false']);
     await click(page, '[data-testid=new-deal-sale-transactional]');
     await setValue(page, '[data-testid=new-deal-name]', 'Vega fleet');
-    // A value that isn't a number says so and stops Create.
-    await setValue(page, '[data-testid=new-deal-value]', 'lots');
-    await page.waitForFunction(() => document.querySelector('[data-testid=new-deal-create]').disabled);
-    await setValue(page, '[data-testid=new-deal-value]', '12.500');
     await click(page, '[data-testid=new-deal-create]');
     await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
     await page.waitForFunction(() => /Opportunity created in .+ · .+\./.test(document.querySelector('.toast')?.textContent ?? ''));
@@ -97,10 +102,35 @@ describe('new opportunity', () => {
     const deal = await api(page, `/crm/deals/${dealId}`);
     assert.equal(deal.saleType, 'transactional');
     assert.equal(deal.title, 'Vega fleet');
-    assert.equal(Number(deal.amount), 12500);
+    assert.equal(deal.primaryContactId, contactId);
+    assert.ok(!Number(deal.amount), 'no value until products are added');
     // The opportunity screen is lazily loaded (CD-24).
     const saleType = await page.waitForSelector('select[aria-label="Sale type"]');
     assert.equal(await saleType.evaluate((el) => el.value), 'transactional');
+  });
+
+  step("New contact from the contact list opens over the dialog and comes back selected", async () => {
+    await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
+    await createNew(page, 'deal');
+    await pickDealCompany(page, companyId, 'vega');
+    // The status tag stays on the options in the list, not on the field.
+    await click(page, '[data-testid=new-deal-company]');
+    assert.match(await page.$eval(`[data-testid=new-deal-company-option][value="${companyId}"]`, (el) => el.innerText), /Opportunity/);
+    await page.keyboard.press('Escape');
+    await click(page, '[data-testid=new-deal-contact]');
+    assert.deepEqual(await page.$$eval('[data-testid=new-deal-contact-option]', (els) => els.map((el) => el.value)), [contactId]);
+    await click(page, '[data-testid=new-deal-add-contact]');
+    await page.waitForSelector('[data-testid=new-contact-dialog]');
+    assert.ok(await page.$('[data-testid=new-deal-dialog]'), 'New opportunity stays open under it');
+    await setValue(page, '[data-testid=new-contact-name]', 'Jelena Marić');
+    await clickButton(page, 'Create contact');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-contact-dialog]'));
+    const made = await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.fullName === 'Jelena Marić' && c.companyId === companyId));
+    assert.ok(made, 'the contact is in Contacts, at the company');
+    await page.waitForFunction((id) => document.querySelector('[data-testid=new-deal-contact]')?.value === id, {}, made.id);
+    assert.equal(new URL(page.url()).pathname, '/pipeline', 'still on the Pipeline');
+    await click(page, 'button::-p-text(Cancel)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-deal-dialog]'));
   });
 
   step('New company opens over the dialog and comes back with the new company selected', async () => {
@@ -138,9 +168,14 @@ describe('new opportunity', () => {
     await page.waitForSelector('[data-testid=new-deal-complete-form]');
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), true);
     assert.equal(await page.$('[data-testid=new-deal-complete-form] input[aria-label="Job title"]'), null, 'no job title asked');
-    assert.ok(!(await page.$$eval('[data-testid=new-deal-complete-form] select[aria-label="Role in the decision"] option', (els) => els.map((o) => o.textContent))).includes('Not involved'));
+    // The role is a glass dropdown (CD-556), without Not involved.
+    await click(page, '[data-testid=new-deal-complete-role]');
+    await page.waitForSelector('.gs-menu [role=option]');
+    assert.ok(!(await page.$$eval('.gs-menu [role=option]', (els) => els.map((o) => o.textContent.trim()))).includes('Not involved'));
+    await click(page, '[data-testid=new-deal-complete-role]');
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
     await setValue(page, '[data-testid=new-deal-complete-form] input[aria-label="Matični broj"]', READY_IDENTITY.mb);
-    await setValue(page, '[data-testid=new-deal-complete-form] select[aria-label="Role in the decision"]', 'Decision maker');
+    await chooseOption(page, '[data-testid=new-deal-complete-role]', 'Decision maker');
     await click(page, '[data-testid=new-deal-complete-save]');
     // Complete now: an opportunity, so the warning goes and Create works.
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-deal-lead]'));

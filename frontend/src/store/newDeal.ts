@@ -1,28 +1,21 @@
 /**
  * The New opportunity dialog's rules (CD-556, board C-Pipeline), pure so they can be tested: the
- * optional value as typed, the reason a lead can't be picked, the funnel cards and the toast.
+ * contacts it offers, the reason a lead can't be picked, the funnel cards and the toast.
  */
-import { boundNum } from './filters.ts';
 import { bandShade } from './overview.ts';
-import type { Funnel } from './types.ts';
-
-/** The most `deals.amount` holds (numeric(14, 2)). */
-const MAX_VALUE = 999_999_999_999;
+import type { Funnel, Person } from './types.ts';
 
 /**
- * The value as typed, in the workspace currency (its code and symbol may be typed too): empty is no
- * value; "12.500", "12,500", "12 500 €" and "12500,50" are numbers. Returns the amount as the API
- * takes it ("12500.50"), or why it can't be one.
+ * The primary contacts the dialog offers: the company's contacts, each once, by name. There is no
+ * free-text contact (Aleksandar, CD-556 local check): a new one is made in New contact.
  */
-export function dealValueInput(text: string, currency: { code: string; symbol: string } = { code: 'EUR', symbol: '€' }): { ok: true; amount: string | null } | { ok: false; error: string } {
-  let t = text.replace(/\s/g, ''); // \s takes the no-break space too
-  for (const mark of [currency.symbol, currency.code]) if (mark) t = t.split(mark).join('').split(mark.toLowerCase()).join('');
-  if (!t) return { ok: true, amount: null };
-  const n = boundNum(t);
-  if (!Number.isFinite(n) || n < 0) return { ok: false, error: 'Enter the value as a number, e.g. 12.500.' };
-  if (n > MAX_VALUE) return { ok: false, error: 'The value is too large.' };
-  return { ok: true, amount: (Math.round(n * 100) / 100).toFixed(2) };
+export function companyContactsToPick(people: readonly Person[], companyId: string): Person[] {
+  const seen = new Set<string>();
+  return people.filter((p) => p.contactId && p.companyId === companyId && !seen.has(p.contactId) && !!seen.add(p.contactId)).sort((x, y) => x.name.localeCompare(y.name));
 }
+
+/** A contact's line in the list: job title and role in the decision, else a dash. */
+export const contactLine = (jobTitle: string | undefined, buyerRole: string | undefined): string => [jobTitle?.trim(), buyerRole?.trim()].filter(Boolean).join(' · ') || '-';
 
 /** Why a lead in the company list can't be picked: what it still misses, or that it was set back by hand. */
 export function leadReason(missing: string[]): string {
