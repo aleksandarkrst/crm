@@ -50,11 +50,12 @@ export function GenerationModal() {
         </div>
       </div>
 
-      {!doc && templates === null && !s.templatesError && <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Loading templates…</div>}
-      {!doc && templates === null && s.templatesError && (
+      {/* The raw list: with a proposal the filtered one is undefined while it loads (CD-535). */}
+      {!doc && s.templates === null && !s.templatesError && <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Loading templates…</div>}
+      {!doc && s.templates === null && s.templatesError && (
         <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--danger)' }}>
           {s.templatesError}
-          <button type="button" className="btn-plain" style={{ color: 'var(--brand)', fontWeight: 600 }} onClick={() => void loadTemplates()}>
+          <button type="button" className="btn-plain" style={{ color: 'var(--brand)', fontWeight: 600 }} onClick={() => void loadTemplates(true)}>
             Try again
           </button>
         </div>
