@@ -187,14 +187,18 @@ export function Pipeline() {
   );
 }
 
-/** The Kanban: one glass column per stage; drag a card to move the opportunity there. */
+/** A Kanban column's narrowest width and the gap between columns (wider since Aleksandar's check, 4 Dec: more of a card fits). */
+const COL_MIN = 260;
+const COL_GAP = 12;
+
+/** The Kanban: one glass column per stage; drag a card to move the opportunity there. The board scrolls sideways when the columns don't fit. */
 function PipelineBoard({ s, stages, leads, avgDays, onDrop }: { s: State; stages: Stage[]; leads: Lead[]; avgDays: Map<string, number | null>; onDrop: (id: string, stageId: string) => void }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const today = todayIso(s.workspace.timezone);
   return (
     <div className="pl-board-scroll">
-      <div className="pl-board" data-testid="pipeline-board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(172px, 1fr))`, minWidth: stages.length * 184 - 12 }}>
+      <div className="pl-board" data-testid="pipeline-board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(${COL_MIN}px, 1fr))`, minWidth: stages.length * (COL_MIN + COL_GAP) - COL_GAP }}>
         {stages.map((st, i) => {
           const cards = leads.filter((l) => l.stage === st.id);
           const live = cards.filter((l) => l.outcome !== 'lost');
@@ -263,7 +267,7 @@ function PipelineBoard({ s, stages, leads, avgDays, onDrop }: { s: State; stages
   );
 }
 
-/** A card: company (with the red late tag), name, next to-do, tags, then owner, value and closing date. */
+/** A card: company (with the red late tag), name, next to-do (two lines), tags, then the owner's face and name, value and closing date. */
 function PipelineCard({ s, lead: l, today, dragging, onDragStart, onDragEnd }: { s: State; lead: Lead; today: string; dragging: boolean; onDragStart: (e: React.DragEvent) => void; onDragEnd: () => void }) {
   const open = l.outcome === 'open';
   const lost = l.outcome === 'lost';
@@ -317,6 +321,8 @@ function PipelineCard({ s, lead: l, today, dragging, onDragStart, onDragEnd }: {
         <span className="gs-face pl-face-sm" title={'Opportunity owner: ' + owner} aria-hidden="true">
           {initialsOf(owner)}
         </span>
+        {/* The wider card has room for the owner's name (4 Dec). */}
+        <span className="pl-card-owner">{owner}</span>
         <b>{l.value || EMPTY}</b>
         <span className="pl-card-close">{l.closeDate ? isoLabel(l.closeDate) : EMPTY}</span>
       </span>
