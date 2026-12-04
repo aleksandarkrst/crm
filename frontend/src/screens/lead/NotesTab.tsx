@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { whenText } from '../../store/companyHistory';
+import { isNote } from '../../store/dealHistory';
 import { initialsOf, timelineFor } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead, LogEntry } from '../../store/types';
@@ -22,7 +23,9 @@ function Note({ lead, note }: { lead: Lead; note: LogEntry }) {
   return (
     <div className="gs-glass cp-card op-note" data-testid="note">
       <span className="op-note-head">
-        <span className="gs-face soft">{initialsOf(note.actor ?? 'System')}</span>
+        <span className="gs-face soft cp-face-sm" aria-hidden="true">
+          {note.actor ? initialsOf(note.actor) : 'P'}
+        </span>
         <b>{note.actor ?? 'System'}</b>
         <span className="cp-sub">{whenText(note.at ?? '', s.workspace.timezone) || note.date}</span>
         <span className="op-note-gap" />
@@ -78,7 +81,8 @@ export function NotesTab({ lead }: { lead: Lead }) {
   const { s, addNote } = useStore();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const notes = timelineFor(s, lead.id).filter((e) => e.channel === 'NT');
+  // Notes someone wrote; the system's entries on the note channel are on Activity only.
+  const notes = timelineFor(s, lead.id).filter(isNote);
   const save = async () => {
     if (!text.trim()) return;
     setBusy(true);

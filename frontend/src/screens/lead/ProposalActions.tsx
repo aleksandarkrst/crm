@@ -104,11 +104,11 @@ export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'ta
             )}
             {status === 'pending' && mayDecide && (
               <>
-                <button type="button" className={primary} data-testid="approval-approve" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'approve'))}>
-                  Approve
-                </button>
                 <button type="button" className={secondary} data-testid="approval-decline" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'decline'))}>
                   Decline
+                </button>
+                <button type="button" className={primary} data-testid="approval-approve" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'approve'))}>
+                  Approve
                 </button>
               </>
             )}
@@ -149,6 +149,7 @@ export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'ta
             title="Revoke the approval?"
             text="The proposal goes back to Not requested and needs approval again before it is sent. The activity keeps the revocation."
             confirmLabel="Revoke approval"
+            icon="lock"
             onConfirm={() => {
               setRevoking(false);
               run(() => proposalApproval(lead.id, 'revoke'));

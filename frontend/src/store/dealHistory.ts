@@ -43,19 +43,28 @@ export const DEAL_FIELD_LABELS: Record<string, string> = {
 };
 const TAX: Record<string, string> = { exclusive: 'Tax exclusive', inclusive: 'Tax inclusive', none: 'No tax' };
 
+/**
+ * A note someone wrote on the Notes tab: channel NT and the title "Note". The system writes other
+ * entries on the note channel (Marked as lost, Reopened, Document generated, …): records, not notes.
+ */
+export const isNote = (e: Pick<LogEntry, 'channel' | 'title'>): boolean => e.channel === 'NT' && e.title === 'Note';
+
 /** A value in a sentence: "empty" when there is none, a name when the API gave one, a list joined. */
 export function dealValueText(field: string, value: unknown, label: string | null): string {
   if (label) return label;
   if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) return 'empty';
   if (Array.isArray(value)) return value.join(', ');
   if (field === 'taxMode' && typeof value === 'string') return TAX[value] ?? value;
+  // The value as money ("1,200.00"), the closing date as a date ("4 Dec 2026").
+  if (field === 'amount' && Number.isFinite(Number(value))) return Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if ((field === 'closeDate' || field === 'discoveryDate') && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value))
+    return new Date(value.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const text = String(value);
   return text.length > 90 ? text.slice(0, 88) + '…' : text;
 }
 
-/** A field change as what was done ("changed Value from 0 to 1200"); null for a row the tab leaves out. */
+/** A field change as what was done ("changed Value from 0.00 to 1,200.00"); null for a row the tab leaves out (the creation: the timeline's "Opportunity created" says it). */
 export function dealChangeText(e: Pick<ApiHistoryEntry, 'action' | 'field' | 'oldValue' | 'newValue' | 'oldLabel' | 'newLabel'>): string | null {
-  if (e.action === 'created') return 'created the opportunity';
   if (e.action !== 'updated' || !e.field) return null;
   const name = DEAL_FIELD_LABELS[e.field];
   if (!name) return null;

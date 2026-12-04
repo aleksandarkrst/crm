@@ -9,8 +9,8 @@ import { Confirm, RemoveX } from '../settings/parts';
 import { docState } from './docs';
 import { ProposalActions } from './ProposalActions';
 
-/** A document state's badge tone in the glass design (CD-558). */
-const STATE_TONE: Record<string, string> = { ready: 'green', failed: 'red', generating: 'amber' };
+/** The tile's colour by file type (board C-Opportunity): PDF red, spreadsheets green, Word blue. */
+const FILE_TONE: Record<string, string> = { pdf: 'pdf', xlsx: 'xls', xls: 'xls', docx: 'doc', doc: 'doc' };
 
 /**
  * The deal's Documents tab (CD-13; the glass redesign, CD-558, board C-Opportunity): its documents,
@@ -54,20 +54,22 @@ export function DealDocuments({ lead }: { lead: Lead }) {
         const state = docState(d);
         return (
           <div key={d.id} className="cp-row op-doc" data-doc={d.name}>
-            <span className="op-doc-file" aria-hidden="true">
+            <span className={'op-doc-file ' + (FILE_TONE[fileExtension(d).toLowerCase()] ?? '')} aria-hidden="true">
               {fileExtension(d).toUpperCase()}
             </span>
             <span className="op-doc-text">
               <b>{d.name}</b>
               <span className="cp-sub">
-                {d.source === 'uploaded' ? `${d.docType}, uploaded` : d.templateName} · {d.createdByName || 'someone who left'} · {docMoment(d.createdAt, s.workspace.timezone)}
+                {d.source === 'uploaded' ? 'Imported' : `Generated from ${d.templateName}`} · {d.createdByName || 'someone who left'} · {docMoment(d.createdAt, s.workspace.timezone)}
                 {d.sizeBytes ? ` · ${fileSize(d.sizeBytes)}` : ''}
               </span>
               <DocProgress doc={d} />
               {d.status === 'failed' && <span className="gs-error">{d.error}</span>}
               {d.status === 'ready' && d.missingFields.length > 0 && <span className="op-doc-warn">Left empty: {d.missingFields.map(opportunityCopy).join(', ')}</span>}
             </span>
-            <span className={'gs-badge ' + STATE_TONE[state]}>{state === 'ready' ? 'Ready' : state === 'failed' ? 'Failed' : 'Generating'}</span>
+            {/* The board's tag is the document type; the state shows only until it is ready. */}
+            {state !== 'ready' && <span className={'gs-badge ' + (state === 'failed' ? 'red' : 'amber')}>{state === 'failed' ? 'Failed' : 'Generating'}</span>}
+            <span className={'gs-badge' + (d.docType === 'Proposal' ? ' violet' : '')}>{d.docType}</span>
             {d.status === 'ready' && (
               <button type="button" className="gs-btn small" onClick={() => void downloadDoc(d)}>
                 Download .{fileExtension(d)}
@@ -209,7 +211,6 @@ function ImportDocuments({ lead, hasProposal, onDone }: { lead: Lead; hasProposa
           aria-label="Documents to upload"
           data-testid="docs-import-input"
           accept=".pdf,.docx,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          className="op-drop-input"
           onChange={(e) => {
             add(e.target.files);
             e.target.value = '';

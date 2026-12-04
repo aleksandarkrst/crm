@@ -9,6 +9,9 @@ import { addMember, call, createTenant, type Funnel, ok, readyCompany, type Sess
 let owner: Session;
 let writer: Session;
 let colleague: Session;
+let admin: Session;
+let funnelId: string;
+let companyId: string;
 let outsider: Session;
 let tenant: string;
 let otherTenant: string;
@@ -20,13 +23,14 @@ const note = (by: Session, detail: string) => ok<Activity>('POST', `/crm/deals/$
 const timeline = () => ok<Activity[]>('GET', `/crm/deals/${dealId}/activities`, as(owner));
 
 beforeAll(async () => {
-  [owner, writer, colleague, outsider] = await Promise.all([signIn('notes-owner'), signIn('notes-writer'), signIn('notes-colleague'), signIn('notes-outsider')]);
+  [owner, writer, colleague, admin, outsider] = await Promise.all([signIn('notes-owner'), signIn('notes-writer'), signIn('notes-colleague'), signIn('notes-admin'), signIn('notes-outsider')]);
   [tenant, otherTenant] = await Promise.all([createTenant(owner, 'Notes'), createTenant(outsider, 'Notes other')]);
   await addMember(owner, tenant, writer, 'member');
   await addMember(owner, tenant, colleague, 'member');
-  const funnel = (await ok<Funnel[]>('GET', '/crm/funnels', as(owner)))[0]!;
-  const companyId = (await readyCompany(owner, tenant)).id;
-  dealId = (await ok<{ id: string }>('POST', '/crm/deals', { ...as(owner), body: { title: 'Noted', funnelId: funnel.id, companyId } })).id;
+  await addMember(owner, tenant, admin, 'admin');
+  funnelId = (await ok<Funnel[]>('GET', '/crm/funnels', as(owner)))[0]!.id;
+  companyId = (await readyCompany(owner, tenant)).id;
+  dealId = (await ok<{ id: string }>('POST', '/crm/deals', { ...as(owner), body: { title: 'Noted', funnelId, companyId } })).id;
 });
 
 describe('editing a note', () => {
@@ -68,7 +72,18 @@ describe('deleting a note', () => {
     const n = await note(writer, 'Not yours');
     expect((await call('DELETE', `/crm/deals/${dealId}/activities/${n.id}`, as(colleague))).status).toBe(403);
     expect((await timeline()).some((a) => a.id === n.id)).toBe(true);
-    await ok('DELETE', `/crm/deals/${dealId}/activities/${n.id}`, as(owner));
+    await ok('DELETE', `/crm/deals/${dealId}/activities/${n.id}`, as(admin));
+    expect((await timeline()).some((a) => a.id === n.id)).toBe(false);
+  });
+
+  it('a system entry on the note channel (Marked as lost) is a record, not a note (400)', async () => {
+    const lostId = (await ok<{ id: string }>('POST', '/crm/deals', { ...as(owner), body: { title: 'Lost one', funnelId, companyId } })).id;
+    await ok('POST', `/crm/deals/${lostId}/lost`, { ...as(owner), body: { reason: 'Price' } }, 200);
+    const entries = await ok<Activity[]>('GET', `/crm/deals/${lostId}/activities`, as(owner));
+    const lost = entries.find((a) => a.channel === 'NT' && a.title.startsWith('Marked as lost'));
+    expect(lost, JSON.stringify(entries.map((a) => [a.channel, a.title]))).toBeTruthy();
+    expect((await call('PATCH', `/crm/deals/${lostId}/activities/${lost!.id}`, { ...as(owner), body: { detail: 'Rewritten' } })).status).toBe(400);
+    expect((await call('DELETE', `/crm/deals/${lostId}/activities/${lost!.id}`, as(owner))).status).toBe(400);
   });
 });
 

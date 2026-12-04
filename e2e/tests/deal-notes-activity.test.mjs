@@ -60,8 +60,9 @@ describe('notes and activity on an opportunity', () => {
     await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => /Nadia Notes changed Source from empty to Referral/.test(document.querySelector('[data-testid=deal-activity]')?.innerText ?? ''), { timeout: 10_000 });
     const body = await page.$eval('[data-testid=deal-activity]', (el) => el.innerText);
+    // The creation once: the timeline's own entry.
     assert.match(body, /Nadia Notes Opportunity created/);
-    assert.match(body, /Nadia Notes created the opportunity/);
+    assert.doesNotMatch(body, /created the opportunity/);
   });
 
   step("Today's Review link (?tab=docs) opens the Documents tab", async () => {

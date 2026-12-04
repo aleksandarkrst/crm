@@ -872,44 +872,62 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     };
 
     // ------------------------------------------------------------ notes (CD-558)
-    /** Saves a note on the Notes tab; the timeline is read again, so the note has its id. Resolves whether it saved. */
+    /**
+     * The Notes tab's writes. Each shows its result at once (the API's answer has the note's id),
+     * then reads the timeline again; a failed write says so and changes nothing here (the tab keeps
+     * what was typed). Each resolves whether it was saved.
+     */
+    const noteWrite = async (leadId: string, write: () => Promise<void>, failed: string): Promise<boolean> => {
+      inFlight.current++;
+      writeSeq.current++;
+      try {
+        await write();
+      } catch (err) {
+        flash(`${failed} (${errText(err)}).`, 7000);
+        return false;
+      } finally {
+        inFlight.current--;
+        notifyIfIdle();
+      }
+      void refreshLog(leadId).catch(() => undefined);
+      return true;
+    };
     const addNote = async (leadId: string, text: string): Promise<boolean> => {
-      let saved = false;
-      await save(
+      const ok = await noteWrite(
+        leadId,
         async () => {
-          await crmApi.logActivity(leadId, { channel: 'NT', title: 'Note', detail: text.trim() });
-          saved = true;
+          const row = await crmApi.logActivity(leadId, { channel: 'NT', title: 'Note', detail: text.trim() });
+          const entry = mapActivity({ ...row, actor: row.actor ?? { userId: session.userId, name: session.userName } }, cur().workspace.timezone);
+          set((x) => ({ log: { ...x.log, [leadId]: [entry, ...(x.log[leadId] || [])] } }));
         },
-        () => refreshLog(leadId),
-        'the note',
+        'Note not saved',
       );
-      if (saved) flash('Note saved.');
-      return saved;
+      if (ok) flash('Note saved.');
+      return ok;
     };
     const editNote = async (leadId: string, id: string, text: string): Promise<boolean> => {
-      let saved = false;
-      await save(
+      const ok = await noteWrite(
+        leadId,
         async () => {
           await crmApi.updateNote(leadId, id, text.trim());
-          saved = true;
+          set((x) => ({ log: { ...x.log, [leadId]: (x.log[leadId] || []).map((e) => (e.id === id ? { ...e, detail: text.trim() } : e)) } }));
         },
-        () => refreshLog(leadId),
-        'the note',
+        'Note not changed',
       );
-      if (saved) flash('Note changed.');
-      return saved;
+      if (ok) flash('Note changed.');
+      return ok;
     };
-    const deleteNote = async (leadId: string, id: string) => {
-      let done = false;
-      await save(
+    const deleteNote = async (leadId: string, id: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
         async () => {
           await crmApi.deleteNote(leadId, id);
-          done = true;
+          set((x) => ({ log: { ...x.log, [leadId]: (x.log[leadId] || []).filter((e) => e.id !== id) } }));
         },
-        () => refreshLog(leadId),
-        'deleting the note',
+        'Note not deleted',
       );
-      if (done) flash('Note deleted.');
+      if (ok) flash('Note deleted.');
+      return ok;
     };
 
     // ------------------------------------------------------------ people

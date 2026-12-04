@@ -37,15 +37,16 @@ export function History({ lead, changes }: { lead: Lead; changes: RecordChanges 
           </span>
         </div>
       ))}
-      {rows.length === 0 && <div className="cp-empty">{changes.failed ? "Couldn't load the changes. They load when the connection is back." : 'Nothing here yet.'}</div>}
-      {((!expanded && rows.length > FIRST) || (expanded && changes.more)) && (
+      {rows.length === 0 && (changes.entries !== null || changes.failed) && <div className="cp-empty">{changes.failed ? "Couldn't load the changes. They load when the connection is back." : 'Nothing here yet.'}</div>}
+      {((!expanded && rows.length > FIRST) || changes.more) && (
         <div className="cp-row cp-more">
           <button
             type="button"
             className="cp-link"
             data-testid="activity-more"
             onClick={() => {
-              if (expanded) changes.loadMore();
+              // First the rows already read, then older changes from the API.
+              if (expanded || rows.length <= FIRST) changes.loadMore();
               setExpanded(true);
             }}
           >

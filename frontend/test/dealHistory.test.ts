@@ -1,7 +1,7 @@
 // The opportunity's Activity tab (CD-558): field changes and activity merged, with who and when.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dealActivityText, dealChangeText, dealHistoryRows, dealValueText } from '../src/store/dealHistory.ts';
+import { dealActivityText, dealChangeText, dealHistoryRows, dealValueText, isNote } from '../src/store/dealHistory.ts';
 
 const change = (field: string | null, oldValue: unknown, newValue: unknown, extra: Record<string, unknown> = {}) => ({
   id: 'h' + Math.random(),
@@ -18,17 +18,26 @@ const change = (field: string | null, oldValue: unknown, newValue: unknown, extr
 
 describe('dealChangeText', () => {
   it('says what changed, with names for ids', () => {
-    assert.equal(dealChangeText(change('amount', '0.00', '1200.00')), 'changed Value from 0.00 to 1200.00');
+    assert.equal(dealChangeText(change('amount', '0.00', '1200.00')), 'changed Value from 0.00 to 1,200.00');
+    assert.equal(dealChangeText(change('closeDate', null, '2026-12-04')), 'changed Closing date from empty to 4 Dec 2026');
     assert.equal(dealChangeText(change('ownerUserId', 'u1', 'u2', { oldLabel: 'Ana', newLabel: 'Milan' })), 'changed Opportunity owner from Ana to Milan');
     assert.equal(dealChangeText(change('pain', null, 'Outages')), 'changed Pain from empty to Outages');
     assert.equal(dealChangeText(change('qualificationSteps', [], ['Confirm budget', 'Agree on timeline'])), 'changed To be qualified from empty to Confirm budget, Agree on timeline');
     assert.equal(dealChangeText(change('taxMode', 'exclusive', 'inclusive')), 'changed Tax from Tax exclusive to Tax inclusive');
   });
-  it('the creation', () => {
-    assert.equal(dealChangeText({ ...change(null, null, null), action: 'created' }), 'created the opportunity');
+  it('leaves the creation to the timeline ("Opportunity created")', () => {
+    assert.equal(dealChangeText({ ...change(null, null, null), action: 'created' }), null);
   });
   it('leaves out what the timeline already says, and what is not a sentence', () => {
     for (const field of ['stageId', 'qualifiedAt', 'lostReason', 'discounts', 'installments', 'fitScore']) assert.equal(dealChangeText(change(field, 1, 2)), null, field);
+  });
+});
+
+describe('isNote', () => {
+  it('is a note someone wrote, not a system entry on the note channel', () => {
+    assert.equal(isNote({ channel: 'NT', title: 'Note' }), true);
+    assert.equal(isNote({ channel: 'NT', title: 'Marked as lost: Price' }), false);
+    assert.equal(isNote({ channel: 'EM', title: 'Note' }), false);
   });
 });
 
@@ -60,7 +69,7 @@ describe('dealHistoryRows', () => {
       [
         ['Ana', 'Note: Just now'],
         ['Milan', 'Note: Later'],
-        ['Ana Petrović', 'changed Value from 0 to 100'],
+        ['Ana Petrović', 'changed Value from 0.00 to 100.00'],
         [null, 'Opportunity created'],
       ],
     );

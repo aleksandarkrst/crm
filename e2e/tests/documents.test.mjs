@@ -95,9 +95,10 @@ describe('document templates and generated documents', () => {
     await page.waitForSelector('select[aria-label="Document template"]');
     await clickButton(page, 'Generate document');
     const doc = await page.waitForSelector(`[data-doc="E2E proposal — ${company}"]`);
-    await page.waitForFunction((el) => el.innerText.toLowerCase().includes('ready') && el.innerText.includes('Download .docx'), { timeout: 15_000 }, doc);
+    // Ready: Download shows (the state tag only shows while it is generating or failed, CD-558).
+    await page.waitForFunction((el) => el.innerText.includes('Download .docx'), { timeout: 15_000 }, doc);
     const meta = await doc.evaluate((el) => el.innerText);
-    assert.match(meta, /E2E proposal · Dora Documents/);
+    assert.match(meta, /Generated from E2E proposal · Dora Documents/);
     // The worker writes a timeline entry (the Activity tab).
     await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('Document generated'), { timeout: 10_000 });

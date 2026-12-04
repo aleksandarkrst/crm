@@ -21,6 +21,7 @@ import { Confirm, Modal, RowMenu } from '../settings/parts';
 import { DealDocuments } from './DealDocuments';
 import { DealProducts } from './DealProducts';
 import { Discovery } from './Discovery';
+import { isNote } from '../../store/dealHistory';
 import { History } from './History';
 import { NotesTab } from './NotesTab';
 import { OpportunitySide } from './OpportunitySide';
@@ -90,7 +91,7 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
     ...(docs ? { documents: String(docs.length) } : {}),
     meetings: meetings.length + (moreMeetings ? '+' : ''),
     // The board counts the notes (CD-558).
-    notes: String(timelineFor(s, lead.id).filter((e) => e.channel === 'NT').length),
+    notes: String(timelineFor(s, lead.id).filter(isNote).length),
   };
 
   /** A stage of the bar, or Mark as won: refused with what blocks, asked first (Won at no value), or moved with Undo. */

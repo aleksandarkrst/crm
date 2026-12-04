@@ -3078,7 +3078,8 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   previous save returned (`savedLines`), since the store's snapshot only catches up on the next
   render; the API recalculates the value, which the Summary shows. **Documents**
   (`screens/lead/DealDocuments.tsx`, CD-558): one card: a row per document (its file type, name,
-  template or "uploaded", who and when, its state, Download, × for its maker, owners and admins,
+  "Generated from [template]" or "Imported", who and when, its type as a tag, its state only while
+  generating or failed, Download, × for its maker, owners and admins,
   after a confirm), then "Add documents" with a Generate / Import switch (before there is a
   proposal its hint says to start with it; after, supporting documents only), then the Proposal row
   (`ProposalActions`, `look="tab"`): its approval status, what happens next, and Request approval,
@@ -3087,13 +3088,15 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   note for the team" with Save note (off while it is empty), then the notes, newest first, each
   with who and when; its writer, owners and admins change it in place or delete it after a confirm.
   `PATCH` / `DELETE /crm/deals/:id/activities/:activityId` (`ActivitiesService.updateNote` /
-  `removeNote`) take notes only (channel NT; anything else is a 400), by the writer or an admin
-  (403 otherwise); another workspace's note is a 404. The Composer is gone: the board's Notes tab
+  `removeNote`) take notes only: channel NT and the title "Note" (`isNote` on the page); the
+  system's own entries on the note channel (Marked as lost, Reopened, Document generated, …) are a
+  400. Only the writer or an admin (403 otherwise); another workspace's note is a 404; someone
+  else's note changed or deleted leaves an audit row (`deal_note.updated` / `deal_note.deleted`). The Composer is gone: the board's Notes tab
   is notes only. **Activity** (`screens/lead/History.tsx`, rows from `store/dealHistory.ts`,
   CD-558): one timeline of the opportunity's activity and its field changes (the page's
   `useRecordChanges('deal')`), newest first, each "who what" with when, as the Company page's
-  History merges them. Field changes the timeline already says in its own words (a stage move,
-  Marked as lost, Marked Qualified) and those that aren't a sentence (discounts, installments) are
+  History merges them. Field changes the timeline already says in its own words (the creation, a
+  stage move, Marked as lost, Marked Qualified) and those that aren't a sentence (discounts, installments) are
   left out. The deals history trigger records every qualification column (migration 0116); the
   sale type (0125) isn't in it, so its changes don't show.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
