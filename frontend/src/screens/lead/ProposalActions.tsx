@@ -64,10 +64,10 @@ export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'ta
         ? !approverId
           ? 'This funnel has no approver yet. An admin picks one in Settings → Funnels.'
           : noProposal
-            ? 'Generate the proposal or import your own first.'
+            ? 'Add the proposal first.'
             : null
         : (status === 'not_required' || status === 'approved') && !a.sentAt && noProposal
-          ? 'Generate the proposal or import your own first.'
+          ? 'Add the proposal first.'
           : null;
   const badge = status === 'approved' ? 'badge-brand' : status === 'pending' ? 'badge-warn' : 'badge-neutral';
   const send = a.sentAt ? (

@@ -2640,7 +2640,20 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-doc-warn { font-size: 12.5px; line-height: 18px; color: var(--gs-amber); }
 .op-docs-body { display: flex; flex-direction: column; gap: 10px; padding: 0 18px 14px; }
 .op-docs-gen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.op-docs-gen select { flex: 1 1 220px; min-width: 0; }
+.op-docs-gen .gs-dd { flex: 1 1 220px; min-width: 0; }
+/* No documents yet (Aleksandar's check, 4 Dec): the Add documents row is the empty state, with a dashed tile. */
+.op-doc-file.add { align-items: center; padding-bottom: 0; background: var(--gs-drop); box-shadow: none; border: 1.5px dashed var(--gs-dash); color: var(--gs-green); }
+.op-docs-add.empty { min-height: 76px; }
+/* No templates yet: one line and the buttons, in a soft inset. */
+.op-docs-none, .op-gen-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+/* The Generate a document sheet: the job's steps, a dot each (done green, current amber). */
+.op-gen-steps { display: flex; flex-direction: column; gap: 10px; }
+.op-gen-step { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--gs-text-2); }
+.op-gen-step.done, .op-gen-step.now { color: var(--gs-ink); }
+.op-gen-dot { flex: none; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--gs-outline); display: flex; align-items: center; justify-content: center; color: var(--white); }
+.op-gen-step.done .op-gen-dot { background: var(--gs-green); border-color: var(--gs-green); }
+.op-gen-step.now .op-gen-dot { border-color: var(--gs-amber); }
+.op-gen-line { margin: 0; }
 .op-drop { align-items: center; text-align: center; }
 .op-drop.over { background: var(--gs-drop-hover); border-color: var(--gs-green); }
 .op-drop-link { color: var(--gs-green); }

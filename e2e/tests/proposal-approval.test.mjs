@@ -54,6 +54,16 @@ describe('proposal approval', () => {
     await page.waitForSelector('[data-testid=approval-status]');
     assert.equal(await page.$eval('[data-testid=approval-status]', (el) => el.textContent), 'Not requested');
     await page.waitForFunction(() => document.querySelector('[data-testid=approval-request]')?.disabled === true);
+    // No documents yet: the Add documents row is the empty state, one short line (Aleksandar's check, 4 Dec).
+    assert.equal(await page.$eval('[data-testid=deal-documents]', (el) => el.innerText.includes('No documents yet')), false);
+    assert.match(await page.$eval('.op-docs-add', (el) => el.innerText), /Start with the proposal\./);
+    // No templates in this workspace: Generate says so, with More options as a real button that opens the glass sheet.
+    await click(page, '[data-testid=docs-mode-generate]');
+    await click(page, '[data-testid=docs-no-templates] [data-testid=docs-more]');
+    await page.waitForSelector('[data-testid=generate-modal] [data-testid=generate-no-templates]');
+    assert.match(await page.$eval('[data-testid=generate-modal]', (el) => el.innerText), /No document templates yet[\s\S]*Upload a template/);
+    await click(page, '[data-testid=generate-modal] [data-testid=gs-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=generate-modal]'));
     const pdf = join(tmpdir(), `Ponuda-${Date.now()}.pdf`);
     await writeFile(pdf, '%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
     await click(page, '[data-testid=docs-mode-import]');
@@ -62,7 +72,8 @@ describe('proposal approval', () => {
     await page.waitForSelector('[data-testid=docs-import-file]');
     // Saving waits for a document type.
     assert.equal(await page.$eval('[data-testid=docs-import-save]', (el) => el.disabled), true);
-    await page.select('[data-testid=docs-import-file] select', 'Proposal');
+    // The document type is a glass dropdown (CD-558).
+    await chooseOption(page, '[data-testid=docs-import-file] [data-testid=docs-import-type]', 'Proposal');
     await click(page, '[data-testid=docs-import-save]');
     const docs = await eventually(async () => {
       const list = await api(page, `/crm/deal-documents?dealId=${dealId}`);
@@ -77,8 +88,11 @@ describe('proposal approval', () => {
     // Import again: supporting documents only (CD-120).
     await click(page, '[data-testid=docs-mode-import]');
     await (await page.waitForSelector('[data-testid=docs-import-input]')).uploadFile(pdf);
-    const types = await page.$$eval('[data-testid=docs-import-file] select option', (els) => els.map((o) => o.value));
+    await click(page, '[data-testid=docs-import-file] [data-testid=docs-import-type]');
+    const types = await page.$$eval('.gs-menu [role=option]', (els) => els.map((o) => o.textContent.trim()));
     assert.ok(types.includes('Price list') && !types.includes('Proposal'), 'supporting documents only');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
     await click(page, '[data-testid=docs-mode-import]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=docs-import]'));
   });

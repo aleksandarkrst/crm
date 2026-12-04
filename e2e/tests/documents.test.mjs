@@ -92,7 +92,12 @@ describe('document templates and generated documents', () => {
     // The opportunity's Documents tab (CD-536): Generate shows the templates (CD-558).
     await click(page, '[data-testid=tab-documents]');
     await click(page, '[data-testid=docs-mode-generate]');
-    await page.waitForSelector('select[aria-label="Document template"]');
+    await page.waitForSelector('[data-testid=docs-template]');
+    // More options opens the glass Generate sheet with the template picked (CD-558).
+    await click(page, '[data-testid=docs-more]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=generate-modal] [data-testid=generate-template]')?.innerText.includes('E2E proposal'));
+    await click(page, '[data-testid=generate-modal] [data-testid=gs-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=generate-modal]'));
     await clickButton(page, 'Generate document');
     const doc = await page.waitForSelector(`[data-doc="E2E proposal — ${company}"]`);
     // Ready: Download shows (the state tag only shows while it is generating or failed, CD-558).

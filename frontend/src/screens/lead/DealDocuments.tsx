@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { DocProgress } from '../../components/DocProgress';
+import { Icon } from '../../components/icons';
+import { paths } from '../../lib/paths';
 import { canManageTemplates, type DealDoc, hasLiveProposal, docBusy, docMoment, fileExtension, fileSize, MAX_UPLOAD_FILES, suggestedTemplate, UPLOAD_TYPES, type UploadType, uploadFileProblem } from '../../store/documents';
 import { stageOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead } from '../../store/types';
 import { opportunityCopy } from '../../store/wording';
-import { Confirm, RemoveX } from '../settings/parts';
+import { Confirm, Dropdown, RemoveX } from '../settings/parts';
 import { docState } from './docs';
 import { ProposalActions } from './ProposalActions';
 
@@ -21,7 +23,7 @@ const FILE_TONE: Record<string, string> = { pdf: 'pdf', xlsx: 'xls', xls: 'xls',
  * is the last row. Today's "Review" link (`?tab=docs`) opens this tab.
  */
 export function DealDocuments({ lead }: { lead: Lead }) {
-  const { s, session, ensureDocs, loadTemplates, generateDoc, downloadDoc, deleteDoc, startGeneration } = useStore();
+  const { s, session, navigate, ensureDocs, loadTemplates, generateDoc, downloadDoc, deleteDoc, startGeneration } = useStore();
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Generate or Import, once picked (the row's switch); none: just the row.
@@ -79,11 +81,16 @@ export function DealDocuments({ lead }: { lead: Lead }) {
           </div>
         );
       })}
-      {docs.length === 0 && <div className="cp-empty op-doc-empty">No documents yet. Generate one or import your own; entering a stage whose entry document is a Proposal offers it too.</div>}
-      <div className="cp-row op-docs-add">
+      <div className={'cp-row op-docs-add' + (docs.length === 0 ? ' empty' : '')}>
+        {/* With no documents the row is the empty state (Aleksandar's check, 4 Dec): a tile, one short line. */}
+        {docs.length === 0 && (
+          <span className="op-doc-file add" aria-hidden="true">
+            <Icon name="template" size={18} />
+          </span>
+        )}
         <span className="op-doc-text">
           <b>Add documents</b>
-          <span className="cp-sub">{settled ? 'Supporting documents: a quote, a contract or any file. One proposal per opportunity.' : 'Start with the proposal: generate it from a template, or import your own.'}</span>
+          <span className="cp-sub">{settled ? 'Supporting documents: a quote, a contract or any other file.' : 'Start with the proposal.'}</span>
         </span>
         <span className="gs-seg" role="group" aria-label="Add documents">
           <button type="button" className={mode === 'generate' ? 'on' : ''} aria-pressed={mode === 'generate'} data-testid="docs-mode-generate" onClick={() => setMode(mode === 'generate' ? null : 'generate')}>
@@ -99,37 +106,36 @@ export function DealDocuments({ lead }: { lead: Lead }) {
           <ImportDocuments lead={lead} hasProposal={settled} onDone={() => setMode(null)} />
         </div>
       )}
-      {mode === 'generate' && (
+      {mode === 'generate' && templates && (
         <div className="op-docs-body">
-          {templates && templates.length > 0 ? (
+          {templates.length > 0 ? (
             <div className="op-docs-gen">
-              <select className="gs-input s" aria-label="Document template" value={templateId} onChange={(e) => setPicked(e.target.value)}>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · {t.docType}
-                  </option>
-                ))}
-              </select>
+              <Dropdown label="Document template" testId="docs-template" width="auto" value={templateId ?? ''} options={templates.map((t) => ({ value: t.id, label: `${t.name} · ${t.docType}` }))} onChange={setPicked} />
+              {/* The Generate dialog follows the job step by step (CD-13). */}
+              <button type="button" className="gs-btn small" data-testid="docs-more" onClick={() => startGeneration(lead.id)}>
+                More options
+              </button>
               <button type="button" className="gs-btn primary small" disabled={busy || !templateId} onClick={() => void generate()}>
                 {busy ? 'Starting…' : 'Generate document'}
               </button>
             </div>
           ) : (
-            templates && (
-              <span className="cp-sub">
-                {settled ? 'No templates besides proposals yet. ' : 'No document templates yet. '}
-                {isAdmin ? 'Upload a Word template in Settings → Document templates.' : 'Ask an owner or admin to upload one in Settings → Document templates.'}
-                {/* The Generate dialog lists every template, a Proposal too: not once the opportunity has one. */}
-                {!settled && (
-                  <>
-                    {' '}
-                    <button type="button" className="cl-link" onClick={() => startGeneration(lead.id)}>
-                      More options
-                    </button>
-                  </>
+            <div className="op-docs-none" data-testid="docs-no-templates">
+              <span className="op-doc-text">
+                <b>{settled ? 'No templates besides proposals yet' : 'No document templates yet'}</b>
+                <span className="cp-sub">{isAdmin ? 'Upload a Word template in Settings.' : 'Ask an owner or admin to upload one in Settings.'}</span>
+              </span>
+              <span className="op-prop-actions">
+                <button type="button" className="gs-btn small" data-testid="docs-more" onClick={() => startGeneration(lead.id)}>
+                  More options
+                </button>
+                {isAdmin && (
+                  <button type="button" className="gs-btn primary small" data-testid="docs-upload-template" onClick={() => navigate(paths.settings('templates'))}>
+                    Upload a template
+                  </button>
                 )}
               </span>
-            )
+            </div>
           )}
         </div>
       )}
@@ -219,7 +225,7 @@ function ImportDocuments({ lead, hasProposal, onDone }: { lead: Lead; hasProposa
         <b>
           Drop files here or <span className="op-drop-link">browse</span>
         </b>
-        <span className="cp-sub">PDF, DOCX or XLSX, up to 25 MB each. Pick a document type for every file.</span>
+        <span className="cp-sub">PDF, DOCX or XLSX, up to 25 MB each.</span>
       </label>
       {problem && (
         <div role="alert" className="gs-error">
@@ -230,32 +236,21 @@ function ImportDocuments({ lead, hasProposal, onDone }: { lead: Lead; hasProposa
         <div key={i} data-testid="docs-import-file" className="op-import-file">
           <div className="op-doc-text">
             <b>{f.file.name}</b>
-            <span className={f.type ? 'cp-sub' : 'op-doc-warn'}>{f.type ? fileSize(f.file.size) : 'Choose a document type to save this file'}</span>
+            <span className="cp-sub">{fileSize(f.file.size)}</span>
           </div>
-          <select
-            className="gs-input s op-import-type"
-            aria-label={`Document type of ${f.file.name}`}
+          <Dropdown<UploadType | ''>
+            label={`Document type of ${f.file.name}`}
+            testId="docs-import-type"
+            width={210}
+            placeholder="Choose a type"
             value={f.type}
-            onChange={(e) => {
-              const type = e.target.value as UploadType | '';
-              setFiles((cur) => cur.map((x, j) => (j === i ? { ...x, type } : x)));
-            }}
-          >
-            <option value="">Choose a type</option>
-            {UPLOAD_TYPES.filter((t) => t !== 'Proposal' || !hasProposal).map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            options={UPLOAD_TYPES.filter((t) => t !== 'Proposal' || !hasProposal).map((t) => ({ value: t, label: t }))}
+            onChange={(type) => setFiles((cur) => cur.map((x, j) => (j === i ? { ...x, type } : x)))}
+          />
           <RemoveX label={`Remove ${f.file.name}`} onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))} />
         </div>
       ))}
-      <span className="cp-sub">
-        {hasProposal
-          ? 'This opportunity has its proposal already; these files are attached as supporting documents.'
-          : 'The file typed Proposal is the one sent for approval and to the client. Only one Proposal per opportunity; the rest are attached as supporting documents.'}
-      </span>
+      {files.length > 0 && !hasProposal && <span className="cp-sub">The file typed Proposal goes for approval and to the client; the rest are supporting documents.</span>}
       {files.length > 0 && (
         <div className="op-import-actions">
           {blocker && <span className="op-doc-warn">{blocker}</span>}
