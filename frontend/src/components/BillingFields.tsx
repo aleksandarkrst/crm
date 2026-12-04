@@ -1,6 +1,31 @@
+import { useState } from 'react';
 import { Dropdown, Segmented } from '../screens/settings/parts';
 import { FREQUENCIES } from '../store/dealMath';
 import type { BillingFrequency } from '../store/types';
+
+/** The number of billing cycles as text: digits only while typing (so "12" can be retyped as "24"), 1 to 1000 once left. */
+function CyclesInput({ cycles, onChange }: { cycles: number; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(cycles));
+  const clamp = (raw: string) => Math.min(1000, Math.max(1, Number(raw) || 1));
+  return (
+    <input
+      className="gs-input s pd-cycles"
+      aria-label="Number of billing cycles"
+      inputMode="numeric"
+      value={text}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/[^0-9]/g, '');
+        setText(digits);
+        if (digits) onChange(clamp(digits));
+      }}
+      onBlur={() => {
+        const n = clamp(text);
+        setText(String(n));
+        onChange(n);
+      }}
+    />
+  );
+}
 
 /**
  * Billing frequency and, for recurring billing, how long it runs (CD-83): "Renew until canceled"
@@ -28,15 +53,7 @@ export function BillingFields({ frequency, cycles, onChange, idPrefix, glass }: 
               ]}
               onChange={(v) => onChange(frequency, v === 'renew' ? null : (cycles ?? 12))}
             />
-            {cycles !== null && (
-              <input
-                className="gs-input s pd-cycles"
-                aria-label="Number of billing cycles"
-                inputMode="numeric"
-                value={cycles}
-                onChange={(e) => onChange(frequency, Math.min(1000, Math.max(1, Math.round(Number(e.target.value.replace(/D/g, ''))) || 1)))}
-              />
-            )}
+            {cycles !== null && <CyclesInput cycles={cycles} onChange={(n) => onChange(frequency, n)} />}
           </div>
         )}
       </div>

@@ -2770,11 +2770,10 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .pd-scroll { overflow-x: auto; }
 .pd-grid { display: grid; grid-template-columns: minmax(170px, 2fr) 140px 100px 84px 150px 70px 110px 28px; gap: 10px; align-items: center; min-width: 920px; }
 .pd-igrid { display: grid; grid-template-columns: minmax(180px, 2fr) 160px 150px 28px; gap: 10px; align-items: center; min-width: 560px; }
-.pd-th { padding: 12px 16px 10px; font-size: 12px; font-weight: 600; color: var(--gs-text-2); border-bottom: 1px solid var(--gs-divider); }
+.pd-th { min-width: max-content; padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--gs-text-2); border-bottom: 1px solid var(--gs-divider); }
 .pd-th .num, .pd-line .num { text-align: right; }
 .pd-line { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--gs-divider-2); min-width: max-content; }
 .pd-th + .pd-line { border-top: 0; }
-.pd-line > .gs-error { padding-left: 2px; }
 .pd-disc { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .pd-disc .gs-input { min-width: 0; flex: 1; }
 .pd-disc .gs-seg button, .pd-drow .gs-seg button { padding: 0 9px; }
@@ -2786,13 +2785,13 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .pd-billbox { max-width: 380px; padding: 12px 14px; border-radius: 14px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); }
 .pd-billing { display: flex; flex-direction: column; gap: 12px; }
 .pd-cycles { width: 90px; margin-top: 4px; }
-.pd-add { padding: 10px 16px 12px; border-top: 1px solid var(--gs-divider-2); }
+.pd-add { padding: 10px 16px; border-top: 1px solid var(--gs-divider-2); }
 .pd-bottom { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .pd-discounts { flex: 1 1 340px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
-.pd-discounts > .gs-sub { font-size: 12.5px; margin-top: -4px; }
+.pd-discounts .gs-sub { font-size: 12.5px; }
 .pd-drow-wrap { display: flex; flex-direction: column; gap: 4px; }
 .pd-drow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto 28px; gap: 8px; align-items: center; }
-.pd-summary { flex: 0 1 320px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; }
+.pd-summary { flex: 0 1 320px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: var(--gs-tile-hover); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; }
 .pd-summary > b { font-size: 14px; font-weight: 600; }
 .pd-srow { display: flex; justify-content: space-between; gap: 16px; color: var(--gs-text-2); }
 .pd-srow > span:last-child { color: var(--gs-ink); white-space: nowrap; }
@@ -2803,7 +2802,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .pd-note { padding: 12px 14px; border-radius: 14px; background: var(--gs-chip); font-size: 13px; line-height: 18px; }
 .pd-ifoot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .pd-isum { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; text-align: right; }
-.pd-warn { max-width: 420px; }
+.pd-warn { max-width: 420px; font-size: 12.5px; line-height: 17px; font-weight: 500; color: var(--gs-amber); }
 .pd-link { color: var(--gs-green); font-weight: 600; }
 @media (max-width: 640px) {
   .gs-sheet.xl { padding: 18px 14px; }

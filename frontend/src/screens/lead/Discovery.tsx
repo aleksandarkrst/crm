@@ -122,9 +122,20 @@ function ContactPick({ lead, field, label, contacts, testId }: { lead: Lead; fie
   const current = contacts.find((c) => c.value === value);
   const query = fold(q.trim());
   const shown = query ? contacts.filter((c) => foldIncludes(c.label, query)) : contacts;
+  // What the list offers, in order, for the arrow keys and Enter ("-" first while one is picked).
+  const choices = [...(value && !query ? [''] : []), ...shown.map((c) => c.value)];
+  const [active, setActive] = useState(0);
   const close = () => {
     setOpen(false);
     setQ('');
+    setActive(0);
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') setActive((i) => Math.min(i + 1, choices.length - 1));
+    else if (e.key === 'ArrowUp') setActive((i) => Math.max(i - 1, 0));
+    else if (e.key === 'Enter' && choices[active] !== undefined) pick(choices[active]);
+    else return;
+    e.preventDefault();
   };
   // While open it is the top of the glass Escape stack: Escape closes the list and focus goes back.
   useEscape(open, () => {
@@ -137,7 +148,16 @@ function ContactPick({ lead, field, label, contacts, testId }: { lead: Lead; fie
     if (v !== value) store.patchLead(lead.id, { [field]: v });
   };
   const option = (v: string, text: string) => (
-    <button key={v || 'none'} type="button" role="option" aria-selected={v === value} className={'gs-opt' + (v === value ? ' on' : '')} data-testid="sponsor-option" onClick={() => pick(v)}>
+    <button
+      key={v || 'none'}
+      type="button"
+      role="option"
+      aria-selected={v === value}
+      className={'gs-opt' + (v === value ? ' on' : '') + (choices[active] === v ? ' active' : '')}
+      data-testid="sponsor-option"
+      onMouseEnter={() => setActive(choices.indexOf(v))}
+      onClick={() => pick(v)}
+    >
       <span>{text}</span>
       <span className="ok">
         <Icon name="check" size={12} />
@@ -163,7 +183,12 @@ function ContactPick({ lead, field, label, contacts, testId }: { lead: Lead; fie
       </button>
       {open && (
         <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label={label} testId={testId + '-pop'}>
-          {contacts.length > 0 && <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts" aria-label={`Search contacts for ${label}`} autoFocus />}
+          {contacts.length > 0 && <input className="gs-input s" value={q} onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onKey}
+              placeholder="Search contacts" aria-label={`Search contacts for ${label}`} autoFocus />}
           <div className="nd-list" role="listbox" aria-label={label}>
             {value && !query && option('', EMPTY)}
             {contacts.length === 0 ? (

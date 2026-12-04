@@ -44,7 +44,8 @@ export function DealProductsDialog() {
   const [discarding, setDiscarding] = useState(false);
   const close = () => set({ dealProductsId: null });
   if (!lead || !draft) return null;
-  const dismiss = () => (JSON.stringify(draft) !== opened.current ? setDiscarding(true) : close());
+  const dirty = JSON.stringify(draft) !== opened.current;
+  const dismiss = () => (dirty ? setDiscarding(true) : close());
 
   const cur = { ...curOf(s, lead), currency: draft.currency };
   const sym = currencySymbol(cur);
@@ -174,7 +175,17 @@ export function DealProductsDialog() {
                   ) : (
                     <>
                       No products in the catalog yet.{' '}
-                      <Link to={paths.products} className="pd-link" onClick={close}>
+                      <Link
+                        to={paths.products}
+                        className="pd-link"
+                        onClick={(e) => {
+                          // Changed currency, tax, discounts or installments are not dropped without asking.
+                          if (dirty) {
+                            e.preventDefault();
+                            setDiscarding(true);
+                          } else close();
+                        }}
+                      >
                         Add them on the Products page
                       </Link>
                     </>
@@ -237,8 +248,10 @@ export function DealProductsDialog() {
 
           <div className="pd-bottom">
             <div className="pd-discounts">
-              <b>Additional discounts</b>
-              <span className="gs-sub">Apply to one-time products only.</span>
+              <span className="gs-field">
+                <b>Additional discounts</b>
+                <span className="gs-sub">Apply to one-time products only.</span>
+              </span>
               {draft.discounts.map((x, i) => {
                 const discountError = discountErrors[i];
                 return (
@@ -321,7 +334,7 @@ export function DealProductsDialog() {
               <div className="pd-isum">
                 Total installments <b>{fmt(installmentSum)}</b> of {fmt(totals.oneTimeTotal)}
                 {mismatch && (
-                  <span className="gs-error pd-warn" data-testid="installments-mismatch">
+                  <span className="pd-warn" role="status" data-testid="installments-mismatch">
                     The installments add up to {fmt(installmentSum)}, but the one-time products come to {fmt(totals.oneTimeTotal)} with tax.
                   </span>
                 )}
