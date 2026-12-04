@@ -12,7 +12,8 @@ import { Confirm, Dropdown, Modal as GlassModal, useEscape } from '../screens/se
 import { STATUS_TAG_TONE } from '../store/companyPage';
 import { countsInDecision, NOT_INVOLVED } from '../store/companyBoard';
 import { BUYER_ROLES, CHANNEL_LABELS, FIELD_TYPES, SALE_TYPES } from '../store/seed';
-import { allPeople, COMPANY_STATUS_LABELS, companyContacts, companyLabels, companyReadiness, companyRecords, customFieldsOf, memberLabels, opportunityName, pipelineBlocked, leadById, stageOf, stagesFor, todayIso, valueTotal } from '../store/selectors';
+import { allPeople, COMPANY_STATUS_LABELS, companyContacts, companyLabels, companyReadiness, companyRecords, customFieldsOf, EMPTY, memberLabels, opportunityName, pipelineBlocked, leadById, stageOf, stagesFor, todayIso, valueTotal } from '../store/selectors';
+import { dealTitle, dealValueInput, funnelCard, leadReason } from '../store/newDeal';
 import { fold, foldIncludes } from '../store/search';
 import { useStore } from '../store/store';
 import type { ChannelCode, CompanyStatus, Lead, SaleType } from '../store/types';
@@ -56,11 +57,23 @@ export function Modals() {
 /** Sentinel for "make a new contact" in the New opportunity dialog (never shown). */
 const NEW_CT = '\u0000new-contact';
 
+/** A required field's label: its name and the red asterisk. */
+const Req = ({ children }: { children: React.ReactNode }) => (
+  <span>
+    {children}
+    <span className="gs-req" aria-hidden="true">
+      *
+    </span>
+  </span>
+);
+
 /**
- * New opportunity (CD-360; the glass kit of the redesign, CD-534): only for a company that is an
- * opportunity or a client. Leads are listed but can't be picked; one passed in (from its page) shows
- * what it still misses, with a link to complete it. "+ New company" opens the New company dialog (a
- * new company is a lead). The sale type is required; the funnel choice and custom fields are as before.
+ * New opportunity (CD-360; the redesign, CD-556, board C-Pipeline): only for a company that is an
+ * opportunity or a client. Leads are listed but can't be picked, each with what it misses. One passed
+ * in (from its page) says why it can't take one, with a link to complete it; only from the meeting
+ * form is it completed right here. "New company" opens the New company dialog over this one and comes
+ * back with the new company selected. The name (else the company's) and value are optional; the
+ * funnel is a card with its stage bar; the sale type has no default and is required.
  */
 function NewDealModal() {
   const { s, set, flash, createDeal, openCompany } = useStore();
@@ -70,18 +83,31 @@ function NewDealModal() {
   // Unknown (not loaded here) shows no status label, as pipelineBlocked leaves it to the API.
   const statusOf = (id: string): CompanyStatus | undefined => s.extraCompanies.find((c) => c.id === id)?.status;
   const companies = records
-    .map((c) => ({ value: c.id, label: labels.get(c.id) ?? c.name, pib: c.pib, status: statusOf(c.id), blocked: pipelineBlocked(s, c.id) }))
+    .map((c) => {
+      const blocked = pipelineBlocked(s, c.id);
+      return { value: c.id, label: labels.get(c.id) ?? c.name, pib: c.pib, status: statusOf(c.id), blocked, reason: blocked ? leadReason(companyReadiness(s, c.id).blockers) : '' };
+    })
     .sort((a, b) => a.label.localeCompare(b.label));
-  const eligible = companies.filter((c) => !c.blocked);
-  // The company passed in (even a lead: it says what is missing), else the first that can take one.
-  const [company, setCompany] = useState(() => (s.newLeadCompanyId && companies.some((c) => c.value === s.newLeadCompanyId) ? s.newLeadCompanyId : (eligible[0]?.value ?? '')));
+  // The company passed in (even a lead: the dialog says why it can't take one); else none yet.
+  const [company, setCompany] = useState(() => (s.newLeadCompanyId && companies.some((c) => c.value === s.newLeadCompanyId) ? s.newLeadCompanyId : ''));
   const [contactPick, setContactPick] = useState<string | null>(() => allPeople(s).find((p) => p.contactId && p.contactId === s.newLeadContactId)?.name ?? null);
   const [contactName, setContactName] = useState('');
+  const [name, setName] = useState('');
+  const [value, setValue] = useState('');
   const [saleType, setSaleType] = useState<SaleType | null>(null);
   const [saleTypeMissing, setSaleTypeMissing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  // The company New company made (it opens over this dialog) comes back selected.
+  const [madeSeen, setMadeSeen] = useState(s.newLeadCompanyId);
+  if (s.newLeadCompanyId !== madeSeen) {
+    setMadeSeen(s.newLeadCompanyId);
+    if (s.newLeadCompanyId && companies.some((c) => c.value === s.newLeadCompanyId)) {
+      setCompany(s.newLeadCompanyId);
+      setContactPick(null);
+    }
+  }
   const type = s.funnels[s.newLeadType] ? s.newLeadType : Object.keys(s.funnels)[0]!;
-  // The company list (CD-360 QA): searchable by name or PIB; a lead is listed and pickable, so the dialog can say what it misses.
+  // The company list (CD-360 QA): searchable by name or PIB; a lead is listed, dimmed, with what it misses.
   const [pickOpen, setPickOpen] = useState(false);
   const [q, setQ] = useState('');
   const pickRef = useRef<HTMLButtonElement>(null);
@@ -102,21 +128,21 @@ function NewDealModal() {
   // A lead, or a Not interested company that isn't complete: listed, not eligible.
   const isLead = !!companyRec && pipelineBlocked(s, companyRec.id);
   const missing = isLead ? companyReadiness(s, companyRec.id).blockers : [];
-  // The form here has no PIB field (a PIB is checked for duplicates on the company page).
-  const fillHere = missing.length > 0 && !missing.includes('Company ID (PIB)');
   const people = companyRec ? allPeople(s).filter((p) => p.contactId && p.companyId === companyRec.id) : [];
   const contactOptions = [...people.map((p) => p.name), NEW_CT];
   const contact = contactPick && contactOptions.includes(contactPick) ? contactPick : contactOptions[0]!;
-  const funnel = s.funnels[type];
   const [custom, setCustom] = useState<CustomFieldPatch>({});
   // From the meeting form (CD-213): the meeting's company stays, and the dialog shows above the meeting's.
   const forMeeting = s.newLeadForMeeting && !!s.newLeadCompanyId && company === s.newLeadCompanyId;
+  // Only there is a lead completed in the dialog (leaving would drop the meeting); the form has no PIB field.
+  const fillHere = forMeeting && missing.length > 0 && !missing.includes('Company ID (PIB)');
+  const amount = dealValueInput(value);
   const close = () => set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newLeadForMeeting: false });
-  // Escape, the backdrop and × ask before dropping what was typed (a new contact's name, custom fields); Cancel doesn't.
-  const dismiss = () => (contactName.trim() || Object.keys(custom).length ? setDiscarding(true) : close());
+  // Escape, the backdrop and × ask before dropping what was typed; Cancel doesn't.
+  const dismiss = () => (contactName.trim() || name.trim() || value.trim() || Object.keys(custom).length ? setDiscarding(true) : close());
 
   const create = async () => {
-    if (!companyRec || isLead) return;
+    if (!companyRec || isLead || !amount.ok) return;
     if (!saleType) return setSaleTypeMissing(true);
     const fields = customFieldsForCreate(customFieldsOf(s, 'deal'), custom);
     if ('missing' in fields) return flash(`Fill in ${fields.missing} first`);
@@ -128,118 +154,94 @@ function NewDealModal() {
       contact: person ? { contactId: person.contactId, name: person.name } : ctName ? { name: ctName } : null,
       segment: type,
       saleType,
+      title: dealTitle(name, companyRec.name),
+      amount: amount.amount,
       ...(customFieldsOf(s, 'deal').length ? { customFields: fields.values } : {}),
     });
     setBusy(false);
   };
 
-  const companyLabel = companyRec ? (labels.get(companyRec.id) ?? companyRec.name) : companies.length ? 'Pick a company' : 'No companies yet';
+  const companyLabel = companyRec ? (labels.get(companyRec.id) ?? companyRec.name) : companies.length ? 'Select a company' : 'No companies yet';
   return (
-    <GlassModal title="New opportunity" desc="Only a company in status Opportunity or Client can enter the Pipeline. The funnel's activities and documents come with it." onClose={dismiss} wide stacked={s.newLeadForMeeting} testId="new-deal-dialog">
-      <div className="td-dialog-row">
-        <div className="gs-label">
-          <span>
-            Company
-            <span className="gs-req" aria-hidden="true">
-              *
-            </span>
-          </span>
-          <div className="gs-dd" style={{ width: '100%' }}>
-            <button
-              ref={pickRef}
-              type="button"
-              className="gs-ddb"
-              style={{ width: '100%' }}
-              data-testid="new-deal-company"
-              value={company}
-              disabled={forMeeting}
-              aria-haspopup="dialog"
-              aria-expanded={pickOpen}
-              aria-label={`Company: ${companyRec ? companyLabel : 'not set'}`}
-              onClick={() => (pickOpen ? closePick() : setPickOpen(true))}
-            >
-              <span className={'v' + (companyRec ? '' : ' gs-placeholder')}>{companyLabel}</span>
-              {companyStatus && <span className={'gs-badge ' + STATUS_TAG_TONE[companyStatus]}>{COMPANY_STATUS_LABELS[companyStatus]}</span>}
-              {!forMeeting && <Chevron />}
-            </button>
-          </div>
-          {pickOpen && (
-            <Popover anchor={pickRef} onClose={closePick} className="gs-tokens nd-pop" label="Pick the company" testId="new-deal-company-pop">
-              <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or company ID" aria-label="Search companies" data-testid="new-deal-company-search" autoFocus />
-              <div className="nd-list">
-                {shown.map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    className={'gs-opt with-hint' + (o.value === company ? ' on' : '')}
-                    value={o.value}
-                    data-testid="new-deal-company-option"
-                    aria-current={o.value === company}
-                    onClick={() => {
-                      setCompany(o.value);
-                      setContactPick(null);
-                      closePick();
-                    }}
-                  >
-                    <span className="gs-opt-text">
-                      <span>{o.label}</span>
-                      <span className="gs-sub">{[o.status && COMPANY_STATUS_LABELS[o.status], o.pib && 'Company ID ' + o.pib].filter(Boolean).join(' · ')}</span>
-                    </span>
-                    {o.blocked ? (
-                      <span className="gs-badge amber">Not eligible</span>
-                    ) : (
-                      <span className="ok">
-                        <Icon name="check" size={12} />
-                      </span>
-                    )}
-                  </button>
-                ))}
-                {!shown.length && <span className="nd-none">{query ? `No company matches “${q.trim()}”.` : 'No companies yet.'}</span>}
-              </div>
-            </Popover>
-          )}
-          {!forMeeting && (
-            // A new company is a lead: it is made (and completed) first, then it can take an opportunity.
-            <button type="button" className="cl-link nd-link" data-testid="new-deal-add-company" onClick={() => set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newCompanyOpen: true })}>
-              + New company
-            </button>
-          )}
+    <GlassModal title="New opportunity" onClose={dismiss} wide stacked={s.newLeadForMeeting} testId="new-deal-dialog">
+      <div className="gs-label">
+        <Req>Company</Req>
+        <div className="gs-dd" style={{ width: '100%' }}>
+          <button
+            ref={pickRef}
+            type="button"
+            className="gs-ddb"
+            style={{ width: '100%' }}
+            data-testid="new-deal-company"
+            value={company}
+            disabled={forMeeting}
+            aria-haspopup="dialog"
+            aria-expanded={pickOpen}
+            aria-label={`Company: ${companyRec ? companyLabel : 'not set'}`}
+            onClick={() => (pickOpen ? closePick() : setPickOpen(true))}
+          >
+            <span className={'v' + (companyRec ? '' : ' gs-placeholder')}>{companyLabel}</span>
+            {companyStatus && <span className={'gs-badge ' + STATUS_TAG_TONE[companyStatus]}>{COMPANY_STATUS_LABELS[companyStatus]}</span>}
+            {!forMeeting && <Chevron />}
+          </button>
         </div>
-        <div className="gs-label">
-          <span>Primary contact</span>
-          {contact === NEW_CT ? (
-            <div className="nd-sub" data-testid="new-deal-new-contact">
-              <input className="gs-input s" placeholder="Full name" aria-label="New contact's full name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
-              <span className="gs-sub">
-                Added to {companyRec?.name ?? 'the company'}.
-                {people.length > 0 && (
-                  <>
-                    {' '}
-                    <button type="button" className="cl-link nd-link" onClick={() => setContactPick(people[0]!.name)}>
-                      Pick an existing one
-                    </button>
-                  </>
-                )}
-              </span>
+        {pickOpen && (
+          <Popover anchor={pickRef} onClose={closePick} className="gs-tokens nd-pop" label="Pick the company" testId="new-deal-company-pop">
+            <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or company ID" aria-label="Search companies" data-testid="new-deal-company-search" autoFocus />
+            <div className="nd-list">
+              {shown.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  className={'gs-opt with-hint' + (o.value === company ? ' on' : '') + (o.blocked ? ' nd-off' : '')}
+                  value={o.value}
+                  data-testid="new-deal-company-option"
+                  aria-current={o.value === company}
+                  // A lead can't be picked: it stays in the list, dimmed, saying what it misses.
+                  aria-disabled={o.blocked || undefined}
+                  title={o.blocked ? 'Only an opportunity or a client can enter the Pipeline' : undefined}
+                  onClick={() => {
+                    if (o.blocked) return;
+                    setCompany(o.value);
+                    setContactPick(null);
+                    closePick();
+                  }}
+                >
+                  <span className="gs-opt-text">
+                    <span>{o.label}</span>
+                    <span className="gs-sub">{o.blocked ? o.reason : o.pib ? 'Company ID ' + o.pib : EMPTY}</span>
+                  </span>
+                  {o.status && <span className={'gs-badge ' + STATUS_TAG_TONE[o.status]}>{COMPANY_STATUS_LABELS[o.status]}</span>}
+                </button>
+              ))}
+              {!shown.length && <span className="nd-none">{query ? `No company matches “${q.trim()}”.` : 'No companies yet.'}</span>}
             </div>
-          ) : (
-            <Dropdown label="Primary contact" value={contact} options={[...people.map((p) => ({ value: p.name, label: p.name })), { value: NEW_CT, label: '+ New contact' }]} onChange={setContactPick} width="100%" testId="new-deal-contact" />
-          )}
-        </div>
+            {!forMeeting && (
+              // A new company is a lead: New company opens over this dialog and comes back with it selected.
+              <button
+                type="button"
+                className="gs-opt nd-new"
+                data-testid="new-deal-add-company"
+                onClick={() => {
+                  closePick();
+                  set({ newCompanyOpen: true });
+                }}
+              >
+                <Icon name="plus" size={13} />
+                New company
+              </button>
+            )}
+          </Popover>
+        )}
       </div>
       {isLead && companyRec && (
         <div className="nd-warn" data-testid="new-deal-lead" role="alert">
-          <b>
-            {companyRec.name} {companyStatus === 'lead' ? 'is still a lead' : "is Not interested and isn't complete"}
-          </b>
+          <Icon name="warn" size={18} />
           <span>
-            {fillHere ? 'Fill in what is missing here, and it can take the opportunity. ' : missing.length ? 'Complete it on its page, and it can take the opportunity. ' : 'Pick another company, or change its status on its page. '}
-            {missing.length ? `Missing for Opportunity: ${missing.join('; ').replace(/\.$/, '')}.` : 'It was set back to Lead by hand.'}
-          </span>
-          {fillHere && <CompleteCompany companyId={companyRec.id} />}
-          {/* From a meeting form, leaving would drop the meeting. */}
-          {!s.newLeadForMeeting && (
-            <span>
+            <b>{companyRec.name} {companyStatus === 'lead' ? 'is still a lead.' : "is Not interested and isn't complete."}</b> {leadReason(missing)}. Only an opportunity or a client can enter the Pipeline.{' '}
+            {fillHere ? (
+              'Fill in what is missing here, and it can take the opportunity.'
+            ) : !s.newLeadForMeeting ? (
               <button
                 type="button"
                 className="cl-link"
@@ -249,21 +251,82 @@ function NewDealModal() {
                   openCompany(companyRec.id);
                 }}
               >
-                Open the company instead
+                Complete the company
               </button>
-            </span>
-          )}
+            ) : null}
+          </span>
         </div>
       )}
-      {!companyRec && <span className="gs-sub">No company is an opportunity or a client yet. Complete a company first: its identity, address, owner and a contact with a role in the decision.</span>}
+      {fillHere && companyRec && <CompleteCompany companyId={companyRec.id} />}
+      {!companies.length && <span className="gs-sub">No companies yet. Add one with New company: once it is complete it can take an opportunity.</span>}
+      <div className="nd-row">
+        <label className="gs-label">
+          <span>Opportunity name</span>
+          <input className="gs-input" value={name} maxLength={200} placeholder={companyRec?.name ?? 'Opportunity name'} onChange={(e) => setName(e.target.value)} data-testid="new-deal-name" />
+        </label>
+        <label className="gs-label">
+          <span>Value</span>
+          <input className="gs-input" inputMode="decimal" value={value} placeholder="€0" aria-invalid={!amount.ok || undefined} onChange={(e) => setValue(e.target.value)} data-testid="new-deal-value" />
+          {!amount.ok && (
+            <span className="gs-error" role="alert">
+              {amount.error}
+            </span>
+          )}
+        </label>
+      </div>
       <div className="gs-label">
-        <span>
-          Sale type
-          <span className="gs-req" aria-hidden="true">
-            *
-          </span>
-        </span>
-        <div className="nd-choices" role="radiogroup" aria-label="Sale type">
+        <span>Primary contact</span>
+        {!companyRec ? (
+          <input className="gs-input" disabled placeholder="Select a company first" aria-label="Primary contact" />
+        ) : contact === NEW_CT ? (
+          <div className="nd-sub" data-testid="new-deal-new-contact">
+            <input className="gs-input s" placeholder="Full name" aria-label="New contact's full name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
+            <span className="gs-sub">
+              Added to {companyRec?.name ?? 'the company'}.
+              {people.length > 0 && (
+                <>
+                  {' '}
+                  <button type="button" className="cl-link nd-link" onClick={() => setContactPick(people[0]!.name)}>
+                    Pick an existing one
+                  </button>
+                </>
+              )}
+            </span>
+          </div>
+        ) : (
+          <Dropdown label="Primary contact" value={contact} options={[...people.map((p) => ({ value: p.name, label: p.name })), { value: NEW_CT, label: 'New contact' }]} onChange={setContactPick} width="100%" testId="new-deal-contact" />
+        )}
+      </div>
+      <div className="gs-label">
+        <Req>Funnel</Req>
+        <div className="nd-choices" role="radiogroup" aria-label="Funnel">
+          {Object.values(s.funnels).map((f) => {
+            const card = funnelCard(f, f.id === type);
+            return (
+              <button key={f.id} type="button" role="radio" aria-checked={f.id === type} data-testid="new-deal-funnel" className={'nd-choice nd-funnel' + (f.id === type ? ' on' : '')} onClick={() => set({ newLeadType: f.id })}>
+                <span className="nd-fhead">
+                  <b>{f.label}</b>
+                  <span>
+                    {card.count} {card.count === 1 ? 'stage' : 'stages'}
+                  </span>
+                </span>
+                {f.note && <span>{f.note}</span>}
+                <span className="nd-fbar" aria-hidden="true">
+                  {card.bar.map((b, i) => (
+                    <i key={i} title={b.name} style={{ background: b.tone }} />
+                  ))}
+                </span>
+                <span className="nd-fend">
+                  {card.first} to {card.last}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="gs-label">
+        <Req>Sale type</Req>
+        <span className="gs-seg nd-seg" role="radiogroup" aria-label="Sale type" aria-required="true">
           {SALE_TYPES.map((t) => (
             <button
               key={t.id}
@@ -271,45 +334,30 @@ function NewDealModal() {
               role="radio"
               aria-checked={saleType === t.id}
               data-testid={'new-deal-sale-' + t.id}
-              className={'nd-choice' + (saleType === t.id ? ' on' : '')}
+              className={saleType === t.id ? 'on' : ''}
               onClick={() => {
                 setSaleType(t.id);
                 setSaleTypeMissing(false);
               }}
             >
-              <b>{t.name}</b>
-              <span>{t.note}</span>
+              {t.name}
             </button>
           ))}
-        </div>
+        </span>
+        <span className="gs-sub">{SALE_TYPES.map((t) => `${t.name}: ${t.note.charAt(0).toLowerCase()}${t.note.slice(1)}`).join(' ')}</span>
         {saleTypeMissing && (
           <span className="gs-error" role="alert">
             Pick the sale type.
           </span>
         )}
       </div>
-      <div className="gs-label">
-        <span>Target customer type</span>
-        <div className="nd-choices" role="radiogroup" aria-label="Target customer type">
-          {Object.values(s.funnels).map((f) => (
-            <button key={f.id} type="button" role="radio" aria-checked={f.id === type} className={'nd-choice' + (f.id === type ? ' on' : '')} onClick={() => set({ newLeadType: f.id })}>
-              <b>{f.label}</b>
-              <span>{f.note}</span>
-            </button>
-          ))}
-        </div>
-      </div>
       <CustomFieldInputs entity="deal" values={custom} onChange={setCustom} glass />
-      <span className="gs-sub">
-        {/* Counted as Settings and the Pipeline show it to people: the stages before Won (CD-518). */}
-        Assigns the {funnel.stages.filter((st) => !st.won).length}-stage funnel, then Won. First task: {funnel.stages[0]?.activity}.
-      </span>
       <div className="gs-sheet-actions">
         <button type="button" className="gs-btn" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="gs-btn primary" data-testid="new-deal-create" disabled={busy || !companyRec || isLead} title={isLead ? "A lead can't enter the Pipeline yet" : undefined} onClick={() => void create()}>
-          {busy ? 'Creating…' : <>Create &amp; start funnel</>}
+        <button type="button" className="gs-btn primary" data-testid="new-deal-create" disabled={busy || !companyRec || isLead || !amount.ok} title={isLead ? "A lead can't enter the Pipeline yet" : !companyRec ? 'Select a company first' : undefined} onClick={() => void create()}>
+          {busy ? 'Creating…' : 'Create opportunity'}
         </button>
       </div>
       {discarding && <Confirm title="Discard this opportunity?" text="What you entered here is not saved." confirmLabel="Discard" onConfirm={close} onCancel={() => setDiscarding(false)} testId="new-deal-discard" />}

@@ -69,7 +69,7 @@ describe('funnels and stages', () => {
     await clickButton(page, 'Mid-market');
     await pickDealCompany(page, umbrellaId);
     await click(page, '[data-testid=new-deal-sale-transactional]');
-    await clickButton(page, 'Create & start funnel');
+    await clickButton(page, 'Create opportunity');
     await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
     dealId = page.url().split('/deals/')[1];
     const deal = await api(page, '/crm/deals/' + dealId);

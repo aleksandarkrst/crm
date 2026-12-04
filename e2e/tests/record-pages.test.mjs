@@ -113,7 +113,7 @@ describe('company and contact pages', () => {
 
   step('"New opportunity" starts the New opportunity dialog with this company', async () => {
     await click(page, '[data-testid=record-new-deal]');
-    await page.waitForSelector('::-p-text(Create & start funnel)');
+    await page.waitForSelector('::-p-text(Create opportunity)');
     const picked = await page.$eval('[data-testid=new-deal-company]', (el) => el.value);
     assert.equal(picked, company.id);
     await clickButton(page, 'Cancel');

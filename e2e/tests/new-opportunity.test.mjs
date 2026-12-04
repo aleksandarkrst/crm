@@ -1,9 +1,11 @@
-// New opportunity (CD-360): only an opportunity or a client enters the Pipeline. A lead picked in the
-// dialog's searchable company list (or the dialog opened from its contact's page) says what is missing and
-// can't be submitted; once the company is complete it can, with the sale type, which then shows in the Summary.
+// New opportunity (CD-360, redesigned in CD-556): only an opportunity or a client enters the Pipeline. A
+// lead is listed in the dialog's company list but can't be picked, and says what it misses; opened for a
+// lead (from its contact's page) the dialog says why and can't be submitted. Once the company is complete
+// it can, with the sale type (no default), a name and a value. New company comes back selected, and only
+// from the meeting form is a lead completed right in the dialog.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, createNew, eventually, newUserWithWorkspace, pickDealCompany, READY_IDENTITY, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, createNew, eventually, newUserWithWorkspace, READY_IDENTITY, RUN, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
 
 describe('new opportunity', () => {
   const browser = useBrowser();
@@ -22,13 +24,20 @@ describe('new opportunity', () => {
     assert.equal((await api(page, `/crm/companies/${companyId}`)).status, 'lead');
   });
 
-  step('picked from the searchable company list, a lead shows what it misses and cannot be submitted', async () => {
+  step('in the searchable company list a lead says what it misses and cannot be picked', async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
     await createNew(page, 'deal');
-    await pickDealCompany(page, companyId, 'vega');
-    const notice = await page.$eval('[data-testid=new-deal-lead]', (el) => el.innerText);
-    assert.match(notice, /Vega Logistika is still a lead/);
+    // No company yet, so nothing can be created.
+    assert.equal(await page.$eval('[data-testid=new-deal-company]', (el) => el.value), '');
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), true);
+    await click(page, '[data-testid=new-deal-company]');
+    await setValue(page, '[data-testid=new-deal-company-search]', 'vega');
+    const option = `[data-testid=new-deal-company-option][value="${companyId}"]`;
+    assert.equal(await page.$eval(option, (el) => el.getAttribute('aria-disabled')), 'true');
+    assert.match(await page.$eval(option, (el) => el.innerText), /Missing: Matični broj/);
+    await click(page, option);
+    assert.equal(await page.$eval('[data-testid=new-deal-company]', (el) => el.value), '', 'the lead was not picked');
+    await page.keyboard.press('Escape');
     await click(page, 'button::-p-text(Cancel)');
   });
 
@@ -40,8 +49,11 @@ describe('new opportunity', () => {
     await page.waitForSelector('[data-testid=new-deal-lead]');
     const notice = await page.$eval('[data-testid=new-deal-lead]', (el) => el.innerText);
     assert.match(notice, /Vega Logistika is still a lead/);
-    assert.match(notice, /Matični broj/);
+    assert.match(notice, /Missing: Matični broj/);
+    assert.match(notice, /Only an opportunity or a client can enter the Pipeline/);
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), true);
+    // Not from the meeting form: no inline completion, a link to the company instead.
+    assert.equal(await page.$('[data-testid=new-deal-complete-form]'), null);
   });
 
   step('Complete the company leads to its page; with the matični broj it becomes an opportunity', async () => {
@@ -62,7 +74,7 @@ describe('new opportunity', () => {
     await page.waitForFunction(() => /^Opportunity/.test(document.querySelector('[data-testid=company-status]')?.innerText ?? ''));
   });
 
-  step('creates the opportunity with its sale type, which the Summary shows', async () => {
+  step('creates the opportunity with its sale type, name and value; the toast names the funnel and stage', async () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=record-new-deal]')?.disabled === false);
     await click(page, '[data-testid=record-new-deal]');
     await page.waitForSelector('[data-testid=new-deal-create]');
@@ -70,26 +82,59 @@ describe('new opportunity', () => {
     // The sale type is required.
     await click(page, '[data-testid=new-deal-create]');
     await page.waitForFunction(() => document.body.innerText.includes('Pick the sale type.'));
+    // No sale type is picked to begin with (Aleksandar, 29 Nov).
+    assert.deepEqual(await page.$$eval('[data-testid^=new-deal-sale-]', (els) => els.map((el) => el.getAttribute('aria-checked'))), ['false', 'false']);
     await click(page, '[data-testid=new-deal-sale-transactional]');
+    await setValue(page, '[data-testid=new-deal-name]', 'Vega fleet');
+    // A value that isn't a number says so and stops Create.
+    await setValue(page, '[data-testid=new-deal-value]', 'lots');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-deal-create]').disabled);
+    await setValue(page, '[data-testid=new-deal-value]', '12.500');
     await click(page, '[data-testid=new-deal-create]');
     await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
+    await page.waitForFunction(() => /Opportunity created in .+ · .+\./.test(document.querySelector('.toast')?.textContent ?? ''));
     const dealId = page.url().split('/deals/')[1];
-    assert.equal((await api(page, `/crm/deals/${dealId}`)).saleType, 'transactional');
+    const deal = await api(page, `/crm/deals/${dealId}`);
+    assert.equal(deal.saleType, 'transactional');
+    assert.equal(deal.title, 'Vega fleet');
+    assert.equal(Number(deal.amount), 12500);
     // The opportunity screen is lazily loaded (CD-24).
     const saleType = await page.waitForSelector('select[aria-label="Sale type"]');
     assert.equal(await saleType.evaluate((el) => el.value), 'transactional');
   });
 
-  step("fills in a lead's missing MB and the contact's role in the decision right in the dialog, then creates the opportunity", async () => {
+  step('New company opens over the dialog and comes back with the new company selected', async () => {
+    await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
+    await createNew(page, 'deal');
+    await click(page, '[data-testid=new-deal-company]');
+    await click(page, '[data-testid=new-deal-add-company]');
+    await page.waitForSelector('[data-testid=new-company-dialog]');
+    assert.ok(await page.$('[data-testid=new-deal-dialog]'), 'New opportunity stays open under it');
+    const name = `Nova Firma ${RUN}`;
+    await setValue(page, '[data-testid=new-company-name]', name);
+    await setValue(page, '[data-testid=new-company-pib]', testPib());
+    await setValue(page, '[data-testid=new-company-mb]', READY_IDENTITY.mb);
+    await setValue(page, '[data-testid=new-company-activity-code]', READY_IDENTITY.activityCode);
+    await click(page, '[data-testid=new-company-create]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-company-dialog]'));
+    const made = await eventually(async () => (await api(page, '/crm/companies')).find((c) => c.name === name));
+    assert.ok(made, 'the company was created');
+    await page.waitForFunction((id) => document.querySelector('[data-testid=new-deal-company]')?.value === id, {}, made.id);
+    assert.equal(new URL(page.url()).pathname, '/pipeline', 'still on the Pipeline');
+    // A new company is a lead: selected, it says what it misses.
+    assert.match(await page.$eval('[data-testid=new-deal-lead]', (el) => el.innerText), new RegExp(`${name} is still a lead`));
+    await click(page, 'button::-p-text(Cancel)');
+  });
+
+  step("from the meeting form a lead's missing MB and the contact's role are filled in right in the dialog", async () => {
     const me = (await api(page, '/profile')).userId;
     const { mb: _mb, ...rest } = READY_IDENTITY;
     const id = (await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ name: 'Orion Tech', pib: testPib(), ...rest }) })).id;
     // "Not involved" doesn't count (CD-534): the form asks for the role, and doesn't offer Not involved.
-    const person = (await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ companyId: id, fullName: 'Ana Petrović', buyerRole: 'Not involved', ownerUserId: me }) })).id;
-    await page.goto(`${BASE_URL}/contacts/${person}`, { waitUntil: 'networkidle0' });
-    // On the contact page (CD-538) New opportunity is the plus on its Opportunities tab.
-    await click(page, '[data-testid=tab-opportunities]');
-    await click(page, '[data-testid=record-new-deal]');
+    await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ companyId: id, fullName: 'Ana Petrović', buyerRole: 'Not involved', ownerUserId: me }) });
+    const start = new Date(Math.ceil((Date.now() + 9 * 86_400_000) / 3_600_000) * 3_600_000).toISOString();
+    await page.goto(`${BASE_URL}/calendar?new=1&companyId=${id}&type=online&start=${encodeURIComponent(start)}`, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=meeting-new-deal]');
     await page.waitForSelector('[data-testid=new-deal-complete-form]');
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), true);
     assert.equal(await page.$('[data-testid=new-deal-complete-form] input[aria-label="Job title"]'), null, 'no job title asked');
@@ -103,9 +148,10 @@ describe('new opportunity', () => {
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), false);
     await click(page, '[data-testid=new-deal-sale-capital]');
     await click(page, '[data-testid=new-deal-create]');
-    await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
-    const dealId = page.url().split('/deals/')[1];
-    assert.equal((await api(page, `/crm/deals/${dealId}`)).companyId, id);
+    // It stays on the meeting, which picks the new opportunity.
+    const made = await eventually(async () => (await api(page, '/crm/deals')).find((r) => r.deal.companyId === id)?.deal);
+    assert.ok(made, 'the opportunity was created');
+    await page.waitForFunction((dealId) => document.querySelector('[data-testid=meeting-deal]')?.value === dealId, { timeout: 10_000 }, made.id);
   });
 
   it('throws no uncaught errors in the page', () => {

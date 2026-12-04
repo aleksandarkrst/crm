@@ -10,6 +10,7 @@ import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
 import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
 import { movedText } from './pipeline';
+import { createdToast } from './newDeal';
 import {
   allPeople,
   COMPANY_STATUS_LABELS,
@@ -1862,8 +1863,12 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
             }
           }
           await reload();
-          set({ newCompanyOpen: false });
-          navigate(paths.company(created.id));
+          // Opened from New opportunity (CD-556), it goes back there with the new company selected.
+          if (cur().newLeadOpen) set({ newCompanyOpen: false, newLeadCompanyId: created.id, newLeadContactId: null });
+          else {
+            set({ newCompanyOpen: false });
+            navigate(paths.company(created.id));
+          }
           flash(input.name + ' created as a lead' + (contactFailed ? ', but the contact could not be added' : ''));
           return { ok: true };
         } catch (err) {
@@ -1890,7 +1895,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        * New deal; creates the company and the primary contact first when they are new. Opened from
        * the meeting form (CD-213), it stays there and the form picks the new deal.
        */
-      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; customFields?: CustomFieldPatch }) => {
+      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; title?: string; amount?: string | null; customFields?: CustomFieldPatch }) => {
         const funnelId = cur().funnels[input.segment]?.id;
         if (!funnelId) return;
         try {
@@ -1898,7 +1903,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           const companyId = input.company.id;
           let primaryContactId = input.contact?.contactId;
           if (input.contact && !primaryContactId) primaryContactId = (await crmApi.createContact({ fullName: input.contact.name, companyId, buyerRole: 'Decision maker' })).id;
-          const deal = await crmApi.createDeal({ title: input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.customFields ? { customFields: input.customFields } : {}) });
+          const deal = await crmApi.createDeal({ title: input.title || input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.amount ? { amount: input.amount } : {}), ...(input.customFields ? { customFields: input.customFields } : {}) });
           await reload();
           if (cur().newLeadForMeeting) {
             set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newLeadForMeeting: false, newLeadMade: { companyId, dealId: deal.id }, segment: input.segment });
@@ -1907,7 +1912,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           }
           set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, segment: input.segment });
           navigate(paths.lead(deal.id));
-          flash(input.company.name + ' added · funnel assigned · first task due today');
+          // The design's toast (CD-556): the funnel and the stage the opportunity starts in.
+          const funnel = cur().funnels[input.segment];
+          flash(createdToast(funnel?.label ?? 'the funnel', funnel?.stages[0]?.name));
         } catch (err) {
           flash('Not saved: ' + errText(err));
         }

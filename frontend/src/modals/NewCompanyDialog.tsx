@@ -16,7 +16,7 @@ const NEW_CONTACT = '__new';
  * New company (CD-533, board C-Companies). The name, PIB, Matični broj and Šifra delatnosti are
  * required; industry, ownership and a contact are optional. The contact is one already in the
  * workspace (it moves to the new company) or a new one, added in a sheet over this dialog. The company starts as a lead with
- * you as its owner, and its page opens. The IDs are checked as they are typed; a PIB the workspace
+ * you as its owner, and its page opens (from New opportunity it goes back there, selected, CD-556). The IDs are checked as they are typed; a PIB the workspace
  * already has names that company, with a link to it, here and again from the API (a 409) if
  * someone added it meanwhile.
  */
@@ -88,6 +88,8 @@ export function NewCompanyDialog() {
       title="New company"
       desc="It starts as a lead. Pultly makes it an opportunity by itself once all seven checks are done: name, PIB, MB, address, activity code, owner and a contact with a role in the decision."
       onClose={dismiss}
+      // From New opportunity (CD-556) it opens over that dialog and goes back to it.
+      stacked={s.newLeadOpen}
       testId="new-company-dialog"
     >
       <Field label="Name" required error={nameError}>
