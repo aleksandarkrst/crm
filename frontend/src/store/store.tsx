@@ -729,9 +729,11 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * caller's (movePlanFor says when). `undo`: the toast is "Moved to [stage]." with Undo, which moves
      * it back, the closing date the win replaced too (the Pipeline, CD-535). `undoing` is that Undo: no
      * gate here (the API lets the person put the deal back where it just was, isUndo in stage-gate.ts),
-     * and `restoreClose` is the closing date to put back after the move.
+     * and `restoreClose` is the closing date to put back after the move; `restoreState` is the card's
+     * time in the stage and late tag as they were (the API restores the entry time, and the workspace
+     * is read again after an Undo so the card matches it).
      */
-    const moveLead = (leadId: string, stageId: string, opts: { undo?: boolean; quiet?: boolean; undoing?: boolean; restoreClose?: string } = {}) => {
+    const moveLead = (leadId: string, stageId: string, opts: { undo?: boolean; quiet?: boolean; undoing?: boolean; restoreClose?: string; restoreState?: Pick<Lead, 'stall' | 'lateDays' | 'stageSince'> } = {}) => {
       const lead = leadById(cur(), leadId);
       if (!lead || lead.stage === stageId) return;
       const plan = movePlanFor(cur(), lead, stageId);
@@ -742,11 +744,13 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       }
       const stages = stagesFor(cur(), lead.segment);
       const stage = stages.find((st) => st.id === stageId)!;
-      const before = { stage: lead.stage, closeDate: lead.closeDate ?? '' };
+      const before = { stage: lead.stage, closeDate: lead.closeDate ?? '', state: { stall: lead.stall, lateDays: lead.lateDays, stageSince: lead.stageSince } };
       // Won today closes it today (CD-477), as the API records it; out of Won it has no closing date again.
       const wasWon = stages.find((st) => st.id === lead.stage)?.won;
       const closeDate = opts.restoreClose !== undefined ? { closeDate: opts.restoreClose } : stage.won ? { closeDate: todayIso(cur().workspace.timezone) } : wasWon ? { closeDate: '' } : {};
-      mapLead(leadId, (l) => ({ ...l, ...closeDate, stage: stageId, stall: 0, lateDays: 0, outcome: stage.won ? 'won' : 'open', stageSince: new Date().toISOString() }));
+      // An Undo puts the time in the stage and the late tag back as they were; a move starts them over.
+      const state = opts.restoreState ?? { stall: 0, lateDays: 0, stageSince: new Date().toISOString() };
+      mapLead(leadId, (l) => ({ ...l, ...closeDate, ...state, stage: stageId, outcome: stage.won ? 'won' : 'open' }));
       const restore = opts.restoreClose;
       const saved = save(
         async () => {
@@ -754,21 +758,25 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           // Undo out of Won: the closing date it had before the win, based on the version the move left.
           if (restore !== undefined && (moved.closeDate ?? '') !== restore) await crmApi.updateDeal(leadId, { closeDate: restore || null }, moved.updatedAt);
         },
-        () => refreshLog(leadId),
+        // After an Undo the workspace is read again: the entry time the API restored, as the card shows it.
+        () => (opts.undoing ? Promise.all([refreshLog(leadId), reload()]) : refreshLog(leadId)),
         'the stage move',
       );
       if (opts.quiet) return;
-      // Not when it has its proposal already (one per opportunity, CD-120).
-      if (stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId])) startGeneration(leadId);
-      else if (opts.undo) {
+      // Entering a Proposal stage opens the generation dialog, not when it has its proposal already
+      // (one per opportunity, CD-120). The Undo toast shows as well, so that move can be undone too.
+      const generate = stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId]);
+      if (generate) startGeneration(leadId);
+      if (opts.undo) {
         // Undo after Won moves it back; the project the win created stays (Aleksandar, 29 Nov).
         // After the move is saved, so the API sees the two in order.
         const undo = () => {
           set({ toast: '', toastAction: undefined });
-          void saved.then(() => moveLead(leadId, before.stage, { quiet: true, undoing: true, ...(stage.won || wasWon ? { restoreClose: before.closeDate } : {}) }));
+          if (generate) set({ genOpen: false, genLead: null });
+          void saved.then(() => moveLead(leadId, before.stage, { quiet: true, undoing: true, restoreState: before.state, ...(stage.won || wasWon ? { restoreClose: before.closeDate } : {}) }));
         };
         flash(movedText(stage.name), UNDO_TOAST_MS, false, { label: 'Undo', run: undo });
-      } else flash('Moved to ' + stage.name + ' · next activity: ' + stage.activity);
+      } else if (!generate) flash('Moved to ' + stage.name + ' · next activity: ' + stage.activity);
     };
 
     /** A timeline entry made here, by the signed-in person unless `actor` says otherwise (CD-318). */
