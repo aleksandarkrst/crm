@@ -4,13 +4,14 @@ import { CustomFieldRows } from '../../components/CustomFields';
 import { PROJECT_TAG } from '../../components/GlassRecord';
 import { Icon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
+import { DateRangePicker } from '../../components/DateRangePicker';
 import { paths } from '../../lib/paths';
 import type { ApiProject } from '../../lib/projectsApi';
 import { longDate } from '../../store/companyTabs';
 import { contactLine, sponsorTag } from '../../store/opportunityPage';
 import { fold, foldIncludes } from '../../store/search';
 import { SALE_TYPES, SOURCES } from '../../store/seed';
-import { allPeople, closeIsoOf, companyOfPerson, contactsForLead, EMPTY, funnelOptions, initialsOf, memberLabels, memberName } from '../../store/selectors';
+import { allPeople, closeIsoOf, companyOfPerson, contactsForLead, EMPTY, funnelOptions, initialsOf, memberLabels, memberName, todayIso } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead } from '../../store/types';
 import { Dropdown, type Opt, RemoveX, useEscape } from '../settings/parts';
@@ -80,7 +81,18 @@ export function OpportunitySide({ lead, value, projects, created }: { lead: Lead
           </span>
         </SideRow>
         <SideRow label="Closing date">
-          <input className="gs-input s" type="date" aria-label="Closing date" value={closeIsoOf(lead)} onChange={(e) => store.patchLead(lead.id, { closeDate: e.target.value })} data-testid="deal-close-date" />
+          {/* The glass calendar, not the browser's (Aleksandar, 4 Dec); it reads dd.mm.yyyy. */}
+          <DateRangePicker
+            glass
+            single
+            label="Closing date"
+            value={closeIsoOf(lead) ? { from: closeIsoOf(lead), to: closeIsoOf(lead) } : null}
+            month={(closeIsoOf(lead) || todayIso(s.workspace.timezone)).slice(0, 7)}
+            placeholder="Pick a date"
+            onChange={(r) => store.patchLead(lead.id, { closeDate: r.from })}
+            onClear={() => store.patchLead(lead.id, { closeDate: '' })}
+            testId="deal-close-date"
+          />
         </SideRow>
         <SideRow label="Funnel">
           <Dropdown label="Funnel" value={lead.segment} options={funnelOptions(s)} onChange={(v) => store.patchLeadSegment(lead.id, v)} width="100%" testId="deal-funnel" />
@@ -197,6 +209,20 @@ function AddContact({ lead, assigned }: { lead: Lead; assigned: Set<string> }) {
               </button>
             ))}
           </div>
+          {/* Someone not in the CRM yet: New contact, at this opportunity's company, joins it (Aleksandar, 4 Dec). */}
+          <button
+            type="button"
+            className="gs-opt op-new-contact"
+            data-testid="opportunity-new-contact"
+            onClick={() => {
+              close();
+              ref.current?.focus();
+              store.set({ contactOpen: true, contactDealId: lead.id, contactCompanyId: null });
+            }}
+          >
+            <Icon name="plus" size={13} />
+            New contact
+          </button>
         </Popover>
       )}
     </>

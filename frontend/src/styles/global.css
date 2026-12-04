@@ -471,7 +471,9 @@ html.modal-open { overflow: hidden; }
 .drp-day:hover { background: var(--bg-soft); }
 .drp-day.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .drp-day.edge { background: var(--brand); color: var(--white); }
-.drp-hint { font-size: 11.5px; color: var(--text-2); }
+.drp-hint { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-2); }
+.drp-clear { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--brand); }
+.drp-glass .drp-clear { color: var(--gs-green); }
 @media (max-width: 700px) {
   .stage-chev:not(.current) { font-size: 0; padding: 0; }
   .stage-chev.current { flex: 4 1 0; }
@@ -2518,16 +2520,20 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .pl-card.dragging { opacity: 0.35; }
 .pl-card.lost { cursor: pointer; opacity: 0.75; }
 .pl-card:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
-.pl-card-top { display: flex; align-items: center; gap: 6px; }
-.pl-card-co { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--gs-text-2); }
+.pl-card-top { display: flex; align-items: flex-start; gap: 6px; }
+.pl-card-co { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
 .pl-card-name { font-size: 14px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
 .pl-card-next { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--gs-text-2); }
 .pl-card-next.late { color: var(--gs-danger); }
 .pl-card-next svg { flex: none; }
-.pl-card-next span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-card-next { align-items: flex-start; }
+.pl-card-next svg { margin-top: 2px; }
+/* The next step wraps to two lines before it is cut (wider cards, 4 Dec). */
+.pl-card-next span { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 17px; overflow-wrap: anywhere; }
 .pl-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .pl-card-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--gs-divider-2); font-size: 13px; }
 .pl-card-foot b { font-weight: 600; white-space: nowrap; }
+.pl-card-owner { min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--gs-text-2); }
 .pl-card-close { margin-left: auto; font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
 .pl-empty { padding: 16px 8px; border: 1.5px dashed var(--gs-dash); border-radius: 12px; text-align: center; font-size: 12.5px; color: var(--gs-muted); }
 .pl-table .cl-status { gap: 6px; }
@@ -2676,6 +2682,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-slabel { flex: 0 0 116px; font-size: 12.5px; color: var(--gs-text-2); }
 .op-sval { flex: 1; min-width: 0; display: flex; justify-content: flex-end; font-size: 13.5px; text-align: right; }
 .op-sval .gs-field, .op-sval .gs-input { width: 100%; max-width: 190px; }
+.op-sval .drp { width: 100%; max-width: 190px; }
+/* New contact at the foot of the Contacts card's Add list (CD-536, 4 Dec). */
+.op-new-contact { flex: none; max-width: none; gap: 6px; justify-content: flex-start; border-top: 1px solid var(--gs-divider-2); border-radius: 0 0 9px 9px; color: var(--gs-green); font-weight: 600; }
 .op-stext { overflow-wrap: anywhere; }
 .op-value { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
 .op-sheet-text { margin: 0; }

@@ -49,8 +49,9 @@ const shiftMonth = (month: string, by: number) => {
  * both); Escape, a click outside or scrolling closes it (the shared Popover, CD-355). `month` is the month it opens on without a value.
  * `single` (CD-350, sick leave with no end date yet): one click picks one day.
  * `glass` (CD-532, the CRM's glass dialogs): the field is a glass field reading dd.mm.yyyy, and the calendar is glass too.
+ * `onClear` (CD-536, the opportunity's Closing date): a set value can be cleared from the calendar.
  */
-export function DateRangePicker({ value, onChange, month, placeholder = 'Pick dates', testId, label, single, glass }: { value: DateRange | null; onChange: (r: DateRange) => void; month: string; placeholder?: string; testId?: string; label: string; single?: boolean; glass?: boolean }) {
+export function DateRangePicker({ value, onChange, onClear, month, placeholder = 'Pick dates', testId, label, single, glass }: { value: DateRange | null; onChange: (r: DateRange) => void; onClear?: () => void; month: string; placeholder?: string; testId?: string; label: string; single?: boolean; glass?: boolean }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(value?.from.slice(0, 7) ?? month);
   const [start, setStart] = useState<string | null>(null);
@@ -113,7 +114,22 @@ export function DateRangePicker({ value, onChange, month, placeholder = 'Pick da
               </button>
             ))}
           </div>
-          <span className="drp-hint">{single ? 'Pick the day.' : start ? `From ${dayText(start)}: pick the last day, or the same day again.` : 'Pick the first day, then the last.'}</span>
+          <span className="drp-hint">
+            {single ? 'Pick the day.' : start ? `From ${dayText(start)}: pick the last day, or the same day again.` : 'Pick the first day, then the last.'}
+            {onClear && value && (
+              <button
+                type="button"
+                className="btn-plain drp-clear"
+                data-testid={testId ? `${testId}-clear` : undefined}
+                onClick={() => {
+                  onClear();
+                  setOpen(false);
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </span>
         </Popover>
       )}
     </div>
