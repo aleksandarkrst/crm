@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { TenantContext } from '../../../shared/authorization';
+import { hasRole, type TenantContext } from '../../../shared/authorization';
 import { DatabaseService, type Tx } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
 import { activities, CHANNELS, deals, memberships, users } from '../../../shared/database/schema';
@@ -14,6 +14,10 @@ export const CreateActivity = z.object({
   occurredAt: z.iso.datetime().optional(),
 });
 export type CreateActivity = z.infer<typeof CreateActivity>;
+
+/** A note's new text (CD-558): required, like a new note's. */
+export const UpdateNote = z.object({ detail: z.string().trim().min(1).max(5000) });
+export type UpdateNote = z.infer<typeof UpdateNote>;
 
 const FORMER_MEMBER = 'Former member';
 const activityColumns = {
@@ -82,6 +86,46 @@ export class ActivitiesService {
         return row!;
       })
       .catch(mapDbError);
+  }
+
+  /**
+   * Changes a note's text (CD-558, the Notes tab). Only a note (channel NT) can be changed, and only
+   * by who wrote it, or an owner or admin; everything else on the timeline is a record of what happened.
+   */
+  updateNote(ctx: TenantContext, dealId: string, activityId: string, input: UpdateNote) {
+    return this.database
+      .withTenant(ctx.tenantId, async (tx) => {
+        await this.ownNote(tx, ctx, dealId, activityId);
+        const [row] = await tx
+          .update(activities)
+          .set({ detail: input.detail })
+          .where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)))
+          .returning();
+        return row!;
+      })
+      .catch(mapDbError);
+  }
+
+  /** Deletes a note (CD-558), with the same rules as changing one. */
+  removeNote(ctx: TenantContext, dealId: string, activityId: string) {
+    return this.database
+      .withTenant(ctx.tenantId, async (tx) => {
+        await this.ownNote(tx, ctx, dealId, activityId);
+        await tx.delete(activities).where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)));
+      })
+      .catch(mapDbError);
+  }
+
+  /** The note on this deal that `ctx` may change: 404 if there is none, 400 for another kind of entry, 403 for someone else's. */
+  private async ownNote(tx: Tx, ctx: TenantContext, dealId: string, activityId: string) {
+    const [row] = await tx
+      .select({ channel: activities.channel, actorUserId: activities.actorUserId })
+      .from(activities)
+      .where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)))
+      .for('update');
+    if (!row) throw new NotFoundException('Note not found');
+    if (row.channel !== 'NT') throw new BadRequestException('Only notes can be changed or deleted.');
+    if (row.actorUserId !== ctx.userId && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Only who wrote the note, owners and admins can change or delete it.');
   }
 
   /**

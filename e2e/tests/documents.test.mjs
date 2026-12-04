@@ -89,8 +89,9 @@ describe('document templates and generated documents', () => {
   step('generates a proposal on an opportunity and lists it when the worker is done', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     await createDealInUi(page, { company, contact: 'Petra Proposal' });
-    // The opportunity's Documents tab (CD-536).
+    // The opportunity's Documents tab (CD-536): Generate shows the templates (CD-558).
     await click(page, '[data-testid=tab-documents]');
+    await click(page, '[data-testid=docs-mode-generate]');
     await page.waitForSelector('select[aria-label="Document template"]');
     await clickButton(page, 'Generate document');
     const doc = await page.waitForSelector(`[data-doc="E2E proposal — ${company}"]`);

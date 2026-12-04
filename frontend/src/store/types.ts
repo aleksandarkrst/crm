@@ -311,6 +311,9 @@ export interface LogEntry {
   actor: string | null;
   /** When, as an ISO time, for merging with other entries (CD-358); entries just made have none. */
   at?: string;
+  /** The entry's id and its writer's user id, once read from the API (the Notes tab edits a note, CD-558). */
+  id?: string;
+  actorId?: string | null;
 }
 
 export interface TeamMember {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { askConfirm } from '../../components/ConfirmDialog';
+import { Confirm } from '../settings/parts';
 import { APPROVAL_LABELS, approvalStatusOf, memberName, momentLabel } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead } from '../../store/types';
@@ -9,11 +10,14 @@ import type { Lead } from '../../store/types';
  * approval when the funnel asks for it (Approval pending once asked), Approve or Decline for the
  * funnel's approver, owners and admins, then Send proposal (with Revoke approval for them); Send
  * proposal straight away in a funnel without approval. The badge keeps the approval status.
- * `look="doc"` styles the buttons for the proposal's dark header.
+ * `look="doc"` styles the buttons for the proposal's dark header; on the Documents tab it is the
+ * glass card's last row (CD-558, board C-Opportunity): "Proposal", its status tag and what happens
+ * next on the left, the buttons on the right.
  */
 export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'tab' | 'doc' }) {
   const { s, session, proposalApproval, markProposalSent, ensureDocs } = useStore();
   const [busy, setBusy] = useState(false);
+  const [revoking, setRevoking] = useState(false);
   useEffect(() => ensureDocs(lead.id), [lead.id, ensureDocs]);
   const status = approvalStatusOf(s, lead);
   const funnel = s.funnels[lead.segment];
@@ -24,14 +28,16 @@ export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'ta
   const noProposal = !!docs && !docs.some((d) => d.docType === 'Proposal' && d.status === 'ready');
   const tz = s.workspace.timezone;
   const a = lead.approval;
-  const primary = look === 'doc' ? 'doc-btn doc-btn-primary' : 'btn btn-primary';
-  const secondary = look === 'doc' ? 'doc-btn' : 'btn btn-secondary';
+  const primary = look === 'doc' ? 'doc-btn doc-btn-primary' : 'gs-btn primary small';
+  const secondary = look === 'doc' ? 'doc-btn' : 'gs-btn small';
 
   const run = (action: () => Promise<unknown>) => {
     setBusy(true);
     void action().finally(() => setBusy(false));
   };
   const revoke = async () => {
+    // The tab asks with the glass confirm; the built-in proposal keeps the app dialog.
+    if (look === 'tab') return setRevoking(true);
     const ok = await askConfirm({
       title: 'Revoke the approval?',
       message: 'The proposal goes back to Not requested and needs approval again before it is sent. The activity keeps the revocation.',
@@ -75,9 +81,8 @@ export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'ta
   );
 
   const note = blocked ?? detail;
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: look === 'tab' ? 'flex-end' : 'stretch', gap: 6 }}>
-      <div data-testid="proposal-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+  const buttons = (
+    <>
         {lead.outcome === 'open' && (
           <>
             {status === 'not_requested' && (
@@ -115,17 +120,56 @@ export function ProposalActions({ lead, look = 'tab' }: { lead: Lead; look?: 'ta
             {(status === 'approved' || status === 'not_required') && send}
           </>
         )}
+    </>
+  );
+  if (look === 'tab') {
+    const tone = status === 'approved' ? 'green' : status === 'pending' ? 'amber' : '';
+    return (
+      <div className="cp-row op-prop">
+        <span className="op-doc-text">
+          <span className="op-prop-head">
+            <b>Proposal</b>
+            {status !== 'not_required' && (
+              <span className={'gs-badge ' + tone} data-testid="approval-status">
+                {APPROVAL_LABELS[status]}
+              </span>
+            )}
+          </span>
+          {note && (
+            <span data-testid="approval-note" className={blocked ? 'op-doc-warn' : 'cp-sub'}>
+              {note}
+            </span>
+          )}
+        </span>
+        <span className="op-prop-actions" data-testid="proposal-actions">
+          {buttons}
+        </span>
+        {revoking && (
+          <Confirm
+            title="Revoke the approval?"
+            text="The proposal goes back to Not requested and needs approval again before it is sent. The activity keeps the revocation."
+            confirmLabel="Revoke approval"
+            onConfirm={() => {
+              setRevoking(false);
+              run(() => proposalApproval(lead.id, 'revoke'));
+            }}
+            onCancel={() => setRevoking(false)}
+            testId="glass-confirm"
+          />
+        )}
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+      <div data-testid="proposal-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {buttons}
         {status !== 'not_required' && (
           <span className={'badge ' + badge} data-testid="approval-status" title={detail}>
             {APPROVAL_LABELS[status]}
           </span>
         )}
       </div>
-      {look === 'tab' && note && (
-        <span data-testid="approval-note" style={{ fontSize: 12, color: blocked ? 'var(--warn)' : 'var(--text-2)', lineHeight: 1.45 }}>
-          {note}
-        </span>
-      )}
     </div>
   );
 }

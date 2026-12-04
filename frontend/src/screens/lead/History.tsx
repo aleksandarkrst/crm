@@ -1,63 +1,58 @@
 import { useState } from 'react';
-import { activityChannelLabel, SYSTEM_CHANNEL } from '../../store/seed';
-import { timelineFor } from '../../store/selectors';
+import { whenText } from '../../store/companyHistory';
+import { dealHistoryRows } from '../../store/dealHistory';
+import { initialsOf, timelineFor } from '../../store/selectors';
 import { useStore } from '../../store/store';
-import type { Lead, LogEntry } from '../../store/types';
+import type { Lead } from '../../store/types';
+import type { RecordChanges } from '../../store/useRecordChanges';
 
-// WhatsApp, LinkedIn and Calls are hidden until their integrations ship (CD-318).
-const FILTERS = [
-  { k: 'all', label: 'All' },
-  { k: 'EM', label: 'Emails' },
-  { k: 'MT', label: 'Meetings' },
-  { k: 'NT', label: 'Notes' },
-  { k: 'RS', label: 'Tasks' },
-];
+/** Rows shown before "Show more". */
+const FIRST = 20;
 
-/** A task's own entry ("Task added: …"): it carries the task's channel, but belongs under Tasks (CD-477). */
-const TASK_ENTRY = /^(Task added|Task removed|To-do added|To-do removed): /;
-const inTab = (e: LogEntry, k: string) => (k === 'RS' ? e.channel === 'RS' || TASK_ENTRY.test(e.title) : e.channel === k && !TASK_ENTRY.test(e.title));
-
-/** The deal's activity timeline (CD-318): every entry with who did it; the field-level Changes view went. */
-export function History({ lead }: { lead: Lead }) {
+/**
+ * The Activity tab (CD-318; the redesign, CD-558, board C-Opportunity): one timeline of the
+ * opportunity's activity (calls, emails, notes, meetings, moves, documents) and its field changes,
+ * newest first, each with who did it and when ("System" for the system). `changes` is the page's
+ * read of the opportunity's history (it also gives the Summary its "Created").
+ */
+export function History({ lead, changes }: { lead: Lead; changes: RecordChanges }) {
   const { s } = useStore();
-  const [filter, setFilter] = useState('all');
-  const all = timelineFor(s, lead.id);
-  const entries = filter === 'all' ? all : all.filter((e) => inTab(e, filter));
+  const [expanded, setExpanded] = useState(false);
+  const rows = dealHistoryRows(changes.entries ?? [], timelineFor(s, lead.id));
+  const shown = expanded ? rows : rows.slice(0, FIRST);
+  const tz = s.workspace.timezone;
 
   return (
-    <div className="card card-pad" data-testid="deal-activity">
-      <div className="card-title" style={{ marginBottom: 12 }}>
-        Activity
-      </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-        {FILTERS.map((d) => {
-          const n = d.k === 'all' ? all.length : all.filter((e) => inTab(e, d.k)).length;
-          const on = d.k === filter;
-          return (
-            <button key={d.k} type="button" onClick={() => setFilter(d.k)} style={{ border: 0, cursor: 'pointer', background: on ? '#E7F2EE' : 'transparent', color: on ? '#14503C' : '#475750', fontSize: 12, fontWeight: 500, padding: '6px 10px', borderRadius: 6 }}>
-              {d.label} ({n})
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {entries.map((e, i) => (
-          <div key={i} data-testid="activity-entry" style={{ display: 'grid', gridTemplateColumns: '62px 1fr auto', gap: 14, padding: '11px 0', borderBottom: '1px solid var(--divider)', alignItems: 'start' }}>
-            <div style={{ fontSize: 11, color: 'var(--muted)' }}>{e.date}</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-              <span style={{ fontSize: 13, fontWeight: 500 }}>{e.title}</span>
-              <div style={{ fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.45, whiteSpace: 'pre-line' }}>{e.detail}</div>
-            </div>
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-              <span className="pt-main" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-2)', maxWidth: 140 }} data-testid="activity-actor">
-                {e.actor ?? 'System'}
-              </span>
-              {e.channel !== SYSTEM_CHANNEL && <span className="badge badge-neutral">{activityChannelLabel(e.channel)}</span>}
+    <div className="gs-glass cp-card op-activity" data-testid="deal-activity">
+      {shown.map((r) => (
+        <div key={r.key} className="cp-row cp-hist" data-testid="activity-entry">
+          <span className="gs-face soft cp-face-sm" aria-hidden="true">
+            {r.actor ? initialsOf(r.actor) : 'P'}
+          </span>
+          <span className="cp-hist-text">
+            <span>
+              <b data-testid="activity-actor">{r.actor ?? 'System'}</b> {r.text}
             </span>
-          </div>
-        ))}
-        {entries.length === 0 && <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '16px 0' }}>Nothing here yet.</div>}
-      </div>
+            <span className="cp-sub">{whenText(r.at, tz) || 'Just now'}</span>
+          </span>
+        </div>
+      ))}
+      {rows.length === 0 && <div className="cp-empty">{changes.failed ? "Couldn't load the changes. They load when the connection is back." : 'Nothing here yet.'}</div>}
+      {((!expanded && rows.length > FIRST) || (expanded && changes.more)) && (
+        <div className="cp-row cp-more">
+          <button
+            type="button"
+            className="cp-link"
+            data-testid="activity-more"
+            onClick={() => {
+              if (expanded) changes.loadMore();
+              setExpanded(true);
+            }}
+          >
+            Show more
+          </button>
+        </div>
+      )}
     </div>
   );
 }

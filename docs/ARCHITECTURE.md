@@ -3075,9 +3075,27 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   No tax) and Total contract value (incl. VAT). The API only takes the whole
   set of lines (`PUT /crm/deals/:id/products`), so `editDealLines` in the store builds it from what
   is saved now with the one change, and queues the saves; a queued edit starts from the lines the
-  previous save returned (`savedLines`), since the store's snapshot only catches up on the next render; the API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
-  (the composer's Note and Email) and Activity (`History`) keep their earlier cards until CD-558
-  rebuilds them.
+  previous save returned (`savedLines`), since the store's snapshot only catches up on the next
+  render; the API recalculates the value, which the Summary shows. **Documents**
+  (`screens/lead/DealDocuments.tsx`, CD-558): one card: a row per document (its file type, name,
+  template or "uploaded", who and when, its state, Download, × for its maker, owners and admins,
+  after a confirm), then "Add documents" with a Generate / Import switch (before there is a
+  proposal its hint says to start with it; after, supporting documents only), then the Proposal row
+  (`ProposalActions`, `look="tab"`): its approval status, what happens next, and Request approval,
+  Approve / Decline, Revoke approval (after a glass confirm) and Send proposal. Today's Review link
+  (`?tab=docs`) opens this tab. **Notes** (`screens/lead/NotesTab.tsx`, CD-558): a field "Write a
+  note for the team" with Save note (off while it is empty), then the notes, newest first, each
+  with who and when; its writer, owners and admins change it in place or delete it after a confirm.
+  `PATCH` / `DELETE /crm/deals/:id/activities/:activityId` (`ActivitiesService.updateNote` /
+  `removeNote`) take notes only (channel NT; anything else is a 400), by the writer or an admin
+  (403 otherwise); another workspace's note is a 404. The Composer is gone: the board's Notes tab
+  is notes only. **Activity** (`screens/lead/History.tsx`, rows from `store/dealHistory.ts`,
+  CD-558): one timeline of the opportunity's activity and its field changes (the page's
+  `useRecordChanges('deal')`), newest first, each "who what" with when, as the Company page's
+  History merges them. Field changes the timeline already says in its own words (a stage move,
+  Marked as lost, Marked Qualified) and those that aren't a sentence (discounts, installments) are
+  left out. The deals history trigger records every qualification column (migration 0116); the
+  sale type (0125) isn't in it, so its changes don't show.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
   Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
   Projects, Created from the record history, custom fields) and Contacts (title and role, the

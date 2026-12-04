@@ -871,6 +871,47 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       flash(name + ' removed.', UNDO_TOAST_MS, false, { label: 'Undo', run: () => void editDealLines(leadId, (lines) => [...lines, { ...before, id: 'new-undo-' + lineId }]) });
     };
 
+    // ------------------------------------------------------------ notes (CD-558)
+    /** Saves a note on the Notes tab; the timeline is read again, so the note has its id. Resolves whether it saved. */
+    const addNote = async (leadId: string, text: string): Promise<boolean> => {
+      let saved = false;
+      await save(
+        async () => {
+          await crmApi.logActivity(leadId, { channel: 'NT', title: 'Note', detail: text.trim() });
+          saved = true;
+        },
+        () => refreshLog(leadId),
+        'the note',
+      );
+      if (saved) flash('Note saved.');
+      return saved;
+    };
+    const editNote = async (leadId: string, id: string, text: string): Promise<boolean> => {
+      let saved = false;
+      await save(
+        async () => {
+          await crmApi.updateNote(leadId, id, text.trim());
+          saved = true;
+        },
+        () => refreshLog(leadId),
+        'the note',
+      );
+      if (saved) flash('Note changed.');
+      return saved;
+    };
+    const deleteNote = async (leadId: string, id: string) => {
+      let done = false;
+      await save(
+        async () => {
+          await crmApi.deleteNote(leadId, id);
+          done = true;
+        },
+        () => refreshLog(leadId),
+        'deleting the note',
+      );
+      if (done) flash('Note deleted.');
+    };
+
     // ------------------------------------------------------------ people
     const linkPerson = (leadId: string, personId: string) => {
       const p = personById(cur(), personId);
@@ -1841,6 +1882,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       uploadDocs,
       saveDealProducts,
       setDealLine,
+      addNote,
+      editNote,
+      deleteNote,
       removeDealLine,
       openDealProducts: (leadId: string) => set({ dealProductsId: leadId }),
       linkPerson,

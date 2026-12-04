@@ -61,10 +61,10 @@ describe('products and the opportunity page', () => {
     assert.ok(await page.$('[data-testid=opportunity-summary]'));
     assert.ok(await page.$('[data-testid=opportunity-contacts]'));
     assert.match(await page.$eval('[data-testid=deal-meta]', (el) => el.innerText), /Globex/);
-    // No WhatsApp or LinkedIn in the composer until those integrations exist (CD-224).
+    // The Notes tab is notes only (CD-558): no WhatsApp or LinkedIn composer (CD-224).
     await click(page, '[data-testid=tab-notes]');
-    const composer = await page.$$eval('.composer-tab', (els) => els.map((el) => el.textContent.trim()));
-    assert.ok(!composer.some((t) => t.startsWith('WhatsApp') || t.startsWith('LinkedIn')), JSON.stringify(composer));
+    await page.waitForSelector('[data-testid=note-input]');
+    assert.equal(await page.$('.composer-tab'), null);
     await click(page, '[data-testid=tab-todo]');
     assert.ok(!(await text(page)).includes('Delete opportunity'), 'Delete opportunity is in the menu, not on the page');
   });
