@@ -13,7 +13,7 @@ import { opportunityCopy } from '../store/wording';
  * deal's Documents tab and when a deal enters a stage whose entry document is a Proposal.
  */
 export function GenerationModal() {
-  const { s, set, session, navigate, generateInDialog, downloadDoc, ensureDocs } = useStore();
+  const { s, set, session, navigate, generateInDialog, downloadDoc, ensureDocs, loadTemplates } = useStore();
   const lead = leadById(s, s.genLead);
   const stageDoc = lead ? stageOf(s, lead).doc : undefined;
   useEffect(() => {
@@ -50,7 +50,15 @@ export function GenerationModal() {
         </div>
       </div>
 
-      {!doc && templates === null && <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Loading templates…</div>}
+      {!doc && templates === null && !s.templatesError && <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Loading templates…</div>}
+      {!doc && templates === null && s.templatesError && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--danger)' }}>
+          {s.templatesError}
+          <button type="button" className="btn-plain" style={{ color: 'var(--brand)', fontWeight: 600 }} onClick={() => void loadTemplates()}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {!doc && templates && templates.length === 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--bg-soft)', borderRadius: 10, padding: 14 }}>
