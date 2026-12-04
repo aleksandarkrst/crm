@@ -4,7 +4,29 @@
  * the products table, and the VAT line of the totals.
  */
 import { amountProblem, MAX_PRICE, MAX_QTY, quantityProblem } from './dealMath.ts';
-import type { DealLine, TaxMode } from './types.ts';
+import type { DealLine, Lead, Person, TaxMode } from './types.ts';
+
+/** The two contact fields of the Qualification tab. */
+export type SponsorKey = 'sponsorContactId' | 'powerSponsorContactId';
+
+/**
+ * Who the Sponsor and Power sponsor pickers list (CD-557): the opportunity company's contacts, every
+ * contact while it has no company, by name. A sponsor from elsewhere (the opportunity moved company)
+ * stays listed; one whose contact was deleted since, or isn't loaded, reads "Former contact", not its id.
+ */
+export function sponsorContacts(people: readonly Person[], lead: Pick<Lead, 'companyId' | SponsorKey>): { value: string; label: string }[] {
+  const byContact = new Map<string, string>();
+  const picked = [lead.sponsorContactId, lead.powerSponsorContactId].filter(Boolean);
+  for (const p of people) {
+    const id = p.contactId ?? p.id;
+    if (p.name && !byContact.has(id) && (!lead.companyId || p.companyId === lead.companyId || picked.includes(id))) byContact.set(id, p.name);
+  }
+  for (const id of picked) if (!byContact.has(id)) byContact.set(id, 'Former contact');
+  return [...byContact].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The toast once a contact made from a sponsor picker's New contact is saved and picked. */
+export const sponsorCreatedToast = (key: SponsorKey, created: string): string => created.replace(/^Contact created\./, `Contact created and set as ${key === 'sponsorContactId' ? 'Sponsor' : 'Power sponsor'}.`);
 
 /** The fields of the Qualification tab that save as you type or pick, and their toast once saved. */
 export const QUALIFICATION_SAVED = {

@@ -368,8 +368,16 @@ export async function setClosingDate(page, isoDate) {
     await setValue(page, 'input[type=date][aria-label="Closing date"]', isoDate);
     return;
   }
-  await click(page, '[data-testid=deal-close-date-open]');
-  const calendar = '[data-testid=deal-close-date-calendar]';
+  await pickGlassDate(page, 'deal-close-date', isoDate);
+}
+
+/**
+ * Picks a day in a glass calendar field (DateRangePicker `glass single`, CD-536/557) by its test id:
+ * opens it, goes to the month, picks the day.
+ */
+export async function pickGlassDate(page, testId, isoDate) {
+  await click(page, `[data-testid=${testId}-open]`);
+  const calendar = `[data-testid=${testId}-calendar]`;
   await page.waitForSelector(calendar);
   const target = isoDate.slice(0, 7);
   for (let i = 0; i < 60; i++) {
@@ -379,7 +387,7 @@ export async function setClosingDate(page, isoDate) {
     await click(page, `${calendar} button[aria-label="${shown < target ? 'Next month' : 'Previous month'}"]`);
   }
   await click(page, `${calendar} .drp-day:not(.other)[data-date="${isoDate}"]`);
-  await page.waitForFunction(() => !document.querySelector('[data-testid=deal-close-date-calendar]'));
+  await page.waitForFunction((sel) => !document.querySelector(sel), {}, calendar);
 }
 
 /** A valid PIB (CD-357) for a test company: random first eight digits, the ISO 7064 MOD 11,10 check digit. */

@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   api,
   BASE_URL,
+  chooseOption,
   click,
   clickButton,
   createDealInUi,
@@ -39,18 +40,20 @@ describe('opportunity products and stage to-dos', () => {
     await click(page, '[data-testid=open-products]');
     await click(page, '[data-testid=add-line]');
     await page.waitForSelector('[data-testid=deal-line]');
-    await setValue(page, '.modal input[aria-label=Quantity]', '3');
+    const dialog = '[data-testid=deal-products-dialog]';
+    await setValue(page, `${dialog} input[aria-label=Quantity]`, '3');
+    // Billing in glass (CD-557): the frequency dropdown, then "Fixed number" of cycles.
     await click(page, '[data-testid=line-billing]');
-    await page.waitForSelector('::-p-text(Edit billing frequency)');
-    await setValue(page, '.modal .hint-box select', 'monthly');
-    await click(page, '.modal .hint-box input[type=radio]:not(:checked)'); // "Fixed number of billing cycles"
-    await setValue(page, '.modal input[aria-label="Number of billing cycles"]', '4');
+    await page.waitForSelector('[data-testid=line-billing-box]');
+    await chooseOption(page, '[data-testid=line-billing-box] .gs-ddb', 'Monthly');
+    await click(page, '[data-testid=line-billing-box] .gs-seg button:not(.on)'); // "Fixed number"
+    await setValue(page, `${dialog} input[aria-label="Number of billing cycles"]`, '4');
     await page.waitForFunction(() => document.querySelector('[data-testid=line-billing]')?.textContent.includes('Monthly (4 cycles)'));
     // 3 × 5,000 a month for 4 months, without tax; with 20% tax 72,000.
     await page.waitForFunction(() => document.querySelector('[data-testid=summary-subtotal]')?.textContent.includes('60,000.00'));
     assert.match(await page.$eval('[data-testid=summary-total]', (el) => el.textContent), /72,000\.00/);
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await click(page, '[data-testid=deal-products-save]');
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, dialog);
 
     const line = await eventually(async () => {
       const lines = await api(page, '/crm/deal-lines');

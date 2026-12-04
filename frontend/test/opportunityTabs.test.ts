@@ -2,7 +2,8 @@
 // products table, the VAT line and a line's discount.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { discountText, lineNumberInput, QUALIFICATION_SAVED, qualifiedMeta, qualifiedToast, vatRows } from '../src/store/opportunityTabs.ts';
+import { discountText, lineNumberInput, QUALIFICATION_SAVED, qualifiedMeta, qualifiedToast, sponsorContacts, sponsorCreatedToast, vatRows } from '../src/store/opportunityTabs.ts';
+import type { Person } from '../src/store/types.ts';
 
 describe('qualification toasts', () => {
   it('name the field that was saved', () => {
@@ -59,5 +60,40 @@ describe('discountText', () => {
     assert.equal(discountText({ discount: 10, discountKind: 'percent' }, money), '10%');
     assert.equal(discountText({ discount: '50', discountKind: 'amount' }, money), '€50.00');
     assert.equal(discountText({ discount: 0, discountKind: 'percent' }, money), '-');
+  });
+});
+
+describe('the Sponsor and Power sponsor pickers', () => {
+  const person = (id: string, name: string, companyId: string | null, extra: Partial<Person> = {}): Person => ({ id, contactId: id, leadId: '', companyId, primary: false, name, role: '', email: '', phone: '', initials: '', ...extra });
+  const lead = { companyId: 'acme', sponsorContactId: '', powerSponsorContactId: '' };
+
+  it("list the company's contacts by name, also those on none of its opportunities", () => {
+    // Aleksandar's check (4 Dec): the dropdown has to list who is at the company, not only the opportunity's people.
+    const people = [person('c2', 'Zora Zec', 'acme'), person('c1', 'Ana Antić', 'acme'), person('x', 'Other Person', 'globex')];
+    assert.deepEqual(sponsorContacts(people, lead), [
+      { value: 'c1', label: 'Ana Antić' },
+      { value: 'c2', label: 'Zora Zec' },
+    ]);
+  });
+  it('list nobody when the company has no contacts yet (the picker then says so and offers New contact)', () => {
+    assert.deepEqual(sponsorContacts([person('x', 'Other Person', 'globex')], lead), []);
+  });
+  it('list every contact while the opportunity has no company', () => {
+    assert.equal(sponsorContacts([person('a', 'A', 'acme'), person('b', 'B', 'globex')], { ...lead, companyId: null }).length, 2);
+  });
+  it('keep a sponsor from another company, and name a missing one "Former contact"', () => {
+    const list = sponsorContacts([person('x', 'Moved Away', 'globex')], { ...lead, sponsorContactId: 'x', powerSponsorContactId: 'gone' });
+    assert.deepEqual(list, [
+      { value: 'gone', label: 'Former contact' },
+      { value: 'x', label: 'Moved Away' },
+    ]);
+  });
+  it('a primary contact counts once, by its contact id', () => {
+    const people = [person('d1:p', 'Hank Scorpio', 'acme', { contactId: 'h1' }), person('h1', 'Hank Scorpio', 'acme')];
+    assert.deepEqual(sponsorContacts(people, lead), [{ value: 'h1', label: 'Hank Scorpio' }]);
+  });
+  it('a contact made from the picker says it became the sponsor, and whether it is complete', () => {
+    assert.equal(sponsorCreatedToast('sponsorContactId', 'Contact created.'), 'Contact created and set as Sponsor.');
+    assert.equal(sponsorCreatedToast('powerSponsorContactId', 'Contact created. It is incomplete until the required fields are in.'), 'Contact created and set as Power sponsor. It is incomplete until the required fields are in.');
   });
 });

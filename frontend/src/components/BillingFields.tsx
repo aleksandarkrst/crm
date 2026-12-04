@@ -1,12 +1,46 @@
+import { Dropdown, Segmented } from '../screens/settings/parts';
 import { FREQUENCIES } from '../store/dealMath';
 import type { BillingFrequency } from '../store/types';
 
 /**
  * Billing frequency and, for recurring billing, how long it runs (CD-83): "Renew until canceled"
  * or a fixed number of billing cycles. Used by the product dialog and the deal's products dialog.
+ * `glass` (CD-557, the opportunity's Add products dialog): a glass dropdown and a segmented choice, no native controls.
  */
-export function BillingFields({ frequency, cycles, onChange, idPrefix }: { frequency: BillingFrequency; cycles: number | null; onChange: (frequency: BillingFrequency, cycles: number | null) => void; idPrefix: string }) {
+export function BillingFields({ frequency, cycles, onChange, idPrefix, glass }: { frequency: BillingFrequency; cycles: number | null; onChange: (frequency: BillingFrequency, cycles: number | null) => void; idPrefix: string; glass?: boolean }) {
   const recurring = frequency !== 'one_time';
+  if (glass)
+    return (
+      <div className="pd-billing">
+        <div className="gs-field pd-label">
+          <span>Billing frequency</span>
+          <Dropdown label="Billing frequency" value={frequency} options={FREQUENCIES} onChange={(f) => onChange(f, f === 'one_time' ? null : cycles)} width="100%" testId={idPrefix + '-frequency'} />
+        </div>
+        {recurring && (
+          <div className="gs-field pd-label">
+            <span>Billing cycles</span>
+            <Segmented
+              label="Billing cycles"
+              value={cycles === null ? 'renew' : 'fixed'}
+              options={[
+                { value: 'renew', label: 'Renew until canceled' },
+                { value: 'fixed', label: 'Fixed number', testId: idPrefix + '-fixed' },
+              ]}
+              onChange={(v) => onChange(frequency, v === 'renew' ? null : (cycles ?? 12))}
+            />
+            {cycles !== null && (
+              <input
+                className="gs-input s pd-cycles"
+                aria-label="Number of billing cycles"
+                inputMode="numeric"
+                value={cycles}
+                onChange={(e) => onChange(frequency, Math.min(1000, Math.max(1, Math.round(Number(e.target.value.replace(/D/g, ''))) || 1)))}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <label className="form-label">

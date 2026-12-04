@@ -687,13 +687,13 @@ function useOverlay(onClose: () => void) {
  * A centred glass sheet with a title, a line and its content (portalled to body). `stacked` opens
  * it over another sheet (CD-533): its scrim then dims the sheet below.
  */
-export function Modal({ title, desc, onClose, children, wide, stacked, testId }: { title: string; desc?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; stacked?: boolean; testId?: string }) {
+export function Modal({ title, desc, onClose, children, wide, xl, stacked, testId }: { title: string; desc?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; /** About 1040 px, for a table (the opportunity's Add products, CD-557). */ xl?: boolean; stacked?: boolean; testId?: string }) {
   const box = useOverlay(onClose);
   return createPortal(
     <div className="gs-tokens">
       <div className={'gs-scrim' + (stacked ? ' stacked' : '')} onClick={onClose} />
       <div className={'gs-dialog-wrap' + (stacked ? ' stacked' : '')}>
-        <div ref={box} className={'gs-sheet gs-glass' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
+        <div ref={box} className={'gs-sheet gs-glass' + (wide ? ' wide' : '') + (xl ? ' xl' : '')} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
           <h2>{title}</h2>
           {desc && <p className="gs-sub" style={{ margin: 0 }}>{desc}</p>}
           {children}

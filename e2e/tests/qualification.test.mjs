@@ -4,15 +4,25 @@
 // from the deal page and the Pipeline.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, chooseOption, click, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 /** A row of the Qualification card by its label (labels like "Other" repeat elsewhere). */
 const rowOf = (label) => `[data-testid=qualification] .op-qrow[data-label="${label}"]`;
 /** Types into a row's textarea or input (they save as they are typed). */
 const typeOnCard = (page, label, value) => setValue(page, `${rowOf(label)} textarea, ${rowOf(label)} input`, value);
 const valueOnCard = (page, label) => page.$eval(`${rowOf(label)} textarea, ${rowOf(label)} input`, (el) => el.value);
-/** Picks a contact in the Sponsor or Power sponsor dropdown, by name. */
-const pickOnCard = (page, label, name) => chooseOption(page, `${rowOf(label)} .gs-ddb`, name);
+/** Opens the Sponsor or Power sponsor picker (glass, with New contact; CD-557) and returns what it lists. */
+async function openPicker(page, label) {
+  await click(page, `${rowOf(label)} .gs-ddb`);
+  await page.waitForSelector('.nd-pop [role=listbox]');
+  return page.$eval('.nd-pop', (el) => el.innerText);
+}
+/** Picks a contact in the Sponsor or Power sponsor picker, by name. */
+async function pickOnCard(page, label, name) {
+  await openPicker(page, label);
+  await click(page, `.nd-pop [role=option]::-p-text(${name})`);
+  await page.waitForFunction(() => !document.querySelector('.nd-pop'));
+}
 /** Ticks or unticks one step under "To be qualified" (a pill). */
 const toggleStep = (page, step) => click(page, `[data-testid=qualification-steps] button::-p-text(${step})`);
 const toastSays = (page, words) => page.waitForFunction((w) => document.querySelector('.toast')?.textContent.includes(w), { timeout: 5_000 }, words);
@@ -43,6 +53,15 @@ describe('qualification', () => {
     assert.ok(!(await page.$('[data-testid=qualification] input[type=date]')), 'the discovery date is hidden');
     // Not qualified yet: the line says what the switch is for.
     assert.match(await page.$eval('[data-testid=qualification]', (el) => el.innerText), /Turn on when the opportunity is real/);
+  });
+
+  step('the sponsor picker lists the contacts at the company and offers New contact', async () => {
+    // Aleksandar's check (4 Dec): it opened empty. It lists who is at the company, and New contact.
+    const listed = await openPicker(page, 'Sponsor');
+    assert.match(listed, /Hank Scorpio/);
+    assert.match(listed, /New contact/);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.nd-pop'));
   });
 
   step('fills sponsors, pain, solution, steps and other, each with its toast, and turns Qualified on', async () => {
@@ -87,6 +106,24 @@ describe('qualification', () => {
     await toggleStep(page, 'Confirm budget');
     await toastSays(page, 'To be qualified saved.');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).qualificationSteps.join() === 'Agree on timeline'));
+  });
+
+  step('New contact from the Power sponsor picker creates the contact, puts it on the opportunity and picks it', async () => {
+    await waitForToastToClear(page);
+    await openPicker(page, 'Power sponsor');
+    await click(page, '[data-testid=qualification-power-sponsor-new-contact]');
+    await page.waitForSelector('[data-testid=new-contact-dialog]');
+    await setValue(page, '[data-testid=new-contact-name]', 'Marge Bouvier');
+    await click(page, '[data-testid=new-contact-create]');
+    await toastSays(page, 'Contact created and set as Power sponsor.');
+    await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes('Marge Bouvier'), {}, `${rowOf('Power sponsor')} .gs-ddb`);
+    const marge = await eventually(async () => {
+      const d = await api(page, '/crm/deals/' + dealId);
+      return d.powerSponsorContactId && d.powerSponsorContactId !== contactId && d.sponsorContactId === contactId && d;
+    });
+    assert.ok(marge, 'the new contact is the power sponsor; the sponsor stays');
+    // It is one of the opportunity's contacts too.
+    await page.waitForFunction(() => document.querySelector('[data-testid=opportunity-contacts]')?.innerText.includes('Marge Bouvier'));
   });
 
   step('turning Qualified off clears who and when; both changes are on the timeline', async () => {

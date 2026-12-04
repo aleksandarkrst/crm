@@ -1512,7 +1512,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * Deal fields save to the deal; industry, HQ and team size belong to the company. `companyId`
      * moves the deal to another company, `ownerId` hands it to another workspace member.
      */
-    const patchLead = (id: string, patch: Partial<Lead>) => {
+    const patchLead = (id: string, patch: Partial<Lead>, opts?: { quiet?: boolean }) => {
       const lead = leadById(cur(), id);
       if (!lead) return;
       const { industry, hq, size, ...dealPatch } = patch;
@@ -1542,7 +1542,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       }
       for (const key of ['sponsorContactId', 'powerSponsorContactId'] as const) {
         const v = dealPatch[key];
-        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), () => flash(QUALIFICATION_SAVED[key]), key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
+        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), opts?.quiet ? undefined : () => flash(QUALIFICATION_SAVED[key]), key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
       }
       const steps = dealPatch.qualificationSteps;
       if (steps !== undefined) void save(() => crmApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), () => flash(QUALIFICATION_SAVED.qualificationSteps), 'the steps to be qualified');
@@ -1995,7 +1995,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           // Named after the company it was added to (the company page, CD-534), else the opportunity.
           const company = companyId ? companyRecords(cur()).find((x) => x.id === companyId)?.name : undefined;
           await reload();
-          set({ contactOpen: false, contactCompanyId: null, contactDealId: '', newContact: EMPTY_CONTACT });
+          set({ contactOpen: false, contactCompanyId: null, contactDealId: '', contactSponsor: undefined, newContact: EMPTY_CONTACT });
           flash(toast ?? draft.name + ' added' + (company ? ' to ' + company : lead ? ' to ' + lead.company : ''));
           return c.id;
         } catch (err) {
