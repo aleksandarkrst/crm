@@ -5,7 +5,7 @@
 // in the glass design (CD-538): header, three KPIs and tabs, Details first; the birthday is day and month.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, READY_IDENTITY, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
 
 describe('contact details and personal details', () => {
   const browser = useBrowser();
@@ -128,6 +128,27 @@ describe('contact details and personal details', () => {
     await chooseOption(page, '[data-testid=contact-buyer-role]', 'Influencer');
     await page.waitForFunction(() => !document.querySelector('[data-testid=contact-details] .cp-role.missing'));
     assert.ok(await eventually(async () => (await api(page, '/crm/contacts')).find((c) => c.id === nino.id).buyerRole === 'Influencer'), 'role saved');
+  });
+
+  // CD-538 QA (30 Nov): an opportunity's primary contact with no job title, email or phone showed "—" as the
+  // value of the Email and Phone inputs, to be deleted before typing. Empty values are empty (rule CD-530).
+  step("an opportunity's primary contact with no email or phone has empty fields, not a dash", async () => {
+    // A company that can take an opportunity (Acme is still a lead), and a contact with a name and a role in the decision only.
+    const ready = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Bare Trade d.o.o.', ...READY_IDENTITY }) });
+    const bare = await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Bora Bare', companyId: ready.id, buyerRole: 'Decision maker' }) });
+    const funnels = await api(page, '/crm/funnels');
+    await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Bare rollout', funnelId: funnels[0].id, companyId: ready.id, primaryContactId: bare.id }) });
+    await page.goto(`${BASE_URL}/contacts/${bare.id}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=contact-details] input[aria-label="Email"]');
+    const fields = await page.$$eval('[data-testid=contact-details] input[aria-label="Job title"], [data-testid=contact-details] input[aria-label="Email"], [data-testid=contact-details] input[aria-label="Phone"]', (els) =>
+      els.map((el) => [el.getAttribute('aria-label'), el.value, el.placeholder]),
+    );
+    assert.deepEqual(fields, [
+      ['Job title', '', 'Job title'],
+      ['Email', '', 'name@company.com'],
+      ['Phone', '', '+381 60 123 4567'],
+    ]);
+    assert.doesNotMatch(await page.$eval('[data-testid=record-name]', (el) => el.parentElement.innerText), /—/, 'no long dash in the header');
   });
 
   it('throws no uncaught errors in the page', () => {
