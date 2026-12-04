@@ -2640,6 +2640,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-sval { flex: 1; min-width: 0; display: flex; justify-content: flex-end; font-size: 13.5px; text-align: right; }
 .op-sval .gs-field, .op-sval .gs-input { width: 100%; max-width: 190px; }
 .op-sval .drp { width: 100%; max-width: 190px; }
+/* The glass task dialog's notes (CD-536, 4 Dec). */
+.op-task-note { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; line-height: 19px; }
 /* New contact at the foot of the Contacts card's Add list (CD-536, 4 Dec). */
 .op-new-contact { flex: none; max-width: none; gap: 6px; justify-content: flex-start; border-top: 1px solid var(--gs-divider-2); border-radius: 0 0 9px 9px; color: var(--gs-green); font-weight: 600; }
 .op-stext { overflow-wrap: anywhere; }

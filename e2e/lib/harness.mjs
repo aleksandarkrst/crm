@@ -371,10 +371,7 @@ export async function setClosingDate(page, isoDate) {
   await pickGlassDate(page, 'deal-close-date', isoDate);
 }
 
-/**
- * Picks a day in a glass calendar field (DateRangePicker `glass single`, CD-536/557) by its test id:
- * opens it, goes to the month, picks the day.
- */
+/** Picks a day in a glass calendar (DateRangePicker `glass single`) by its testId: opens it, goes to the month, clicks the day. */
 export async function pickGlassDate(page, testId, isoDate) {
   await click(page, `[data-testid=${testId}-open]`);
   const calendar = `[data-testid=${testId}-calendar]`;
