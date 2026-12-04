@@ -645,12 +645,18 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     };
 
     // ------------------------------------------------------------ documents (CD-13)
-    /** Loads the workspace's document templates (Settings, the deal's Documents tab, generation). */
-    const loadTemplates = async () => {
+    /**
+     * Loads the workspace's document templates (Settings, the deal's Documents tab, generation).
+     * `afterUndo`: an Undo toast is up (a move that opened generation, CD-535), so a failure says so
+     * once that toast has had its time instead of replacing it.
+     */
+    const loadTemplates = async (afterUndo = false) => {
       try {
         set({ templates: await docsApi.templates() });
       } catch (err) {
-        flash('Could not load the document templates: ' + errText(err));
+        const say = () => flash('Could not load the document templates: ' + errText(err));
+        if (afterUndo) setTimeout(say, UNDO_TOAST_MS);
+        else say();
       }
     };
     const putDoc = (doc: DealDoc) =>
@@ -717,9 +723,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       }
     };
     /** Opens the generation dialog for a deal (on entering a Proposal stage, or from its Documents tab). */
-    const startGeneration = (leadId: string) => {
+    const startGeneration = (leadId: string, afterUndo = false) => {
       set({ genOpen: true, genLead: leadId, genDocId: null });
-      void loadTemplates();
+      void loadTemplates(afterUndo);
     };
 
     /**
@@ -766,7 +772,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       // Entering a Proposal stage opens the generation dialog, not when it has its proposal already
       // (one per opportunity, CD-120). The Undo toast shows as well, so that move can be undone too.
       const generate = stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId]);
-      if (generate) startGeneration(leadId);
+      if (generate) startGeneration(leadId, !!opts.undo);
       if (opts.undo) {
         // Undo after Won moves it back; the project the win created stays (Aleksandar, 29 Nov).
         // After the move is saved, so the API sees the two in order.
