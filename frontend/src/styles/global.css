@@ -2519,16 +2519,20 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .pl-card.dragging { opacity: 0.35; }
 .pl-card.lost { cursor: pointer; opacity: 0.75; }
 .pl-card:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
-.pl-card-top { display: flex; align-items: center; gap: 6px; }
-.pl-card-co { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--gs-text-2); }
+.pl-card-top { display: flex; align-items: flex-start; gap: 6px; }
+.pl-card-co { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
 .pl-card-name { font-size: 14px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
 .pl-card-next { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--gs-text-2); }
 .pl-card-next.late { color: var(--gs-danger); }
 .pl-card-next svg { flex: none; }
-.pl-card-next span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-card-next { align-items: flex-start; }
+.pl-card-next svg { margin-top: 2px; }
+/* The next step wraps to two lines before it is cut (wider cards, 4 Dec). */
+.pl-card-next span { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 17px; overflow-wrap: anywhere; }
 .pl-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .pl-card-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--gs-divider-2); font-size: 13px; }
 .pl-card-foot b { font-weight: 600; white-space: nowrap; }
+.pl-card-owner { min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--gs-text-2); }
 .pl-card-close { margin-left: auto; font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
 .pl-empty { padding: 16px 8px; border: 1.5px dashed var(--gs-dash); border-radius: 12px; text-align: center; font-size: 12.5px; color: var(--gs-muted); }
 .pl-table .cl-status { gap: 6px; }
