@@ -19,9 +19,12 @@ export const QUALIFICATION_SAVED = {
 /** The Qualified switch's toast: both changes are on the timeline (the board's words). */
 export const qualifiedToast = (on: boolean): string => (on ? 'Marked Qualified. Added to the activity.' : 'No longer Qualified. Added to the activity.');
 
-/** The line under Qualified: who turned it on and when, or what it is for. */
-export const qualifiedMeta = (by: string | null, day: string | null): string =>
-  by && day ? `Turned on by ${by} on ${day}` : by ? `Turned on by ${by}` : 'Turn on when the opportunity is real. Anyone who can edit it can do this.';
+/** The line under Qualified: who turned it on and when (when only, if who isn't known), or what it is for. */
+export function qualifiedMeta(by: string | null, day: string | null): string {
+  if (by) return day ? `Turned on by ${by} on ${day}` : `Turned on by ${by}`;
+  if (day) return `Qualified on ${day}`;
+  return 'Turn on when the opportunity is real. Anyone who can edit it can do this.';
+}
 
 /**
  * A quantity or price typed in the products table: the number to save, or the board's message.
@@ -37,13 +40,17 @@ export function lineNumberInput(kind: 'qty' | 'price', raw: string): { ok: true;
 }
 
 /**
- * The VAT line's label: "VAT 20%" when every line has the same rate, "VAT" when they differ (tax is
- * set per line), and null with no tax.
+ * The VAT rows of the totals: one per rate, since tax is set per line ("VAT 10%", "VAT 20%"), from
+ * each line's tax (`taxes`, parallel to `lines`). None with no tax.
  */
-export function vatLabel(lines: Pick<DealLine, 'vat'>[], mode: TaxMode): string | null {
-  if (mode === 'none') return null;
-  const rates = [...new Set(lines.map((l) => Number(l.vat) || 0))];
-  return rates.length === 1 ? `VAT ${rates[0]}%` : 'VAT';
+export function vatRows(lines: Pick<DealLine, 'vat'>[], taxes: number[], mode: TaxMode): { label: string; amount: number }[] {
+  if (mode === 'none') return [];
+  const byRate = new Map<number, number>();
+  lines.forEach((l, i) => {
+    const rate = Number(l.vat) || 0;
+    byRate.set(rate, (byRate.get(rate) ?? 0) + (taxes[i] ?? 0));
+  });
+  return [...byRate].sort((a, b) => a[0] - b[0]).map(([rate, amount]) => ({ label: `VAT ${rate}%`, amount: Math.round(amount * 100) / 100 }));
 }
 
 /** A line's discount as the table shows it: "10%", "€50.00" (via `money`) or "-" for none. */

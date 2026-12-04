@@ -2120,7 +2120,6 @@ a.task-card-project:hover { color: var(--brand); }
   .popover.fr-pop { top: auto !important; bottom: 0; left: 0 !important; right: 0; width: auto; max-width: none; max-height: 80vh; overflow-y: auto; border-radius: 14px 14px 0 0; padding: 10px 10px 18px; }
 }
 /* The Qualification card's "To be qualified" steps (CD-362). */
-.qual-steps-pop { width: 260px; max-width: calc(100vw - 24px); background: var(--white); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 
 /* ---------------------------------------------------------------- CRM glass shell (CD-530, built with CD-531) */
 /*
@@ -2595,11 +2594,11 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-pill.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
 /* The Qualification tab (CD-557, board C-Opportunity): a label and hint on the left, the control on the right. */
 .op-qrow { flex-wrap: wrap; gap: 8px 16px; }
-.op-qrow.top { align-items: flex-start; }
 .op-qrow.on { background: var(--gs-check-bg); }
 .op-qlabel { flex: 0 0 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.op-qrow.top .op-qlabel { padding-top: 6px; }
-.op-qrow:first-child .op-qlabel { flex: 1 1 200px; }
+.op-qrow.top .op-qlabel { padding-top: 8px; }
+.op-qrow:first-child .op-qlabel, .op-qrow.narrow .op-qlabel { flex: 1 1 200px; }
+.op-qrow.narrow .op-qval { flex: 0 1 250px; }
 .op-qlabel b { font-size: 14px; font-weight: 600; }
 .op-qval { flex: 1 1 260px; min-width: 0; display: flex; }
 .op-qval > * { flex: 1; min-width: 0; }
@@ -2609,8 +2608,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-ptable td { vertical-align: middle; }
 .op-pname { display: flex; flex-direction: column; gap: 1px; min-width: 140px; }
 .op-pname b { font-size: 13.5px; font-weight: 600; }
-.op-pcell { width: 96px; text-align: right; }
-.op-pcell.qty { width: 64px; }
+.op-pcell { width: 90px; text-align: right; }
+.op-pcell.qty { width: 56px; }
+.op-pinst-warn { grid-column: 1 / -1; }
 .op-pamount { font-weight: 600; }
 .op-pfoot { gap: 10px 14px; }
 .op-pinst { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 18px; border-top: 1px solid var(--gs-divider); font-size: 13px; }
@@ -2622,7 +2622,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-ptotals > .op-ptcv { padding-top: 6px; border-top: 1px solid var(--gs-divider); }
 .op-ptcv b:last-child { font-size: 15px; }
 @media (max-width: 700px) {
-  .op-qlabel, .op-qrow:first-child .op-qlabel { flex: 1 1 100%; }
+  .op-qlabel { flex: 1 1 100%; }
+  .op-qrow.narrow .op-qval { flex: 1 1 100%; }
   .op-qrow:first-child .op-qlabel { flex: 1 1 0; }
   .op-ptotals { align-items: stretch; }
   .op-ptotals > span { justify-content: space-between; }

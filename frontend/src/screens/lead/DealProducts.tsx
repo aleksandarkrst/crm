@@ -1,34 +1,39 @@
 import { useState } from 'react';
 import { Icon } from '../../components/icons';
-import { billingText } from '../../store/dealMath';
-import { discountText, lineNumberInput, vatLabel } from '../../store/opportunityTabs';
+import { billingText, dealTotals, MAX_DEAL_VALUE } from '../../store/dealMath';
+import { discountText, lineNumberInput, vatRows } from '../../store/opportunityTabs';
 import { curOf, EMPTY, isoLabel, itemById, linesOf, moneyExact, num, totalsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { DealLine, Lead } from '../../store/types';
 import { RemoveX } from '../settings/parts';
 
+type Kind = 'qty' | 'price';
+
 /**
- * A quantity or price cell: edited in place, saved on Enter or when it loses the focus. Text that
- * isn't a number is not saved; the table says why (the board's message) and the cell stays as typed
- * until it is fixed, or Escape puts the saved value back.
+ * A quantity or price cell: edited in place, saved on Enter or when it loses the focus. A value that
+ * can't be saved (not a number, out of range, or a total the opportunity can't hold) is kept as
+ * typed, the table says why, and Escape puts the saved value back.
  */
-function NumberCell({ leadId, kind, line, label, onError }: { leadId: string; kind: 'qty' | 'price'; line: DealLine; label: string; onError: (msg: string) => void }) {
-  const { setDealLine } = useStore();
-  const saved = String(num(line[kind]));
+function NumberCell({ kind, line, label, check, save, onError }: { kind: Kind; line: DealLine; label: string; check: (v: number) => string; save: (patch: Partial<Pick<DealLine, Kind>>) => Promise<boolean>; onError: (msg: string) => void }) {
+  const saved = num(line[kind]);
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
-  const shown = draft ?? saved;
+  const fail = (msg: string) => {
+    setBad(!!msg);
+    onError(msg);
+  };
   const commit = () => {
-    if (draft === null || draft.trim() === saved) return setDraft(null);
+    if (draft === null) return;
     const parsed = lineNumberInput(kind, draft);
-    if (!parsed.ok) {
-      setBad(true);
-      return onError(parsed.error);
-    }
-    setBad(false);
-    onError('');
-    // The cell shows the saved value once the products come back from the API.
-    void setDealLine(leadId, line.id, { [kind]: parsed.value }).finally(() => setDraft(null));
+    if (!parsed.ok) return fail(parsed.error);
+    fail('');
+    // The same number ("1800.50" for 1800.5) isn't saved again.
+    if (parsed.value === saved) return setDraft(null);
+    const tooBig = check(parsed.value);
+    if (tooBig) return fail(tooBig);
+    const sent = draft;
+    // The cell shows the saved value once the products come back, unless something new was typed meanwhile.
+    void save({ [kind]: parsed.value }).finally(() => setDraft((d) => (d === sent ? null : d)));
   };
   return (
     <input
@@ -36,7 +41,7 @@ function NumberCell({ leadId, kind, line, label, onError }: { leadId: string; ki
       inputMode="decimal"
       aria-label={label}
       aria-invalid={bad || undefined}
-      value={shown}
+      value={draft ?? String(saved)}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -44,8 +49,7 @@ function NumberCell({ leadId, kind, line, label, onError }: { leadId: string; ki
         if (e.key === 'Escape' && draft !== null) {
           e.stopPropagation();
           setDraft(null);
-          setBad(false);
-          onError('');
+          fail('');
         }
       }}
     />
@@ -54,21 +58,43 @@ function NumberCell({ leadId, kind, line, label, onError }: { leadId: string; ki
 
 /**
  * The Products tab (CD-83; the redesign, CD-557, board C-Opportunity): what the opportunity sells,
- * one row per product with its quantity and price edited in place, its discount, amount without VAT
- * and billing; then the totals without VAT, the VAT (its rate when every line has the same one) and
- * the contract value with VAT. The opportunity's value is the total without VAT, and follows the
- * products. "Add product" opens the products dialog (tax mode, discounts, billing, installments).
+ * one row per product with its quantity and price edited in place, its discount, its amount without
+ * VAT (before the opportunity's own discount) and billing; then the totals: the opportunity discount
+ * when there is one, the amount without VAT (the opportunity's value, which follows the products),
+ * the VAT per rate (tax is set per line) and the contract value with VAT. "Add product" opens the
+ * products dialog (tax mode, discounts, billing, installments).
  */
 export function DealProducts({ lead }: { lead: Lead }) {
-  const { s, openDealProducts, removeDealLine } = useStore();
-  const [error, setError] = useState('');
+  const { s, openDealProducts, removeDealLine, setDealLine } = useStore();
+  // Each cell's message, by line and field; the first one shows under the table.
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const lines = linesOf(s, lead);
   const totals = totalsOf(s, lead);
+  // The lines' own amounts, before the discount on the whole opportunity.
+  const gross = dealTotals(lines, lead.taxMode, []);
   const cur = curOf(s, lead);
   const fmt = (n: number) => moneyExact(n, cur);
   const installments = lead.installments;
   const dates = installments.map((i) => i.date).filter(Boolean).sort();
-  const vat = vatLabel(lines, lead.taxMode);
+  const vats = vatRows(
+    lines,
+    totals.lines.map((t) => t.tcv - t.net),
+    lead.taxMode,
+  );
+  const discount = Math.round((gross.subtotal - totals.subtotal) * 100) / 100;
+  const installmentSum = installments.reduce((a, x) => a + num(x.amount), 0);
+  const mismatch = installments.length > 0 && Math.abs(installmentSum - totals.oneTimeTotal) >= 0.01;
+  const message = Object.values(errors).find(Boolean) ?? '';
+  const setError = (key: string) => (msg: string) => setErrors((e) => ({ ...e, [key]: msg }));
+  // A change that would pass what an opportunity can hold is refused here, with the dialog's message.
+  const checkFor = (line: DealLine, kind: Kind) => (v: number) =>
+    dealTotals(
+      lines.map((l) => (l.id === line.id ? { ...l, [kind]: v } : l)),
+      lead.taxMode,
+      lead.discounts,
+    ).subtotal > MAX_DEAL_VALUE
+      ? `The opportunity value can be at most ${MAX_DEAL_VALUE.toLocaleString('en-US', { minimumFractionDigits: 2 })}. Lower a price or a quantity.`
+      : '';
 
   return (
     <div className="gs-glass cp-card op-products" data-testid="deal-products">
@@ -91,7 +117,6 @@ export function DealProducts({ lead }: { lead: Lead }) {
             <tbody>
               {lines.map((ln, i) => {
                 const it = itemById(s, ln.itemId);
-                const t = totals.lines[i]!;
                 return (
                   <tr key={ln.id} data-testid="deal-product">
                     <td>
@@ -101,13 +126,13 @@ export function DealProducts({ lead }: { lead: Lead }) {
                       </span>
                     </td>
                     <td className="num">
-                      <NumberCell leadId={lead.id} kind="qty" line={ln} label={`Quantity of ${it.name}`} onError={setError} />
+                      <NumberCell kind="qty" line={ln} label={`Quantity of ${it.name}`} check={checkFor(ln, 'qty')} save={(p) => setDealLine(lead.id, ln.id, p)} onError={setError(ln.id + ':qty')} />
                     </td>
                     <td className="num">
-                      <NumberCell leadId={lead.id} kind="price" line={ln} label={`Price of ${it.name}`} onError={setError} />
+                      <NumberCell kind="price" line={ln} label={`Price of ${it.name}`} check={checkFor(ln, 'price')} save={(p) => setDealLine(lead.id, ln.id, p)} onError={setError(ln.id + ':price')} />
                     </td>
                     <td className="num">{discountText(ln, fmt)}</td>
-                    <td className="num op-pamount">{fmt(t.net)}</td>
+                    <td className="num op-pamount">{fmt(gross.lines[i]!.net)}</td>
                     <td>
                       <span className="cp-sub">{billingText(ln.frequency, ln.cycles)}</span>
                     </td>
@@ -126,9 +151,9 @@ export function DealProducts({ lead }: { lead: Lead }) {
           <Icon name="plus" size={13} />
           Add product
         </button>
-        {error && (
+        {message && (
           <span className="gs-error" role="alert" data-testid="product-error">
-            {error}
+            {message}
           </span>
         )}
       </div>
@@ -137,33 +162,44 @@ export function DealProducts({ lead }: { lead: Lead }) {
           <span className="cp-sub">Installments</span>
           <b>{installments.length}</b>
           <span className="cp-sub">Total installments value</span>
-          <b>{fmt(installments.reduce((a, x) => a + num(x.amount), 0))}</b>
+          <b>{fmt(installmentSum)}</b>
           <span className="cp-sub">Start date</span>
           <b>{dates[0] ? isoLabel(dates[0]) : EMPTY}</b>
           <span className="cp-sub">End date</span>
           <b>{dates.at(-1) ? isoLabel(dates.at(-1)!) : EMPTY}</b>
+          {mismatch && (
+            <span className="gs-error op-pinst-warn" data-testid="installments-off">
+              The installments no longer add up to {fmt(totals.oneTimeTotal)}. Fix them in Add product.
+            </span>
+          )}
         </div>
       )}
       {lines.length > 0 && (
         <div className="op-ptotals" data-testid="deal-totals">
-          {totals.discount > 0 && (
-            <span>
-              <span className="cp-sub">Opportunity discount</span>
-              <span>−{fmt(totals.discount)}</span>
-            </span>
+          {discount > 0 && (
+            <>
+              <span>
+                <span className="cp-sub">Products excl. VAT</span>
+                <span>{fmt(gross.subtotal)}</span>
+              </span>
+              <span>
+                <span className="cp-sub">Opportunity discount</span>
+                <span>−{fmt(discount)}</span>
+              </span>
+            </>
           )}
           <span>
             <span className="cp-sub">Amount excl. VAT</span>
             <b data-testid="total-excl">{fmt(totals.subtotal)}</b>
           </span>
-          {vat && (
-            <span>
-              <span className="cp-sub">{vat}</span>
-              <span data-testid="total-vat">{fmt(totals.tax)}</span>
+          {vats.map((v) => (
+            <span key={v.label}>
+              <span className="cp-sub">{v.label}</span>
+              <span data-testid="total-vat">{fmt(v.amount)}</span>
             </span>
-          )}
+          ))}
           <span className="op-ptcv">
-            <b>Total contract value incl. VAT</b>
+            <b>{lead.taxMode === 'none' ? 'Total contract value' : 'Total contract value incl. VAT'}</b>
             <b data-testid="total-incl">{fmt(totals.total)}</b>
           </span>
         </div>

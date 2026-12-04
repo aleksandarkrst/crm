@@ -2,7 +2,7 @@
 // products table, the VAT line and a line's discount.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { discountText, lineNumberInput, QUALIFICATION_SAVED, qualifiedMeta, qualifiedToast, vatLabel } from '../src/store/opportunityTabs.ts';
+import { discountText, lineNumberInput, QUALIFICATION_SAVED, qualifiedMeta, qualifiedToast, vatRows } from '../src/store/opportunityTabs.ts';
 
 describe('qualification toasts', () => {
   it('name the field that was saved', () => {
@@ -15,6 +15,7 @@ describe('qualification toasts', () => {
   });
   it('the line under Qualified says who and when, or what it is for', () => {
     assert.equal(qualifiedMeta('Ana Petrović', '4 Nov 2026'), 'Turned on by Ana Petrović on 4 Nov 2026');
+    assert.equal(qualifiedMeta(null, '4 Nov 2026'), 'Qualified on 4 Nov 2026');
     assert.match(qualifiedMeta(null, null), /^Turn on when the opportunity is real/);
   });
 });
@@ -37,15 +38,18 @@ describe('lineNumberInput', () => {
   });
 });
 
-describe('vatLabel', () => {
-  it('shows the rate when every line has the same one', () => {
-    assert.equal(vatLabel([{ vat: 20 }, { vat: '20' }], 'exclusive'), 'VAT 20%');
+describe('vatRows', () => {
+  it('is one row when every line has the same rate', () => {
+    assert.deepEqual(vatRows([{ vat: 20 }, { vat: '20' }], [100, 50], 'exclusive'), [{ label: 'VAT 20%', amount: 150 }]);
   });
-  it('shows no rate when the lines differ', () => {
-    assert.equal(vatLabel([{ vat: 20 }, { vat: 10 }], 'inclusive'), 'VAT');
+  it('is a row per rate when the lines differ', () => {
+    assert.deepEqual(vatRows([{ vat: 20 }, { vat: 10 }, { vat: 20 }], [100, 10, 40], 'inclusive'), [
+      { label: 'VAT 10%', amount: 10 },
+      { label: 'VAT 20%', amount: 140 },
+    ]);
   });
-  it('has no VAT line without tax', () => {
-    assert.equal(vatLabel([{ vat: 20 }], 'none'), null);
+  it('has no VAT row without tax', () => {
+    assert.deepEqual(vatRows([{ vat: 20 }], [0], 'none'), []);
   });
 });
 

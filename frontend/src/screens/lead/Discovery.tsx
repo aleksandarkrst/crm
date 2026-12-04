@@ -9,10 +9,10 @@ import { Dropdown, Switch } from '../settings/parts';
 /** How long after an outside change a click on the Qualified switch is held back (CD-518). */
 const SETTLE_MS = 1500;
 
-/** A row of the card: the name and its hint on the left, the control on the right (board C-Opportunity). */
-function QualRow({ label, hint, top, children }: { label: string; hint: string; top?: boolean; children: React.ReactNode }) {
+/** A row of the card: the name and its hint on the left, the control on the right (board C-Opportunity); `narrow` is a 250 px picker. */
+function QualRow({ label, hint, top, narrow, children }: { label: string; hint: string; top?: boolean; narrow?: boolean; children: React.ReactNode }) {
   return (
-    <div className={'cp-row op-qrow' + (top ? ' top' : '')} data-label={label}>
+    <div className={'cp-row op-qrow' + (top ? ' top' : '') + (narrow ? ' narrow' : '')} data-label={label}>
       <span className="op-qlabel">
         <b>{label}</b>
         <span className="cp-sub">{hint}</span>
@@ -76,15 +76,15 @@ export function Discovery({ lead }: { lead: Lead }) {
         <span className="op-qlabel">
           <b>Qualified</b>
           <span className="cp-sub" data-testid={qualified ? 'qualified-by' : undefined}>
-            {qualifiedMeta(qualified ? memberName(s, lead.qualifiedBy) : null, day)}
+            {qualifiedMeta(qualified && lead.qualifiedBy ? memberName(s, lead.qualifiedBy) : null, day)}
           </span>
         </span>
         <Switch on={qualified} label="Qualified" onChange={toggleQualified} />
       </div>
-      <QualRow label="Sponsor" hint="Backs the opportunity on their side">
+      <QualRow label="Sponsor" hint="Backs the opportunity on their side" narrow>
         <Dropdown label="Sponsor" value={lead.sponsorContactId} options={optionsFor(lead.sponsorContactId)} placeholder="Pick a contact" onChange={(v) => store.patchLead(lead.id, { sponsorContactId: v })} width="100%" testId="qualification-sponsor" />
       </QualRow>
-      <QualRow label="Power sponsor" hint="Can push it through">
+      <QualRow label="Power sponsor" hint="Can push it through" narrow>
         <Dropdown label="Power sponsor" value={lead.powerSponsorContactId} options={optionsFor(lead.powerSponsorContactId)} placeholder="Pick a contact" onChange={(v) => store.patchLead(lead.id, { powerSponsorContactId: v })} width="100%" testId="qualification-power-sponsor" />
       </QualRow>
       <QualRow label="Pain" hint="What hurts them" top>

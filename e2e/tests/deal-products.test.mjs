@@ -116,19 +116,25 @@ describe('products and the opportunity page', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=product-error]')?.textContent === 'Price must be a number, for example 1800 or 1800.50.');
     await page.focus(price);
     await page.keyboard.press('Escape');
-    // Two of them: 2,000 incl. 20% tax, less 10%: 1,800 with tax, 1,500 without, and the value follows.
-    await setValue(page, qty, '2');
-    await page.focus(qty);
-    await page.keyboard.press('Enter');
-    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 1500), 'the value follows the products');
-    await page.waitForFunction(() => document.querySelector('[data-testid=total-excl]')?.textContent.includes('1,500.00'));
-    assert.match(await page.$eval('[data-testid=total-incl]', (el) => el.textContent), /1,800\.00/);
+    // Two of them at 1,200, typed one right after the other (the second save waits for the first and
+    // keeps it): 2,400 incl. 20% tax, less 10%: 2,160 with tax, 1,800 without, and the value follows.
+    const edit = async (sel, value) => {
+      await page.focus(sel);
+      await setValue(page, sel, value);
+      await page.keyboard.press('Enter');
+    };
+    await edit(qty, '2');
+    await edit(price, '1200');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 1800), 'both edits kept; the value follows the products');
+    const line = (await api(page, '/crm/deal-lines')).find((l) => l.dealId === dealId);
+    assert.deepEqual([Number(line.quantity), Number(line.unitPrice)], [2, 1200]);
+    await page.waitForFunction(() => document.querySelector('[data-testid=total-excl]')?.textContent.includes('1,800.00'));
+    assert.match(await page.$eval('[data-testid=total-incl]', (el) => el.textContent), /2,160\.00/);
     assert.match(await page.$eval('[data-testid=deal-totals]', (el) => el.innerText), /VAT 20%/);
-    assert.match(await page.$eval('[data-testid=deal-value]', (el) => el.textContent), /1,500\.00/);
-    // Back to one, for the installments below.
-    await setValue(page, qty, '1');
-    await page.focus(qty);
-    await page.keyboard.press('Enter');
+    assert.match(await page.$eval('[data-testid=deal-value]', (el) => el.textContent), /1,800\.00/);
+    // Back to one at 1,000, for the installments below.
+    await edit(qty, '1');
+    await edit(price, '1000');
     assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 750));
   });
 

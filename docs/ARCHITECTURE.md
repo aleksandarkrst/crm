@@ -3066,13 +3066,16 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   the activity." **Products** (`screens/lead/DealProducts.tsx`, CD-557): the products table (Product,
   Qty, Price, Discount, Amount excl. VAT, Billing, ×) with Qty and Price edited in place (saved on
   Enter or blur; text is refused with the board's "Quantity must be a number." / "Price must be a
-  number, for example 1800 or 1800.50.", and Escape puts the saved value back), × removes a line with
-  Undo, "Add product" opens the products dialog (tax mode, discounts, billing, installments), then
-  the installments and the totals: Amount excl. VAT, VAT (its rate when every line has the same one,
-  else just "VAT"; none with No tax) and Total contract value incl. VAT. The API only takes the whole
+  number, for example 1800 or 1800.50.", so is a total the opportunity can't hold, each cell keeps
+  its own message, and Escape puts the saved value back), × removes a line with Undo, "Add product"
+  opens the products dialog (tax mode, discounts, billing, installments), then the installments
+  (with a warning when an edit made them stop adding up) and the totals. A line's amount is before
+  the discount on the whole opportunity; with one, "Products excl. VAT" and "Opportunity discount"
+  come first. Then Amount excl. VAT, a VAT row per rate (`vatRows`: tax is set per line; none with
+  No tax) and Total contract value (incl. VAT). The API only takes the whole
   set of lines (`PUT /crm/deals/:id/products`), so `editDealLines` in the store builds it from what
-  is saved now with the one change, and queues the saves so a second edit starts from the first's
-  result; the API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
+  is saved now with the one change, and queues the saves; a queued edit starts from the lines the
+  previous save returned (`savedLines`), since the store's snapshot only catches up on the next render; the API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
   (the composer's Note and Email) and Activity (`History`) keep their earlier cards until CD-558
   rebuilds them.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
