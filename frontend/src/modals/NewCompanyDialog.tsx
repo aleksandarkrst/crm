@@ -62,7 +62,9 @@ export function NewCompanyDialog() {
     if (![name, pib, mb, activityCode, industry, ownership, contact].some(Boolean) && !draft) close();
     else setDiscarding(true);
   };
+  // From New opportunity (CD-556) the company with this PIB goes back there, selected, like a new one.
   const open = (id: string) => {
+    if (s.newLeadOpen) return set({ newCompanyOpen: false, newLeadCompanyId: id, newLeadContactId: null });
     close();
     navigate(paths.company(id));
   };

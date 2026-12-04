@@ -20,6 +20,10 @@ describe('dealValueInput', () => {
     assert.deepEqual(dealValueInput('12500,5'), { ok: true, amount: '12500.50' });
     assert.deepEqual(dealValueInput('1.234.567,89 €'), { ok: true, amount: '1234567.89' });
   });
+  it("reads the workspace's own currency", () => {
+    assert.deepEqual(dealValueInput('$5,000', { code: 'USD', symbol: '$' }), { ok: true, amount: '5000.00' });
+    assert.deepEqual(dealValueInput('5.000 RSD', { code: 'RSD', symbol: 'RSD' }), { ok: true, amount: '5000.00' });
+  });
   it('says why text or a negative value is not a value', () => {
     assert.equal(dealValueInput('abc').ok, false);
     assert.equal(dealValueInput('-5').ok, false);
@@ -53,7 +57,7 @@ describe('funnelCard', () => {
     );
   });
   it('is grey when not picked', () => {
-    assert.ok(funnelCard(funnel, false).bar.every((b) => b.tone === 'var(--gs-chip)'));
+    assert.ok(funnelCard(funnel, false).bar.every((b) => b.tone === 'var(--gs-chip-2)'));
   });
 });
 

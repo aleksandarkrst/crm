@@ -12,7 +12,7 @@ import { Confirm, Dropdown, Modal as GlassModal, useEscape } from '../screens/se
 import { STATUS_TAG_TONE } from '../store/companyPage';
 import { countsInDecision, NOT_INVOLVED } from '../store/companyBoard';
 import { BUYER_ROLES, CHANNEL_LABELS, FIELD_TYPES, SALE_TYPES } from '../store/seed';
-import { allPeople, COMPANY_STATUS_LABELS, companyContacts, companyLabels, companyReadiness, companyRecords, customFieldsOf, EMPTY, memberLabels, opportunityName, pipelineBlocked, leadById, stageOf, stagesFor, todayIso, valueTotal } from '../store/selectors';
+import { allPeople, COMPANY_STATUS_LABELS, companyContacts, companyLabels, companyReadiness, companyRecords, curOf, currencySymbol, customFieldsOf, EMPTY, memberLabels, opportunityName, pipelineBlocked, leadById, stageOf, stagesFor, todayIso, valueTotal } from '../store/selectors';
 import { dealTitle, dealValueInput, funnelCard, leadReason } from '../store/newDeal';
 import { fold, foldIncludes } from '../store/search';
 import { useStore } from '../store/store';
@@ -132,11 +132,16 @@ function NewDealModal() {
   const contactOptions = [...people.map((p) => p.name), NEW_CT];
   const contact = contactPick && contactOptions.includes(contactPick) ? contactPick : contactOptions[0]!;
   const [custom, setCustom] = useState<CustomFieldPatch>({});
-  // From the meeting form (CD-213): the meeting's company stays, and the dialog shows above the meeting's.
-  const forMeeting = s.newLeadForMeeting && !!s.newLeadCompanyId && company === s.newLeadCompanyId;
+  // From the meeting form (CD-213): the meeting's company (as passed in when it opened) stays, and the
+  // dialog shows above the meeting's.
+  const [meetingCompany] = useState(() => (s.newLeadForMeeting ? s.newLeadCompanyId : null));
+  const forMeeting = !!meetingCompany && company === meetingCompany;
   // Only there is a lead completed in the dialog (leaving would drop the meeting); the form has no PIB field.
   const fillHere = forMeeting && missing.length > 0 && !missing.includes('Company ID (PIB)');
-  const amount = dealValueInput(value);
+  // The value is in the workspace currency (the API's default for a new opportunity).
+  const cur = curOf(s);
+  const curMark = { code: cur.currency, symbol: currencySymbol(cur) };
+  const amount = dealValueInput(value, curMark);
   const close = () => set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newLeadForMeeting: false });
   // Escape, the backdrop and × ask before dropping what was typed; Cancel doesn't.
   const dismiss = () => (contactName.trim() || name.trim() || value.trim() || Object.keys(custom).length ? setDiscarding(true) : close());
@@ -216,14 +221,17 @@ function NewDealModal() {
               ))}
               {!shown.length && <span className="nd-none">{query ? `No company matches “${q.trim()}”.` : 'No companies yet.'}</span>}
             </div>
-            {!forMeeting && (
+            {!s.newLeadForMeeting && (
               // A new company is a lead: New company opens over this dialog and comes back with it selected.
+              // Not from a meeting form: the meeting's company is the one it needs.
               <button
                 type="button"
                 className="gs-opt nd-new"
                 data-testid="new-deal-add-company"
                 onClick={() => {
                   closePick();
+                  // The Company field is what New company gives the focus back to.
+                  pickRef.current?.focus();
                   set({ newCompanyOpen: true });
                 }}
               >
@@ -241,7 +249,14 @@ function NewDealModal() {
             <b>{companyRec.name} {companyStatus === 'lead' ? 'is still a lead.' : "is Not interested and isn't complete."}</b> {leadReason(missing)}. Only an opportunity or a client can enter the Pipeline.{' '}
             {fillHere ? (
               'Fill in what is missing here, and it can take the opportunity.'
-            ) : !s.newLeadForMeeting ? (
+            ) : s.newLeadForMeeting ? (
+              // Leaving would drop the meeting, and the form here has no PIB (or nothing to fill in).
+              missing.length ? (
+                'Save the meeting without it, then complete the company on its page.'
+              ) : (
+                'Save the meeting without it, then change the company’s status on its page.'
+              )
+            ) : (
               <button
                 type="button"
                 className="cl-link"
@@ -251,14 +266,15 @@ function NewDealModal() {
                   openCompany(companyRec.id);
                 }}
               >
-                Complete the company
+                {/* Set back to Lead by hand, there is nothing to complete: its status is changed on its page. */}
+                {missing.length ? 'Complete the company' : 'Open the company to change its status'}
               </button>
-            ) : null}
+            )}
           </span>
         </div>
       )}
       {fillHere && companyRec && <CompleteCompany companyId={companyRec.id} />}
-      {!companies.length && <span className="gs-sub">No companies yet. Add one with New company: once it is complete it can take an opportunity.</span>}
+      {!companies.length && <span className="gs-sub">Add one with New company: once it is complete it can take an opportunity.</span>}
       <div className="nd-row">
         <label className="gs-label">
           <span>Opportunity name</span>
@@ -266,7 +282,7 @@ function NewDealModal() {
         </label>
         <label className="gs-label">
           <span>Value</span>
-          <input className="gs-input" inputMode="decimal" value={value} placeholder="€0" aria-invalid={!amount.ok || undefined} onChange={(e) => setValue(e.target.value)} data-testid="new-deal-value" />
+          <input className="gs-input" inputMode="decimal" value={value} placeholder={curMark.symbol + 0} aria-invalid={!amount.ok || undefined} onChange={(e) => setValue(e.target.value)} data-testid="new-deal-value" />
           {!amount.ok && (
             <span className="gs-error" role="alert">
               {amount.error}

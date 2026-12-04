@@ -80,7 +80,8 @@ export function Pipeline() {
     return new Map(m.stages.map((x) => [x.stage.id, x.avgDays]));
   }, [s.stageHistory, stages, inFunnel]);
 
-  const newOpportunity = () => set({ newLeadOpen: true });
+  // New opportunity starts on the funnel on screen (board C-Pipeline, CD-556).
+  const newOpportunity = () => set({ newLeadOpen: true, newLeadType: seg });
   const clear = () => {
     setRow(clearAll(rowFields));
     set({ listSearch: '' });

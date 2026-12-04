@@ -10,11 +10,13 @@ import type { Funnel } from './types.ts';
 const MAX_VALUE = 999_999_999_999;
 
 /**
- * The value as typed: empty is no value; "12.500", "12,500", "12 500 €" and "12500,50" are numbers.
- * Returns the amount as the API takes it ("12500.50"), or why it can't be one.
+ * The value as typed, in the workspace currency (its code and symbol may be typed too): empty is no
+ * value; "12.500", "12,500", "12 500 €" and "12500,50" are numbers. Returns the amount as the API
+ * takes it ("12500.50"), or why it can't be one.
  */
-export function dealValueInput(text: string): { ok: true; amount: string | null } | { ok: false; error: string } {
-  const t = text.replace(/€|eur/gi, '').replace(/\s/g, ''); // \s takes the no-break space too
+export function dealValueInput(text: string, currency: { code: string; symbol: string } = { code: 'EUR', symbol: '€' }): { ok: true; amount: string | null } | { ok: false; error: string } {
+  let t = text.replace(/\s/g, ''); // \s takes the no-break space too
+  for (const mark of [currency.symbol, currency.code]) if (mark) t = t.split(mark).join('').split(mark.toLowerCase()).join('');
   if (!t) return { ok: true, amount: null };
   const n = boundNum(t);
   if (!Number.isFinite(n) || n < 0) return { ok: false, error: 'Enter the value as a number, e.g. 12.500.' };
@@ -39,7 +41,7 @@ export function funnelCard(f: Funnel, picked: boolean): { count: number; first: 
     first: f.stages[0]?.name ?? '',
     last: f.stages[f.stages.length - 1]?.name ?? '',
     // Picked, the stages take the Pipeline's shades (light green to green 700, lime for Won); else grey.
-    bar: f.stages.map((st) => ({ name: st.name, tone: picked ? `var(--ov-shade-${bandShade(working.indexOf(st), n, !!st.won).shade})` : 'var(--gs-chip)' })),
+    bar: f.stages.map((st) => ({ name: st.name, tone: picked ? `var(--ov-shade-${bandShade(working.indexOf(st), n, !!st.won).shade})` : 'var(--gs-chip-2)' })),
   };
 }
 

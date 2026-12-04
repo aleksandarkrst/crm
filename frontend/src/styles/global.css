@@ -2630,7 +2630,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-choice { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; text-align: left; color: var(--gs-ink); cursor: pointer; }
 .nd-choice:hover { background: var(--white); }
 .nd-choice.on { background: var(--gs-green-soft); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
-.nd-choice > b { font-size: 13.5px; font-weight: 600; }
 .nd-choice > span { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
 /* The New opportunity dialog in the redesign (CD-556, board C-Pipeline). */
 .nd-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; }
