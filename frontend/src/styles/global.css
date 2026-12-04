@@ -2593,6 +2593,40 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-outcomes { display: flex; flex-wrap: wrap; gap: 6px; }
 .op-pill { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-chip); font: inherit; font-size: 12.5px; font-weight: 500; color: var(--gs-ink); cursor: pointer; }
 .op-pill.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
+/* The Qualification tab (CD-557, board C-Opportunity): a label and hint on the left, the control on the right. */
+.op-qrow { flex-wrap: wrap; gap: 8px 16px; }
+.op-qrow.top { align-items: flex-start; }
+.op-qrow.on { background: var(--gs-check-bg); }
+.op-qlabel { flex: 0 0 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.op-qrow.top .op-qlabel { padding-top: 6px; }
+.op-qrow:first-child .op-qlabel { flex: 1 1 200px; }
+.op-qlabel b { font-size: 14px; font-weight: 600; }
+.op-qval { flex: 1 1 260px; min-width: 0; display: flex; }
+.op-qval > * { flex: 1; min-width: 0; }
+.op-qval > .op-outcomes { flex: 1 1 auto; }
+.op-qtext { height: auto; min-height: 60px; padding: 9px 12px; resize: vertical; font-size: 13.5px; line-height: 19px; }
+/* The Products tab (CD-557): the products table with Qty and Price edited in place, then the totals. */
+.op-ptable td { vertical-align: middle; }
+.op-pname { display: flex; flex-direction: column; gap: 1px; min-width: 140px; }
+.op-pname b { font-size: 13.5px; font-weight: 600; }
+.op-pcell { width: 96px; text-align: right; }
+.op-pcell.qty { width: 64px; }
+.op-pamount { font-weight: 600; }
+.op-pfoot { gap: 10px 14px; }
+.op-pinst { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 18px; border-top: 1px solid var(--gs-divider); font-size: 13px; }
+.op-pinst b { text-align: right; font-weight: 600; }
+.op-ptotals { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 12px 18px 16px; border-top: 1px solid var(--gs-divider); font-size: 13.5px; }
+.op-ptotals > span { display: flex; gap: 24px; }
+.op-ptotals > span > :last-child { min-width: 110px; text-align: right; }
+.op-ptotals .cp-sub { font-size: 13.5px; }
+.op-ptotals > .op-ptcv { padding-top: 6px; border-top: 1px solid var(--gs-divider); }
+.op-ptcv b:last-child { font-size: 15px; }
+@media (max-width: 700px) {
+  .op-qlabel, .op-qrow:first-child .op-qlabel { flex: 1 1 100%; }
+  .op-qrow:first-child .op-qlabel { flex: 1 1 0; }
+  .op-ptotals { align-items: stretch; }
+  .op-ptotals > span { justify-content: space-between; }
+}
 .op-srow { flex-wrap: nowrap; min-height: 46px; gap: 12px; }
 .op-slabel { flex: 0 0 116px; font-size: 12.5px; color: var(--gs-text-2); }
 .op-sval { flex: 1; min-width: 0; display: flex; justify-content: flex-end; font-size: 13.5px; text-align: right; }

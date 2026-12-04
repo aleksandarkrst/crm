@@ -97,7 +97,8 @@ describe('opportunity products and stage to-dos', () => {
     assert.ok(extra, 'off-playbook to-do shown');
     assert.match(await page.$eval('[data-testid=deal-value]', (el) => el.textContent), /60,000\.00/);
     await click(page, '[data-testid=tab-products]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=deal-products]')?.innerText.includes('3x Website'));
+    // The quantity is edited in the table (CD-557).
+    await page.waitForFunction(() => document.querySelector('[data-testid=deal-product] input[aria-label="Quantity of Website"]')?.value === '3');
     assert.match(await page.$eval('[data-testid=deal-products]', (el) => el.innerText), /Monthly \(4 cycles\)/);
     await click(page, '[data-testid=tab-todo]');
   });

@@ -96,6 +96,42 @@ describe('products and the opportunity page', () => {
     assert.equal(deal.discounts.length, 1);
   });
 
+  step('the Products tab edits Qty and Price in the table, with the messages; the value follows (CD-557)', async () => {
+    await waitForToastToClear(page);
+    await click(page, '[data-testid=tab-products]');
+    const qty = '[data-testid=deal-product] input[aria-label="Quantity of Setup"]';
+    const price = '[data-testid=deal-product] input[aria-label="Price of Setup"]';
+    await page.waitForSelector(qty);
+    // Text is not saved: the table says why, and Escape puts the saved value back.
+    await page.focus(qty);
+    await setValue(page, qty, 'two');
+    await page.$eval(qty, (el) => el.blur());
+    await page.waitForFunction(() => document.querySelector('[data-testid=product-error]')?.textContent === 'Quantity must be a number.');
+    await page.focus(qty);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((sel) => document.querySelector(sel).value === '1' && !document.querySelector('[data-testid=product-error]'), {}, qty);
+    await page.focus(price);
+    await setValue(page, price, 'a lot');
+    await page.$eval(price, (el) => el.blur());
+    await page.waitForFunction(() => document.querySelector('[data-testid=product-error]')?.textContent === 'Price must be a number, for example 1800 or 1800.50.');
+    await page.focus(price);
+    await page.keyboard.press('Escape');
+    // Two of them: 2,000 incl. 20% tax, less 10%: 1,800 with tax, 1,500 without, and the value follows.
+    await setValue(page, qty, '2');
+    await page.focus(qty);
+    await page.keyboard.press('Enter');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 1500), 'the value follows the products');
+    await page.waitForFunction(() => document.querySelector('[data-testid=total-excl]')?.textContent.includes('1,500.00'));
+    assert.match(await page.$eval('[data-testid=total-incl]', (el) => el.textContent), /1,800\.00/);
+    assert.match(await page.$eval('[data-testid=deal-totals]', (el) => el.innerText), /VAT 20%/);
+    assert.match(await page.$eval('[data-testid=deal-value]', (el) => el.textContent), /1,500\.00/);
+    // Back to one, for the installments below.
+    await setValue(page, qty, '1');
+    await page.focus(qty);
+    await page.keyboard.press('Enter');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 750));
+  });
+
   step('installments that don\'t add up get a warning; saved ones show on the opportunity', async () => {
     await waitForToastToClear(page);
     await click(page, '[data-testid=open-products]');

@@ -1,23 +1,38 @@
-import { useEffect, useRef, useState } from 'react';
-import { Popover } from '../../components/Popover';
-import { Chevron, FieldRow, GhostSelect, Switch } from '../../components/ui';
+import { useEffect, useRef } from 'react';
+import { qualifiedMeta } from '../../store/opportunityTabs';
 import { QUALIFICATION_STEPS } from '../../store/seed';
-import { allPeople, isoInZone, memberName } from '../../store/selectors';
+import { allPeople, EMPTY, isoInZone, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead } from '../../store/types';
+import { Dropdown, Switch } from '../settings/parts';
 
 /** How long after an outside change a click on the Qualified switch is held back (CD-518). */
 const SETTLE_MS = 1500;
 
+/** A row of the card: the name and its hint on the left, the control on the right (board C-Opportunity). */
+function QualRow({ label, hint, top, children }: { label: string; hint: string; top?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={'cp-row op-qrow' + (top ? ' top' : '')} data-label={label}>
+      <span className="op-qlabel">
+        <b>{label}</b>
+        <span className="cp-sub">{hint}</span>
+      </span>
+      <span className="op-qval">{children}</span>
+    </div>
+  );
+}
+
 /**
- * Qualification (CD-362): who backs the deal at the customer, what hurts and how we fix it, what
- * still has to happen, and the Qualified switch. It replaced CHAMP. The discovery notes (date, need,
- * constraint, decision maker, proposal headline) are hidden here but stay on the deal for the proposal.
+ * The Qualification tab (CD-362; the redesign, CD-557, board C-Opportunity): the Qualified switch
+ * with who and when, who backs the opportunity at the customer, what hurts and how we fix it, what
+ * still has to happen and other conditions. Everything saves as it is typed or picked, and says so.
+ * The discovery notes (date, need, constraint, decision maker, proposal headline) are hidden here but
+ * stay on the deal for the proposal.
  */
 export function Discovery({ lead }: { lead: Lead }) {
   const store = useStore();
   const { s } = store;
-  const text = (key: 'pain' | 'painSolution' | 'qualificationOther') => (e: React.ChangeEvent<HTMLTextAreaElement>) => store.patchLead(lead.id, { [key]: e.target.value });
+  const text = (key: 'pain' | 'painSolution' | 'qualificationOther') => (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => store.patchLead(lead.id, { [key]: e.target.value });
 
   // The company's contacts; a sponsor from elsewhere (the deal moved company) stays pickable.
   const byContact = new Map<string, string>();
@@ -27,7 +42,9 @@ export function Discovery({ lead }: { lead: Lead }) {
   }
   // A sponsor whose contact was deleted since (or isn't loaded) reads as such, not as its id.
   for (const id of [lead.sponsorContactId, lead.powerSponsorContactId]) if (id && !byContact.has(id)) byContact.set(id, 'Former contact');
-  const contactOptions = [{ value: '', label: 'Pick a contact' }, ...[...byContact].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))];
+  const contacts = [...byContact].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  // Picked, a sponsor can be cleared ("-"); not picked, the field says "Pick a contact".
+  const optionsFor = (value: string) => (value ? [{ value: '', label: EMPTY }, ...contacts] : contacts);
   const qualified = !!lead.qualifiedAt;
 
   // A click right after the switch was flipped from elsewhere (another tab or person, shown by a
@@ -50,76 +67,50 @@ export function Discovery({ lead }: { lead: Lead }) {
     f.saving++;
     void store.setQualified(lead.id, !qualified).finally(() => f.saving--);
   };
+  const toggleStep = (step: string) => store.patchLead(lead.id, { qualificationSteps: QUALIFICATION_STEPS.filter((x) => (x === step ? !lead.qualificationSteps.includes(x) : lead.qualificationSteps.includes(x))) });
+  const day = qualified ? dayLabel(isoInZone(new Date(lead.qualifiedAt!), s.workspace.timezone)) : null;
 
   return (
-    <div className="card card-pad" data-testid="qualification">
-      <span style={{ fontSize: 15, fontWeight: 600 }}>Qualification</span>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--divider)' }}>
-        <FieldRow label="Sponsor">
-          <GhostSelect chevron aria-label="Sponsor" value={lead.sponsorContactId} onChange={(e) => store.patchLead(lead.id, { sponsorContactId: e.target.value })} options={contactOptions} />
-        </FieldRow>
-        <FieldRow label="Power sponsor">
-          <GhostSelect chevron aria-label="Power sponsor" value={lead.powerSponsorContactId} onChange={(e) => store.patchLead(lead.id, { powerSponsorContactId: e.target.value })} options={contactOptions} />
-        </FieldRow>
-        <FieldRow label="Pain">
-          <textarea className="ghost" aria-label="Pain" rows={2} maxLength={2000} style={{ resize: 'vertical', lineHeight: 1.5 }} value={lead.pain} onChange={text('pain')} placeholder="What hurts them" />
-        </FieldRow>
-        <FieldRow label="Solution">
-          <textarea className="ghost" aria-label="Solution" rows={2} maxLength={2000} style={{ resize: 'vertical', lineHeight: 1.5 }} value={lead.painSolution} onChange={text('painSolution')} placeholder="How we fix the pain" />
-        </FieldRow>
-        <FieldRow label="To be qualified">
-          <StepsSelect value={lead.qualificationSteps} onChange={(qualificationSteps) => store.patchLead(lead.id, { qualificationSteps })} />
-        </FieldRow>
-        <FieldRow label="Other">
-          <textarea className="ghost" aria-label="Other" rows={2} maxLength={1000} style={{ resize: 'vertical', lineHeight: 1.5 }} value={lead.qualificationOther} onChange={text('qualificationOther')} placeholder="Anything else that must happen" />
-        </FieldRow>
-        <FieldRow label="Qualified">
-          <span style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 9px', minWidth: 0 }}>
-            <Switch on={qualified} label="Qualified" onClick={toggleQualified} />
-            {qualified && (
-              <span data-testid="qualified-by" style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
-                {dayLabel(isoInZone(new Date(lead.qualifiedAt!), s.workspace.timezone))} · {memberName(s, lead.qualifiedBy)}
-              </span>
-            )}
+    <div className="gs-glass cp-card op-qual" data-testid="qualification">
+      <div className={'cp-row op-qrow' + (qualified ? ' on' : '')}>
+        <span className="op-qlabel">
+          <b>Qualified</b>
+          <span className="cp-sub" data-testid={qualified ? 'qualified-by' : undefined}>
+            {qualifiedMeta(qualified ? memberName(s, lead.qualifiedBy) : null, day)}
           </span>
-        </FieldRow>
+        </span>
+        <Switch on={qualified} label="Qualified" onChange={toggleQualified} />
       </div>
+      <QualRow label="Sponsor" hint="Backs the opportunity on their side">
+        <Dropdown label="Sponsor" value={lead.sponsorContactId} options={optionsFor(lead.sponsorContactId)} placeholder="Pick a contact" onChange={(v) => store.patchLead(lead.id, { sponsorContactId: v })} width="100%" testId="qualification-sponsor" />
+      </QualRow>
+      <QualRow label="Power sponsor" hint="Can push it through">
+        <Dropdown label="Power sponsor" value={lead.powerSponsorContactId} options={optionsFor(lead.powerSponsorContactId)} placeholder="Pick a contact" onChange={(v) => store.patchLead(lead.id, { powerSponsorContactId: v })} width="100%" testId="qualification-power-sponsor" />
+      </QualRow>
+      <QualRow label="Pain" hint="What hurts them" top>
+        <textarea className="gs-input op-qtext" aria-label="Pain" rows={2} maxLength={2000} value={lead.pain} onChange={text('pain')} placeholder="Write it in their words" />
+      </QualRow>
+      <QualRow label="Solution" hint="How we fix that pain" top>
+        <textarea className="gs-input op-qtext" aria-label="Solution" rows={2} maxLength={2000} value={lead.painSolution} onChange={text('painSolution')} placeholder="Write it in their words" />
+      </QualRow>
+      <QualRow label="To be qualified" hint="What still has to happen" top>
+        <span className="op-outcomes" role="group" aria-label="To be qualified" data-testid="qualification-steps">
+          {QUALIFICATION_STEPS.map((step) => {
+            const on = lead.qualificationSteps.includes(step);
+            return (
+              <button key={step} type="button" className={'op-pill' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggleStep(step)}>
+                {step}
+              </button>
+            );
+          })}
+        </span>
+      </QualRow>
+      <QualRow label="Other" hint="Conditions for this opportunity">
+        <input className="gs-input s" aria-label="Other" maxLength={1000} value={lead.qualificationOther} onChange={text('qualificationOther')} placeholder="For example: IT security review by their bank" />
+      </QualRow>
     </div>
   );
 }
 
 /** "2 Oct 2026" for an ISO date (the day the deal was marked Qualified, in the workspace time zone). */
 const dayLabel = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-
-/** The steps still to be done, picked from a fixed list (any number, in the list's order). */
-function StepsSelect({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const toggle = (step: string) => onChange(QUALIFICATION_STEPS.filter((x) => (x === step ? !value.includes(x) : value.includes(x))));
-  return (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      <button
-        ref={button}
-        type="button"
-        className="ghost"
-        aria-label="To be qualified"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', cursor: 'pointer', color: value.length ? 'var(--ink)' : 'var(--muted)' }}
-      >
-        <span style={{ flex: 1, minWidth: 0, lineHeight: 1.5 }}>{value.length ? value.join(', ') : 'Pick what must happen'}</span>
-        <Chevron />
-      </button>
-      {open && (
-        <Popover anchor={button} onClose={() => setOpen(false)} className="qual-steps-pop" label="To be qualified" testId="qualification-steps">
-          {QUALIFICATION_STEPS.map((step) => (
-            <label key={step} className="org-multi-item">
-              <input type="checkbox" checked={value.includes(step)} onChange={() => toggle(step)} />
-              <span>{step}</span>
-            </label>
-          ))}
-        </Popover>
-      )}
-    </div>
-  );
-}
