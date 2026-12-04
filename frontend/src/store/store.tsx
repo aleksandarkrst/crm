@@ -647,16 +647,17 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     // ------------------------------------------------------------ documents (CD-13)
     /**
      * Loads the workspace's document templates (Settings, the deal's Documents tab, generation).
-     * `afterUndo`: an Undo toast is up (a move that opened generation, CD-535), so a failure says so
-     * once that toast has had its time instead of replacing it.
+     * `afterUndo`: an Undo toast is up (a move that opened generation, CD-535), so a failure is not a
+     * toast (it would replace that one) but `templatesError`, which the generation dialog shows with
+     * Try again.
      */
     const loadTemplates = async (afterUndo = false) => {
       try {
-        set({ templates: await docsApi.templates() });
+        set({ templates: await docsApi.templates(), templatesError: null });
       } catch (err) {
-        const say = () => flash('Could not load the document templates: ' + errText(err));
-        if (afterUndo) setTimeout(say, UNDO_TOAST_MS);
-        else say();
+        const text = 'Could not load the document templates: ' + errText(err);
+        if (afterUndo) set({ templatesError: text });
+        else flash(text);
       }
     };
     const putDoc = (doc: DealDoc) =>
