@@ -1121,8 +1121,12 @@ increasing per row, and the same moment as the history rows of that change.
   list (a project task is a `task` hint with no deal) reads none of it: the API refuses an empty
   `ids=` or `dealIds=` (CD-534). Lists this tab saved stay as saved in the last load
   (`store/lastLoad.ts`: `remember` for a whole list, the workspace and the profile, CD-519;
-  `update` for rows, the companies whose row a save or a status read came back with, CD-534), so a
-  refresh of other lists does not put back what was there at the last load. Like the reload after a failed save, it waits until this tab's own edits are saved
+  `update` for rows, the companies whose row a save or a status read came back with, CD-534, and
+  the opportunities whose field save, stage move, Won, Lost or Reopen came back with their deal,
+  `rememberDealRows` / `store/dealRows.ts`; an answer older than the row kept is skipped, and the
+  late days the answer lacks are counted from the stage's target as the API counts them), so a
+  refresh of other lists does not put back what was there at the last load (before the opportunities
+  were kept, a colleague's company edit right after Reopen put the page back on Won). Like the reload after a failed save, it waits until this tab's own edits are saved
   (debounced typing is not sent early) and discards its result if an edit started while it loaded,
   so it never overwrites what someone is typing. An edit based on an older version is caught by
   the API (409 above).

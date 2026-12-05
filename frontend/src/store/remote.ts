@@ -3,9 +3,10 @@
  * a lead (deal) shows its company and primary contact inline, companies are derived from leads
  * plus companies without a deal, and people are primary contacts plus everyone else.
  */
-import { type ApiActivity, type ApiApprovalState, type ApiBonusRules, type ApiCompany, type ApiCustomField, type ApiDealLine, type ApiDealRow, type ApiDealTask, type ApiContact, type ApiFunnel, type ApiInvitation, type ApiMember, type ApiProduct, type ApiProfile, type ApiRole, type ApiStageChange, type ApiVisitPlan, type ApiWorkspace, ApiError, crmApi, DEFAULT_TIMESHEET_SETTINGS, EMPTY_COMPANY } from '../lib/api';
+import { type ApiActivity, type ApiApprovalState, type ApiBonusRules, type ApiCompany, type ApiCustomField, type ApiDeal, type ApiDealLine,type ApiDealRow, type ApiDealTask, type ApiContact, type ApiFunnel, type ApiInvitation, type ApiMember, type ApiProduct, type ApiProfile, type ApiRole, type ApiStageChange, type ApiVisitPlan, type ApiWorkspace, ApiError, crmApi, DEFAULT_TIMESHEET_SETTINGS, EMPTY_COMPANY } from '../lib/api';
 import { initialsOf, localeFor, momentLabel, money, taskKey } from './selectors';
 import { lastLoadStore } from './lastLoad';
+import { stageTargetDays, withSavedDeal } from './dealRows';
 import { sortPlans } from './visitPlans';
 import { SYSTEM_CHANNEL } from './seed';
 import type { BonusRule, CatalogItem, CompanyExtra, ContactExtra, CustomFieldDef, DealLine, Funnel, Lead, LeadTask, LogEntry, Person, Profile, SegKey, StageChange, State, TeamMember, Workspace } from './types';
@@ -269,6 +270,24 @@ export function rememberCompanyRows(rows: readonly ApiCompany[]) {
   if (rows.length === 0) return;
   const byId = new Map(rows.map((r) => [r.id, r]));
   lastLoad.update('companies', (list) => list.map((c) => (byId.has(c.id) ? { ...c, ...byId.get(c.id)! } : c)));
+}
+
+/**
+ * The same for opportunities this tab saved (a field, a stage move, Won, Lost, Reopen): their deal as
+ * the API answered (`withSavedDeal`), so a refresh that re-reads only other lists (a colleague's
+ * company or to-do, a worker's status change) does not put the opportunity back as it was at the
+ * last load: a reopened one back on Won (the v1.0.3 promote's e2e).
+ */
+export function rememberDealRows(saved: readonly ApiDeal[]) {
+  if (saved.length === 0) return;
+  const byId = new Map(saved.map((d) => [d.id, d]));
+  const funnels = lastLoad.current()?.funnels ?? [];
+  lastLoad.update('deals', (list) =>
+    list.map((r) => {
+      const d = byId.get(r.deal.id);
+      return d ? withSavedDeal(r, d, stageTargetDays(funnels, d.stageId)) : r;
+    }),
+  );
 }
 
 /**
