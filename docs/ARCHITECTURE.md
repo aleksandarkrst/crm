@@ -3247,7 +3247,7 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   it was made internal (`externalDelivery` isn't `not_sent`). **Send history** (`meeting/SendHistory.tsx`): one card per
   send, newest first: when, Version N, Latest, how many emails went out ("2 emails sent", the
   addresses the mail server accepted; "Sending" until the worker sent it; `sentCountText`), "By
-  [who], [language], to N people", the PDF's name and size (`meeting_minutes_sends.pdf_bytes`),
+  [who], [language], to N people" (To and Cc, as the toast and External minutes count them), the PDF's name and size (`meeting_minutes_sends.pdf_bytes`),
   Download PDF, the names of the people it went to and "Show the email" with the exact subject and
   body. Aleksandar's decision (28 Nov, on CD-541): the SMTP tool reports a count, so there is no
   per-person delivery status and no Retry on the screen (the API's retry endpoint stays).

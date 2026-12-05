@@ -65,7 +65,8 @@ export function sizeText(bytes: number): string {
 /** One send of the minutes as the Send history card says it, newest first; `versions` counts them all. */
 export function sendLines(send: Pick<ApiMinutesSend, 'createdAt' | 'senderName' | 'language' | 'recipients' | 'pdfFileName' | 'pdfBytes'>, index: number, total: number, tz: string, today: string) {
   const z = instantToZoned(send.createdAt, tz);
-  const to = send.recipients.filter((r) => r.kind === 'to').length;
+  // Everyone it went to, To and Cc, as the toast and External minutes count them (review on #268).
+  const to = send.recipients.length;
   return {
     title: `Sent ${z.date === today ? 'today' : dayText(z.date).slice(4)}, ${z.time}`,
     version: `Version ${total - index}`,
@@ -112,3 +113,13 @@ export function lastSendLine(send: Pick<ApiMinutesSend, 'status' | 'recipients' 
 
 /** The toast after a send (board C-Meeting): "Minutes sent to 2 people, with the PDF." */
 export const sentToast = (people: number) => `Minutes sent to ${people} ${people === 1 ? 'person' : 'people'}, with the PDF.`;
+
+/**
+ * The toast when a next step becomes a task (board C-Meeting): "Saved as a task on [opportunity].
+ * It shows on Today."; a name that ends with a dot ("Nova d.o.o.") ends the sentence itself (QA on CD-541).
+ */
+export function stepTaskToast(deal: string | null | undefined): string {
+  const name = deal?.trim();
+  if (!name) return 'Saved as a task. It shows on Today.';
+  return `Saved as a task on ${name}${name.endsWith('.') ? '' : '.'} It shows on Today.`;
+}

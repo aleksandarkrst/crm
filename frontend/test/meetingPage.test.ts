@@ -1,7 +1,7 @@
 // Unit tests of the meeting page's text (CD-541, boards C-Meeting and C-Meeting-Sent): `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { emailsSent, lastSendLine, meetingHead, meetingTagOf, pdfFileName, sendLines, sentCountText, sentToast, sizeText, typeText, whenText } from '../src/store/meetingPage.ts';
+import { emailsSent, lastSendLine, meetingHead, meetingTagOf, pdfFileName, sendLines, sentCountText, sentToast, sizeText, stepTaskToast, typeText, whenText } from '../src/store/meetingPage.ts';
 
 const TZ = 'Europe/Belgrade';
 const DAY = 86_400_000;
@@ -54,7 +54,7 @@ describe('the minutes', () => {
       title: 'Sent 28 Oct, 15:20',
       version: 'Version 1',
       latest: false,
-      by: 'By Ana Petrović, English, to 2 people',
+      by: 'By Ana Petrović, English, to 3 people',
       file: 'Minutes Discovery call 2026-10-28.pdf, 208 KB',
     });
     const today = sendLines({ ...send, language: 'sr', pdfBytes: null }, 0, 2, TZ, '2026-10-28');
@@ -82,5 +82,13 @@ describe('how many emails went out (decision of 28 Nov: the SMTP tool reports a 
     assert.equal(lastSendLine({ status: 'sent', pdfFileName: null, recipients: [r('Mila', 'to', 'sent')] }, '5 Dec, 10:42'), 'Minutes sent to 1 person on 5 Dec, 10:42.');
     assert.equal(lastSendLine({ status: 'failed', pdfFileName: pdf, recipients: [r('Jovan', 'to', 'failed')] }, '5 Dec, 10:42'), "The minutes didn't go out on 5 Dec, 10:42.");
     assert.equal(lastSendLine({ status: 'queued', pdfFileName: pdf, recipients: [r('Mila', 'to', 'queued')] }, 'x'), 'Sending the minutes.');
+  });
+});
+
+describe('the toast when a next step becomes a task', () => {
+  it('names the opportunity, with one period even when its name ends with one', () => {
+    assert.equal(stepTaskToast('Initech pilot'), 'Saved as a task on Initech pilot. It shows on Today.');
+    assert.equal(stepTaskToast('TEST-CD556 Nova d.o.o.'), 'Saved as a task on TEST-CD556 Nova d.o.o. It shows on Today.');
+    assert.equal(stepTaskToast(null), 'Saved as a task. It shows on Today.');
   });
 });

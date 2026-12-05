@@ -3017,7 +3017,12 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-sends { display: flex; flex-direction: column; gap: 14px; }
 .mp-sends-intro { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
 .mp-sends-intro > :first-child { flex: 1; font-size: 13.5px; }
-.mp-send-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px 12px; }
+.mp-send-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 14px 18px 12px; }
+/* Phones (QA on CD-541): the date and tags, then the By line and the file at full width, then Download PDF on its own row. */
+@media (max-width: 700px) {
+  .mp-send-head > .cp-contact-text { flex-basis: calc(100% - 48px); }
+  .mp-send-head > .gs-btn { margin-left: 48px; }
+}
 .mp-pdf { flex: none; width: 36px; height: 44px; box-sizing: border-box; padding-bottom: 6px; border-radius: 8px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); display: flex; align-items: flex-end; justify-content: center; font-size: 9px; font-weight: 700; color: var(--gs-danger-dark); }
 .mp-send-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mp-send-title b { font-size: 14.5px; }
