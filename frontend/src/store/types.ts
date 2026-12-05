@@ -460,6 +460,8 @@ export interface State {
   /** Tasks from the "New task" dialog (see LeadTask). */
   leadTasks: LeadTask[];
   log: Record<string, LogEntry[]>;
+  /** Opportunities whose whole timeline is loaded (`log` may hold only entries made here before that). */
+  logLoaded: Record<string, true>;
   /**
    * The version (updatedAt) of each deal, company and contact the screen shows, keyed
    * "deal:<id>" etc. Edits send it as If-Match, so the API can say when someone else changed the

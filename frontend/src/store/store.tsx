@@ -438,7 +438,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     };
     const refreshLog = async (leadId: string) => {
       const rows = await crmApi.activities(leadId);
-      set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) } }));
+      set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) }, logLoaded: { ...x.logLoaded, [leadId]: true } }));
     };
     /** The version this tab shows of a record: its edits say they are based on it (If-Match, CD-20). */
     const ver = (kind: HistoryEntity, id: string): string | undefined => cur().versions[`${kind}:${id}`];

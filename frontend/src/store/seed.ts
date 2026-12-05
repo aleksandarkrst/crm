@@ -91,6 +91,7 @@ export function initialState(): State {
     extraTodoIds: {},
     leadTasks: [],
     log: {},
+    logLoaded: {},
     versions: {},
     changedAt: {},
     team: [], // loaded from the API

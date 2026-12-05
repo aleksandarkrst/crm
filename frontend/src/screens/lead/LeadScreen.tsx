@@ -93,8 +93,8 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
     products: String(lines.length),
     ...(docs ? { documents: String(docs.length) } : {}),
     meetings: meetings.length + (moreMeetings ? '+' : ''),
-    // The board counts the notes (CD-558).
-    notes: String(timelineFor(s, lead.id).filter(isNote).length),
+    // The board counts the notes (CD-558), once the timeline is loaded, as Documents waits for its list.
+    ...(s.logLoaded[lead.id] ? { notes: String(timelineFor(s, lead.id).filter(isNote).length) } : {}),
   };
 
   /** A stage of the bar, or Mark as won: refused with what blocks, asked first (Won at no value), or moved with Undo. */
