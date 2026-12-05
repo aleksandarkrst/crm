@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { Icon } from '../components/icons';
 import { Popover } from '../components/Popover';
 import { Chevron } from '../components/ui';
 import type { MeetingType } from '../lib/api';
+import { paths } from '../lib/paths';
 import { Confirm, Dropdown, Modal, Segmented, useEscape } from '../screens/settings/parts';
 import { useCompanyContacts } from '../screens/meeting/Guests';
 import { hasEmail, MEETING_TYPES, type MeetingDialogSeed } from '../store/meetings';
@@ -36,7 +38,8 @@ const KINDS = [
  * Saving shows "Meeting created" and the meeting appears on the calendar; nothing navigates.
  */
 export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; onClose: () => void }) {
-  const { s, set, session, meetings, flash } = useStore();
+  const { s, set, session, meetings, flash, createContact } = useStore();
+  const navigate = useNavigate();
   const tz = s.workspace.timezone;
   const records = useMemo(() => companyRecords(s), [s]);
   const companies = useMemo(() => {
@@ -107,6 +110,8 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const [discarding, setDiscarding] = useState(false);
+  // A customer visit with nobody from the customer warns once; the next click saves (CD-221).
+  const [noClientOk, setNoClientOk] = useState(false);
   const [overlaps, setOverlaps] = useState<string[]>([]);
 
   const client = d.kind === 'client';
@@ -190,9 +195,11 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
   const shown = (k: keyof typeof errors) => (tried ? (errors[k] ?? null) : null);
   const invalid = Object.keys(errors).length > 0;
 
+  const warnNoClient = client && d.type === 'visit' && d.external.length === 0;
   const save = async () => {
     setTried(true);
     if (invalid || busy) return;
+    if (warnNoClient && !noClientOk) return setNoClientOk(true);
     setBusy(true);
     setFailure('');
     try {
@@ -305,11 +312,27 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
         </Field>
       </div>
       <Field label="Participants" div>
-        <Participants rows={rows} addable={addable} client={client} companyName={company?.name ?? null} />
+        <Participants
+          rows={rows}
+          addable={addable}
+          client={client}
+          companyName={company?.name ?? null}
+          alone={members.length <= 1}
+          onNewContact={client && company ? (c) => createContact({ name: c.name, email: c.email, role: c.role, phone: '', linkedin: '', buyerRole: '', notes: '' }, undefined, undefined, company.id).then((id) => { if (id) setD((x) => ({ ...x, external: x.external.includes(id) ? x.external : [...x.external, id] })); }) : null}
+          onInvite={() => {
+            onClose();
+            navigate(paths.team(true));
+          }}
+        />
       </Field>
       {overlaps.length > 0 && (
         <p className="gs-note nm-note" data-testid="meeting-overlap">
           {overlaps.join(' ')}
+        </p>
+      )}
+      {warnNoClient && noClientOk && (
+        <p className="gs-note nm-note nm-warn" data-testid="meeting-no-external">
+          A customer visit without anyone from {company?.name ?? 'the customer'}. Add someone from them, or save it like this.
         </p>
       )}
       {failure && (
@@ -322,7 +345,7 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
           Cancel
         </button>
         <button type="button" className="gs-btn primary" data-testid="meeting-save" disabled={busy} onClick={() => void save()}>
-          {busy ? 'Creating' : 'Create meeting'}
+          {busy ? 'Creating' : warnNoClient && noClientOk ? 'Save anyway' : 'Create meeting'}
         </button>
       </div>
       {discarding && <Confirm title="Discard this meeting?" text="What you entered here is not saved." confirmLabel="Discard" onConfirm={onClose} onCancel={() => setDiscarding(false)} testId="new-meeting-discard" />}
@@ -471,20 +494,49 @@ function TimePick({ value, options, onPick, label, testId, invalid }: { value: s
 }
 
 /** The people on the meeting: the organizer, the team and (with a client) the company's contacts; "Add people" searches them. */
-function Participants({ rows, addable, client, companyName }: { rows: { key: string; name: string; sub: string; onRemove?: () => void }[]; addable: { key: string; name: string; sub: string; add: () => void }[]; client: boolean; companyName: string | null }) {
+function Participants({
+  rows,
+  addable,
+  client,
+  companyName,
+  alone,
+  onNewContact,
+  onInvite,
+}: {
+  rows: { key: string; name: string; sub: string; onRemove?: () => void }[];
+  addable: { key: string; name: string; sub: string; add: () => void }[];
+  client: boolean;
+  companyName: string | null;
+  /** Nobody else is in the workspace: offer "Invite a colleague" (Employees → Team). */
+  alone: boolean;
+  /** Creates a contact at the meeting's company and puts them on it; null without a company. */
+  onNewContact: ((c: { name: string; email: string; role: string }) => Promise<void>) | null;
+  onInvite: () => void;
+}) {
+  const { session } = useStore();
+  const admin = session.tenant.role === 'owner' || session.tenant.role === 'admin';
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  const [draft, setDraft] = useState<{ name: string; email: string; role: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const query = fold(q.trim());
   const shown = query ? addable.filter((p) => foldIncludes(p.name, query)) : addable;
   const close = () => {
     setOpen(false);
     setQ('');
+    setDraft(null);
   };
   useEscape(open, () => {
     close();
     ref.current?.focus();
   });
+  const addContact = async () => {
+    if (!draft?.name.trim() || !onNewContact || adding) return;
+    setAdding(true);
+    await onNewContact({ name: draft.name.trim(), email: draft.email.trim(), role: draft.role.trim() }).finally(() => setAdding(false));
+    close();
+  };
   return (
     <div className="nm-people" data-testid="meeting-participants">
       {rows.map((r) => (
@@ -531,6 +583,39 @@ function Participants({ rows, addable, client, companyName }: { rows: { key: str
             ))}
             {!shown.length && <span className="nd-none">{query ? `Nobody matches “${q.trim()}”.` : client && !companyName ? 'Pick the company to add its people.' : 'Everyone is already on it.'}</span>}
           </div>
+          {draft ? (
+            <div className="nm-new-contact" data-testid="meeting-new-contact">
+              <input className="gs-input s" autoFocus placeholder="Name and surname" aria-label="Name" data-testid="meeting-new-contact-name" maxLength={200} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && void addContact()} />
+              <input className="gs-input s" type="email" placeholder="Email (for the minutes)" aria-label="Email" data-testid="meeting-new-contact-email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
+              <input className="gs-input s" placeholder="Job title" aria-label="Job title" maxLength={120} value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })} />
+              <span className="nm-new-actions">
+                <button type="button" className="gs-btn small" onClick={() => setDraft(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="gs-btn small primary" data-testid="meeting-new-contact-save" disabled={!draft.name.trim() || adding} onClick={() => void addContact()}>
+                  {adding ? 'Adding' : 'Add contact'}
+                </button>
+              </span>
+            </div>
+          ) : (
+            (onNewContact || alone) && (
+              <div className="nm-pop-foot">
+                {onNewContact && (
+                  <button type="button" className="gs-opt nm-pop-add" data-testid="meeting-new-contact-open" onClick={() => setDraft({ name: q.trim(), email: '', role: '' })}>
+                    <span>New contact at {companyName}</span>
+                  </button>
+                )}
+                {alone &&
+                  (admin ? (
+                    <button type="button" className="gs-opt nm-pop-add" data-testid="meeting-invite-colleague" onClick={onInvite}>
+                      <span>Invite a colleague</span>
+                    </button>
+                  ) : (
+                    <span className="nd-none">Nobody else is in the workspace yet. An owner or admin can invite colleagues.</span>
+                  ))}
+              </div>
+            )
+          )}
         </Popover>
       )}
     </div>

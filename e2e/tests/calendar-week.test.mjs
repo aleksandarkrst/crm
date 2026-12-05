@@ -1,0 +1,245 @@
+// The Meetings week (CD-540, earlier CD-212/CD-221): dragging over empty slots opens the glass New
+// meeting dialog at the time dragged over; a meeting's lower edge and the meeting itself are dragged
+// right on the calendar; Add people offers the team and the meeting company's contacts, "New contact
+// at …" and, alone in the workspace, "Invite a colleague"; picking an opportunity invites its primary
+// contact; the meeting page edits the time in place on one line.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, RUN, setValue, steps, useBrowser, waitForToastToClear, testPib, READY_IDENTITY } from '../lib/harness.mjs';
+
+const TZ = 'Europe/Belgrade'; // new workspaces use it
+const HOUR = 60; // px per hour of the week grid, which starts at 8:00 (board C-Meetings)
+const FIRST = 8;
+const DIALOG = '[data-testid=new-meeting]';
+
+/** An ISO date `days` from today in the workspace time zone. */
+function isoDay(days) {
+  const d = new Date(Date.now() + days * 86_400_000);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+/** "10:00" of an instant in the workspace time zone. */
+const hm = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+
+describe('the Meetings week: making, moving and resizing meetings', () => {
+  const browser = useBrowser();
+  const step = steps(browser, 'calendar-week');
+  let page;
+  let alpha;
+  let beta;
+  let gamma;
+  let gita;
+  let gammaOne;
+  let deal;
+  let meetingId;
+  const TITLE = `Quick plan ${RUN}`;
+  // A weekday in the future (the week shows Monday to Friday), with no other meetings.
+  const DAY = [10, 11, 12].map(isoDay).find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() % 6 !== 0);
+
+  /** The screen point of a minute of the day in DAY's column. */
+  const at = (minutes) =>
+    page.evaluate(
+      (day, minutes, hour, first) => {
+        const r = document.querySelector(`.cal-col[data-day="${day}"]`).getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + (minutes / 60 - first) * hour };
+      },
+      DAY,
+      minutes,
+      HOUR,
+      FIRST,
+    );
+  /** Presses at a point, moves by (dx, dy) in small steps and lets go. */
+  async function drag(from, dx, dy) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 5 });
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 5 });
+    await page.mouse.up();
+  }
+  const centerOf = (selector) =>
+    page.$eval(selector, (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+  const value = (selector) => page.$eval(selector, (el) => el.value);
+  /** Add people → someone, by name. */
+  async function addPerson(name) {
+    await click(page, `${DIALOG} [data-testid=meeting-add-people]`);
+    await page.waitForSelector('[data-testid=meeting-people-search]');
+    await page.type('[data-testid=meeting-people-search]', name.split(' ')[0]);
+    await click(page, `[data-testid=meeting-people-option]::-p-text(${name})`);
+    await page.waitForFunction((name) => document.querySelector('[data-testid=meeting-participants]')?.innerText.includes(name), {}, name);
+  }
+  /** The dialog's company picker. */
+  async function pickCompany(id) {
+    await click(page, '[data-testid=meeting-company]');
+    await click(page, `[data-testid=meeting-company-option][value="${id}"]`);
+    await page.waitForFunction((id) => document.querySelector('[data-testid=meeting-company]')?.dataset.value === id, {}, id);
+  }
+
+  step('sets up three companies with contacts and opportunities', async () => {
+    page = await browser.person('quinn');
+    await newUserWithWorkspace(page, { label: 'quick', name: 'Quinn Quick', workspace: 'Quick Co' });
+    alpha = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: `Quick Alpha ${RUN}`, hq: 'Novi Sad', ...READY_IDENTITY }) });
+    beta = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: `Quick Beta ${RUN}` }) });
+    gamma = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: `Quick Gamma ${RUN}`, ...READY_IDENTITY }) });
+    // Alpha and Gamma take opportunities (CD-360): complete, with a qualified contact (owned by you by default).
+    const qualified = { jobTitle: 'CEO', buyerRole: 'Decision maker' };
+    await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Ana Alpha', companyId: alpha.id, ...qualified }) });
+    await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Boris Beta', companyId: beta.id }) });
+    gita = await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Gita Gamma', companyId: gamma.id, email: 'gita@gamma.example.com', ...qualified }) });
+    const funnels = await api(page, '/crm/funnels');
+    deal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Alpha rollout', funnelId: funnels[0].id, companyId: alpha.id }) });
+    // Gamma has two open deals: nothing is picked for you; the first has Gita as its primary contact.
+    gammaOne = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Gamma one', funnelId: funnels[0].id, companyId: gamma.id, primaryContactId: gita.id }) });
+    await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Gamma two', funnelId: funnels[0].id, companyId: gamma.id }) });
+  });
+
+  step('dragging over empty slots opens the New meeting dialog at that time; it saves with a guest', async () => {
+    await page.goto(`${BASE_URL}/calendar?date=${DAY}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector(`.cal-col[data-day="${DAY}"]`);
+    // 10:00 to 11:30, in 15-minute steps; a placeholder shows while dragging.
+    const from = await at(10 * 60 + 2);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x, from.y + HOUR, { steps: 5 });
+    await page.mouse.move(from.x, from.y + 1.5 * HOUR - 2, { steps: 5 });
+    await page.waitForSelector('[data-testid=cal-draft]');
+    await page.mouse.up();
+    await page.waitForSelector(DIALOG);
+    assert.equal(await page.$('[data-testid=cal-draft]'), null, 'the placeholder gave way to the dialog');
+    assert.equal(await page.$eval('[data-testid=meeting-start]', (el) => el.dataset.value), '10:00');
+    assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.dataset.value), '11:30');
+
+    // The deal is required: saving without a company says so.
+    await click(page, '[data-testid=meeting-save]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('Pick the client company.'));
+    await page.type('[data-testid=meeting-title]', TITLE);
+    await pickCompany(alpha.id);
+    await page.waitForFunction((id) => document.querySelector('[data-testid=meeting-deal]')?.dataset.value === id, {}, deal.id);
+    assert.equal(await page.$eval('[data-testid=meeting-location]', (el) => el.value), 'Novi Sad', 'a visit is at the HQ');
+    await addPerson('Ana Alpha');
+    await click(page, '[data-testid=meeting-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
+    const saved = await eventually(async () => (await api(page, `/crm/meetings?dealId=${deal.id}`)).meetings.find((m) => m.title === TITLE));
+    assert.ok(saved, 'the meeting was saved');
+    meetingId = saved.id;
+    assert.equal(hm(saved.startsAt), '10:00');
+    assert.equal(hm(saved.endsAt), '11:30');
+    assert.equal(saved.type, 'visit');
+    assert.equal(saved.location, 'Novi Sad');
+    assert.deepEqual(
+      saved.participants.map((p) => [p.kind, p.name]),
+      [
+        ['internal', 'Quinn Quick'],
+        ['external', 'Ana Alpha'],
+      ],
+    );
+    await page.waitForSelector(`.cal-col[data-day="${DAY}"] .cal-block[data-meeting-id="${meetingId}"]`);
+    await waitForToastToClear(page).catch(() => {});
+  });
+
+  step('a meeting is resized by its lower edge and moved by dragging, right on the Calendar', async () => {
+    const block = `.cal-block[data-meeting-id="${meetingId}"]`;
+    // Lower edge an hour and a half down: 10:00–13:00.
+    await drag(await centerOf(`${block} [data-testid=cal-resize]`), 0, 1.5 * HOUR);
+    const resized = await eventually(async () => {
+      const m = await api(page, `/crm/meetings/${meetingId}`);
+      return hm(m.endsAt) === '13:00' && m;
+    });
+    assert.ok(resized, 'the new end was saved');
+    assert.equal(hm(resized.startsAt), '10:00');
+    // Moved an hour later, the length kept: 11:00–14:00.
+    await page.waitForFunction((sel, h) => document.querySelector(sel)?.getBoundingClientRect().height > 2.5 * h, {}, block, HOUR);
+    await drag(await centerOf(block), 0, HOUR);
+    const moved = await eventually(async () => {
+      const m = await api(page, `/crm/meetings/${meetingId}`);
+      return hm(m.startsAt) === '11:00' && m;
+    });
+    assert.ok(moved, 'the new time was saved');
+    assert.equal(hm(moved.endsAt), '14:00');
+    // A click on the lower edge alone changes nothing and stays on the Calendar.
+    await page.waitForFunction((sel) => !!document.querySelector(sel), {}, `${block} [data-testid=cal-resize]`);
+    const edge = await centerOf(`${block} [data-testid=cal-resize]`);
+    await page.mouse.click(edge.x, edge.y);
+    assert.equal(new URL(page.url()).pathname, '/calendar');
+    assert.equal(await page.$(DIALOG), null, 'no dialog either');
+  });
+
+  step('Add people offers the meeting company’s contacts, "New contact at …" and, alone in the workspace, "Invite a colleague"', async () => {
+    await click(page, '[data-testid=cal-new]');
+    await page.waitForSelector(DIALOG);
+    await click(page, '[data-testid=meeting-add-people]');
+    await page.waitForSelector('[data-testid=meeting-people-pop]');
+    assert.match(await page.$eval('[data-testid=meeting-people-pop]', (el) => el.innerText), /Pick the company to add its people/);
+    await page.waitForSelector('[data-testid=meeting-invite-colleague]');
+    await page.keyboard.press('Escape');
+    await pickCompany(alpha.id);
+    await click(page, '[data-testid=meeting-add-people]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-people-pop]')?.innerText.includes('Ana Alpha'));
+    const listed = await page.$eval('[data-testid=meeting-people-pop]', (el) => el.innerText);
+    assert.ok(!listed.includes('Boris Beta'), `another company's contact is not offered: ${listed}`);
+    assert.match(listed, /New contact at Quick Alpha/);
+    assert.match(listed, /Invite a colleague/);
+    // A new contact at the company joins the meeting.
+    await click(page, '[data-testid=meeting-new-contact-open]');
+    await page.type('[data-testid=meeting-new-contact-name]', 'Nina New');
+    await page.type('[data-testid=meeting-new-contact-email]', 'nina@alpha.example.com');
+    await click(page, '[data-testid=meeting-new-contact-save]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-participants]')?.innerText.includes('Nina New'));
+    await click(page, `${DIALOG} [data-testid=gs-close]`);
+    // Something was picked: closing asks first.
+    await click(page, '[data-testid=new-meeting-discard] [data-testid=gs-confirm]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'));
+  });
+
+  step('picking an opportunity invites its primary contact', async () => {
+    await page.goto(`${BASE_URL}/meetings/new?companyId=${gamma.id}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector(DIALOG);
+    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.dataset.value), '', 'two open opportunities: none is picked');
+    assert.ok(!(await page.$eval('[data-testid=meeting-participants]', (el) => el.innerText)).includes('Gita Gamma'));
+    await chooseOption(page, '[data-testid=meeting-deal]', 'Gamma one');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-participants]')?.innerText.includes('Gita Gamma'));
+  });
+
+  step('"Invite a colleague" opens the invitation on Employees → Team (CD-521)', async () => {
+    await click(page, '[data-testid=meeting-add-people]');
+    await click(page, '[data-testid=meeting-invite-colleague]');
+    await page.waitForFunction(() => location.pathname === '/team');
+    await page.waitForFunction(() => document.body.innerText.includes('Invite a teammate'));
+    assert.equal(await page.$(DIALOG), null, 'the dialog closed');
+  });
+
+  step('the meeting page: a compact header, the time on one line edited in place, details beside the guests', async () => {
+    await page.goto(`${BASE_URL}/meetings/${meetingId}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=meeting-field-start]');
+    assert.equal(await page.$('[data-testid=meeting-edit]'), null);
+    assert.equal(await page.$('[data-testid=meeting-page] .deal-crumb'), null, 'no "Calendar → Company" above the title');
+    assert.equal(await page.$('[data-testid=meeting-when]'), null, 'no second summary of the time under the title');
+    assert.ok(await page.$('[data-testid=meeting-page] .mf-details'), 'details');
+    assert.ok(await page.$('[data-testid=meeting-page] .mf-guests [data-testid=meeting-field-guests]'), 'guests');
+    assert.match(await page.$eval('[data-testid=meeting-field-date]', (el) => el.value), /^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    const tops = await page.$$eval('[data-testid=meeting-field-when] input', (inputs) => inputs.map((el) => Math.round(el.getBoundingClientRect().top)));
+    assert.equal(new Set(tops).size, 1, `date, start and end on one line: ${tops}`);
+
+    await setValue(page, '[data-testid=meeting-field-start]', '15:00');
+    const saved = await eventually(async () => {
+      const m = await api(page, `/crm/meetings/${meetingId}`);
+      return hm(m.startsAt) === '15:00' && m;
+    });
+    assert.ok(saved, 'the new start was saved');
+    assert.equal(hm(saved.endsAt), '18:00', 'the length is kept');
+    await page.reload({ waitUntil: 'networkidle0' });
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-field-start]')?.value === '15:00');
+    assert.equal(await value('[data-testid=meeting-field-end]'), '18:00');
+
+    // An end before the start is refused: it says so and shows the saved time again.
+    await setValue(page, '[data-testid=meeting-field-end]', '14:00');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-field-end]')?.value === '18:00', { timeout: 10_000 });
+    assert.equal(hm((await api(page, `/crm/meetings/${meetingId}`)).endsAt), '18:00', 'nothing changed');
+  });
+
+  it('throws no uncaught errors in the page', () => {
+    assert.deepEqual(browser.errors, []);
+  });
+});

@@ -2656,3 +2656,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nm-person .cl-sub { font-size: 11.5px; line-height: 14px; }
 .nm-add { height: 36px; }
 .nm-note { margin: 0; }
+.nm-warn { color: var(--gs-amber); }
+.nm-pop-foot { display: flex; flex-direction: column; border-top: 1px solid var(--gs-divider); padding-top: 4px; }
+.nm-pop-add { color: var(--gs-green); font-weight: 600; }
+.nm-new-contact { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--gs-divider); padding: 8px 2px 2px; }
+.nm-new-actions { display: flex; justify-content: flex-end; gap: 6px; }

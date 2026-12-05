@@ -43,32 +43,32 @@ describe('meeting participants', () => {
   });
 
   step('adds a colleague and a new contact made from the picker, then saves', async () => {
-    // A link with ?new=1 opens the New meeting page (CD-221).
+    // A link with ?new=1 opens the New meeting dialog (CD-540) over the calendar.
     await page.goto(`${BASE_URL}/calendar?new=1&companyId=${company.id}&type=online&start=${encodeURIComponent(START)}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=new-meeting] [data-testid=meeting-form]');
-    assert.equal(new URL(page.url()).pathname, '/meetings/new');
+    await page.waitForSelector('[data-testid=new-meeting]');
+    assert.equal(new URL(page.url()).pathname, '/calendar');
     await page.waitForFunction((title) => document.querySelector('[data-testid=meeting-title]').value === title, {}, TITLE);
-    // "Add guests" searches colleagues and the company's contacts in one list.
-    await click(page, '[data-testid=meeting-guests-add] .picker-search');
-    await page.type('[data-testid=meeting-guests-add] .picker-search', 'Nina');
-    await click(page, '[data-testid=meeting-guests-add] .picker-item::-p-text(Nina Colleague)');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-guests-list]').innerText.includes('Nina Colleague'));
-    assert.equal(await page.$('[data-testid=guests-invite]'), null, 'two members: no "Invite a colleague"');
+    // "Add people" searches colleagues and the company's contacts in one list.
+    await click(page, '[data-testid=meeting-add-people]');
+    await page.type('[data-testid=meeting-people-search]', 'Nina');
+    await click(page, '[data-testid=meeting-people-option]::-p-text(Nina Colleague)');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-participants]').innerText.includes('Nina Colleague'));
 
-    // "Add new contact" in the guest picker: the name typed in the search comes along.
-    await click(page, '[data-testid=meeting-guests-add] .picker-search');
-    await page.type('[data-testid=meeting-guests-add] .picker-search', 'Zora Newcontact');
-    await click(page, '[data-testid=meeting-new-contact]');
-    await page.waitForSelector('[data-testid=meeting-new-contact-form]');
-    assert.equal(await page.$eval('[data-testid=new-contact-name]', (el) => el.value), 'Zora Newcontact');
-    await page.type('[data-testid=new-contact-email]', 'zora@kestrel.example.com');
-    await click(page, '[data-testid=new-contact-save]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-guests-list]').innerText.includes('Zora Newcontact'), { timeout: 10_000 });
-    assert.equal(await page.$('[data-testid=meeting-new-contact-form]'), null, 'the small form closed');
+    // "New contact at …" in the list: the name typed in the search comes along.
+    await click(page, '[data-testid=meeting-add-people]');
+    assert.equal(await page.$('[data-testid=meeting-invite-colleague]'), null, 'two members: no "Invite a colleague"');
+    await page.type('[data-testid=meeting-people-search]', 'Zora Newcontact');
+    await click(page, '[data-testid=meeting-new-contact-open]');
+    await page.waitForSelector('[data-testid=meeting-new-contact]');
+    assert.equal(await page.$eval('[data-testid=meeting-new-contact-name]', (el) => el.value), 'Zora Newcontact');
+    await page.type('[data-testid=meeting-new-contact-email]', 'zora@kestrel.example.com');
+    await click(page, '[data-testid=meeting-new-contact-save]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-participants]').innerText.includes('Zora Newcontact'), { timeout: 10_000 });
+    assert.equal(await page.$('[data-testid=meeting-new-contact]'), null, 'the small form closed');
 
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-form]'), { timeout: 10_000 });
-    assert.equal(new URL(page.url()).pathname, '/calendar', 'back where it was opened');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
+    assert.equal(new URL(page.url()).pathname, '/calendar', 'stays where it was opened');
     const saved = await eventually(async () => (await api(page, `/crm/meetings?companyId=${company.id}`)).meetings[0]);
     assert.ok(saved, 'the meeting was saved');
     meetingId = saved.id;

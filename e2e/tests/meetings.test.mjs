@@ -1,10 +1,11 @@
-// Meeting calendar (CD-130): creating a meeting from the week view (quick create → More options),
-// seeing it in Day, Week, Month and Table, its page (edited in place, held, cancel, restore), the deal's timeline entries, filters kept in
-// the URL, "Show all" from a company, scheduling from the deal's Composer, and phones.
+// Meetings (CD-130, the glass week of CD-540): creating a meeting from the week (the glass New meeting
+// dialog), internal meetings and the Type filter, the week switcher, the Table view for links, the
+// meeting page (edited in place, held, cancel, restore), the deal's timeline entries, a link's
+// filters, "Show all" from a company, scheduling from the deal's Composer, and phones.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, createReadyCompany, eventually, newUserWithWorkspace, READY_IDENTITY, RUN, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
-import { addFilter, chips, chipText, closePopover, pickOption, setOp, typeText } from '../lib/filters.mjs';
+import { api, BASE_URL, chooseOption, click, createReadyCompany, eventually, newUserWithWorkspace, READY_IDENTITY, RUN, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { addFilter, chips, chipText, clearFilters, closePopover, pickOption, setOp, typeText } from '../lib/filters.mjs';
 
 const TZ = 'Europe/Belgrade'; // new workspaces use it
 const PHONE = { width: 375, height: 812, isMobile: true, hasTouch: true };
@@ -25,10 +26,33 @@ describe('meeting calendar', () => {
   let deal;
   let meetingId;
   const COMPANY = `Acme Lighting ${RUN}`;
-  const DAY = isoDay(8); // a day next week or the one after: in the future, with no other meetings
+  // A weekday next week or the one after (the week shows Monday to Friday): in the future, with no other meetings.
+  const DAY = [8, 9, 10].map(isoDay).find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() % 6 !== 0);
   const statusOf = () => page.$eval('[data-testid=meeting-status]', (el) => el.innerText.trim());
   const dealMeetings = async () => (await api(page, `/crm/meetings?dealId=${deal.id}`)).meetings;
   /** The deal's timeline, as its page shows it. */
+  /** The New meeting dialog's company: its glass picker, searched by name. */
+  async function pickCompany(id, name) {
+    await click(page, '[data-testid=meeting-company]');
+    await page.waitForSelector('[data-testid=meeting-company-search]');
+    await setValue(page, '[data-testid=meeting-company-search]', name);
+    await click(page, `[data-testid=meeting-company-option][value="${id}"]`);
+    await page.waitForFunction((id) => document.querySelector('[data-testid=meeting-company]')?.dataset.value === id, {}, id);
+  }
+  /** Start or End: its glass list of quarter hours. */
+  async function pickTime(which, time) {
+    await click(page, `[data-testid=meeting-${which}]`);
+    await page.waitForSelector(`[data-testid=meeting-${which}-list] [data-time="${time}"]`);
+    await click(page, `[data-testid=meeting-${which}-list] [data-time="${time}"]`);
+    await page.waitForFunction((which, time) => document.querySelector(`[data-testid=meeting-${which}]`)?.dataset.value === time, {}, which, time);
+  }
+  /** The Date field's glass calendar (it opens on the current month). */
+  async function pickDate(day) {
+    await click(page, '[data-testid=meeting-date-open]');
+    await page.waitForSelector('[data-testid=meeting-date-calendar]');
+    for (let i = 0; i < 2 && !(await page.$(`[data-testid=meeting-date-calendar] [data-date="${day}"]`)); i++) await click(page, '[data-testid=meeting-date-calendar] [aria-label="Next month"]');
+    await click(page, `[data-testid=meeting-date-calendar] [data-date="${day}"]`);
+  }
   async function timelineHas(entry) {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
     await page.waitForFunction((entry) => document.body.innerText.includes(entry), { timeout: 10_000 }, entry);
@@ -43,73 +67,60 @@ describe('meeting calendar', () => {
     deal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Acme showroom lights', funnelId: funnels[0].id, companyId: company.id, primaryContactId: contact.id }) });
   });
 
-  step('creates a meeting by clicking 10:00 in the week view, then "More options"', async () => {
-    await page.goto(`${BASE_URL}/calendar?view=week&date=${DAY}`, { waitUntil: 'networkidle0' });
+  step('creates a meeting by clicking 10:00 in the week: the glass New meeting dialog (CD-540)', async () => {
+    await page.goto(`${BASE_URL}/calendar?date=${DAY}`, { waitUntil: 'networkidle0' });
     await page.waitForSelector(`.cal-col[data-day="${DAY}"]`);
+    // 8:00 is the first row (60 px an hour): 10:00 is two hours down.
+    assert.equal(await page.$eval('[data-testid=time-grid]', (el) => el.dataset.firstHour), '8');
     const at = await page.evaluate((day) => {
       const r = document.querySelector(`.cal-col[data-day="${day}"]`).getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + 10 * 48 + 12 };
+      return { x: r.left + r.width / 2, y: r.top + 2 * 60 + 12 };
     }, DAY);
-    // A click draws an hour from the half hour and opens the quick-create popover (CD-212).
+    // A click makes an hour from the half hour and opens the dialog at that time.
     await page.mouse.click(at.x, at.y);
-    await page.waitForSelector('[data-testid=quick-create]');
-    assert.equal(await page.$eval('[data-testid=cal-draft-time]', (el) => el.textContent.trim()), '10:00–11:00');
-    // An agenda typed in the popover comes along to the New meeting page (CD-221).
-    await setValue(page, '[data-testid=quick-create] [data-testid=meeting-agenda]', 'Walk the showroom');
-    await click(page, '[data-testid=quick-more]');
-    await page.waitForSelector('[data-testid=new-meeting] [data-testid=meeting-form]');
-    assert.equal(new URL(page.url()).pathname, '/meetings/new', 'More options is a page');
-    assert.equal(await page.$('[data-testid=quick-create]'), null, 'the popover gave way to the page');
-    assert.equal(await page.$eval('[data-testid=meeting-date]', (el) => el.dataset.value), DAY);
-    // The app's date style ("Tue 6 Oct 2026") and 24-hour times, not the browser's.
-    assert.match(await page.$eval('[data-testid=meeting-date]', (el) => el.value), /^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2} \d{4}$/);
-    assert.equal(await page.$eval('[data-testid=meeting-start]', (el) => el.value), '10:00');
-    assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.value), '11:00', 'an hour by default');
-    assert.equal(await page.$eval('[data-testid=meeting-agenda]', (el) => el.value), 'Walk the showroom');
-    // Google Calendar's layout: details beside the guests.
-    assert.ok(await page.$('[data-testid=new-meeting] .mf-details'), 'the details column');
-    assert.ok(await page.$('[data-testid=new-meeting] .mf-guests [data-testid=meeting-guests]'), 'the guests column');
+    await page.waitForSelector('[data-testid=new-meeting]');
+    assert.equal(new URL(page.url()).pathname, '/calendar', 'a dialog over the calendar, not a page');
+    // dd.mm.yyyy and 24-hour times, picked from glass lists, never the browser's inputs.
+    assert.equal(await page.$eval('[data-testid=meeting-date-open]', (el) => el.innerText.trim()), `${DAY.slice(8)}.${DAY.slice(5, 7)}.${DAY.slice(0, 4)}`);
+    assert.equal(await page.$eval('[data-testid=meeting-start]', (el) => el.dataset.value), '10:00');
+    assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.dataset.value), '11:00', 'an hour by default');
+    assert.equal(await page.$('[data-testid=new-meeting] select, [data-testid=new-meeting] input[type=date], [data-testid=new-meeting] input[type=time]'), null, 'no native controls');
+    assert.equal(await page.$eval('[data-testid=new-meeting-kind] button[aria-pressed=true]', (el) => el.innerText.trim()), 'With a client');
 
     // Company is required (AC 6).
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForSelector('[data-testid=meeting-errors]');
-    assert.match(await page.$eval('[data-testid=meeting-errors]', (el) => el.innerText), /Pick the customer company/);
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('Pick the client company.'));
 
-    await setValue(page, '[data-testid=meeting-company]', company.id);
+    await pickCompany(company.id, COMPANY);
     await page.waitForFunction((name) => document.querySelector('[data-testid=meeting-title]').value === `Meeting with ${name}`, {}, COMPANY);
-    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.value), deal.id, 'the company’s only open opportunity');
+    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.dataset.value), deal.id, 'the company’s only open opportunity');
     assert.equal(await page.$eval('[data-testid=meeting-type]', (el) => el.dataset.value), 'visit');
     assert.equal(await page.$eval('[data-testid=meeting-location]', (el) => el.value), 'Belgrade, Knez Mihailova 1', 'a visit is at the HQ');
     // Picking the deal invites its primary contact (CD-221); this test wants a visit without one.
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-guests-list]')?.innerText.includes('Petra Customer'));
-    await click(page, '[data-testid=meeting-guests-list] [data-kind=external] button[title^="Remove"]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-guests-list]').innerText.includes('Petra Customer'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-participants]')?.innerText.includes('Petra Customer'));
+    await click(page, '[data-testid=meeting-participants] button[aria-label="Remove Petra Customer"]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-participants]').innerText.includes('Petra Customer'));
 
-    // B1: an end before the start says so at once; Save keeps the meeting on screen and sends nothing.
-    await setValue(page, '[data-testid=meeting-end]', '09:00');
-    await page.waitForSelector('[data-testid=meeting-time-error]');
-    assert.match(await page.$eval('[data-testid=meeting-time-error]', (el) => el.innerText), /The end must be after the start/);
-    await click(page, '[data-testid=meeting-save]');
-    await page.waitForSelector('[data-testid=meeting-errors]');
-    assert.equal(new URL(page.url()).pathname, '/meetings/new', 'still on the page');
-    assert.equal(await page.$eval('[data-testid=meeting-title]', (el) => el.value), `Meeting with ${COMPANY}`, 'nothing typed is lost');
-    assert.deepEqual(await dealMeetings(), [], 'nothing saved');
-    // B7: moving the start keeps the length; a length that isn't valid becomes an hour.
-    await setValue(page, '[data-testid=meeting-start]', '12:00');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]').value === '13:00');
-    assert.equal(await page.$('[data-testid=meeting-time-error]'), null);
-    await setValue(page, '[data-testid=meeting-end]', '14:30');
-    await setValue(page, '[data-testid=meeting-start]', '10:00');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]').value === '12:30');
-    await setValue(page, '[data-testid=meeting-end]', '11:00');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]').value === '11:00');
+    // B7: moving the start keeps the length; the end list says each length.
+    await pickTime('end', '12:30');
+    await pickTime('start', '12:00');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]').dataset.value === '14:30');
+    await click(page, '[data-testid=meeting-end]');
+    await page.waitForSelector('[data-testid=meeting-end-list] [data-time="13:00"]');
+    assert.match(await page.$eval('[data-testid=meeting-end-list] [data-time="13:00"]', (el) => el.innerText), /1 h/);
+    await click(page, '[data-testid=meeting-end-list] [data-time="13:00"]');
+    await pickTime('start', '10:00');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]').dataset.value === '11:00');
+    assert.deepEqual(await dealMeetings(), [], 'nothing saved yet');
 
     // A customer visit without anyone from the customer: a warning, then the second click saves.
     await click(page, '[data-testid=meeting-save]');
     await page.waitForSelector('[data-testid=meeting-no-external]');
+    assert.equal(await page.$eval('[data-testid=meeting-save]', (el) => el.innerText.trim()), 'Save anyway');
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-form]'), { timeout: 10_000 });
-    await page.waitForFunction(() => location.pathname === '/calendar', { timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
+    assert.equal(new URL(page.url()).pathname, '/calendar', 'stays on the calendar');
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Meeting created'));
     const rows = await eventually(async () => {
       const list = await dealMeetings();
       return list.length === 1 && list;
@@ -118,28 +129,87 @@ describe('meeting calendar', () => {
     meetingId = rows[0].id;
     assert.equal(rows[0].title, `Meeting with ${COMPANY}`);
     assert.equal(rows[0].status, 'planned');
-    await page.waitForSelector(`.cal-col[data-day="${DAY}"] .cal-block[data-meeting-id="${meetingId}"]`);
+    // On the calendar at once, green: a meeting with a client.
+    await page.waitForSelector(`.cal-col[data-day="${DAY}"] .cal-block[data-meeting-id="${meetingId}"][data-kind=client]`);
   });
 
-  step('shows it in the day, month and table views, keeping the period', async () => {
-    await click(page, '[data-testid=view-day]');
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('view') === 'day');
-    assert.equal(new URL(page.url()).searchParams.get('date'), DAY);
+  step('an internal meeting: the team alone, light blue, and the Type filter tells them apart', async () => {
+    await click(page, '[data-testid=cal-new]');
+    await page.waitForSelector('[data-testid=new-meeting]');
+    await click(page, '[data-testid=new-meeting-kind-internal]');
+    assert.equal(await page.$('[data-testid=meeting-company]'), null, 'no company or opportunity');
+    await setValue(page, '[data-testid=meeting-title]', 'Weekly sales sync');
+    await pickDate(DAY);
+    await pickTime('start', '10:30');
+    await click(page, '[data-testid=meeting-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
+    const internal = await eventually(async () => (await api(page, `/crm/meetings?from=${DAY}T00:00:00Z&to=${DAY}T23:59:00Z`)).meetings.find((m) => m.title === 'Weekly sales sync'));
+    assert.ok(internal, 'saved');
+    assert.equal(internal.companyId, null);
+    assert.equal(internal.dealId, null);
+    const block = `.cal-block[data-meeting-id="${internal.id}"]`;
+    await page.waitForSelector(`${block}[data-kind=internal]`);
+    // Overlapping meetings sit side by side.
+    const [a, b] = await page.$$eval([`.cal-block[data-meeting-id="${meetingId}"]`, block].join(','), (els) => els.map((el) => el.getBoundingClientRect().left));
+    assert.notEqual(a, b, 'side by side');
+    // Where, who: the location (or the kind without one) and the team on it.
+    assert.match(await page.$eval(`${block} .cal-block-sub`, (el) => el.innerText), /^Our office, Mia$/);
+
+    await pickOption(page, 'kind', 'internal');
+    await closePopover(page);
+    await page.waitForFunction((id) => !document.querySelector(`.cal-block[data-meeting-id="${id}"]`), {}, meetingId);
+    await page.waitForSelector(block);
+    await pickOption(page, 'kind', 'internal');
+    await pickOption(page, 'kind', 'client');
+    await closePopover(page);
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, block);
     await page.waitForSelector(`.cal-block[data-meeting-id="${meetingId}"]`);
-    await click(page, '[data-testid=view-month]');
-    await page.waitForSelector(`.cal-cell[data-day="${DAY}"] .cal-chip[data-meeting-id="${meetingId}"]`);
-    await click(page, '[data-testid=view-table]');
-    await page.waitForSelector(`[data-testid=meeting-table] .table-row[data-meeting-id="${meetingId}"]`);
-    const row = await page.$eval(`.table-row[data-meeting-id="${meetingId}"]`, (el) => el.innerText);
+    await pickOption(page, 'kind', 'client');
+    await closePopover(page);
+    await page.waitForSelector(block);
+    // Remove it again: the rest of the test counts this week's meetings.
+    await api(page, `/crm/meetings/${internal.id}`, { method: 'DELETE' });
+    await page.waitForFunction((sel) => !document.querySelector(sel), { timeout: 10_000 }, block);
+  });
+
+  step('the week switcher keeps the filters; This week is highlighted on the current week only', async () => {
+    await page.goto(`${BASE_URL}/calendar`, { waitUntil: 'networkidle0' });
+    assert.equal(await page.$eval('[data-testid=cal-today]', (el) => el.getAttribute('aria-pressed')), 'true');
+    await pickOption(page, 'kind', 'client');
+    await closePopover(page);
+    for (let i = 0; i < 3 && !(await page.$(`.cal-block[data-meeting-id="${meetingId}"]`)); i++) {
+      await click(page, '[data-testid=cal-next]');
+      await page.waitForFunction(() => document.querySelector('[data-testid=cal-today]').getAttribute('aria-pressed') === 'false');
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    await page.waitForSelector(`.cal-block[data-meeting-id="${meetingId}"]`);
+    assert.equal(await chipText(page, 'kind'), 'Type With a client', 'the filter stays while moving between weeks');
+    await click(page, '[data-testid=cal-today]');
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('date'));
+    await clearFilters(page);
+    // A week with no meetings: the empty grid and one line.
+    await page.goto(`${BASE_URL}/calendar?date=${isoDay(-400)}`, { waitUntil: 'networkidle0' });
+    assert.equal(await page.$eval('[data-testid=cal-empty]', (el) => el.innerText.trim()), 'No meetings this week.');
+    assert.equal(await page.$$eval('.cal-col', (els) => els.length), 5, 'Monday to Friday');
+  });
+
+  step('opens the meeting from its block, and the Table view (for links) goes back to the week', async () => {
+    await page.goto(`${BASE_URL}/calendar?date=${DAY}`, { waitUntil: 'networkidle0' });
+    await click(page, `.cal-block[data-meeting-id="${meetingId}"]`);
+    await page.waitForFunction((id) => location.pathname === `/meetings/${id}`, {}, meetingId);
+    await page.goto(`${BASE_URL}/calendar?view=table&from=${isoDay(0)}&to=${isoDay(20)}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector(`[data-testid=meeting-table] tr[data-meeting-id="${meetingId}"]`);
+    const row = await page.$eval(`tr[data-meeting-id="${meetingId}"]`, (el) => el.innerText);
     assert.match(row, /10:00/);
     assert.match(row, /Customer visit/);
+    assert.match(row, /With a client/);
     assert.match(row, /Planned/);
     assert.match(row, /Missing/);
     assert.match(row, /Not sent/);
-    // Back from the table, a calendar view opens on the table's first day.
-    await click(page, '[data-testid=view-week]');
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('view') === 'week');
-    assert.equal(new URL(page.url()).searchParams.get('date'), DAY.slice(0, 8) + '01');
+    await click(page, '[data-testid=cal-back]');
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('view'));
+    assert.equal(new URL(page.url()).searchParams.get('date'), isoDay(0));
+    await page.waitForSelector('[data-testid=time-grid]');
   });
 
   step('the opportunity timeline says the meeting was scheduled', async () => {
@@ -148,7 +218,7 @@ describe('meeting calendar', () => {
 
   step('opens the meeting page from the table; it can’t be marked held before it starts', async () => {
     await page.goto(`${BASE_URL}/calendar?view=table&from=${isoDay(0)}&to=${isoDay(20)}`, { waitUntil: 'networkidle0' });
-    await click(page, `.table-row[data-meeting-id="${meetingId}"]`);
+    await click(page, `tr[data-meeting-id="${meetingId}"] td:first-child`);
     await page.waitForFunction((id) => location.pathname === `/meetings/${id}`, {}, meetingId);
     await page.waitForSelector('[data-testid=meeting-page]');
     assert.equal(await page.$eval('[data-testid=meeting-title-input]', (el) => el.value), `Meeting with ${COMPANY}`);
@@ -219,51 +289,52 @@ describe('meeting calendar', () => {
   step("a link's filters go into the filter row, which combines with AND and is remembered", async () => {
     const from = isoDay(-30);
     const to = isoDay(30);
+    const row = `[data-testid=meeting-table] tr[data-meeting-id="${meetingId}"]`;
     await page.goto(`${BASE_URL}/calendar?view=table&from=${from}&to=${to}&deal=${deal.id}&type=visit`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector(`.table-row[data-meeting-id="${meetingId}"]`);
+    await page.waitForSelector(row);
     assert.match(await page.$eval('[data-testid=chip-deal]', (el) => el.innerText), /Acme showroom lights/);
-    // The link's type is now the Type chip (CD-366), and leaves the URL; the deal stays a URL chip.
-    assert.equal(await chipText(page, 'type'), 'Type Visit');
+    // The link's type is the Meeting type chip, after People and Type (CD-540), and leaves the URL; the deal stays a URL chip.
+    assert.equal(await chipText(page, 'type'), 'Meeting type Visit');
     await page.waitForFunction(() => !new URL(location.href).searchParams.has('type'));
-    assert.deepEqual(await chips(page), ['owner', 'type', 'status']);
-    assert.equal(await chipText(page, 'status'), 'Status Planned, Held');
+    assert.deepEqual(await chips(page), ['owner', 'kind', 'type']);
 
     // Only online meetings: ours (a visit) is gone; both types: it is back.
     await pickOption(page, 'type', 'visit');
     await pickOption(page, 'type', 'online');
-    await page.waitForFunction((id) => !document.querySelector(`.table-row[data-meeting-id="${id}"]`), {}, meetingId);
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, row);
     await pickOption(page, 'type', 'visit');
     await closePopover(page);
-    assert.equal(await chipText(page, 'type'), 'Type Visit, Online');
-    await page.waitForSelector(`.table-row[data-meeting-id="${meetingId}"]`);
+    assert.equal(await chipText(page, 'type'), 'Meeting type Visit, Online');
+    await page.waitForSelector(row);
 
     // An added Title chip on top: "contains" keeps it, "is empty" leaves it out; Remove filter.
     await addFilter(page, 'title');
     await typeText(page, 'title', 'showroom');
-    await page.waitForSelector(`.table-row[data-meeting-id="${meetingId}"]`);
+    await page.waitForSelector(row);
     await setOp(page, 'title', 'isempty');
-    await page.waitForFunction((id) => !document.querySelector(`.table-row[data-meeting-id="${id}"]`), {}, meetingId);
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, row);
     await click(page, '[data-testid="filter-pop-title"] [data-testid=filter-remove]');
-    await page.waitForSelector(`.table-row[data-meeting-id="${meetingId}"]`);
+    await page.waitForSelector(row);
 
     await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForSelector(`.table-row[data-meeting-id="${meetingId}"]`);
-    assert.equal(await chipText(page, 'type'), 'Type Visit, Online', 'remembered');
-    assert.equal(await page.$eval('[data-testid=view-table]', (el) => el.getAttribute('aria-selected')), 'true');
-    assert.equal(await page.$eval('[data-testid=cal-from]', (el) => el.value), from);
+    await page.waitForSelector(row);
+    assert.equal(await chipText(page, 'type'), 'Meeting type Visit, Online', 'remembered');
+    const d = (iso) => `${iso.slice(8)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+    assert.equal(await page.$eval('[data-testid=cal-range-open]', (el) => el.innerText.trim()), `${d(from)} – ${d(to)}`);
 
-    // Switching views keeps the filters and the period.
-    await click(page, '[data-testid=view-week]');
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('view') === 'week');
+    // Back to the week keeps the filters, on the table's first day.
+    await click(page, '[data-testid=cal-back]');
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('view'));
     const params = new URL(page.url()).searchParams;
     assert.equal(params.get('deal'), deal.id);
     assert.equal(params.get('date'), from);
-    assert.equal(await chipText(page, 'type'), 'Type Visit, Online');
+    assert.equal(await chipText(page, 'type'), 'Meeting type Visit, Online');
 
     await click(page, '[data-testid=chip-deal] button');
     await page.waitForFunction(() => !new URL(location.href).searchParams.has('deal'));
     // The URL changes first; the chip goes with the next render.
     await page.waitForFunction(() => !document.querySelector('[data-testid=chip-deal]'), { timeout: 5_000 });
+    await clearFilters(page);
   });
 
   step('"Show all" on the company opens the table filtered to it', async () => {
@@ -274,11 +345,11 @@ describe('meeting calendar', () => {
     await click(page, '[data-testid=meetings-show-all]');
     await page.waitForFunction(() => location.pathname === '/calendar');
     assert.equal(new URL(page.url()).searchParams.get('view'), 'table');
-    await page.waitForSelector(`[data-testid=meeting-table] .table-row[data-meeting-id="${meetingId}"]`);
-    // The link's company is a Company chip of the row; its other filters are the link's (every type).
-    assert.deepEqual(await chips(page), ['owner', 'type', 'status', 'company.company']);
+    await page.waitForSelector(`[data-testid=meeting-table] tr[data-meeting-id="${meetingId}"]`);
+    // The link's company is a Company chip of the row, after People and Type (any).
+    assert.deepEqual(await chips(page), ['owner', 'kind', 'company.company']);
     assert.match(await chipText(page, 'company.company'), /^Company /);
-    assert.equal(await chipText(page, 'type'), 'Type Any');
+    assert.equal(await chipText(page, 'kind'), 'Type Any');
   });
 
   // The Pipeline's cards (CD-535) have no "Not scheduled" tag; the "No next step" filter finds them.
@@ -319,24 +390,26 @@ describe('meeting calendar', () => {
     await page.waitForFunction((id) => !document.querySelector(`[data-testid=pipeline-card][href="/deals/${id}"]`), { timeout: 10_000 }, deal.id);
   });
 
-  step('a meeting needs an opportunity: a company without one gets "+ New opportunity", which is picked after creating it', async () => {
+  step('a meeting needs an opportunity: a company without one gets "New opportunity", which is picked after creating it', async () => {
     // Only an opportunity or a client takes an opportunity (CD-360): a complete company without one yet.
     const other = { id: await createReadyCompany(page, `Nodeal Works ${RUN}`) };
     const start = new Date(Math.ceil((Date.now() + 9 * 86_400_000) / 3_600_000) * 3_600_000).toISOString();
+    // A ?new=1 link (a record's "New meeting") opens the dialog prefilled.
     const openNew = async () => {
       await page.goto(`${BASE_URL}/calendar?new=1&companyId=${other.id}&type=online&start=${encodeURIComponent(start)}`, { waitUntil: 'networkidle0' });
-      await page.waitForSelector('[data-testid=new-meeting] [data-testid=meeting-form]');
+      await page.waitForSelector('[data-testid=new-meeting]');
+      await page.waitForFunction(() => !new URL(location.href).searchParams.has('new'));
     };
     await openNew();
-    assert.match(await page.$eval('[data-testid=meeting-no-deals]', (el) => el.innerText), /This company has no opportunities yet/);
+    assert.equal(await page.$eval('[data-testid=meeting-company]', (el) => el.dataset.value), other.id);
+    assert.equal(await page.$eval('[data-testid=meeting-type]', (el) => el.dataset.value), 'online');
+    assert.match(await page.$eval('[data-testid=meeting-no-deals]', (el) => el.innerText), /No opportunities yet/);
     // Saving is blocked until there is a deal.
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForSelector('[data-testid=meeting-errors]');
-    assert.match(await page.$eval('[data-testid=meeting-errors]', (el) => el.innerText), /no opportunities yet/);
-    assert.ok(await page.$('[data-testid=new-meeting] [data-testid=meeting-form]'), 'still open');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('This company has no opportunities yet'));
     assert.deepEqual((await api(page, `/crm/meetings?companyId=${other.id}`)).meetings, []);
 
-    // "+ New deal": the New deal dialog for this company, above the meeting; creating stays here and picks it.
+    // "New opportunity": the New opportunity dialog for this company, above the meeting; creating stays here and picks it.
     await click(page, '[data-testid=meeting-new-deal]');
     await page.waitForSelector('[data-testid=new-deal-create]');
     assert.equal(await page.$eval('[data-testid=new-deal-company]', (el) => el.value), other.id);
@@ -346,10 +419,10 @@ describe('meeting calendar', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-deal-create]'), { timeout: 10_000 });
     const made = await eventually(async () => (await api(page, '/crm/deals')).find((r) => r.deal.companyId === other.id)?.deal);
     assert.ok(made, 'the opportunity was created');
-    await page.waitForFunction((id) => document.querySelector('[data-testid=meeting-deal]')?.value === id, { timeout: 10_000 }, made.id);
-    assert.equal(new URL(page.url()).pathname, '/meetings/new', 'stays on the meeting');
+    await page.waitForFunction((id) => document.querySelector('[data-testid=meeting-deal]')?.dataset.value === id, { timeout: 10_000 }, made.id);
+    assert.ok(await page.$('[data-testid=new-meeting]'), 'stays on the meeting');
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-form]'), { timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
     const saved = await eventually(async () => (await api(page, `/crm/meetings?companyId=${other.id}`)).meetings[0]);
     assert.equal(saved.dealId, made.id);
     await waitForToastToClear(page).catch(() => {});
@@ -358,38 +431,55 @@ describe('meeting calendar', () => {
     const funnels = await api(page, '/crm/funnels');
     const second = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Nodeal second opportunity', funnelId: funnels[0].id, companyId: other.id }) });
     await openNew();
-    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.value), '');
+    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.dataset.value), '');
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForSelector('[data-testid=meeting-errors]');
-    assert.match(await page.$eval('[data-testid=meeting-errors]', (el) => el.innerText), /Pick the opportunity this meeting is for/);
-    await setValue(page, '[data-testid=meeting-deal]', second.id);
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('Pick the opportunity this meeting is for.'));
+    await chooseOption(page, '[data-testid=meeting-deal]', 'Nodeal second opportunity');
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-form]'), { timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
     assert.ok(await eventually(async () => (await api(page, `/crm/meetings?dealId=${second.id}`)).meetings.length === 1), 'saved on the picked opportunity');
   });
 
-  step('on a phone: Day by default, Week as a list, nothing scrolls sideways', async () => {
+  step('Escape closes an open list in the dialog, not the dialog; with something typed it asks first', async () => {
+    await page.goto(`${BASE_URL}/calendar`, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=cal-new]');
+    await page.waitForSelector('[data-testid=new-meeting]');
+    for (const open of ['[data-testid=meeting-company]', '[data-testid=meeting-start]', '[data-testid=meeting-date-open]', '[data-testid=meeting-add-people]']) {
+      await click(page, open);
+      await page.waitForSelector('.popover');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.popover'));
+      assert.ok(await page.$('[data-testid=new-meeting]'), `Escape in ${open} left the dialog open`);
+    }
+    await setValue(page, '[data-testid=meeting-title]', 'Half typed');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid=new-meeting-discard]');
+    await click(page, '[data-testid=new-meeting-discard] [data-testid=gs-confirm]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'));
+  });
+
+  step('on a phone: the week as a list of days, the dialog fits, nothing scrolls sideways', async () => {
     await page.setViewport(PHONE);
     const sideways = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
-    await page.goto(`${BASE_URL}/calendar`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=calendar][data-view=day]');
+    // The meeting was moved to a few hours ago (held, above): its week.
+    const on = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date((await api(page, `/crm/meetings/${meetingId}`)).startsAt));
+    await page.goto(`${BASE_URL}/calendar?date=${on}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=day-list]');
+    await page.waitForSelector(`[data-testid=day-list] [data-meeting-id="${meetingId}"]`);
     assert.ok((await sideways()) <= 0, `/calendar scrolls sideways by ${await sideways()}px`);
-    for (const path of [`/calendar?view=week&date=${DAY}`, `/calendar?view=month&date=${DAY}`, `/calendar?view=table&from=${isoDay(-30)}&to=${isoDay(30)}`, `/meetings/${meetingId}`, `/meetings/new?companyId=${company.id}`]) {
+    for (const path of [`/calendar?view=table&from=${isoDay(-30)}&to=${isoDay(30)}`, `/meetings/${meetingId}`]) {
       await page.goto(BASE_URL + path, { waitUntil: 'networkidle0' });
       await page.waitForSelector('.crm-topbar');
       assert.ok((await sideways()) <= 0, `${path} scrolls sideways by ${await sideways()}px`);
     }
-    // On a phone "+ New meeting" opens the New meeting page (there is no popover on phones).
-    await page.goto(`${BASE_URL}/calendar?view=day&date=${DAY}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=calendar][data-view=day]');
-    await click(page, '[data-testid=cal-new]');
-    await page.waitForSelector('[data-testid=new-meeting] [data-testid=meeting-form]');
-    assert.equal(await page.$('[data-testid=quick-create]'), null);
-    assert.ok((await sideways()) <= 0, `the New meeting page scrolls sideways by ${await sideways()}px`);
-    await click(page, '[data-testid=meeting-close]');
-    await page.waitForFunction(() => location.pathname === '/calendar');
-    await page.goto(`${BASE_URL}/calendar?view=week&date=${isoDay(3)}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=day-list]');
+    // An old /meetings/new link opens the dialog over the calendar.
+    await page.goto(`${BASE_URL}/meetings/new?companyId=${company.id}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=new-meeting]');
+    assert.equal(new URL(page.url()).pathname, '/calendar');
+    assert.equal(await page.$eval('[data-testid=meeting-company]', (el) => el.dataset.value), company.id);
+    assert.ok((await sideways()) <= 0, `the New meeting dialog scrolls sideways by ${await sideways()}px`);
+    await click(page, '[data-testid=new-meeting] [data-testid=gs-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'));
   });
 
   it('throws no uncaught errors in the page', () => {
