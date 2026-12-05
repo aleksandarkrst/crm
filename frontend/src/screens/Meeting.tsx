@@ -21,7 +21,7 @@ import { SendHistory } from './meeting/SendHistory';
  * One meeting (CD-130; glass in CD-541, boards C-Meeting and C-Meeting-Sent): the breadcrumb, the
  * title with its Held or Planned tag, a meta line (when, where, the company and the opportunity as
  * links) and the status actions; tabs Details, Internal minutes, External minutes, Send history and
- * History; on the right of every tab the participants and the reminders. A tab once opened stays
+ * History (an internal meeting has no External minutes or Send history); on the right of every tab the participants and the reminders. A tab once opened stays
  * mounted (hidden), so switching never loses what was typed. A cancelled meeting is read-only
  * until restored.
  */
@@ -54,7 +54,9 @@ function MeetingPage({ m }: { m: ApiMeeting }) {
   const tz = s.workspace.timezone;
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
-  const tab: MeetingTab = MEETING_TABS.some((t) => t.key === asked) ? (asked as MeetingTab) : 'details';
+  // An internal meeting (no company, CD-540) has no client to send minutes to: no External minutes or Send history.
+  const tabs = m.companyId ? MEETING_TABS : MEETING_TABS.filter((t) => t.key !== 'external' && t.key !== 'sends');
+  const tab: MeetingTab = tabs.some((t) => t.key === asked) ? (asked as MeetingTab) : 'details';
   // Tabs opened once stay mounted, hidden: switching never drops an edit not saved yet.
   const [seen, setSeen] = useState<Set<MeetingTab>>(() => new Set([tab]));
   const openTab = (next: MeetingTab) => {
@@ -167,7 +169,7 @@ function MeetingPage({ m }: { m: ApiMeeting }) {
         </p>
       )}
 
-      <RecordTabs label="Meeting" tabs={MEETING_TABS} tab={tab} counts={counts} onTab={openTab} />
+      <RecordTabs label="Meeting" tabs={tabs} tab={tab} counts={counts} onTab={openTab} />
 
       <div className="mp-grid">
         <div className="cp-dcol mp-main">
@@ -181,12 +183,12 @@ function MeetingPage({ m }: { m: ApiMeeting }) {
               <InternalMinutes meeting={m} />
             </div>
           )}
-          {seen.has('external') && (
+          {m.companyId && seen.has('external') && (
             <div role="tabpanel" hidden={tab !== 'external'} data-testid="panel-external">
               <ExternalMinutes meeting={m} onSent={() => openTab('sends')} />
             </div>
           )}
-          {seen.has('sends') && (
+          {m.companyId && seen.has('sends') && (
             <div role="tabpanel" hidden={tab !== 'sends'} data-testid="panel-sends">
               <SendHistory meeting={m} />
             </div>

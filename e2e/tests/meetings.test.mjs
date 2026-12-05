@@ -158,6 +158,19 @@ describe('meeting calendar', () => {
     // Where, who: the location (or the kind without one) and the team on it.
     assert.match(await page.$eval(`${block} .cal-block-sub`, (el) => el.innerText), /^Our office, Mia$/);
 
+    // Its page has no External minutes or Send history (CD-541): there is no client to send them to, and the API would refuse.
+    // A second tab of the same person, so the calendar and its filters stay as they are.
+    const other = await page.browserContext().newPage();
+    try {
+      await other.goto(`${BASE_URL}/meetings/${internal.id}?tab=external`, { waitUntil: 'networkidle0' });
+      await other.waitForSelector('[data-testid=tab-details][aria-selected=true]', { timeout: 10_000 });
+      assert.deepEqual(await other.$$eval('[role=tab]', (els) => els.map((el) => el.dataset.testid)), ['tab-details', 'tab-internal', 'tab-history']);
+      assert.equal(await other.$('[data-testid=panel-external]'), null, 'no External minutes');
+      assert.equal(await other.$('[data-testid=external-minutes]'), null, 'no External minutes card');
+    } finally {
+      await other.close();
+    }
+
     await pickOption(page, 'kind', 'internal');
     await closePopover(page);
     await page.waitForFunction((id) => !document.querySelector(`.cal-block[data-meeting-id="${id}"]`), {}, meetingId);
