@@ -128,20 +128,23 @@ export class DigestService {
       const meetingsToday = await tx
         .select(meetingRow)
         .from(meetings)
-        .innerJoin(companies, eq(companies.id, meetings.companyId))
+        // Internal meetings (CD-540) have no company: a left join keeps them, company null.
+        .leftJoin(companies, eq(companies.id, meetings.companyId))
         .where(and(takesPart, inArray(meetings.status, ['planned', 'held']), sql`(${meetings.startsAt} at time zone ${timeZone}::text)::date = ${today}::date`))
         .orderBy(asc(meetings.startsAt));
       const notClosed = await tx
         .select(meetingRow)
         .from(meetings)
-        .innerJoin(companies, eq(companies.id, meetings.companyId))
+        // Internal meetings (CD-540) have no company: a left join keeps them, company null.
+        .leftJoin(companies, eq(companies.id, meetings.companyId))
         .where(and(eq(meetings.organizerUserId, userId), eq(meetings.status, 'planned'), lt(meetings.endsAt, new Date(now.getTime() - NOT_CLOSED_AFTER_MS))))
         .orderBy(asc(meetings.startsAt))
         .limit(100);
       const minutesMissing = await tx
         .select(meetingRow)
         .from(meetings)
-        .innerJoin(companies, eq(companies.id, meetings.companyId))
+        // Internal meetings (CD-540) have no company: a left join keeps them, company null.
+        .leftJoin(companies, eq(companies.id, meetings.companyId))
         .where(
           and(
             eq(meetings.organizerUserId, userId),

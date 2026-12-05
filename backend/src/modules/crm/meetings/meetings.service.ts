@@ -43,6 +43,10 @@ const people = z
   .max(100)
   .transform((ids) => [...new Set(ids)]);
 
+const PICK_DEAL = 'Pick an opportunity';
+const INTERNAL_HAS_NO_DEAL = 'An internal meeting has no opportunity. Pick a company for a meeting with a client.';
+const INTERNAL_NO_CONTACTS = 'An internal meeting is for your team only. Make it a meeting with a client to invite contacts.';
+
 const meetingFields = {
   title: z.string().trim().min(1).max(200),
   type: z.enum(MEETING_TYPES),
@@ -50,9 +54,10 @@ const meetingFields = {
   endsAt: instant,
   location: optionalText(300),
   agenda: optionalText(5000),
-  companyId: z.uuid(),
-  /** Required (CD-213, spec 4.2): a deal of the meeting's company. A change can't clear it. */
-  dealId: z.uuid({ error: (issue) => (issue.input == null ? 'Pick an opportunity' : undefined) }),
+  /** Null for an internal meeting (CD-540): the team alone, without a company, opportunity or contacts. */
+  companyId: z.uuid().nullable(),
+  /** Required with a company (CD-213, spec 4.2): a deal of the meeting's company; null when internal. */
+  dealId: z.uuid({ error: (issue) => (issue.input === undefined ? PICK_DEAL : undefined) }).nullable(),
   /** Defaults to the caller on create. Must be a member; always an internal participant. */
   organizerUserId: z.uuid().optional(),
   /** Members besides the organizer. On update the set is replaced (the organizer is always kept). */
@@ -80,7 +85,10 @@ const SENDING_KEEPS = 'Minutes for this meeting are still being sent. Try again 
 
 export const CreateMeeting = z
   .object(meetingFields)
-  .refine((m) => new Date(m.endsAt).getTime() > new Date(m.startsAt).getTime(), { message: END_AFTER_START, path: ['endsAt'] });
+  .refine((m) => new Date(m.endsAt).getTime() > new Date(m.startsAt).getTime(), { message: END_AFTER_START, path: ['endsAt'] })
+  .refine((m) => !m.companyId || !!m.dealId, { message: PICK_DEAL, path: ['dealId'] })
+  .refine((m) => !!m.companyId || !m.dealId, { message: INTERNAL_HAS_NO_DEAL, path: ['dealId'] })
+  .refine((m) => !!m.companyId || !m.externalContactIds?.length, { message: INTERNAL_NO_CONTACTS, path: ['externalContactIds'] });
 export const UpdateMeeting = nonEmptyPatch(z.object(meetingFields).partial());
 export const CancelMeeting = z
   .object({ reason: optionalText(1000) })
@@ -147,8 +155,9 @@ export interface ApiMeeting {
   endsAt: Date;
   location: string | null;
   agenda: string | null;
-  companyId: string;
-  companyName: string;
+  /** Null for an internal meeting (CD-540). */
+  companyId: string | null;
+  companyName: string | null;
   dealId: string | null;
   dealTitle: string | null;
   dealOwnerUserId: string | null;
@@ -178,7 +187,7 @@ export interface ApiMeeting {
 type MeetingRow = typeof meetings.$inferSelect;
 interface ListedRow {
   meeting: MeetingRow;
-  companyName: string;
+  companyName: string | null;
   dealTitle: string | null;
   dealOwnerUserId: string | null;
   organizerName: string | null;
@@ -262,7 +271,7 @@ export class MeetingsService {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
         const organizerUserId = input.organizerUserId ?? ctx.userId;
-        await this.assertCompanyAndDeal(tx, input.companyId, input.dealId);
+        if (input.companyId && input.dealId) await this.assertCompanyAndDeal(tx, input.companyId, input.dealId);
         const internal = [...new Set([organizerUserId, ...(input.internalUserIds ?? [])])];
         const found = await this.people(tx, ctx, internal, input.externalContactIds ?? []);
         if (!found.members.has(organizerUserId)) throw new BadRequestException('The organizer must be a member of this workspace');
@@ -287,7 +296,7 @@ export class MeetingsService {
         const meeting = row!;
         const { addedUserIds } = await this.syncParticipants(tx, ctx, meeting, organizerUserId, found, internal, input.externalContactIds ?? []);
         await this.invite(tx, ctx, meeting.id, 'added', addedUserIds);
-        await this.activities.record(tx, ctx, input.dealId, { channel: 'MT', title: `Meeting scheduled · ${meeting.title}`, detail: await this.when(tx, ctx, meeting) });
+        if (input.dealId) await this.activities.record(tx, ctx, input.dealId, { channel: 'MT', title: `Meeting scheduled · ${meeting.title}`, detail: await this.when(tx, ctx, meeting) });
         await this.audit.record(tx, ctx, { action: 'meeting.created', entityType: 'meeting', entityId: meeting.id });
         return this.load(tx, ctx, meeting.id);
       })
@@ -308,12 +317,18 @@ export class MeetingsService {
         const startsAt = input.startsAt !== undefined ? new Date(input.startsAt) : current.startsAt;
         const endsAt = input.endsAt !== undefined ? new Date(input.endsAt) : current.endsAt;
         if (endsAt.getTime() <= startsAt.getTime()) throw new BadRequestException(END_AFTER_START);
-        const companyId = input.companyId ?? current.companyId;
-        const dealId = input.dealId ?? current.dealId;
-        // A meeting saved without a deal before CD-213 needs one with its next change.
-        if (!dealId) throw new BadRequestException('Pick an opportunity');
-        // Another company takes another deal: the current one belongs to the old company (400).
-        if (input.companyId !== undefined || input.dealId !== undefined) await this.assertCompanyAndDeal(tx, companyId, dealId);
+        const companyId = input.companyId !== undefined ? input.companyId : current.companyId;
+        // Made internal: the opportunity goes with the company (CD-540).
+        const dealId = input.dealId !== undefined ? input.dealId : input.companyId === null ? null : current.dealId;
+        if (companyId) {
+          // A meeting saved without a deal before CD-213 needs one with its next change.
+          if (!dealId) throw new BadRequestException(PICK_DEAL);
+          // Another company takes another deal: the current one belongs to the old company (400).
+          if (input.companyId !== undefined || input.dealId !== undefined) await this.assertCompanyAndDeal(tx, companyId, dealId);
+        } else {
+          if (dealId) throw new BadRequestException(INTERNAL_HAS_NO_DEAL);
+          if (input.externalContactIds?.length) throw new BadRequestException(INTERNAL_NO_CONTACTS);
+        }
         // Picking another organizer (e.g. after "Organizer left") is for owners and admins (spec 5.3).
         if (input.organizerUserId !== undefined && input.organizerUserId !== current.organizerUserId && ctx.role !== 'owner' && ctx.role !== 'admin') {
           throw new ForbiddenException('Only admins and owners can change the organizer');
@@ -325,8 +340,12 @@ export class MeetingsService {
         if (input.organizerUserId && !found.members.has(input.organizerUserId)) throw new BadRequestException('The organizer must be a member of this workspace');
         this.assertAllFound(found, newMembers, input.externalContactIds ?? []);
 
-        const { internalUserIds, externalContactIds, ...fields } = input;
+        const { internalUserIds, ...fields } = input;
+        // An internal meeting has no contacts: making one internal takes them off.
+        const externalContactIds = companyId ? input.externalContactIds : current.companyId ? [] : input.externalContactIds;
+        delete fields.externalContactIds;
         const patch: PgUpdateSetSource<typeof meetings> = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+        if (input.companyId === null) patch.dealId = null;
         if (input.startsAt !== undefined) patch.startsAt = startsAt;
         if (input.endsAt !== undefined) patch.endsAt = endsAt;
         // A planned meeting moved to another time or place: its participants' calendars get the new version.
@@ -356,7 +375,7 @@ export class MeetingsService {
   /** Planned → held, not before the start. On the deal: "Meeting held" at the start time, and last contact. */
   markHeld(ctx: TenantContext, id: string): Promise<ApiMeeting> {
     return this.changeStatus(ctx, id, 'held', { status: 'held', heldAt: new Date() }, async (tx, m) => {
-      if (!m.dealId) return; // never after CD-213: the check constraint refuses to change a meeting without a deal
+      if (!m.dealId) return; // an internal meeting (CD-540), or one saved without a deal before CD-213
       const entry = { channel: 'MT' as const, title: `Meeting held · ${m.title}`, detail: await this.when(tx, ctx, m), occurredAt: m.startsAt };
       await this.activities.record(tx, ctx, m.dealId, entry, { countsAsContact: true });
     });
@@ -610,7 +629,7 @@ export class MeetingsService {
         sendsUpdatedAt,
       })
       .from(meetings)
-      .innerJoin(companies, eq(companies.id, meetings.companyId))
+      .leftJoin(companies, eq(companies.id, meetings.companyId))
       .leftJoin(deals, eq(deals.id, meetings.dealId));
   }
 

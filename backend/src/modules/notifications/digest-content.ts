@@ -41,7 +41,8 @@ export interface DigestMeetingRow {
   title: string;
   startsAt: string;
   endsAt: string;
-  company: string;
+  /** Null for an internal meeting (CD-540). */
+  company: string | null;
   status: 'planned' | 'held' | 'cancelled';
 }
 
@@ -152,6 +153,8 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 const dayLabel = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const shortDay = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const onDeal = (dealTitle: string, company: string | null) => (company ? `${dealTitle} · ${company}` : dealTitle);
+/** A meeting's title and company; an internal meeting (CD-540) has none. */
+const onCompany = (title: string, company: string | null) => (company ? `${title} · ${company}` : title);
 
 export interface DigestEmailInput {
   to: string;
@@ -190,18 +193,18 @@ export function digestEmail({ to, memberName, workspaceName, appUrl, digest }: D
         const start = clock(m.startsAt);
         const end = clock(m.endsAt);
         const time = end.date === start.date ? `${start.time}–${end.time}` : `from ${start.time}`;
-        return { text: `${time} ${m.title} · ${m.company}${m.status === 'held' ? ' (held)' : ''}`, href: meetingUrl(m.id) };
+        return { text: `${time} ${onCompany(m.title, m.company)}${m.status === 'held' ? ' (held)' : ''}`, href: meetingUrl(m.id) };
       }),
     },
     { title: 'Overdue tasks', lines: digest.overdue.map((t) => ({ text: `${t.title} (was due ${shortDay(t.dueDate)}) · ${onDeal(t.dealTitle, t.company)}`, href: dealUrl(t.dealId) })) },
     { title: 'Due today', lines: digest.dueToday.map((t) => ({ text: `${t.title} · ${onDeal(t.dealTitle, t.company)}`, href: dealUrl(t.dealId) })) },
     {
       title: 'Not closed meetings',
-      lines: digest.notClosed.map((m) => ({ text: `${m.title} · ${m.company} (${shortDay(clock(m.startsAt).date)})`, href: meetingUrl(m.id) })),
+      lines: digest.notClosed.map((m) => ({ text: `${onCompany(m.title, m.company)} (${shortDay(clock(m.startsAt).date)})`, href: meetingUrl(m.id) })),
     },
     {
       title: 'Minutes missing',
-      lines: digest.minutesMissing.map((m) => ({ text: `${m.title} · ${m.company} (held ${shortDay(clock(m.startsAt).date)})`, href: meetingUrl(m.id) })),
+      lines: digest.minutesMissing.map((m) => ({ text: `${onCompany(m.title, m.company)} (held ${shortDay(clock(m.startsAt).date)})`, href: meetingUrl(m.id) })),
     },
     { title: 'Opportunities with no next step', lines: digest.noNextStep.map((d) => ({ text: `${onDeal(d.title, d.company)} · ${d.stage}`, href: dealUrl(d.id) })) },
     {

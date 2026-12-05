@@ -143,5 +143,15 @@ const fullYear = (y: number) => (y < 100 ? 2000 + y : y);
 /** A date typed out in full (ISO): the field takes it while typing. */
 export const isWholeDate = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text.trim()) && isIsoDate(text.trim());
 
+/**
+ * The end of a meeting typed as a time (CD-541): that time on the start's day, or on the next day
+ * when it isn't after the start (as the end list says "next day").
+ */
+export function endAt(start: number, time: string, tz: string): number {
+  const day = instantToZoned(start, tz).date;
+  const same = zonedToInstant(day, time, tz);
+  return same > start ? same : zonedToInstant(addDays(day, 1), time, tz);
+}
+
 /** The moment of a date and time, NaN when either is missing. */
 export const momentOf = (date: string, time: string, tz: string): number => (date && time ? zonedToInstant(date, time, tz) : NaN);

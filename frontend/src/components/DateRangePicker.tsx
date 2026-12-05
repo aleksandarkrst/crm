@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { Popover } from './Popover';
 import { useEscape } from '../screens/settings/parts';
+import { Popover } from './Popover';
 import { addDays } from '../store/time';
 
 export interface DateRange {

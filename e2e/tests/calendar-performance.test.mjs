@@ -1,9 +1,10 @@
-// Calendar performance (spec 10.4, CD-211): a month with 500 meetings. They are seeded through the
-// API in parallel batches; then the month is opened from the month before (the "›" arrow, inside the
-// app) and the time from the click until the grid shows every meeting (three a day and "+N more")
-// is measured in the page with performance.now(). The spec's target is under 1 s on a normal
-// connection; CI shares a small machine between the database, the API, the UI and the browser, so
-// the budget here is 3 s (BUDGET_MS) — a regression guard, not the product target.
+// Calendar performance (spec 10.4, CD-211; the week of CD-540): a month with 500 meetings, seeded
+// through the API in parallel batches. A busy week of it (about 125 meetings, every day, side by
+// side) is opened from the week before (the "next week" arrow, inside the app) and the time from the
+// click until the grid shows every meeting of that week is measured in the page with
+// performance.now(). The spec's target is under 1 s on a normal connection; CI shares a small
+// machine between the database, the API, the UI and the browser, so the budget here is 3 s
+// (BUDGET_MS) — a regression guard, not the product target.
 // The Table view of the same month pages through them: 500 at a time, then "Load more".
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
@@ -27,7 +28,6 @@ describe('calendar performance', () => {
   let dealId; // a meeting needs a deal (CD-213)
   // Far enough ahead that nothing else is there; 28 days fit every month.
   const MONTH = monthStart(14);
-  const BEFORE = monthStart(13);
   /** Meeting `i`: one hour on day 1–28, between 07:00 and 14:00 UTC (the same day in Belgrade). */
   const meeting = (i, prefix = 'Load') => {
     const start = `${MONTH.slice(0, 8)}${String((i % 28) + 1).padStart(2, '0')}T${String(7 + (i % 8)).padStart(2, '0')}:00:00.000Z`;
@@ -61,44 +61,44 @@ describe('calendar performance', () => {
     assert.equal(more, false);
   });
 
-  step(`the month view shows them all within ${BUDGET_MS} ms`, async () => {
-    await page.goto(`${BASE_URL}/calendar?view=month&date=${BEFORE}`, { waitUntil: 'networkidle0' });
-    // The grid of the month before also shows the first days of this month, so it is not empty: wait for it to finish loading.
-    await page.waitForFunction(() => /^\d+ meetings?/.test(document.querySelector('.cal-meta')?.textContent ?? ''), { timeout: 15_000 });
+  step(`a busy week shows all its meetings within ${BUDGET_MS} ms`, async () => {
+    // The week of the month's 8th: all seven days fall on days 1 to 28, so every day has meetings.
+    const day8 = `${MONTH.slice(0, 8)}08`;
+    const monday = new Date(Date.parse(`${day8}T12:00:00Z`) - ((new Date(`${day8}T12:00:00Z`).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+    const week = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${monday}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10));
+    const expected = Array.from({ length: COUNT }, (_, i) => meeting(i)).filter((m) => week.includes(m.startsAt.slice(0, 10))).length;
+    const before = new Date(Date.parse(`${monday}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+    await page.goto(`${BASE_URL}/calendar?date=${before}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=time-grid]');
 
     await page.evaluate(() => {
       window.__perfStart = performance.now();
       document.querySelector('[data-testid=cal-next]').click();
     });
     await page.waitForFunction(
-      (count) => {
-        if (document.querySelector('.cal-meta')?.textContent !== `${count} meetings`) return false;
-        const grid = document.querySelector('[data-testid=month-grid]');
-        if (!grid || !grid.querySelector('.cal-more')) return false;
+      (count, first) => {
+        if (!document.querySelector(`.cal-col[data-day="${first}"]`)) return false;
+        if (document.querySelectorAll('[data-testid=time-grid] .cal-block[data-meeting-id]').length !== count) return false;
         window.__perfEnd ??= performance.now();
         return true;
       },
       { timeout: 30_000, polling: 'raf' },
-      COUNT,
+      expected,
+      monday,
     );
     const elapsed = await page.evaluate(() => window.__perfEnd - window.__perfStart);
-    console.log(`month view with ${COUNT} meetings: data loaded and grid rendered in ${Math.round(elapsed)} ms (budget ${BUDGET_MS} ms)`);
-
-    // Every meeting is on the grid: three chips a day, the rest in "+N more".
-    const shown = await page.$$eval('[data-testid=month-grid] .cal-cell:not(.other) [data-meeting-id]', (els) => els.length);
-    const hidden = await page.$$eval('[data-testid=month-grid] .cal-more', (els) => els.reduce((n, el) => n + Number(el.textContent.match(/\+(\d+)/)?.[1] ?? 0), 0));
-    assert.equal(shown, 28 * 3);
-    assert.equal(shown + hidden, COUNT);
-    assert.ok(elapsed < BUDGET_MS, `the month rendered in ${Math.round(elapsed)} ms, over the ${BUDGET_MS} ms budget`);
+    console.log(`week with ${expected} meetings: data loaded and grid rendered in ${Math.round(elapsed)} ms (budget ${BUDGET_MS} ms)`);
+    assert.equal(await page.$$eval('.cal-col', (els) => els.length), 7, 'meetings on Saturday and Sunday bring those days in');
+    assert.ok(elapsed < BUDGET_MS, `the week rendered in ${Math.round(elapsed)} ms, over the ${BUDGET_MS} ms budget`);
   });
 
   step('the table pages through a long list with "Load more"', async () => {
     await seed(COUNT, COUNT + 20, 'Extra');
     const to = `${MONTH.slice(0, 8)}28`;
     await page.goto(`${BASE_URL}/calendar?view=table&from=${MONTH}&to=${to}&company=${companyId}`, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid=meeting-table] .table-row').length === 500, { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=meeting-table] tbody tr').length === 500, { timeout: 15_000 });
     await click(page, '[data-testid=meeting-table-more]');
-    await page.waitForFunction((n) => document.querySelectorAll('[data-testid=meeting-table] .table-row').length === n, { timeout: 15_000 }, COUNT + 20);
+    await page.waitForFunction((n) => document.querySelectorAll('[data-testid=meeting-table] tbody tr').length === n, { timeout: 15_000 }, COUNT + 20);
     assert.equal(await page.$('[data-testid=meeting-table-more]'), null, 'nothing more to load');
   });
 });

@@ -1,18 +1,22 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { meetingTag } from '../../components/GlassRecord';
 import type { ApiMeeting } from '../../lib/api';
-import { memberName } from '../../store/selectors';
+import { paths } from '../../lib/paths';
+import { TYPE_LABEL } from '../../store/meetings';
+import { EMPTY, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { dateLabel, instantToZoned } from '../../store/time';
-import { StatusBadge, TypeTag } from './parts';
+import { KIND_LABEL, meetingKind } from './parts';
 
-const COLS = '150px minmax(160px, 1.6fr) minmax(120px, 1.1fr) minmax(110px, 1fr) 140px 100px 100px 100px';
 const MINUTES = { missing: 'Missing', recorded: 'Recorded' } as const;
 const DELIVERY = { not_sent: 'Not sent', queued: 'Queued', sent: 'Sent', failed: 'Failed' } as const;
 
 /**
- * The Table view (CD-130): one row per meeting in the date range, past and upcoming, sorted by
- * start (the header toggles the order). Rows open the meeting's page. A long range loads a page
- * at a time: "Load more" adds the next (CD-211).
+ * The Table view (CD-130, glass in CD-540): one row per meeting in the date range, past and
+ * upcoming, sorted by start (the header toggles the order). A row opens the meeting's page. A long
+ * range loads a page at a time: "Load more" adds the next (CD-211). Links open it: a record's
+ * "Show all", a report's or a visit plan's numbers.
  */
 export function MeetingTable({ meetings, sort, onSort, onOpen, more, onMore }: { meetings: ApiMeeting[]; sort: 'asc' | 'desc'; onSort: () => void; onOpen: (id: string) => void; more: boolean; onMore: () => Promise<void> }) {
   const { s } = useStore();
@@ -24,45 +28,61 @@ export function MeetingTable({ meetings, sort, onSort, onOpen, more, onMore }: {
   };
   const tz = s.workspace.timezone;
   return (
-    <div className="card meeting-table" data-testid="meeting-table">
-      <div className="table-head" style={{ gridTemplateColumns: COLS }}>
-        <button type="button" className="sort-btn" data-testid="sort-start" onClick={onSort} style={{ color: 'var(--ink)' }}>
-          <span>Start</span>
-          <span style={{ fontSize: 10 }}>{sort === 'asc' ? '↑' : '↓'}</span>
-        </button>
-        {['Title', 'Company', 'Organizer', 'Type', 'Status', 'Internal minutes', 'External minutes'].map((h) => (
-          <span key={h} className="th">
-            {h}
-          </span>
-        ))}
-      </div>
-      {meetings.map((m) => {
-        const a = instantToZoned(m.startsAt, tz);
-        return (
-          <div key={m.id} className="table-row clickable" data-meeting-id={m.id} style={{ gridTemplateColumns: COLS }} onClick={() => onOpen(m.id)} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen(m.id)}>
-            <span style={{ whiteSpace: 'nowrap' }}>
-              {dateLabel(a.date, { year: true })} · {a.time}
-            </span>
-            <span style={{ fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', textDecoration: m.status === 'cancelled' ? 'line-through' : undefined }}>{m.title}</span>
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.companyName}</span>
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.organizerUserId ? memberName(s, m.organizerUserId, m.organizerName) : 'Organizer left'}</span>
-            <TypeTag type={m.type} />
-            <span>
-              <StatusBadge m={m} />
-            </span>
-            <span className={m.status === 'held' && m.internalMinutes === 'missing' ? 'mt-missing' : undefined}>{MINUTES[m.internalMinutes]}</span>
-            <span className={m.externalDelivery === 'failed' ? 'mt-missing' : undefined}>{DELIVERY[m.externalDelivery]}</span>
-          </div>
-        );
-      })}
-      {meetings.length === 0 && <div className="empty-state">No meetings in this period with these filters.</div>}
+    <section className="gs-glass cl-card cal-table" data-testid="meeting-table">
+      {meetings.length === 0 ? (
+        <p className="cl-empty">No meetings in this period.</p>
+      ) : (
+        <div className="cl-scroll">
+          <table className="cl-table">
+            <thead>
+              <tr>
+                <th aria-sort={sort === 'asc' ? 'ascending' : 'descending'}>
+                  <button type="button" className="cl-sort on" data-testid="sort-start" onClick={onSort}>
+                    Start <span aria-hidden="true">{sort === 'asc' ? '↑' : '↓'}</span>
+                  </button>
+                </th>
+                {['Meeting', 'Company', 'Organizer', 'Meeting type', 'Status', 'Internal minutes', 'External minutes'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {meetings.map((m) => {
+                const a = instantToZoned(m.startsAt, tz);
+                const tag = meetingTag(m.status);
+                return (
+                  <tr key={m.id} className="cl-row" data-meeting-id={m.id} onClick={() => onOpen(m.id)}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {dateLabel(a.date, { year: true })}, {a.time}
+                    </td>
+                    <td>
+                      <Link to={paths.meeting(m.id)} className="cl-co" onClick={(e) => e.stopPropagation()}>
+                        <span className={'cl-text' + (m.status === 'cancelled' ? ' mt-cancelled' : '')}>
+                          <b>{m.title}</b>
+                          <span className="cl-sub">{KIND_LABEL[meetingKind(m)]}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td>{m.companyName ?? EMPTY}</td>
+                    <td>{m.organizerUserId ? memberName(s, m.organizerUserId, m.organizerName) : 'Organizer left'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{TYPE_LABEL[m.type]}</td>
+                    <td>{m.notClosed ? <span className="gs-badge amber">Not closed</span> : <span className={'gs-badge ' + tag.tone}>{tag.label}</span>}</td>
+                    <td className={m.status === 'held' && m.internalMinutes === 'missing' ? 'cl-note' : undefined}>{MINUTES[m.internalMinutes]}</td>
+                    <td className={m.externalDelivery === 'failed' ? 'cl-note' : undefined}>{m.companyId ? DELIVERY[m.externalDelivery] : EMPTY}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {more && (
-        <div className="empty-state">
-          <button type="button" className="btn btn-secondary" data-testid="meeting-table-more" disabled={busy} onClick={() => void loadMore()}>
+        <div className="cal-more">
+          <button type="button" className="gs-btn" data-testid="meeting-table-more" disabled={busy} onClick={() => void loadMore()}>
             {busy ? 'Loading' : 'Load more'}
           </button>
         </div>
       )}
-    </div>
+    </section>
   );
 }

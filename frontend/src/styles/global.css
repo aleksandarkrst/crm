@@ -498,88 +498,101 @@ html.modal-open { overflow: hidden; }
 .mt-not-closed { white-space: nowrap; font-size: 9.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--warn); background: var(--warn-soft); border-radius: 4px; padding: 1px 4px; margin-right: 4px; }
 .mt-missing { color: var(--warn); font-weight: 500; }
 
-/* Calendar: toolbar and filters */
-.cal { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.cal-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.cal-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
-.cal-arrow { padding: 7px 11px; font-size: 16px; line-height: 1; }
-.cal-range { display: inline-flex; align-items: center; gap: 6px; }
-.cal-title { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.03em; font-size: 18px; margin: 0 0 0 6px; white-space: nowrap; }
-.cal-views { display: inline-flex; background: var(--segment); border-radius: 8px; padding: 3px; gap: 2px; }
-.cal-views button { border: 0; background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 500; padding: 7px 12px; border-radius: 6px; cursor: pointer; }
-.cal-views button.on { background: var(--white); color: var(--ink); box-shadow: var(--shadow-tile); }
-.cal-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cal-select { border: 1px solid var(--border); background: var(--white); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--ink); max-width: 220px; }
-.cal-pills { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.cal-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--white); color: var(--text-2); border-radius: 999px; padding: 6px 11px; font-size: 12.5px; cursor: pointer; }
-.cal-pill.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 500; }
-.cal-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
-.cal-chip-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 5px 6px 5px 11px; max-width: 260px; }
-.cal-chip-filter button { border: 0; background: transparent; color: inherit; cursor: pointer; display: flex; padding: 2px; border-radius: 50%; }
-.cal-chip-filter button:hover { background: var(--brand-soft-2); }
-.cal-meta { margin-left: auto; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+/* ---------------------------------------------------------------- Meetings (CD-540, board C-Meetings)
+   One toolbar row: the week switcher, the filters, the legend and New meeting on the far right. */
+.cal { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cal-bar { flex-wrap: wrap !important; align-items: center !important; }
+.cal-bar .fr-row { flex: 0 1 auto !important; }
+.cal-nav { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; flex: none; }
+.gs-iconb { width: 40px; height: 40px; flex: none; border: 0; border-radius: 999px; padding: 0; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); color: var(--gs-ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s ease; }
+.gs-iconb:hover { background: var(--white); }
+.cal-nav > .gs-btn { height: 40px; padding: 0 16px; background: var(--gs-glass); }
+.cal-nav > .gs-btn.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-green); }
+.cal-nav .drp { min-width: 230px; }
+.cal-range { font-size: 13px; color: var(--gs-text-2); white-space: nowrap; margin-left: 2px; }
+.cal-legend { display: inline-flex; align-items: center; gap: 14px; margin-left: 8px; font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
+.cal-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-legend i, .fr-dot.mk-client, .fr-dot.mk-internal { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+/* The kinds as on the calendar (the filter popover carries the glass tokens too). */
+.mk-client { background: var(--gs-green); }
+.mk-internal { background: var(--gs-blue-bg); box-shadow: inset 0 0 0 1.5px var(--gs-blue); }
+.cal-new { margin-left: auto; height: 40px; padding: 0 18px; }
+.cal-meta { margin: -6px 0 0; font-size: 12.5px; color: var(--gs-text-2); }
+.gs-chip-filter { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 14px; border-radius: 999px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); font-size: 13px; color: var(--gs-ink); max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-chip-filter button { flex: none; width: 22px; height: 22px; border: 0; border-radius: 999px; background: transparent; color: var(--gs-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.gs-chip-filter button:hover { background: var(--gs-chip); color: var(--gs-ink); }
+.gs-chip-toggle { height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; font-weight: 600; color: var(--gs-ink); cursor: pointer; white-space: nowrap; }
+.gs-chip-toggle:hover { background: var(--white); }
+.gs-chip-toggle.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-green); }
 
-/* Day and week: the time grid (48px an hour; 07:00–20:00 in view, the rest by scrolling) */
-.cal-grid { overflow: hidden; }
-.cal-grid-head { display: grid; border-bottom: 1px solid var(--border); background: var(--panel); }
-.cal-day-head { border: 0; border-left: 1px solid var(--divider); background: transparent; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 9px 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-day-head:disabled { cursor: default; }
-.cal-day-head.today { color: var(--brand); }
-.cal-grid-scroll { overflow-y: auto; max-height: calc(13 * 48px + 2px); }
-.cal-grid-body { display: grid; position: relative; background-image: repeating-linear-gradient(to bottom, var(--divider) 0, var(--divider) 1px, transparent 1px, transparent 48px); }
+/* The week: a glass card, a 56 px time column and a column per day, one faint line an hour (60 px). */
+.cal-grid { overflow: hidden; border-radius: 22px; }
+.cal-grid-head { display: grid; border-bottom: 1px solid var(--gs-divider); }
+.cal-day-head { display: flex; align-items: baseline; gap: 6px; padding: 10px 12px; font-size: 13px; color: var(--gs-ink); white-space: nowrap; overflow: hidden; }
+.cal-day-head b { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.cal-day-head.today { color: var(--gs-danger); }
+.cal-grid-body { display: grid; position: relative; }
 .cal-hours { position: relative; }
-.cal-hours span { position: absolute; right: 8px; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); }
-.cal-col { position: relative; border-left: 1px solid var(--divider); cursor: copy; min-width: 0; }
-.cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); z-index: 3; pointer-events: none; }
-.cal-block { position: absolute; z-index: 2; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 3px 6px; border-radius: 6px; border-left: 3px solid var(--mt); background: var(--mt-soft); color: var(--ink); font-size: 11.5px; line-height: 1.3; cursor: pointer; box-shadow: 0 0 0 1px var(--white); user-select: none; }
-.cal-block:hover { filter: brightness(0.97); }
+.cal-hours span { position: absolute; right: 8px; padding-top: 4px; font-size: 11px; color: var(--gs-text-2); }
+.cal-col { position: relative; min-width: 0; border-left: 1px solid var(--gs-divider); cursor: copy; touch-action: none; background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--gs-divider-2) calc(100% - 1px)); }
+.cal-col.today { background-color: var(--gs-drop-faint); }
+.cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--gs-danger); z-index: 3; pointer-events: none; }
+.cal-now span { position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 999px; background: var(--gs-danger); }
+.cal-block { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 10px; font-size: 12px; line-height: 15px; cursor: pointer; user-select: none; box-shadow: var(--gs-tile-hover-shadow); transition: filter 0.15s ease; }
+.cal-block.is-client { background: var(--gs-green); color: var(--white); }
+.cal-block.is-internal { background: var(--gs-blue-bg); color: var(--gs-blue); }
+.cal-block:hover { filter: brightness(1.06); }
+.cal-block.is-internal:hover { filter: brightness(0.97); }
+.cal-block:focus-visible { outline: 2px solid var(--gs-green-500); outline-offset: 2px; }
 .cal-block.can-drag { cursor: grab; touch-action: none; }
 .cal-block.is-dragging { opacity: 0.45; }
-.cal-block.is-cancelled { opacity: 0.6; }
-.cal-block.is-cancelled .cal-block-title, .cal-chip.is-cancelled .cal-chip-title, .cal-list-item.is-cancelled .cal-block-title { text-decoration: line-through; }
-.cal-block.is-not-closed { background: var(--warn-soft); }
-.cal-ghost { z-index: 4; pointer-events: none; box-shadow: var(--shadow-pop); opacity: 0.95; }
-.cal-block-time { font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
-.cal-block-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-block-sub { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-block.compact { flex-direction: row; align-items: baseline; gap: 5px; padding-top: 2px; }
-.cal-block.compact .cal-block-title { min-width: 0; }
+.cal-block.is-cancelled { opacity: 0.55; }
+.cal-block.is-cancelled .cal-block-title { text-decoration: line-through; }
+.cal-block-title { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-block-sub { opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-block.compact { flex-direction: row; align-items: baseline; gap: 6px; padding-top: 4px; }
+.cal-block.compact .cal-block-title { min-width: 0; flex: 0 1 auto; }
+/* The meeting being made: a white block outlined in its kind's colour, moved and resized like a meeting; the New meeting sheet sits next to it. */
+.cal-draft { z-index: 4; background: var(--white); color: var(--gs-green); box-shadow: inset 0 0 0 2px var(--gs-green), var(--gs-pop-shadow); cursor: grab; touch-action: none; }
+.cal-draft.is-client, .cal-draft.is-client:hover { background: var(--white); color: var(--gs-green); filter: none; }
+.cal-draft.is-internal, .cal-draft.is-internal:hover { background: var(--white); color: var(--gs-blue); box-shadow: inset 0 0 0 2px var(--gs-blue), var(--gs-pop-shadow); filter: none; }
+.cal-draft:active { cursor: grabbing; }
+.cal-draft .cal-resize { height: 10px; }
+.cal-draft .cal-resize::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: currentColor; opacity: 0.5; }
+.gs-sheet.cal-pop { position: fixed; z-index: 45; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--gs-glass-strong); box-shadow: var(--gs-pop-shadow); animation: gsFade 0.16s ease-out; }
+.cal-ghost { z-index: 4; pointer-events: none; opacity: 0.92; box-shadow: var(--gs-pop-shadow); }
 .cal-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+.cal-empty { position: absolute; inset: 0 0 0 56px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13.5px; color: var(--gs-text-2); pointer-events: none; }
 
-/* Month */
-.cal-month { overflow: hidden; }
-.cal-month-head, .cal-month-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cal-month-head { background: var(--panel); border-bottom: 1px solid var(--border); }
-.cal-month-head span { font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-2); padding: 8px; }
-.cal-cell { min-height: 112px; min-width: 0; border-right: 1px solid var(--divider); border-bottom: 1px solid var(--divider); padding: 4px; display: flex; flex-direction: column; gap: 2px; cursor: copy; }
-.cal-cell:nth-child(7n) { border-right: 0; }
-.cal-cell.other { background: var(--panel); }
-.cal-cell.other .cal-cell-date { color: var(--muted); }
-.cal-cell.over { background: var(--brand-tint); }
-.cal-cell-date { align-self: flex-start; border: 0; background: transparent; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 2px 6px; border-radius: 10px; cursor: pointer; }
-.cal-cell.today .cal-cell-date { background: var(--brand); color: var(--white); }
-.cal-chip { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; border: 0; border-left: 3px solid var(--mt); background: var(--mt-soft); border-radius: 4px; padding: 2px 5px; font-size: 11.5px; text-align: left; cursor: pointer; color: var(--ink); }
-.cal-chip.is-not-closed { background: var(--warn-soft); }
-.cal-chip.is-cancelled { opacity: 0.6; }
-.cal-chip-time { color: var(--text-2); font-size: 10.5px; flex: 0 0 auto; }
-.cal-chip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.cal-more { align-self: flex-start; border: 0; background: transparent; color: var(--brand); font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 1px 5px; }
-
-/* Week on a phone: a list by day */
-.cal-list { display: flex; flex-direction: column; gap: 12px; }
+/* The week on a phone: a list by day. */
+.cal-list { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .cal-list-day { display: flex; flex-direction: column; gap: 6px; }
-.cal-list-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; }
-.cal-list-head.today { color: var(--brand); }
-.cal-list-head .btn-plain { padding: 3px 10px; }
-.cal-list-empty { font-size: 12.5px; color: var(--muted); padding: 2px 0 4px; }
-.cal-list-item { display: flex; align-items: flex-start; gap: 10px; text-align: left; border: 1px solid var(--border); border-left: 3px solid var(--mt); background: var(--white); border-radius: 8px; padding: 9px 11px; cursor: pointer; color: var(--ink); font-size: 13px; min-width: 0; }
-.cal-list-item.is-not-closed { background: var(--warn-soft); }
-.cal-list-time { min-width: 84px; font-size: 12px; color: var(--text-2); white-space: nowrap; padding-top: 1px; }
+.cal-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--gs-ink); }
+.cal-list-head b { font-size: 18px; font-weight: 700; margin-right: 6px; }
+.cal-list-head.today { color: var(--gs-danger); }
+.cal-list-item { display: flex; align-items: flex-start; gap: 10px; text-align: left; border: 0; border-radius: 12px; padding: 9px 12px; cursor: pointer; font: inherit; font-size: 13px; min-width: 0; }
+.cal-list-item.is-client { background: var(--gs-green); color: var(--white); }
+.cal-list-item.is-internal { background: var(--gs-blue-bg); color: var(--gs-blue); }
+.cal-list-item.is-cancelled { opacity: 0.55; }
+.cal-list-item.is-cancelled .cal-block-title { text-decoration: line-through; }
+.cal-list-time { min-width: 92px; font-size: 12px; opacity: 0.85; white-space: nowrap; padding-top: 1px; }
 .cal-list-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-list-empty { margin: 0; padding: 18px 0; text-align: center; font-size: 13.5px; color: var(--gs-text-2); }
+@media (max-width: 700px) {
+  .cal-bar .cal-nav { order: -2; margin-right: 0; flex-wrap: wrap; flex: 1 1 100%; }
+  .cal-nav .drp { min-width: 0; flex: 1 1 180px; }
+  .cal-bar .cal-range { display: none; }
+  .cal-new { order: -1; }
+  .cal-bar .fr-row { flex-basis: 100% !important; }
+  .cal-legend { margin-left: 0; }
+}
 
-/* Table */
-.meeting-table { overflow-x: auto; }
-.meeting-table > .table-head, .meeting-table > .table-row { min-width: 1060px; }
+/* The Table view (links: a record's "Show all", a report's numbers). */
+.cal-table { overflow: hidden; }
+.cal-table .cl-scroll { overflow-x: auto; }
+.cal-table table { min-width: 980px; }
+.cal-table .mt-cancelled { text-decoration: line-through; }
+.cal-more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--gs-divider); }
 
 /* The meeting dialog and form */
 .meeting-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -793,12 +806,7 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 }
 
 /* ---- calendar quick create, meeting page editing (CD-212) ---- */
-.cal-draft { z-index: 4; cursor: grab; touch-action: none; box-shadow: var(--shadow-pop); outline: 2px solid var(--mt); outline-offset: -1px; }
-.cal-draft .cal-block-title { font-weight: 500; }
-.cal-draft .cal-resize { height: 10px; }
-.cal-draft .cal-resize::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: var(--mt); opacity: 0.7; }
 .cal-block.can-drag .cal-resize:hover { background: linear-gradient(transparent, rgba(13, 36, 28, 0.14)); }
-.cal-cell.drafting { background: var(--brand-soft); }
 .cal-quick { position: fixed; z-index: 44; width: 340px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop); animation: dcFade .14s ease-out both; }
 .cal-quick-head { display: flex; align-items: center; gap: 8px; }
 .cal-quick-title { flex: 1; min-width: 0; border: 0; border-bottom: 2px solid var(--brand); background: transparent; font: inherit; font-size: 17px; font-weight: 500; color: var(--ink); padding: 4px 2px; outline: none; }
@@ -1276,7 +1284,7 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
  * Workspace settings is its own area in the design's glass style (CD-524 spec, sections 3 and 4).
  * Everything is scoped under `.gs` with its own tokens, so the rest of the app keeps its look.
  */
-.gs, .gs-tokens, .toast-glass {
+.gs, .gs-tokens, .toast-glass, .fr-pop {
   --gs-check: #7FD8A8; --gs-toast-error: rgba(215, 0, 21, 0.92); --gs-toast-error-shadow: 0 10px 30px rgba(215, 0, 21, 0.28);
   --gs-danger-tint: rgba(215, 0, 21, 0.08); --gs-dash: rgba(0, 0, 0, 0.18); --gs-drop: rgba(255, 255, 255, 0.6); --gs-drop-hover: rgba(255, 255, 255, 0.9);
   --gs-mono: ui-monospace, 'SF Mono', Menlo, monospace;
@@ -2875,6 +2883,36 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-choice:hover { background: var(--white); }
 .nd-choice.on { background: var(--gs-green-soft); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 .nd-choice > span { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
+
+/* New meeting (CD-540): the glass dialog's own parts. */
+.nm-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.nm-kind .gs-sub { margin: 0; font-size: 12.5px; }
+.nm-none { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 13px; color: var(--gs-text-2); }
+.nm-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-width: 0; }
+.nm-time { font-variant-numeric: tabular-nums; }
+.nm-time-pop { width: 220px; }
+/* A time typed or picked (CD-541): a glass field with the list's chevron inside it. */
+.mp-timefield { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mp-timebox { position: relative; display: flex; min-width: 0; }
+.mp-timebox .gs-input { height: 34px; font-size: 13.5px; padding-right: 30px; font-variant-numeric: tabular-nums; }
+.mp-timebox.open .gs-input { outline: 2px solid var(--gs-green); outline-offset: 0; }
+.mp-timechev { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--gs-text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.mp-timechev:hover { background: var(--gs-chip); color: var(--gs-ink); }
+.mp-timefield .gs-error { font-size: 12px; }
+.nm-hint { margin-left: 8px; font-size: 12px; color: var(--gs-text-2); }
+.nm-people { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nm-person { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 4px 10px 4px 4px; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.nm-person .gs-x { width: 22px; height: 22px; margin-right: -6px; }
+.nm-person .cl-text { line-height: 15px; }
+.nm-person .cl-text b { font-size: 13px; }
+.nm-person .cl-sub { font-size: 11.5px; line-height: 14px; }
+.nm-add { height: 36px; }
+.nm-note { margin: 0; }
+.nm-warn { color: var(--gs-amber); }
+.nm-pop-foot { display: flex; flex-direction: column; border-top: 1px solid var(--gs-divider); padding-top: 4px; }
+.nm-pop-add { color: var(--gs-green); font-weight: 600; }
+.nm-new-contact { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--gs-divider); padding: 8px 2px 2px; }
+.nm-new-actions { display: flex; justify-content: flex-end; gap: 6px; }
 /* The opportunity's Add products dialog in glass (CD-557): currency and tax, the product lines, discounts, summary, installments. */
 .gs-sheet > .gs-seg { align-self: flex-start; }
 .pd-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }

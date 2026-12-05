@@ -2901,10 +2901,12 @@ Settings at the bottom, as in the Workforce design.
 
 ## Meetings (CD-130)
 
-`meetings` (crm module, `modules/crm/meetings/`) are meetings with a customer company: title,
-type (`visit` Customer visit, `online`, `office` Meeting at our office, `phone`), `starts_at` /
-`ends_at` (instants; `ends_at > starts_at` is a check), location, agenda, the company (required),
-a deal of that company (required, CD-213, spec 4.2), the organizer and the status (`planned`,
+`meetings` (crm module, `modules/crm/meetings/`) are meetings with a customer company or internal
+ones (CD-540): title, type (`visit` Customer visit, `online`, `office` Meeting at our office,
+`phone`), `starts_at` / `ends_at` (instants; `ends_at > starts_at` is a check), location, agenda,
+the company and a deal of that company (CD-213, spec 4.2; both null on an **internal meeting**:
+the team alone, no contacts, no timeline entries, no external minutes; `meetings_deal_with_company`
+in `drizzle/0134_internal_meetings.sql`, NOT VALID like the CD-213 check it replaces), the organizer and the status (`planned`,
 `held`, `cancelled`, with `held_at`, `cancelled_at` and `cancel_reason`). `meeting_participants` has one row per member
 (`internal`, `user_id`) or contact (`external`, `contact_id`), with the person's name (and the
 contact's email) saved on the row. RLS, the foreign keys that null one column, the triggers and
@@ -3150,56 +3152,55 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   an upcoming planned meeting has one (`needsNextStep`).
 - **Times** are shown and entered in the workspace time zone (`store/time.ts`: `zonedToInstant`,
   `instantToZoned`, day/week/month ranges via Intl, DST-safe; weeks run Monday to Sunday).
-- **Calendar** (`/calendar`, `screens/Calendar.tsx` + `screens/calendar/*`): Day and Week (a
-  24-hour grid that opens on 07:00–20:00, overlapping meetings side by side, meetings across
-  midnight on both days, the "now" line), Month (three meetings a day and "+N more") and Table
-  (start, title, company, organizer, type, status, internal and external minutes; sort by start;
-  Not closed and missing-minutes filters). The view, period and filters live in the URL
-  (`view`, `date` or `from`/`to`, `user`, `type`, `status`, `company`, `deal`, `contact`,
-  `notClosed`, `missingMinutes`, `sort`); switching views keeps them. Salesperson defaults to "Me"
-  for members and "Everyone" for owners and admins; status to Planned and Held. Making a meeting
-  works like Google Calendar (CD-212): on Day and Week, pressing an empty slot and dragging draws a
-  placeholder in 15-minute steps (a click makes an hour from the half hour); the placeholder can be
-  moved and resized by its lower edge, and the **quick-create popover** (`calendar/QuickCreate.tsx`,
-  the `quick` shape of `MeetingForm`, CD-221) opens next to it, laid out like Google Calendar's:
-  title, type chips, date and times on one row, Add guests, location, agenda, organizer, company
-  and deal (required), "More options" and Save. Its time belongs to the placeholder (`time` and
-  `onDraft` props), so dragging the placeholder and editing the fields stay in step. "More options"
-  opens the New meeting page with everything typed so far. Escape or a press
-  outside discards it (that press doesn't start another one). Month: a click on a day opens the
-  popover at 09:00. The Calendar owns the draft (`CalendarDraft`, kept per view and date) and
-  passes the filters as the new meeting's seed. Planned meetings the user may edit can be dragged
-  to another time or day and resized by their lower edge (15-minute steps, saved with If-Match; put
-  back with the reason when refused; a click on the edge does nothing). On phones Day is the
-  default and Week is a list by day; there is no popover (a tap opens the New meeting page) and dragging is off. `?new=1&companyId=…&dealId=…&contactId=…&type=…&organizer=…&start=…`
-  opens the prefilled New meeting page. The Table loads 500 rows at a time ("Load more" reads the
-  next page with `offset`, CD-211), so a wide range works. **`ids=`** (CD-211) shows exactly those
-  meetings (≤ 200) in the Table, whatever the other filters, with the removable chip "N meetings
-  from report": every count on a plan page and in Reports (rows, totals, unplanned) links this way
-  (`visitsInCalendar` in `store/visitPlans.ts`), so "Held 3" opens 3 rows. Over 200 meetings the
-  link falls back to the closest filters (period, salesperson as organizer or participant,
-  customer, Customer visit, status) plus `report=N`, and the chip says so.
-- **New meeting page** (`/meetings/new`, `screens/NewMeeting.tsx`, CD-221; "More options" and
-  every "New meeting": `meetings.openDialog(seed)` navigates there through `modals/MeetingDialog.tsx`,
-  a seed with an `id` opens that meeting instead). Laid out like Google Calendar's event page:
-  close, the title and Save on top, then date, start "to" end and end date on one row, the type,
-  and "Meeting details" (company, deal, location, organizer, agenda) beside "Guests". The URL holds
-  the prefill (`paths.newMeeting`: `companyId`, `dealId`, `contactId`, `type`, `organizer`,
-  `start`, `end`, `title`); guests, location and agenda from the popover come in the history state
-  (`meetingSeedOf`). Close and Save go back where it was opened from (opened from a link, Save
-  opens the meeting). The `inline` shape ("Schedule meeting") was the deal Composer's Meeting tab;
-  since CD-536 the Opportunity page's Schedule a meeting opens this page instead. `screens/meeting/MeetingForm.tsx` holds the rules for all three shapes: defaults per
-  spec 4.2 (title "Meeting with <company>", Customer visit, an hour, the company's HQ for a visit,
-  the company's only open deal, organizer = you, the contact it was opened from); **picking a
-  deal invites its primary contact** (also when the only open deal is picked for you); the
-  default start is the next full hour in working hours, else 09:00 on the next working day
-  (Monday to Friday, 09:00–17:00, B8); "Schedule visit" on a plan starts today if today is in the
-  plan's period, else on its first working day (B9). Moving the start keeps the length (a length
-  that isn't valid becomes an hour, B7); an end before the start is an error shown at once, and
-  Save then sends nothing and keeps everything typed (B1). Warns about colleagues' overlapping
-  meetings and about a Customer visit without external participants (the second click saves).
-  Those helpers are pure functions in `store/meetingTime.ts`, unit-tested by `npm test` in
-  frontend (`frontend/test/*.test.ts`, Node's test runner on the TypeScript as is).
+- **Calendar** (`/calendar`, "Meetings", `screens/Calendar.tsx` + `screens/calendar/*`, glass since
+  CD-540, board C-Meetings): the **week** on a glass card (`calendar/TimeGrid.tsx`): a 56 px time
+  column and Monday to Friday, Saturday or Sunday only when a meeting falls on them; 8:00 to 18:00,
+  grown to the whole hours of a meeting outside them (`hourSpan`, `workDays` in
+  `store/meetingWeek.ts`, unit-tested); 60 px an hour; a client meeting is green with white text, an
+  internal one light blue (`meetingKind`); the title and "[where], [who]" (`whereWho`: the location
+  or the kind, then the team's first names); overlapping meetings side by side; the red "now" line
+  with a dot in today's column; "No meetings this week." over an empty grid. One toolbar row: the
+  week switcher (previous, **This week**, highlighted while on it, next), the filter row (People
+  and Type pinned: People is the organizer and the team, Type is With a client or Internal; "+
+  Filter" adds Meeting type, Status and the rest; cancelled meetings stay off unless Status asks;
+  remembered per person as `meetings-week`), the legend and New meeting. The week lives in the URL
+  (`date`); moving between weeks keeps the filters. Pressing an empty slot and dragging draws a
+  draft block in 15-minute steps (a click makes an hour from the half hour), and the New meeting
+  form opens **beside it** in a glass sheet (`components/AnchoredSheet.tsx`, nothing dimmed, as in
+  Google Calendar and the pre-redesign calendar of CD-212; Aleksandar, 5 Dec). The draft owns the
+  times: dragging the block or its lower edge changes the sheet's Date, Start and End, and a time or
+  date picked in the sheet moves the block (a date in another week moves the week); the block shows
+  the title and the kind's colour. Escape or a press outside closes it (asking first when something
+  was typed); that press does nothing else. New meeting in the toolbar, and a slot on a phone, open
+  the dialog over the page. Planned meetings the user may edit can be dragged to another time
+  or day and resized by their lower edge (15-minute steps, saved with If-Match; put back with the
+  reason when refused; a click on the edge does nothing); a click on a block opens the meeting. On
+  phones the week is a list of days (`calendar/DayList.tsx`) and dragging is off. Day and Month
+  views are gone (CD-540). The **Table** stays for links (`view=table`, `from`/`to`, a glass
+  `DateRangePicker`, "Back to the week"; start, meeting, company, organizer, kind, status,
+  internal and external minutes; sort by start; Not closed and missing-minutes toggles; 500 rows at
+  a time with "Load more", CD-211). A link's filters (`user`, `type`, `status`, `company`) go into
+  the row for that visit; `deal`, `contact`, `notClosed`, `missingMinutes` stay URL chips.
+  `?new=1&companyId=…&dealId=…&contactId=…&type=…&organizer=…&start=…` opens the prefilled dialog.
+  **`ids=`** (CD-211) shows exactly those meetings (≤ 200) in the Table, whatever the other filters,
+  with the removable chip "N meetings from report": every count on a plan page and in Reports links
+  this way (`visitsInCalendar` in `store/visitPlans.ts`). Over 200 meetings the link falls back to
+  the closest filters plus `report=N`, and the chip says so.
+- **New meeting dialog** (CD-540, `modals/NewMeetingDialog.tsx`): every "New meeting"
+  (`meetings.openDialog(seed)`, rendered by `modals/MeetingDialog.tsx`; a seed with an `id` opens
+  that meeting instead) is a glass dialog over the page it was opened from: Title, **With a client
+  or Internal**, Company (searchable) and Opportunity (with "New opportunity" when the company has
+  none; a client meeting only), Date (glass calendar, dd.mm.yyyy), Start and End (typed, as 09:30, 9.30 or 930, or picked from quarter-hour glass
+  lists; the end's shows each length), Meeting type, Location and Participants (the organizer, Add
+  people over the team and the company's contacts, "New contact at …" with a small form, "Invite a
+  colleague" while alone in the workspace). Rules as before (spec 4.2, CD-213, CD-221): title
+  "Meeting with <company>" and the HQ for a visit until typed, the company's only open deal, picking
+  a deal invites its primary contact, the default start (B8, B9), moving the start keeps the length
+  (B7), a Customer visit without anyone from the customer warns once, colleagues' overlapping
+  meetings are shown. Saving shows "Meeting created" and stays on the page. Escape closes an open
+  list first; with something typed, closing asks. `/meetings/new` (old links) opens the dialog over
+  the Calendar. The Opportunity page's Schedule a meeting (CD-536) opens this
+  dialog with the opportunity picked.
 - **Dates and times** (CD-221, `screens/meeting/WhenFields.tsx`): meetings never use the browser's
   date and time inputs (12-hour on some systems). `DateField` shows the app's date style ("Tue 6
   Oct 2026", `dateLabel`), takes typed dates ("6.10.2026", "6 Oct", ISO) and has a month picker;

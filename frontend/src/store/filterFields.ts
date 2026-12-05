@@ -287,9 +287,12 @@ export function meetingFields(s: State): FilterField<ApiMeeting>[] {
   const g = 'Meeting';
   const text = (id: string, label: string, get: (m: ApiMeeting) => string | null): FilterField<ApiMeeting> => ({ id, label, group: g, kind: 'text', get: (m) => get(m) ?? '' });
   return [
-    { id: 'owner', label: 'Salesperson', group: g, kind: 'person', pinned: true, get: (m) => [m.organizerUserId, ...m.participants.filter((p) => p.kind === 'internal').map((p) => p.userId)].filter((id): id is string => !!id) },
-    { id: 'type', label: 'Type', group: g, kind: 'list', pinned: true, options: MEETING_TYPES.map((t) => ({ id: t.value, name: t.short, dotClass: 'mt-' + t.value })), get: (m) => m.type },
-    { id: 'status', label: 'Status', group: g, kind: 'list', pinned: true, icon: 'status', options: MEETING_STATUSES.map((st) => ({ id: st, name: STATUS_LABEL[st] })), get: (m) => m.status },
+    // Board C-Meetings (CD-540): People (the organizer and the team on it) and Type (with a client or
+    // internal) are pinned; the kind of meeting and its status are added with + Filter.
+    { id: 'owner', label: 'People', group: g, kind: 'person', pinned: true, get: (m) => [m.organizerUserId, ...m.participants.filter((p) => p.kind === 'internal').map((p) => p.userId)].filter((id): id is string => !!id) },
+    { id: 'kind', label: 'Type', group: g, kind: 'list', pinned: true, options: [{ id: 'client', name: 'With a client', dotClass: 'mk-client' }, { id: 'internal', name: 'Internal', dotClass: 'mk-internal' }], get: (m) => (m.companyId ? 'client' : 'internal') },
+    { id: 'type', label: 'Meeting type', group: g, kind: 'list', options: MEETING_TYPES.map((t) => ({ id: t.value, name: t.short, dotClass: 'mt-' + t.value })), get: (m) => m.type },
+    { id: 'status', label: 'Status', group: g, kind: 'list', icon: 'status', options: MEETING_STATUSES.map((st) => ({ id: st, name: STATUS_LABEL[st] })), get: (m) => m.status },
     { id: 'date', label: 'Date', group: g, kind: 'date', get: (m) => instantToZoned(m.startsAt, tz).date },
     text('title', 'Title', (m) => m.title),
     text('location', 'Location', (m) => m.location),
@@ -297,6 +300,6 @@ export function meetingFields(s: State): FilterField<ApiMeeting>[] {
     text('deal', 'Opportunity', (m) => m.dealTitle),
     { id: 'minutes', label: 'Internal minutes', group: g, kind: 'list', options: [{ id: 'missing', name: 'Missing' }, { id: 'recorded', name: 'Recorded' }], get: (m) => m.internalMinutes },
     { id: 'notClosed', label: 'Not closed', group: g, kind: 'checkbox', get: (m) => m.notClosed },
-    ...companyFields(s, (m: ApiMeeting) => byId.get(m.companyId), { group: 'Company', prefix: 'company.', records }),
+    ...companyFields(s, (m: ApiMeeting) => (m.companyId ? byId.get(m.companyId) : undefined), { group: 'Company', prefix: 'company.', records }),
   ];
 }

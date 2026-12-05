@@ -735,11 +735,12 @@ export const MEETING_PARTICIPANT_KINDS = ['internal', 'external'] as const;
 export type MeetingParticipantKind = (typeof MEETING_PARTICIPANT_KINDS)[number];
 
 /**
- * A meeting with a customer company (CD-130): times are instants, shown in the workspace time
- * zone. The company can't be deleted while it has meetings (no cascade), and neither can the deal
- * (CD-213): every meeting has a deal of its company. The deal's foreign key (meetings_deal_fk, NO
- * ACTION) and the NOT VALID check meetings_deal_required live in custom migrations; deal_id stays
- * nullable here because meetings saved without a deal before CD-213 may still exist.
+ * A meeting (CD-130): times are instants, shown in the workspace time zone. A meeting with a
+ * customer company has a deal of that company (CD-213); an internal meeting (CD-540) has neither.
+ * The company can't be deleted while it has meetings (no cascade), and neither can the deal. The
+ * deal's foreign key (meetings_deal_fk, NO ACTION) and the NOT VALID check meetings_deal_with_company
+ * (both set, or both null; 0134) live in custom migrations; deal_id stays nullable here also because
+ * meetings saved without a deal before CD-213 may still exist.
  * organizer_user_id null means "Organizer left". updated_at is the If-Match version
  * (crm_touch_version), like deals.
  */
@@ -754,7 +755,8 @@ export const meetings = pgTable(
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
     location: text('location'),
     agenda: text('agenda'),
-    companyId: uuid('company_id').notNull(),
+    // Null for an internal meeting (CD-540): only the team, without a company, opportunity or contacts.
+    companyId: uuid('company_id'),
     dealId: uuid('deal_id'),
     organizerUserId: uuid('organizer_user_id').references(() => users.id, { onDelete: 'set null' }),
     status: text('status', { enum: MEETING_STATUSES }).notNull().default('planned'),

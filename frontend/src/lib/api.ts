@@ -946,9 +946,10 @@ export interface ApiMeeting {
   endsAt: string;
   location: string | null;
   agenda: string | null;
-  companyId: string;
-  companyName: string;
-  /** Every meeting has a deal (CD-213); null only on meetings saved without one before that ("No deal"). */
+  /** Null for an internal meeting (CD-540): the team alone, without a company, opportunity or contacts. */
+  companyId: string | null;
+  companyName: string | null;
+  /** A meeting with a client has a deal (CD-213); null on internal meetings and on ones saved without one before that ("No deal"). */
   dealId: string | null;
   dealTitle: string | null;
   dealOwnerUserId: string | null;
@@ -984,9 +985,10 @@ export interface MeetingInput {
   endsAt?: string;
   location?: string | null;
   agenda?: string | null;
-  companyId?: string;
-  /** Required on create, and a change can't clear it (CD-213). */
-  dealId?: string;
+  /** null: an internal meeting (CD-540); its opportunity and contacts go with the company. */
+  companyId?: string | null;
+  /** Required with a company, and a change can't clear it (CD-213); null on an internal meeting. */
+  dealId?: string | null;
   organizerUserId?: string;
   /** Replace the sets (the organizer is always kept). */
   internalUserIds?: string[];
@@ -1268,7 +1270,7 @@ export const crmApi = {
   meetings: {
     list: (q: MeetingQuery) => api<{ meetings: ApiMeeting[]; more: boolean }>('/crm/meetings' + meetingSearch(q)),
     get: (id: string) => api<ApiMeeting>(`/crm/meetings/${id}`),
-    create: (input: MeetingInput & { title: string; type: MeetingType; startsAt: string; endsAt: string; companyId: string }) => api<ApiMeeting>('/crm/meetings', { method: 'POST', json: input }),
+    create: (input: MeetingInput & { title: string; type: MeetingType; startsAt: string; endsAt: string; companyId: string | null }) => api<ApiMeeting>('/crm/meetings', { method: 'POST', json: input }),
     patch: (id: string, input: MeetingInput, version?: string) => api<ApiMeeting>(`/crm/meetings/${id}`, { method: 'PATCH', json: input, headers: ifMatch(version) }),
     held: (id: string) => api<ApiMeeting>(`/crm/meetings/${id}/held`, { method: 'POST' }),
     cancel: (id: string, reason: string | null) => api<ApiMeeting>(`/crm/meetings/${id}/cancel`, { method: 'POST', json: reason ? { reason } : {} }),

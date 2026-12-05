@@ -377,7 +377,7 @@ export function meetingActions(ctx: Ctx) {
     return m;
   };
   /** New meeting; throws with the API's reason (the dialog shows it). */
-  const create = async (input: MeetingInput & { title: string; type: MeetingType; startsAt: string; endsAt: string; companyId: string }) => after(await crmApi.meetings.create(input));
+  const create = async (input: MeetingInput & { title: string; type: MeetingType; startsAt: string; endsAt: string; companyId: string | null }) => after(await crmApi.meetings.create(input));
   /** Saves the dialog's changes (If-Match: the version the dialog started from); throws on failure. */
   const update = async (id: string, input: MeetingInput, version?: string) => {
     const before = cur().meetings[id];
