@@ -2677,7 +2677,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .im-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .im-file label.gs-btn { position: relative; cursor: pointer; }
 .im-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.im-file label.gs-btn:focus-within { box-shadow: 0 0 0 3px var(--gs-green-soft); }
+.im-file label.gs-btn:focus-within { outline: 2px solid var(--gs-green); outline-offset: 2px; }
 .gs-sheet .im-hint { margin: 0; font-size: 13px; line-height: 19px; }
 .im-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .im-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }

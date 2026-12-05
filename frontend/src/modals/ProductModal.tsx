@@ -57,10 +57,14 @@ export function ProductModal() {
     close();
     flash(editing ? 'Product saved.' : 'Product created.');
   };
+  // One request at a time: Save, Archive, Unarchive and Delete wait while another is on its way.
   const archive = async (archived: boolean) => {
-    if (!editing) return;
+    if (!editing || busy) return;
     setArchiving(false);
-    if (await setProductArchived(editing.id, archived)) {
+    setBusy(true);
+    const ok = await setProductArchived(editing.id, archived);
+    setBusy(false);
+    if (ok) {
       close();
       flash(archived ? 'Product archived.' : 'Product is back in the catalog.');
     }
@@ -68,9 +72,12 @@ export function ProductModal() {
   // An archived product can be deleted only while no opportunity has it (Aleksandar, CD-539 local check).
   const blocker = editing?.archived ? deleteBlocker(editing.name, opportunitiesWith(s.dealLines, editing.id)) : '';
   const remove = async () => {
-    if (!editing || blocker) return;
+    if (!editing || blocker || busy) return;
     setDeleting(false);
-    if (await deleteProduct(editing.id)) {
+    setBusy(true);
+    const ok = await deleteProduct(editing.id);
+    setBusy(false);
+    if (ok) {
       close();
       flash('Product deleted.');
     }
@@ -123,16 +130,16 @@ export function ProductModal() {
       </Field>
       <div className="gs-sheet-actions">
         {editing && canDelete && !editing.archived && (
-          <button type="button" className="gs-btn text-red" data-testid="product-archive" onClick={() => setArchiving(true)}>
+          <button type="button" className="gs-btn text-red" data-testid="product-archive" disabled={busy} onClick={() => setArchiving(true)}>
             Archive product
           </button>
         )}
         {editing && canDelete && editing.archived && (
           <>
-            <button type="button" className="gs-btn text-red" data-testid="product-delete" onClick={() => setDeleting(true)}>
+            <button type="button" className="gs-btn text-red" data-testid="product-delete" disabled={busy} onClick={() => setDeleting(true)}>
               Delete product
             </button>
-            <button type="button" className="gs-btn" data-testid="product-unarchive" onClick={() => void archive(false)}>
+            <button type="button" className="gs-btn" data-testid="product-unarchive" disabled={busy} onClick={() => void archive(false)}>
               Unarchive
             </button>
           </>

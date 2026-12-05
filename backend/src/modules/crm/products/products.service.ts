@@ -80,7 +80,7 @@ export class ProductsService {
    * show its name; the app leaves it out of the catalog and the product pickers.
    */
   update(ctx: TenantContext, id: string, input: UpdateProduct) {
-    // There is no way back in the app, so archiving is for owners and admins, as deleting is.
+    // Archiving takes a product out of everyone's catalog, so, like deleting, it is for owners and admins (both ways).
     if (input.archived !== undefined && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Only owners and admins can archive a product.');
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
