@@ -365,19 +365,24 @@ describe('meeting calendar', () => {
     await page.waitForSelector(`[data-testid=pipeline-card][href="/deals/${deal.id}"]`);
   });
 
-  step("the opportunity's Schedule a meeting opens the New meeting page with it picked", async () => {
+  step("the opportunity's Schedule a meeting opens the New meeting dialog with it picked", async () => {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
     // The Meetings tab (CD-536): its meetings, and Schedule a meeting with this opportunity selected.
     await click(page, '[data-testid=tab-meetings]');
     await page.waitForSelector(`[data-testid=opportunity-meeting][href="/meetings/${meetingId}"]`);
     await click(page, '[data-testid=opportunity-schedule]');
-    await page.waitForSelector('[data-testid=meeting-form]');
-    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.value), deal.id);
-    assert.match(await page.$eval('[data-testid=meeting-guests-list]', (el) => el.innerText), /Petra Customer/, 'the primary contact is invited');
-    await setValue(page, '[data-testid=meeting-date]', isoDay(3));
-    await page.waitForFunction((day) => document.querySelector('[data-testid=meeting-date]').dataset.value === day, {}, isoDay(3));
-    await setValue(page, '[data-testid=meeting-start]', '14:00');
+    // The glass New meeting dialog over the opportunity (CD-540).
+    await page.waitForSelector('[data-testid=new-meeting]');
+    assert.equal(new URL(page.url()).pathname, `/deals/${deal.id}`, 'over the opportunity, not a page');
+    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.dataset.value), deal.id);
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-participants]')?.innerText.includes('Petra Customer'));
+    await pickDate(isoDay(3));
+    await page.click('[data-testid=meeting-start]');
+    await page.keyboard.type('14:00');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-start]')?.dataset.value === '14:00');
     await click(page, '[data-testid=meeting-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'), { timeout: 10_000 });
     const created = await eventually(async () => (await dealMeetings()).find((m) => m.id !== meetingId));
     assert.ok(created, 'a second meeting on the opportunity');
     assert.equal(created.participants.filter((p) => p.kind === 'external').map((p) => p.contactId).join(), contact.id);
@@ -412,7 +417,7 @@ describe('meeting calendar', () => {
     assert.match(await page.$eval('[data-testid=meeting-no-deals]', (el) => el.innerText), /No opportunities yet/);
     // Saving is blocked until there is a deal.
     await click(page, '[data-testid=meeting-save]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('This company has no opportunities yet'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('Add an opportunity first.'));
     assert.deepEqual((await api(page, `/crm/meetings?companyId=${other.id}`)).meetings, []);
 
     // "New opportunity": the New opportunity dialog for this company, above the meeting; creating stays here and picks it.
