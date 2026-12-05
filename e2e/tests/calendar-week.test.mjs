@@ -202,6 +202,35 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     assert.equal(await page.$(DIALOG), null, 'no dialog either');
   });
 
+  step('a late meeting dragged to the next column and below midnight lands on that column’s day, at 23:45', async () => {
+    // Bugbot on #266: the column picks the day, so minutes past midnight must not move it a day more.
+    const day = DAY;
+    const startsAt = new Date(`${day}T21:30:00Z`).toISOString(); // 22:30 in Belgrade (winter)
+    const late = await api(page, '/crm/meetings', { method: 'POST', body: JSON.stringify({ title: `Late call ${RUN}`, type: 'phone', startsAt, endsAt: new Date(Date.parse(startsAt) + 3_600_000).toISOString(), companyId: alpha.id, dealId: deal.id }) });
+    await page.goto(`${BASE_URL}/calendar?date=${day}`, { waitUntil: 'networkidle0' });
+    const block = `.cal-block[data-meeting-id="${late.id}"]`;
+    await page.waitForSelector(block);
+    // The next column, or the one before when this is the last.
+    const target = await page.evaluate((day) => {
+      const cols = [...document.querySelectorAll('.cal-col')];
+      const i = cols.findIndex((c) => c.dataset.day === day);
+      const j = i + 1 < cols.length ? i + 1 : i - 1;
+      const a = cols[i].getBoundingClientRect();
+      const b = cols[j].getBoundingClientRect();
+      return { day: cols[j].dataset.day, dx: b.left - a.left };
+    }, day);
+    await drag(await centerOf(block), target.dx, 3 * HOUR);
+    const moved = await eventually(async () => {
+      const m = await api(page, `/crm/meetings/${late.id}`);
+      return m.startsAt !== late.startsAt && m;
+    });
+    assert.ok(moved, 'the new time was saved');
+    const on = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(moved.startsAt));
+    assert.equal(on, target.day, 'the column under the pointer');
+    assert.equal(hm(moved.startsAt), '23:45');
+    await api(page, `/crm/meetings/${late.id}`, { method: 'DELETE' });
+  });
+
   step('Add people offers the meeting company’s contacts, "New contact at …" and, alone in the workspace, "Invite a colleague"', async () => {
     await click(page, '[data-testid=cal-new]');
     await page.waitForSelector(DIALOG);
