@@ -4,7 +4,7 @@
 // new one on the meeting page.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, createReadyCompany, BASE_URL, click, email, eventually, newUserWithWorkspace, RUN, setValue, steps, text, useBrowser } from '../lib/harness.mjs';
+import { api, chooseOption, createReadyCompany, BASE_URL, click, email, eventually, newUserWithWorkspace, RUN, steps, text, useBrowser } from '../lib/harness.mjs';
 
 /** Signs a user in through the dev login from Node (no browser needed for them). */
 async function devUser(label, name) {
@@ -109,11 +109,12 @@ describe('meeting participants', () => {
     assert.ok(left, 'the organizer was cleared');
 
     await page.goto(`${BASE_URL}/meetings/${theirs.id}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=meeting-organizer-left]');
-    // The organizer is picked in place on the meeting page (CD-212), by owners and admins.
-    await setValue(page, '[data-testid=meeting-field-organizer]', me.id);
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-organizer-left]'), { timeout: 10_000 });
-    assert.equal(await page.$eval('[data-testid=meeting-field-organizer]', (el) => el.value), me.id);
+    await page.waitForFunction(() => document.querySelector('[data-testid=detail-organizer]')?.textContent === 'Organizer left');
+    // Owners and admins pick the organizer under Edit on the Details tab (CD-541).
+    await click(page, '[data-testid=meeting-edit]');
+    await chooseOption(page, '[data-testid=edit-organizer]', 'Olga Organizer');
+    await click(page, '[data-testid=meeting-edit-save]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=detail-organizer]')?.textContent === 'Olga Organizer (you)', { timeout: 10_000 });
     assert.equal((await api(page, `/crm/meetings/${theirs.id}`)).organizerUserId, me.id);
 
     // The first meeting (still to come) lost Nina; the page says nothing about a former member.

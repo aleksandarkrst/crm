@@ -3116,27 +3116,42 @@ their own email reminders: a number of minutes, hours or days before the start, 
   with the store's `createContact` and adds them. While the workspace has one member it offers
   **Invite a colleague** (owners and admins), which opens Settings → Team with the Invite dialog
   (`/settings/team?invite=1`).
-- **Meeting page** (`/meetings/:id`, `screens/Meeting.tsx`): a compact header (CD-221) with the
-  title, status, Mark as held (disabled before the start; a timer enables it
-  when the start passes while the page is open), Cancel (optional
-  reason), Undo held, Restore, and Delete for owners and admins, and the date, start and end on
-  one line under the title; below it the New meeting page's two columns, then the minutes tabs.
-  There is no Edit button (CD-212):
-  every field is edited in place like on the deal page (`screens/meeting/MeetingFields.tsx`):
-  the title, the time (`MeetingWhen`; a new start keeps the length, an end before the start is
-  refused), type, company and deal (another company is
-  saved once one of its deals is picked, or made with "+ New deal"), location (with "Open" when it
-  is a URL), organizer (owners and admins), the agenda (`MeetingDetails`) and the guests
-  (`MeetingGuests`, the same "Add guests").
-  `useField` shows an edit at once and saves it after a 600 ms typing pause (pickers at once, on
-  blur too) through `meetings.saveField`, with If-Match on the version shown; a refused save
-  (conflict or error) says why and shows the saved value. Read-only for people who can't change
-  the meeting and while it is cancelled. Tabs: Internal minutes and
-  External minutes (`screens/meeting/*`, CD-132/CD-133) and History (`ChangeHistory`, entity
-  `meeting`). Who may change a meeting: `canEditMeeting` (owners, admins, organizer, internal
-  participants). Former members show as "<name> (former member)", deleted contacts as
-  "<name> (deleted)"; without an organizer it says "Organizer left", and owners and admins pick a
-  new one in the Organizer field (CD-131, CD-212).
+- **Meeting page** (`/meetings/:id`, `screens/Meeting.tsx`, glass since CD-541, boards C-Meeting and
+  C-Meeting-Sent): the breadcrumb, the title with the status tag (Held, Planned, Not closed,
+  Cancelled; `meetingTagOf` in `store/meetingPage.ts`), the meta line ("Wed 28 Oct, 10:00 to 11:00,
+  Teams", then the company and the opportunity as links) and the actions: Mark as held (enabled
+  once the start has passed), Cancel meeting (glass dialog, optional reason), Undo held (not after
+  minutes were sent), Restore, and ⋯ Delete for owners and admins (glass confirm). Tabs (`?tab=`):
+  Details, Internal minutes, External minutes, Send history and History (`ChangeHistory`, entity
+  `meeting`); a tab once opened stays mounted and hidden, so switching never drops an edit. On the
+  right of every tab (`meeting/MeetingAside.tsx`): Participants ("Organizer", "Your team" or
+  "[company], [role]"; Add people and remove for those who may change it, through
+  `components/MeetingPickers.tsx`, shared with the New meeting dialog) and Reminders, a switch for
+  the caller's own reminders of a planned meeting they are on (on: 24 h and 1 h before; it says
+  so when someone set others, CD-376). **Details** (`meeting/MeetingDetailsCard.tsx`): read-only
+  rows (When, Type "Customer visit, with a client", Location with Open in Maps or Join, Company,
+  Opportunity, Organizer, Minutes language); Edit turns them into inputs with Save and Cancel
+  (title, date and quarter-hour times, With a client or Internal and the kind, location, company
+  and opportunity, organizer for owners and admins, the minutes language); Save sends what changed
+  with If-Match. Read-only for people who can't change the meeting and while it is cancelled. Who
+  may change a meeting: `canEditMeeting` (owners, admins, organizer, internal participants).
+  Former members show as "<name> (former member)", deleted contacts as "<name> (deleted)";
+  without an organizer it says "Organizer left", and owners and admins pick a new one under Edit.
+- **Minutes on the page** (CD-541): Internal minutes is a glass card with Summary and Agreements
+  (the rich text field: bold, italic, underline, list, link; saved as you type) and a Next steps
+  card: the step, its owner (the team, or one of the meeting's client participants:
+  `ownerContactId` in the step's JSON, CD-541), a dd.mm.yyyy due date, the round green tick that
+  saves it as a task on the opportunity ("Task saved", toast "Saved as a task on [opportunity]. It
+  shows on Today.") and x. External minutes: English or Srpski (`meeting_minutes.language`, null =
+  the workspace's customer email language; the email's fixed text and the PDF follow it, and a text
+  nobody changed since the template is filled in again), To and Cc chips, subject, body, the next
+  steps the email adds, the PDF's name, Download PDF and Send minutes (a glass preview of the exact
+  email, then "Minutes sent to N people, with the PDF." and the Send history tab). An internal
+  meeting has no external minutes. **Send history** (`meeting/SendHistory.tsx`): one card per
+  send, newest first: when, Version N, Latest, "By [who], [language], to N people", the PDF's name
+  and size (`meeting_minutes_sends.pdf_bytes`), Download PDF, the people it went to and "Show the
+  email" with the exact subject and body. The SMTP tool reports only that the emails went out, so
+  the page shows no per-person delivery or Retry (the API keeps both).
 - **Elsewhere**: a Meetings card on company, contact (as external participant) and deal pages
   (`components/MeetingsCard.tsx`: next three, "Show all" → Table filtered to the record from
   2000-01-01 to five years ahead, "+ Meeting" prefilled; on a company "Visits this month" and

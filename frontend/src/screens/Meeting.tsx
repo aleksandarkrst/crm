@@ -107,7 +107,7 @@ function MeetingPage({ m }: { m: ApiMeeting }) {
       <RecordCrumb parent={{ label: 'Meetings', to: paths.calendar() }} name={m.title} />
       <header className="cp-head">
         <div className="cp-title">
-          <h1 className="cp-name" data-testid="meeting-title">
+          <h1 className="cp-name" data-testid="record-name">
             {m.title}
           </h1>
           <span className="cp-meta mp-meta">

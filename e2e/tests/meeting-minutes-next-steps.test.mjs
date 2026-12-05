@@ -35,19 +35,20 @@ describe('next steps in the external minutes', () => {
   });
 
   step('the internal minutes show the steps as a table', async () => {
-    await page.goto(`${BASE_URL}/meetings/${meeting.id}`, { waitUntil: 'networkidle0' });
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=internal`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=internal-minutes][data-editable=true]');
     assert.equal((await page.$$('[data-testid=minutes-step]')).length, 2);
     assert.deepEqual(await page.$$eval('[data-testid=step-text]', (els) => els.map((el) => el.value)), ['Send the offer', 'Book the follow-up']);
   });
 
   step('the external minutes list the steps with owner and due date', async () => {
-    await click(page, '[data-testid=meeting-tab-external]');
+    await click(page, '[data-testid=tab-external]');
     const view = await page.waitForSelector('[data-testid=external-next-steps-view]', { timeout: 10_000 });
     const body = await view.evaluate((el) => el.innerText);
-    assert.match(body, /Send the offer \(Nina Steps, by 2 Nov 2026\)/);
-    assert.match(body, /Book the follow-up \(Nina Steps, by 9 Nov 2026\)/);
+    // Board C-Meeting: "[step], [owner], [date]" with the date as dd.mm.yyyy.
+    assert.match(body, /Send the offer, Nina Steps, 02\.11\.2026/);
+    assert.match(body, /Book the follow-up, Nina Steps, 09\.11\.2026/);
     assert.ok(!body.includes(me.email), 'no email address of a member');
-    assert.match(await page.$eval('[data-testid=external-steps-hint]', (el) => el.textContent), /Added after the text when the minutes are sent/);
+    assert.match(await page.$eval('[data-testid=external-next-steps]', (el) => el.textContent), /are added when the minutes are sent, from the internal minutes as they are then/);
   });
 });

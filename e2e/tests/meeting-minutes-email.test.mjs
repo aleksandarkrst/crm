@@ -43,8 +43,7 @@ describe('external minutes by email', () => {
   });
 
   step('explains that sending waits for the meeting to be held, then marks it as held', async () => {
-    await page.goto(`${BASE_URL}/meetings/${meeting.id}`, { waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=meeting-tab-external]');
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=external-not-held]');
     assert.equal(await page.$eval('[data-testid=external-send]', (el) => el.disabled), true, 'no sending before held');
     await click(page, '[data-testid=meeting-held]');
@@ -75,10 +74,11 @@ describe('external minutes by email', () => {
   });
 
   step('the preview shows the exact email; only people with an email can be picked', async () => {
-    const people = await page.$$eval('[data-testid=external-to]', (els) => els.map((el) => [el.innerText.trim(), el.querySelector('input').checked, el.querySelector('input').disabled]));
+    // To: the client's people as chips, on at first; one without an email can't be picked (CD-541).
+    const people = await page.$$eval('[data-testid=external-to]', (els) => els.map((el) => [el.innerText.trim(), el.getAttribute('aria-pressed'), el.disabled]));
     assert.deepEqual(people, [
-      [`Jovan Customer · ${CUSTOMER}`, true, false],
-      ['Nora Nomail · No email', false, true],
+      ['Jovan Customer', 'true', false],
+      ['Nora Nomail, no email', 'false', true],
     ]);
     await click(page, '[data-testid=external-send]');
     await page.waitForSelector('[data-testid=preview-head]', { timeout: 10_000 });
@@ -94,7 +94,10 @@ describe('external minutes by email', () => {
   step('sends: the tab says who got it, the customer has the email, the meeting stays held but can be deleted', async () => {
     await click(page, '[data-testid=preview-send]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=preview-head]'), { timeout: 10_000 });
-    await page.waitForFunction(() => /Minutes sent to Jovan Customer on /.test(document.querySelector('[data-testid=external-last-send]')?.innerText ?? ''), { timeout: 10_000 });
+    // Board C-Meeting: the toast, and the Send history tab with the new version.
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Minutes sent to 1 person, with the PDF.'), { timeout: 10_000 });
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('tab') === 'sends');
+    await page.waitForSelector('[data-testid=send-card]', { timeout: 10_000 });
 
     const mail = await eventually(async () => (await api(page, `/dev/mail?to=${encodeURIComponent(CUSTOMER)}`)).find((m) => m.subject === SUBJECT), { timeout: 20_000 });
     assert.ok(mail, 'the customer got the email');
@@ -102,14 +105,18 @@ describe('external minutes by email', () => {
     assert.match(mail.text, /We start the pilot in November/);
     assert.match(mail.text, /Reply to this email to reach Erin Sender directly/);
 
-    await page.waitForFunction(() => document.querySelector('[data-testid=send-status]')?.dataset.status === 'sent', { timeout: 20_000 });
+    assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery === 'sent', { timeout: 20_000 }), 'delivered');
     assert.equal(await page.$('[data-testid=meeting-undo-held]'), null, 'no Undo held after sending');
     assert.ok(await page.$('[data-testid=meeting-menu]'), 'an owner can still delete it after sending (CD-518)');
-    assert.equal((await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery, 'sent');
 
-    await click(page, '[data-testid=meeting-tab-history]');
-    await page.waitForSelector('[data-testid=send-log-item]', { timeout: 10_000 });
-    assert.equal(await page.$eval('[data-testid=send-log-subject]', (el) => el.textContent), SUBJECT);
-    assert.equal(await page.$eval('[data-testid=send-log-body]', (el) => el.textContent), BODY);
+    // Send history: the version, who sent it in which language to how many, the PDF, the people, and the exact email.
+    assert.match(await page.$eval('[data-testid=send-card]', (el) => el.innerText), /Version 1/);
+    assert.match(await page.$eval('[data-testid=send-by]', (el) => el.textContent), /^By Erin Sender, English, to 1 person$/);
+    assert.match(await page.$eval('[data-testid=send-file]', (el) => el.textContent), /^Minutes Pilot review \d{4}-\d{2}-\d{2}\.pdf, \d+ KB$/);
+    assert.ok((await page.$eval('[data-testid=send-recipient]', (el) => el.innerText)).includes(CUSTOMER), 'the person it went to');
+    await click(page, '[data-testid=send-show-email]');
+    const sentEmail = await page.$eval('[data-testid=send-email]', (el) => el.innerText);
+    assert.ok(sentEmail.includes(SUBJECT), 'the exact subject');
+    assert.ok(sentEmail.includes('We start the pilot in November'), 'the exact body');
   });
 });

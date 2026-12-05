@@ -2,10 +2,10 @@
 // meeting dialog at the time dragged over; a meeting's lower edge and the meeting itself are dragged
 // right on the calendar; Add people offers the team and the meeting company's contacts, "New contact
 // at …" and, alone in the workspace, "Invite a colleague"; picking an opportunity invites its primary
-// contact; the meeting page edits the time in place on one line.
+// contact; the meeting page's Edit moves the time (CD-541).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, RUN, setValue, steps, useBrowser, waitForToastToClear, testPib, READY_IDENTITY } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, RUN, steps, useBrowser, waitForToastToClear, testPib, READY_IDENTITY } from '../lib/harness.mjs';
 
 const TZ = 'Europe/Belgrade'; // new workspaces use it
 const HOUR = 60; // px per hour of the week grid, which starts at 8:00 (board C-Meetings)
@@ -61,7 +61,6 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-  const value = (selector) => page.$eval(selector, (el) => el.value);
   /** Add people → someone, by name. */
   async function addPerson(name) {
     await click(page, `${DIALOG} [data-testid=meeting-add-people]`);
@@ -210,19 +209,22 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     assert.equal(await page.$(DIALOG), null, 'the dialog closed');
   });
 
-  step('the meeting page: a compact header, the time on one line edited in place, details beside the guests', async () => {
+  step('the meeting page (CD-541): Edit moves the time, the length kept; participants on the right', async () => {
     await page.goto(`${BASE_URL}/meetings/${meetingId}`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=meeting-field-start]');
-    assert.equal(await page.$('[data-testid=meeting-edit]'), null);
-    assert.equal(await page.$('[data-testid=meeting-page] .deal-crumb'), null, 'no "Calendar → Company" above the title');
-    assert.equal(await page.$('[data-testid=meeting-when]'), null, 'no second summary of the time under the title');
-    assert.ok(await page.$('[data-testid=meeting-page] .mf-details'), 'details');
-    assert.ok(await page.$('[data-testid=meeting-page] .mf-guests [data-testid=meeting-field-guests]'), 'guests');
-    assert.match(await page.$eval('[data-testid=meeting-field-date]', (el) => el.value), /^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2} \d{4}$/);
-    const tops = await page.$$eval('[data-testid=meeting-field-when] input', (inputs) => inputs.map((el) => Math.round(el.getBoundingClientRect().top)));
-    assert.equal(new Set(tops).size, 1, `date, start and end on one line: ${tops}`);
-
-    await setValue(page, '[data-testid=meeting-field-start]', '15:00');
+    await page.waitForSelector('[data-testid=detail-when]');
+    assert.match(await page.$eval('[data-testid=meeting-when]', (el) => el.textContent), /, 11:00 to 14:00, Novi Sad$/);
+    assert.match(await page.$eval('[data-testid=meeting-people]', (el) => el.innerText), /Ana Alpha\s+Quick Alpha/);
+    await click(page, '[data-testid=meeting-edit]');
+    assert.equal(await page.$('[data-testid=meeting-details-form] input[type=time], [data-testid=meeting-details-form] input[type=date], [data-testid=meeting-details-form] select'), null, 'no native controls');
+    await click(page, '[data-testid=edit-start]');
+    await click(page, '[data-testid=edit-start-list] [data-time="15:00"]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=edit-end]')?.dataset.value === '18:00');
+    // The end list only offers times after the start, each with the length.
+    await click(page, '[data-testid=edit-end]');
+    const first = await page.$eval('[data-testid=edit-end-list] [data-time]', (el) => el.innerText);
+    assert.match(first, /^15:15\s*15 min/);
+    await page.keyboard.press('Escape');
+    await click(page, '[data-testid=meeting-edit-save]');
     const saved = await eventually(async () => {
       const m = await api(page, `/crm/meetings/${meetingId}`);
       return hm(m.startsAt) === '15:00' && m;
@@ -230,13 +232,7 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     assert.ok(saved, 'the new start was saved');
     assert.equal(hm(saved.endsAt), '18:00', 'the length is kept');
     await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-field-start]')?.value === '15:00');
-    assert.equal(await value('[data-testid=meeting-field-end]'), '18:00');
-
-    // An end before the start is refused: it says so and shows the saved time again.
-    await setValue(page, '[data-testid=meeting-field-end]', '14:00');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-field-end]')?.value === '18:00', { timeout: 10_000 });
-    assert.equal(hm((await api(page, `/crm/meetings/${meetingId}`)).endsAt), '18:00', 'nothing changed');
+    await page.waitForFunction(() => /15:00 to 18:00$/.test(document.querySelector('[data-testid=detail-when]')?.textContent ?? ''));
   });
 
   it('throws no uncaught errors in the page', () => {
