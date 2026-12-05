@@ -545,6 +545,8 @@ export interface State {
   contactDealId: string;
   /** Company the New contact dialog adds to without linking a deal (a company page, CD-80). */
   contactCompanyId: string | null;
+  /** Opened from the Qualification tab's Sponsor or Power sponsor picker: the new contact becomes that sponsor of `contactDealId` (CD-557). */
+  contactSponsor?: 'sponsorContactId' | 'powerSponsorContactId';
   newContact: NewContactDraft;
   personaOpen: boolean;
   /** Funnel id the "New funnel" dialog copies, or 'blank'. */

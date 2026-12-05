@@ -10,6 +10,7 @@ import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
 import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
 import { movedText } from './pipeline';
+import { lineSaveQueue, QUALIFICATION_SAVED, qualifiedToast } from './opportunityTabs';
 import { createdToast } from './newDeal';
 import {
   allPeople,
@@ -20,6 +21,7 @@ import {
   customFieldsOf,
   initialsOf,
   leadById,
+  linesOf,
   memberName,
   momentLabel,
   money,
@@ -272,6 +274,8 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
   const settingsToasts = useRef(false);
   /** Writes sent but not answered yet; `writeSeq` counts every write started. */
   const inFlight = useRef(0);
+  /** The Products tab's line edits, saved one after another per opportunity (CD-557). */
+  const lineQueue = useRef(lineSaveQueue<DealLine>());
   const writeSeq = useRef(0);
   const idleWaiters = useRef<(() => void)[]>([]);
   const reloading = useRef<Promise<void> | null>(null);
@@ -828,6 +832,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       try {
         const res = await crmApi.saveDealProducts(leadId, input);
         const lines = res.lines.map(mapLine);
+        lineQueue.current.record(leadId, lines);
         set((y) => ({
           dealLines: { ...y.dealLines, [leadId]: lines },
           leads: y.leads.map((l) => {
@@ -845,6 +850,35 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       }
       void reload();
       return true;
+    };
+
+    /**
+     * One line changed (or removed) in the Products tab's table (CD-557). The API only takes the
+     * whole set (PUT, as the products dialog sends it), so the set is built from what is saved now,
+     * with this change, and the saves go one after another: a second edit waits for the first and
+     * starts from the lines that save returned (the store's snapshot only catches up on
+     * the next render), never from a stale copy; see `lineSaveQueue`. Resolves whether it was saved.
+     */
+    const editDealLines = (leadId: string, change: (lines: DealLine[]) => DealLine[]): Promise<boolean> => {
+      const run = async () => {
+        const lead = leadById(cur(), leadId);
+        if (!lead) return false;
+        return saveDealProducts(leadId, {
+          currency: curOf(cur(), lead).currency,
+          taxMode: lead.taxMode,
+          lines: change(lineQueue.current.startFrom(leadId, () => linesOf(cur(), lead)).map((l) => ({ ...l }))),
+          discounts: lead.discounts.map((d) => ({ ...d })),
+          installments: lead.installments.map((i) => ({ ...i })),
+        });
+      };
+      return lineQueue.current.run(leadId, run);
+    };
+    const setDealLine = (leadId: string, lineId: string, patch: Partial<Pick<DealLine, 'qty' | 'price'>>) => editDealLines(leadId, (lines) => lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)));
+    /** Removes a product from the opportunity; Undo puts it back (as a new line: the old one is gone). */
+    const removeDealLine = async (leadId: string, lineId: string, name: string) => {
+      const before = linesOf(cur(), leadById(cur(), leadId)).find((l) => l.id === lineId);
+      if (!before || !(await editDealLines(leadId, (lines) => lines.filter((l) => l.id !== lineId)))) return;
+      flash(name + ' removed.', UNDO_TOAST_MS, false, { label: 'Undo', run: () => void editDealLines(leadId, (lines) => [...lines, { ...before, id: 'new-undo-' + lineId }]) });
     };
 
     // ------------------------------------------------------------ people
@@ -1488,7 +1522,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * Deal fields save to the deal; industry, HQ and team size belong to the company. `companyId`
      * moves the deal to another company, `ownerId` hands it to another workspace member.
      */
-    const patchLead = (id: string, patch: Partial<Lead>) => {
+    const patchLead = (id: string, patch: Partial<Lead>, opts?: { quiet?: boolean }) => {
       const lead = leadById(cur(), id);
       if (!lead) return;
       const { industry, hq, size, ...dealPatch } = patch;
@@ -1513,14 +1547,15 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       // Qualification (CD-362): text as you type; sponsors and the steps to be qualified at once.
       for (const key of QUALIFICATION_TEXT) {
         const v = dealPatch[key];
-        if (v !== undefined) saveLater(`${key}:${id}`, () => crmApi.updateDeal(id, { [key]: v }, ver('deal', id)), 'the qualification');
+        // Each field says so once saved (CD-557, "fields save as you type, with their toasts").
+        if (v !== undefined) saveLater(`${key}:${id}`, () => crmApi.updateDeal(id, { [key]: v }, ver('deal', id)), 'the qualification', () => flash(QUALIFICATION_SAVED[key]));
       }
       for (const key of ['sponsorContactId', 'powerSponsorContactId'] as const) {
         const v = dealPatch[key];
-        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), undefined, key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
+        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), opts?.quiet ? undefined : () => flash(QUALIFICATION_SAVED[key]), key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
       }
       const steps = dealPatch.qualificationSteps;
-      if (steps !== undefined) void save(() => crmApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), undefined, 'the steps to be qualified');
+      if (steps !== undefined) void save(() => crmApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), () => flash(QUALIFICATION_SAVED.qualificationSteps), 'the steps to be qualified');
       if (dealPatch.companyId !== undefined && dealPatch.companyId !== companyId) {
         const target = dealPatch.companyId;
         const rec = target ? companyRecords(cur()).find((c) => c.id === target) : undefined;
@@ -1548,7 +1583,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     /** Settles after the save and its refresh, or after the rollback when it failed. */
     const setQualified = (id: string, on: boolean): Promise<void> => {
       mapLead(id, (l) => ({ ...l, qualifiedAt: on ? new Date().toISOString() : undefined, qualifiedBy: on ? session.userId : undefined }));
-      return save(() => crmApi.updateDeal(id, { qualified: on }, ver('deal', id)), () => Promise.all([reload(), refreshLog(id)]), 'Qualified');
+      return save(() => crmApi.updateDeal(id, { qualified: on }, ver('deal', id)), () => Promise.all([reload(), refreshLog(id)]).then(() => flash(qualifiedToast(on))), 'Qualified');
     };
 
     // ------------------------------------------------------------ deleting (owners and admins)
@@ -1815,6 +1850,8 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       proposalApproval,
       uploadDocs,
       saveDealProducts,
+      setDealLine,
+      removeDealLine,
       openDealProducts: (leadId: string) => set({ dealProductsId: leadId }),
       linkPerson,
       unlinkPerson,
@@ -1980,7 +2017,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           // Named after the company it was added to (the company page, CD-534), else the opportunity.
           const company = companyId ? companyRecords(cur()).find((x) => x.id === companyId)?.name : undefined;
           await reload();
-          set({ contactOpen: false, contactCompanyId: null, contactDealId: '', newContact: EMPTY_CONTACT });
+          set({ contactOpen: false, contactCompanyId: null, contactDealId: '', contactSponsor: undefined, newContact: EMPTY_CONTACT });
           flash(toast ?? draft.name + ' added' + (company ? ' to ' + company : lead ? ' to ' + lead.company : ''));
           return c.id;
         } catch (err) {

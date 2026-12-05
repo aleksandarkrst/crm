@@ -2,7 +2,11 @@
 // installments) and the redesigned deal page (header with Won and Lost, stage bar, sections).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, confirmGlass, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, confirmGlass, createDealInUi, eventually, newUserWithWorkspace, pickGlassDate, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+
+/** The opportunity's Add products dialog, glass since CD-557: no native selects or date inputs in it. */
+const DIALOG = '[data-testid=deal-products-dialog]';
+const noNativeControls = (page) => page.$$eval(`${DIALOG} select, ${DIALOG} input[type=date], ${DIALOG} input[type=radio], ${DIALOG} input[type=number]`, (els) => els.length);
 
 describe('products and the opportunity page', () => {
   const browser = useBrowser();
@@ -73,21 +77,18 @@ describe('products and the opportunity page', () => {
     await click(page, '[data-testid=open-products]');
     await click(page, '[data-testid=add-line]');
     await page.waitForSelector('[data-testid=deal-line]');
-    // The first product of the catalog (by name) is Automation; pick Setup.
-    const setupId = (await api(page, '/crm/products')).find((p) => p.name === 'Setup').id;
-    await setValue(page, '.modal select[aria-label=Product]', setupId);
-    await page.$$eval('.modal select', (els) => {
-      const mode = els.find((el) => [...el.options].some((o) => o.value === 'inclusive'));
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(mode, 'inclusive');
-      mode.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await clickButton(page, '+ Add discount');
-    await setValue(page, '.modal input[aria-label="Discount value"]', '10');
+    // Every control is glass (Aleksandar's check, 4 Dec): dropdowns, the calendar, segmented choices.
+    assert.equal(await noNativeControls(page), 0, 'no native selects, date, radio or number inputs');
+    // The first product of the catalog (by name) is Automation; pick Setup, and amounts with tax included.
+    await chooseOption(page, `${DIALOG} [data-testid=line-product]`, 'Setup');
+    await chooseOption(page, '[data-testid=deal-tax-mode]', 'Tax inclusive');
+    await click(page, '[data-testid=add-discount]');
+    await setValue(page, `${DIALOG} input[aria-label="Discount value"]`, '10');
     // 1,000 incl. 20% tax, less 10%: 900 with tax, 750 without.
     await page.waitForFunction(() => document.querySelector('[data-testid=summary-total]')?.textContent.includes('900.00'));
     assert.match(await page.$eval('[data-testid=summary-subtotal]', (el) => el.textContent), /750\.00/);
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await click(page, '[data-testid=deal-products-save]');
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, DIALOG);
     const deal = await eventually(async () => {
       const d = await api(page, '/crm/deals/' + dealId);
       return Number(d.amount) === 750 && d;
@@ -96,26 +97,82 @@ describe('products and the opportunity page', () => {
     assert.equal(deal.discounts.length, 1);
   });
 
+  step('the Products tab edits Qty and Price in the table, with the messages; the value follows (CD-557)', async () => {
+    await waitForToastToClear(page);
+    await click(page, '[data-testid=tab-products]');
+    const qty = '[data-testid=deal-product] input[aria-label="Quantity of Setup"]';
+    const price = '[data-testid=deal-product] input[aria-label="Price of Setup"]';
+    await page.waitForSelector(qty);
+    // Text is not saved: the table says why, and Escape puts the saved value back.
+    await page.focus(qty);
+    await setValue(page, qty, 'two');
+    await page.$eval(qty, (el) => el.blur());
+    await page.waitForFunction(() => document.querySelector('[data-testid=product-error]')?.textContent === 'Quantity must be a number.');
+    await page.focus(qty);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((sel) => document.querySelector(sel).value === '1' && !document.querySelector('[data-testid=product-error]'), {}, qty);
+    await page.focus(price);
+    await setValue(page, price, 'a lot');
+    await page.$eval(price, (el) => el.blur());
+    await page.waitForFunction(() => document.querySelector('[data-testid=product-error]')?.textContent === 'Price must be a number, for example 1800 or 1800.50.');
+    await page.focus(price);
+    await page.keyboard.press('Escape');
+    // Two of them at 1,200, typed one right after the other (the second save waits for the first and
+    // keeps it): 2,400 incl. 20% tax, less 10%: 2,160 with tax, 1,800 without, and the value follows.
+    const edit = async (sel, value) => {
+      await page.focus(sel);
+      await setValue(page, sel, value);
+      await page.keyboard.press('Enter');
+    };
+    await edit(qty, '2');
+    await edit(price, '1200');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 1800), 'both edits kept; the value follows the products');
+    const line = (await api(page, '/crm/deal-lines')).find((l) => l.dealId === dealId);
+    assert.deepEqual([Number(line.quantity), Number(line.unitPrice)], [2, 1200]);
+    await page.waitForFunction(() => document.querySelector('[data-testid=total-excl]')?.textContent.includes('1,800.00'));
+    assert.match(await page.$eval('[data-testid=total-incl]', (el) => el.textContent), /2,160\.00/);
+    assert.match(await page.$eval('[data-testid=deal-totals]', (el) => el.innerText), /VAT 20%/);
+    assert.match(await page.$eval('[data-testid=deal-value]', (el) => el.textContent), /1,800\.00/);
+    // Back to one at 1,000, for the installments below.
+    await edit(qty, '1');
+    await edit(price, '1000');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 750));
+  });
+
+  step('× removes a product from the table and its Undo puts it back; the value follows (CD-557)', async () => {
+    await waitForToastToClear(page);
+    const linesOfDeal = async () => (await api(page, '/crm/deal-lines')).filter((l) => l.dealId === dealId);
+    await click(page, '[data-testid=deal-product] button[aria-label="Remove Setup"]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Setup removed.'));
+    await page.waitForFunction(() => !document.querySelector('[data-testid=deal-product]'));
+    assert.ok(await eventually(async () => (await linesOfDeal()).length === 0 && Number((await api(page, '/crm/deals/' + dealId)).amount) === 0), 'removed; the value drops');
+    // Undo saves it again (as a new line: the old one is gone), with its quantity and price.
+    await page.click('[data-testid=toast-action]');
+    await page.waitForSelector('[data-testid=deal-product] input[aria-label="Quantity of Setup"]');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 750), 'Undo brings the value back');
+    const [line] = await linesOfDeal();
+    assert.deepEqual([Number(line.quantity), Number(line.unitPrice)], [1, 1000]);
+    await page.waitForFunction(() => document.querySelector('[data-testid=deal-value]')?.textContent.includes('750.00'));
+  });
+
   step('installments that don\'t add up get a warning; saved ones show on the opportunity', async () => {
     await waitForToastToClear(page);
     await click(page, '[data-testid=open-products]');
     await clickButton(page, 'Installments (0)');
-    await clickButton(page, '+ Installment');
+    await click(page, '[data-testid=add-installment]');
     await page.waitForSelector('[data-testid=installment]');
-    await setValue(page, '.modal input[aria-label="Installment amount"]', '400');
-    await setValue(page, '.modal input[aria-label="Billing date"]', '2027-01-15');
+    await setValue(page, `${DIALOG} input[aria-label="Installment amount"]`, '400');
+    // Billing dates are picked in the glass calendar.
+    await pickGlassDate(page, 'installment-date-0', '2027-01-15');
     await page.waitForSelector('[data-testid=installments-mismatch]');
-    await clickButton(page, '+ Installment');
+    await click(page, '[data-testid=add-installment]');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=installment]').length === 2);
-    await page.$$eval('.modal input[aria-label="Billing date"]', (els) => {
-      const el = els[1];
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '2027-02-15');
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await pickGlassDate(page, 'installment-date-1', '2027-02-15');
     // The second one takes what is left (500), so the warning goes away.
     await page.waitForFunction(() => !document.querySelector('[data-testid=installments-mismatch]'));
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    assert.equal(await noNativeControls(page), 0, 'the installments are glass too');
+    await click(page, '[data-testid=deal-products-save]');
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, DIALOG);
     const deal = await eventually(async () => {
       const d = await api(page, '/crm/deals/' + dealId);
       return d.installments.length === 2 && d;
@@ -139,10 +196,13 @@ describe('products and the opportunity page', () => {
     await clickButton(page, 'Products (1)'); // it opens on the installments
     await click(page, '[data-testid=add-line]'); // Automation, monthly
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=deal-line]').length === 2);
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => document.querySelector('.modal [role=alert]')?.textContent.includes('one-time products only'));
-    await clickButton(page, 'Cancel');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await click(page, '[data-testid=deal-products-save]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=deal-products-error]')?.textContent.includes('one-time products only'));
+    // Escape asks before dropping the change; Discard closes without saving.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid=deal-products-discard]');
+    await clickButton(page, 'Discard');
+    await page.waitForFunction((sel) => !document.querySelector(sel), {}, DIALOG);
     assert.equal((await api(page, '/crm/deal-lines')).filter((l) => l.dealId === dealId).length, 1);
   });
 
