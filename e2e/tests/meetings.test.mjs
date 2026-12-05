@@ -159,6 +159,19 @@ describe('meeting calendar', () => {
     // Where, who: the location (or the kind without one) and the team on it.
     assert.match(await page.$eval(`${block} .cal-block-sub`, (el) => el.innerText), /^Our office, Mia$/);
 
+    // Its page has no External minutes or Send history (CD-541): there is no client to send them to, and the API would refuse.
+    // A second tab of the same person, so the calendar and its filters stay as they are.
+    const other = await page.browserContext().newPage();
+    try {
+      await other.goto(`${BASE_URL}/meetings/${internal.id}?tab=external`, { waitUntil: 'networkidle0' });
+      await other.waitForSelector('[data-testid=tab-details][aria-selected=true]', { timeout: 10_000 });
+      assert.deepEqual(await other.$$eval('[role=tab]', (els) => els.map((el) => el.dataset.testid)), ['tab-details', 'tab-internal', 'tab-history']);
+      assert.equal(await other.$('[data-testid=panel-external]'), null, 'no External minutes');
+      assert.equal(await other.$('[data-testid=external-minutes]'), null, 'no External minutes card');
+    } finally {
+      await other.close();
+    }
+
     await pickOption(page, 'kind', 'internal');
     await closePopover(page);
     await page.waitForFunction((id) => !document.querySelector(`.cal-block[data-meeting-id="${id}"]`), {}, meetingId);
@@ -220,42 +233,69 @@ describe('meeting calendar', () => {
     await timelineHas(`Meeting scheduled · Meeting with ${COMPANY}`);
   });
 
-  step('opens the meeting page from the table; it can’t be marked held before it starts', async () => {
+  step('opens the meeting page from the table: Details rows, Planned, not held before it starts (CD-541)', async () => {
     await page.goto(`${BASE_URL}/calendar?view=table&from=${isoDay(0)}&to=${isoDay(20)}`, { waitUntil: 'networkidle0' });
     await click(page, `tr[data-meeting-id="${meetingId}"] td:first-child`);
     await page.waitForFunction((id) => location.pathname === `/meetings/${id}`, {}, meetingId);
     await page.waitForSelector('[data-testid=meeting-page]');
-    assert.equal(await page.$eval('[data-testid=meeting-title-input]', (el) => el.value), `Meeting with ${COMPANY}`);
-    assert.equal(await page.$('[data-testid=meeting-edit]'), null, 'no Edit button: fields are edited in place');
+    assert.equal(await page.$eval('[data-testid=record-name]', (el) => el.textContent), `Meeting with ${COMPANY}`);
     assert.equal(await statusOf(), 'Planned');
     assert.equal(await page.$eval('[data-testid=meeting-held]', (el) => el.disabled), true);
-    const picked = (selector) => page.$eval(selector, (el) => el.selectedOptions[0]?.textContent ?? '');
-    assert.equal(await picked('[data-testid=meeting-field-deal]'), 'Acme showroom lights', 'the opportunity is shown');
-    assert.equal(await picked('[data-testid=meeting-field-organizer]'), 'Mia Meetings', 'the organizer is shown');
+    assert.equal(await page.$eval('[data-testid=detail-type]', (el) => el.textContent), 'Customer visit, with a client');
+    assert.equal(await page.$eval('[data-testid=detail-deal]', (el) => el.textContent), 'Acme showroom lights');
+    assert.equal(await page.$eval('[data-testid=detail-organizer]', (el) => el.textContent), 'Mia Meetings (you)');
+    assert.equal(await page.$eval('[data-testid=detail-when]', (el) => el.textContent), `${DAY.slice(8)}.${DAY.slice(5, 7)}.${DAY.slice(0, 4)}, 10:00 to 11:00`);
+    // The company and the opportunity link from the meta line.
+    assert.equal(await page.$eval('[data-testid=meeting-company-link]', (el) => el.getAttribute('href')), `/companies/${company.id}`);
+    assert.equal(await page.$eval('[data-testid=meeting-deal-link]', (el) => el.getAttribute('href')), `/deals/${deal.id}`);
+    // Participants on the right: the organizer.
+    assert.match(await page.$eval('[data-testid=meeting-people]', (el) => el.innerText), /Mia Meetings\s+Organizer/);
   });
+
+  /** Edit on the Details card, a change, Save. */
+  async function editDetails(change) {
+    await click(page, '[data-testid=meeting-edit]');
+    await page.waitForSelector('[data-testid=meeting-details-form]');
+    await change();
+    await click(page, '[data-testid=meeting-edit-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-details-form]'), { timeout: 10_000 });
+  }
 
   step('an address location links to Google Maps, a meeting link to joining it (CD-377)', async () => {
-    // The location itself is the link (CD-516), named for what it does.
-    const link = () => page.$eval('[data-testid=meeting-field-location-link]', (el) => ({ text: el.innerText.trim(), label: el.getAttribute('aria-label'), href: el.getAttribute('href'), target: el.target }));
-    await setValue(page, '[data-testid=meeting-field-location]', 'Bulevar Mihajla Pupina 10, Beograd');
-    await page.waitForSelector('[data-testid=meeting-field-location-link]');
-    assert.deepEqual(await link(), { text: 'Bulevar Mihajla Pupina 10, Beograd', label: 'Show the location on a map', href: 'https://www.google.com/maps/search/?api=1&query=Bulevar%20Mihajla%20Pupina%2010%2C%20Beograd', target: '_blank' });
+    const link = () => page.$eval('[data-testid=meeting-details] .cp-row a.cp-link[target=_blank]', (el) => ({ text: el.innerText.trim(), label: el.getAttribute('aria-label'), href: el.getAttribute('href') }));
+    await editDetails(() => setValue(page, '[data-testid=edit-location]', 'Bulevar Mihajla Pupina 10, Beograd'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=detail-location]')?.textContent === 'Bulevar Mihajla Pupina 10, Beograd');
+    assert.deepEqual(await link(), { text: 'Open in Maps', label: 'Show the location on a map', href: 'https://www.google.com/maps/search/?api=1&query=Bulevar%20Mihajla%20Pupina%2010%2C%20Beograd' });
     const join = 'https://teams.microsoft.com/l/meetup-join/abc';
-    await setValue(page, '[data-testid=meeting-field-location]', join);
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-field-location-link]')?.getAttribute('aria-label') === 'Join the meeting');
+    await editDetails(() => setValue(page, '[data-testid=edit-location]', join));
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-details] a[aria-label="Join the meeting"]'));
     assert.equal((await link()).href, join);
-    await setValue(page, '[data-testid=meeting-field-location]', '');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-field-location-link]'));
+    await editDetails(() => setValue(page, '[data-testid=edit-location]', ''));
+    await page.waitForFunction(() => document.querySelector('[data-testid=detail-location]')?.textContent === '-');
     assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meetingId}`)).location === null), 'the cleared location is saved');
-    await setValue(page, '[data-testid=meeting-field-location]', 'Belgrade, Knez Mihailova 1');
-    await page.waitForSelector('[data-testid=meeting-field-location-link]');
+    await editDetails(() => setValue(page, '[data-testid=edit-location]', 'Belgrade, Knez Mihailova 1'));
   });
 
-  step('edits the title in place (CD-212)', async () => {
-    await setValue(page, '[data-testid=meeting-title-input]', 'Showroom walkthrough');
-    assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meetingId}`)).title === 'Showroom walkthrough'), 'saved after the typing pause');
+  step('Edit changes the title; Cancel drops a change', async () => {
+    await editDetails(() => setValue(page, '[data-testid=edit-title]', 'Showroom walkthrough'));
+    assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meetingId}`)).title === 'Showroom walkthrough'), 'saved');
+    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.textContent === 'Showroom walkthrough');
+    await click(page, '[data-testid=meeting-edit]');
+    await setValue(page, '[data-testid=edit-title]', 'Not this');
+    await click(page, '[data-testid=meeting-edit-cancel]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-details-form]'));
     await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-title-input]')?.value === 'Showroom walkthrough');
+    await page.waitForFunction(() => document.querySelector('[data-testid=record-name]')?.textContent === 'Showroom walkthrough');
+  });
+
+  step('the tabs keep what was typed when switching (CD-541)', async () => {
+    await click(page, '[data-testid=meeting-edit]');
+    await setValue(page, '[data-testid=edit-title]', 'Typed, not saved');
+    await click(page, '[data-testid=tab-internal]');
+    await page.waitForSelector('[data-testid=internal-minutes]');
+    await click(page, '[data-testid=tab-details]');
+    assert.equal(await page.$eval('[data-testid=edit-title]', (el) => el.value), 'Typed, not saved');
+    await click(page, '[data-testid=meeting-edit-cancel]');
   });
 
   step('marks it held once it has started; the opportunity timeline says so', async () => {
@@ -281,8 +321,7 @@ describe('meeting calendar', () => {
     await click(page, '[data-testid=cancel-confirm]');
     await page.waitForFunction(() => document.querySelector('[data-testid=meeting-status]')?.innerText.trim() === 'Cancelled');
     assert.match(await page.$eval('[data-testid=meeting-cancelled]', (el) => el.innerText), /Customer moved it/);
-    assert.equal(await page.$('[data-testid=meeting-title-input]'), null, 'a cancelled meeting is read-only');
-    assert.equal(await page.$eval('[data-testid=meeting-field-type]', (el) => el.disabled), true);
+    assert.equal(await page.$('[data-testid=meeting-edit]'), null, 'a cancelled meeting is read-only');
     await waitForToastToClear(page).catch(() => {});
     await click(page, '[data-testid=meeting-restore]');
     await page.waitForFunction(() => document.querySelector('[data-testid=meeting-status]')?.innerText.trim() === 'Planned');

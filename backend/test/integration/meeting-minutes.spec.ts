@@ -108,6 +108,36 @@ describe('reading and writing the internal minutes', () => {
   });
 });
 
+describe('a client participant owns a next step (CD-541)', () => {
+  it('takes an external participant of the meeting as owner, not another contact, and not both kinds', async () => {
+    const co = await company('Client Owner Co');
+    const contact = (fullName: string) => ok('POST', '/crm/contacts', { ...as(owner), body: { fullName, companyId: co.id } });
+    const milan = await contact('Milan Client');
+    const other = await contact('Not On It');
+    const m = await meeting(co.id, { externalContactIds: [milan.id] });
+    const theirs = step({ text: 'Send the store list', ownerContactId: milan.id });
+    const saved = await save(ana, m.id, { nextSteps: [theirs] });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.nextSteps[0]).toMatchObject({ ownerUserId: null, ownerContactId: milan.id });
+    const refused = await save(ana, m.id, { nextSteps: [step({ ownerContactId: other.id })] });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toMatch(/client owner must take part/);
+    expect((await save(ana, m.id, { nextSteps: [step({ ownerContactId: milan.id, ownerUserId: ana.userId })] })).status).toBe(400);
+    // A contact of another workspace is refused the same way: row-level security hides it from the participant check.
+    const theirTenant = await createTenant(outsider, 'Client owner other');
+    const stranger = await ok('POST', '/crm/contacts', { token: outsider.token, tenant: theirTenant, body: { fullName: 'Other Workspace Contact' } });
+    const foreign = await save(ana, m.id, { nextSteps: [step({ ownerContactId: stranger.id })] });
+    expect(foreign.status, JSON.stringify(foreign.body)).toBe(400);
+    expect(foreign.body.message).toMatch(/client owner must take part/);
+    // The external minutes name the client owner; the task goes to the person who saves it.
+    await ok('POST', `/crm/meetings/${m.id}/held`, as(owner), 200);
+    const ext = await ok('GET', `/crm/meetings/${m.id}/minutes/external`, as(ana));
+    expect(ext.nextSteps).toEqual([{ text: 'Send the store list', owner: 'Milan Client', dueDate: null }]);
+    const { task } = await ok('POST', `/crm/meetings/${m.id}/minutes/next-steps/${theirs.id}/task`, as(ana), 201);
+    expect(task.assigneeUserId).toBe(ana.userId);
+  });
+});
+
 describe('who may write the minutes, and when', () => {
   it('lets the organizer, internal participants, admins and owners write; other members only read', async () => {
     const co = await company('Minutes Permissions Co');

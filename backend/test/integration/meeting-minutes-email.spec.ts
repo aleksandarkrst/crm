@@ -404,6 +404,62 @@ describe('the internal minutes never reach the customer (spec 6.2, AC 7.3.4)', (
   });
 });
 
+describe("the meeting's own minutes language (CD-541)", () => {
+  it('switches the fixed text and the PDF; a text nobody changed follows, a changed one stays', async () => {
+    const m = await meeting('Language switch');
+    const first = await ok('GET', ext(m.id), as(owner));
+    expect(first.language).toBe('en');
+    expect((await ok('GET', `/crm/meetings/${m.id}`, as(owner))).minutesLanguage).toBeNull();
+    const sr = await ok('PUT', ext(m.id), { ...as(ana), body: { language: 'sr' } });
+    expect(sr.language).toBe('sr');
+    expect(sr.subject).toMatch(/^Zapisnik: Language switch/);
+    expect(sr.body).toContain('Učesnici:');
+    expect((await ok('GET', `/crm/meetings/${m.id}`, as(owner))).minutesLanguage).toBe('sr');
+    // A subject someone wrote stays; the untouched body follows the language back.
+    await ok('PUT', ext(m.id), { ...as(ana), body: { subject: 'Our own subject' } });
+    const en = await ok('PUT', ext(m.id), { ...as(ana), body: { language: 'en' } });
+    expect(en).toMatchObject({ language: 'en', subject: 'Our own subject' });
+    expect(en.body).toContain('Participants:');
+    // The send is in the meeting's language, and keeps its PDF's size.
+    await ok('PUT', ext(m.id), { ...as(ana), body: { language: 'sr' } });
+    const res = await send(owner, m.id, { subject: `Jezik ${RUN}`, body: 'Hvala.' });
+    expect(res.status).toBe(202);
+    expect(res.body.language).toBe('sr');
+    expect(res.body.pdfBytes).toBeGreaterThan(1000);
+    expect((await sends(m.id))[0].pdfBytes).toBe(res.body.pdfBytes);
+    expect((await call('PUT', ext(m.id), { ...as(ana), body: { language: 'de' } })).status).toBe(400);
+  });
+
+  it('keeps text written below the template lines, which switch language; Update from meeting keeps it too (Bugbot on #267)', async () => {
+    const m = await meeting('Language keeps text');
+    const first = await ok('GET', ext(m.id), as(owner));
+    const written = `${first.body}\nWe agreed on the pilot.`;
+    await ok('PUT', ext(m.id), { ...as(ana), body: { body: written } });
+    const sr = await ok('PUT', ext(m.id), { ...as(ana), body: { language: 'sr' } });
+    expect(sr.body).toContain('Učesnici:');
+    expect(sr.body).not.toContain('Participants:');
+    expect(sr.body.endsWith('We agreed on the pilot.')).toBe(true);
+    const updated = await ok('POST', `${ext(m.id)}/update-from-meeting`, as(ana), 200);
+    expect(updated.body).toBe(sr.body);
+  });
+
+  it("a language switch that changes the text is the switcher's edit: their editor's next save on the version before isn't a conflict", async () => {
+    const m = await meeting('Language and editor');
+    // The editor is open on the template's text (written by nobody), version `before`.
+    const before = (await ok('GET', ext(m.id), as(ana))).updatedAt;
+    // Details switches the language; the untouched text follows it.
+    const sr = await ok('PUT', ext(m.id), { ...as(ana), body: { language: 'sr' } });
+    expect(sr.subject).toMatch(/^Zapisnik:/);
+    expect(sr.updatedByName).toBe(ana.name);
+    // The same person's editor then saves what was typed meanwhile, on the version before: it is kept.
+    const saved = await call('PUT', ext(m.id), { ...as(ana), body: { body: 'Typed in the editor' }, headers: { 'if-match': `"${before}"` } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.body).toBe('Typed in the editor');
+    // Someone else on that old version still gets the conflict.
+    expect((await call('PUT', ext(m.id), { ...as(owner), body: { body: 'Owner overwrites' }, headers: { 'if-match': `"${before}"` } })).status).toBe(409);
+  });
+});
+
 describe('customer email language (CD-208)', () => {
   it('writes the chrome in Serbian when the workspace chose it', async () => {
     await ok('PATCH', '/workspace', { ...as(owner), body: { customerEmailLanguage: 'sr' } });

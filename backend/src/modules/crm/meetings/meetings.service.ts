@@ -173,6 +173,8 @@ export interface ApiMeeting {
   internalMinutes: 'missing' | 'recorded';
   /** The version of the minutes (null before anyone wrote them): an open minutes tab re-reads them when it changes. */
   minutesUpdatedAt: Date | null;
+  /** The minutes' own language (CD-541, English or Srpski); null: the workspace's customer email language. */
+  minutesLanguage: 'en' | 'sr' | null;
   /** The external minutes' latest send (CD-133): failed when any recipient failed, queued while any is queued. */
   externalDelivery: 'not_sent' | 'queued' | 'sent' | 'failed';
   /** The last change of a send's delivery (null before the first send): an open send log reads again when it moves. */
@@ -193,6 +195,7 @@ interface ListedRow {
   organizerName: string | null;
   minutesRecorded: boolean;
   minutesUpdatedAt: Date | null;
+  minutesLanguage: 'en' | 'sr' | null;
   externalDelivery: ApiMeeting['externalDelivery'];
   sendsUpdatedAt: Date | null;
 }
@@ -625,6 +628,7 @@ export class MeetingsService {
         organizerName: userNameOf(meetings.organizerUserId),
         minutesRecorded: sql<boolean>`${minutesRecorded}`,
         minutesUpdatedAt: sql<Date | null>`(select mm.updated_at from ${meetingMinutes} mm where mm.meeting_id = ${meetings.id})`.mapWith(meetingMinutes.updatedAt),
+        minutesLanguage: sql<'en' | 'sr' | null>`(select mm.language from ${meetingMinutes} mm where mm.meeting_id = ${meetings.id})`,
         externalDelivery,
         sendsUpdatedAt,
       })
@@ -675,7 +679,7 @@ export class MeetingsService {
       });
       byMeeting.set(p.meetingId, list);
     }
-    return rows.map(({ meeting: m, companyName, dealTitle, dealOwnerUserId, organizerName, minutesRecorded: recorded, minutesUpdatedAt, externalDelivery: delivery, sendsUpdatedAt: sendsAt }) => {
+    return rows.map(({ meeting: m, companyName, dealTitle, dealOwnerUserId, organizerName, minutesRecorded: recorded, minutesUpdatedAt, minutesLanguage, externalDelivery: delivery, sendsUpdatedAt: sendsAt }) => {
       const rank = (p: ApiMeetingParticipant) => (p.kind === 'external' ? 2 : p.userId && p.userId === m.organizerUserId ? 0 : 1);
       const participants = (byMeeting.get(m.id) ?? []).sort((a, b) => rank(a) - rank(b));
       return {
@@ -701,6 +705,7 @@ export class MeetingsService {
         participants,
         internalMinutes: recorded ? 'recorded' : 'missing',
         minutesUpdatedAt,
+        minutesLanguage: minutesLanguage ?? null,
         externalDelivery: delivery ?? 'not_sent',
         sendsUpdatedAt: sendsAt,
         myReminders: reminders.get(m.id) ?? [],

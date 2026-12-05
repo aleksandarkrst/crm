@@ -43,9 +43,10 @@ describe('external minutes by email', () => {
   });
 
   step('explains that sending waits for the meeting to be held, then marks it as held', async () => {
-    await page.goto(`${BASE_URL}/meetings/${meeting.id}`, { waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=meeting-tab-external]');
-    await page.waitForSelector('[data-testid=external-not-held]');
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
+    // No line above Subject (Aleksandar, 5 Dec): only the hint by Send minutes says why.
+    await page.waitForFunction(() => document.querySelector('[data-testid=external-send-hint]')?.textContent === 'Mark the meeting as held to send the minutes.');
+    assert.equal(await page.$('[data-testid=external-not-held]'), null);
     assert.equal(await page.$eval('[data-testid=external-send]', (el) => el.disabled), true, 'no sending before held');
     await click(page, '[data-testid=meeting-held]');
     await page.waitForSelector('[data-testid=meeting-undo-held]', { timeout: 10_000 });
@@ -72,14 +73,52 @@ describe('external minutes by email', () => {
     }).catch(() => null);
     assert.ok(stored, `the text was saved (stored: ${JSON.stringify({ subject: last?.subject, body: last?.body })})`);
     assert.equal(await page.$eval('[data-testid=external-subject]', (el) => el.value), SUBJECT, 'the editor keeps the text');
+
+    // Copy from internal minutes sits on the field's label line and asks with the glass confirm before replacing the text.
+    assert.ok(await page.$('.mp-field-head [data-testid=external-copy-internal]'), 'on the label line');
+    await click(page, '[data-testid=external-copy-internal]');
+    await page.waitForSelector('[data-testid=external-replace-confirm]');
+    assert.equal(await page.$('[data-testid=confirm-dialog]'), null, 'not the old confirm');
+    await click(page, '[data-testid=external-replace-confirm] [data-testid=gs-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=external-replace-confirm]'));
+    assert.equal((await api(page, `/crm/meetings/${meeting.id}/minutes/external`)).body, BODY, 'Cancel keeps the text');
   });
 
   step('the preview shows the exact email; only people with an email can be picked', async () => {
-    const people = await page.$$eval('[data-testid=external-to]', (els) => els.map((el) => [el.innerText.trim(), el.querySelector('input').checked, el.querySelector('input').disabled]));
-    assert.deepEqual(people, [
-      [`Jovan Customer · ${CUSTOMER}`, true, false],
-      ['Nora Nomail · No email', false, true],
+    // To and Cc are recipient lists (CD-541): every chip gets the email, × takes it off, "+ Add" puts someone on.
+    const chips = (id) => page.$$eval(`[data-testid=${id}]`, (els) => els.map((el) => el.innerText.trim()));
+    const options = (id) => page.$$eval(`[data-testid=${id}]`, (els) => els.map((el) => [el.innerText.trim().split('\n')[0], el.disabled]));
+    assert.deepEqual(await chips('external-to'), ['Jovan Customer'], 'To starts with the client people who have an email');
+    assert.deepEqual(await chips('external-cc'), [], 'Cc starts empty');
+
+    // × on Jovan: To is empty, so Send waits and says why.
+    await click(page, '[data-testid=external-to-remove]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=external-to]'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=external-send-hint]')?.textContent === 'Add at least one person to To.');
+    assert.equal(await page.$eval('[data-testid=external-send]', (el) => el.disabled), true, 'no sending with an empty To');
+
+    // + Add in To: Jovan comes back; Nora has no email, so she says why and can't be picked.
+    await click(page, '[data-testid=external-to-add]');
+    await page.waitForSelector('[data-testid=external-to-option]');
+    assert.deepEqual(await options('external-to-option'), [
+      ['Jovan Customer', false],
+      ['Nora Nomail, no email', true],
     ]);
+    await click(page, '[data-testid=external-to-option]:not([disabled])');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=external-to]').length === 1);
+    assert.deepEqual(await chips('external-to'), ['Jovan Customer'], 'added back');
+    assert.equal(await page.$('[data-testid=external-send-hint]'), null, 'Send is ready again');
+
+    // + Add in Cc offers the team on the meeting; × takes them off again.
+    await click(page, '[data-testid=external-cc-add]');
+    await page.waitForSelector('[data-testid=external-cc-option]');
+    assert.deepEqual(await options('external-cc-option'), [['Erin Sender', false]]);
+    await click(page, '[data-testid=external-cc-option]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=external-cc]').length === 1);
+    assert.deepEqual(await chips('external-cc'), ['Erin Sender']);
+    await click(page, '[data-testid=external-cc-remove]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=external-cc]'));
+
     await click(page, '[data-testid=external-send]');
     await page.waitForSelector('[data-testid=preview-head]', { timeout: 10_000 });
     assert.equal(await page.$eval('[data-testid=preview-to]', (el) => el.textContent), `Jovan Customer <${CUSTOMER}>`);
@@ -94,7 +133,10 @@ describe('external minutes by email', () => {
   step('sends: the tab says who got it, the customer has the email, the meeting stays held but can be deleted', async () => {
     await click(page, '[data-testid=preview-send]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=preview-head]'), { timeout: 10_000 });
-    await page.waitForFunction(() => /Minutes sent to Jovan Customer on /.test(document.querySelector('[data-testid=external-last-send]')?.innerText ?? ''), { timeout: 10_000 });
+    // Board C-Meeting: the toast, and the Send history tab with the new version.
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Minutes sent to 1 person, with the PDF.'), { timeout: 10_000 });
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('tab') === 'sends');
+    await page.waitForSelector('[data-testid=send-card]', { timeout: 10_000 });
 
     const mail = await eventually(async () => (await api(page, `/dev/mail?to=${encodeURIComponent(CUSTOMER)}`)).find((m) => m.subject === SUBJECT), { timeout: 20_000 });
     assert.ok(mail, 'the customer got the email');
@@ -102,14 +144,61 @@ describe('external minutes by email', () => {
     assert.match(mail.text, /We start the pilot in November/);
     assert.match(mail.text, /Reply to this email to reach Erin Sender directly/);
 
-    await page.waitForFunction(() => document.querySelector('[data-testid=send-status]')?.dataset.status === 'sent', { timeout: 20_000 });
+    assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery === 'sent', { timeout: 20_000 }), 'delivered');
     assert.equal(await page.$('[data-testid=meeting-undo-held]'), null, 'no Undo held after sending');
     assert.ok(await page.$('[data-testid=meeting-menu]'), 'an owner can still delete it after sending (CD-518)');
-    assert.equal((await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery, 'sent');
 
-    await click(page, '[data-testid=meeting-tab-history]');
-    await page.waitForSelector('[data-testid=send-log-item]', { timeout: 10_000 });
-    assert.equal(await page.$eval('[data-testid=send-log-subject]', (el) => el.textContent), SUBJECT);
-    assert.equal(await page.$eval('[data-testid=send-log-body]', (el) => el.textContent), BODY);
+    // Send history: the version, who sent it in which language to how many, the PDF, the people, and the exact email.
+    assert.match(await page.$eval('[data-testid=send-card]', (el) => el.innerText), /Version 1/);
+    assert.match(await page.$eval('[data-testid=send-by]', (el) => el.textContent), /^By Erin Sender, English, to 1 person$/);
+    assert.match(await page.$eval('[data-testid=send-file]', (el) => el.textContent), /^Minutes Pilot review \d{4}-\d{2}-\d{2}\.pdf, \d+ KB$/);
+    assert.ok((await page.$eval('[data-testid=send-recipient]', (el) => el.innerText)).includes(CUSTOMER), 'the person it went to');
+    await click(page, '[data-testid=send-show-email]');
+    const sentEmail = await page.$eval('[data-testid=send-email]', (el) => el.innerText);
+    assert.ok(sentEmail.includes(SUBJECT), 'the exact subject');
+    assert.ok(sentEmail.includes('We start the pilot in November'), 'the exact body');
+  });
+
+  step('a send that fails for someone says so, never "Minutes sent to …", with Retry failed on both tabs', async () => {
+    // The dev mailer refuses addresses at the reserved .invalid domain.
+    const company = (await api(page, `/crm/meetings/${meeting.id}`)).companyId;
+    const bo = await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Bo Bounce', companyId: company, email: `bo-${RUN}@customer.invalid` }) });
+    const current = await api(page, `/crm/meetings/${meeting.id}`);
+    const externals = current.participants.filter((p) => p.kind === 'external').map((p) => p.contactId);
+    await api(page, `/crm/meetings/${meeting.id}`, { method: 'PATCH', body: JSON.stringify({ externalContactIds: [...externals, bo.id] }) });
+    const subject = `Second send ${RUN}`;
+    await api(page, `/crm/meetings/${meeting.id}/minutes/send`, { method: 'POST', body: JSON.stringify({ subject, body: BODY, toContactIds: [jovan.id, bo.id], ccUserIds: [] }) });
+    assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery === 'failed', { timeout: 20_000 }), 'Bo was refused');
+
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=external-last-send][data-status=failed]', { timeout: 10_000 });
+    const line = await page.$eval('[data-testid=external-last-send]', (el) => el.innerText);
+    assert.match(line, /^Not delivered to Bo Bounce \(.+\)\. Sent to Jovan Customer on /);
+    assert.ok(await page.$('[data-testid=external-retry]'), 'Retry failed on External minutes');
+
+    await click(page, '[data-testid=tab-sends]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=send-card]').length === 2, { timeout: 10_000 });
+    const first = await page.$('[data-testid=send-card]');
+    assert.ok(await first.$('[data-testid=send-not-delivered]'), 'the newest send says Not delivered');
+    const people = await first.$$eval('[data-testid=send-recipient]', (els) => els.map((el) => [el.querySelector('.mp-recipient-name').innerText.trim(), el.dataset.status, el.querySelector('[data-testid=send-recipient-status]').innerText]));
+    assert.deepEqual(people.sort(), [
+      ['Bo Bounce', 'failed', 'Failed'],
+      ['Jovan Customer', 'sent', 'Sent'],
+    ]);
+    assert.match(await first.$eval('[data-testid=send-recipient-error]', (el) => el.innerText), /refused/);
+    await click(page, '[data-testid=send-card] [data-testid=send-retry]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Sending again to the recipients that failed'), { timeout: 10_000 });
+    // The older send went out to everyone: no tag, no Retry.
+    const older = (await page.$$('[data-testid=send-card]'))[1];
+    assert.equal(await older.$('[data-testid=send-not-delivered]'), null);
+    assert.equal(await older.$('[data-testid=send-retry]'), null);
+  });
+
+  step('made internal after the minutes went out, it keeps Send history but has no External minutes', async () => {
+    await api(page, `/crm/meetings/${meeting.id}`, { method: 'PATCH', body: JSON.stringify({ companyId: null }) });
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=sends`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=tab-sends][aria-selected=true]', { timeout: 10_000 });
+    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.dataset.testid)), ['tab-details', 'tab-internal', 'tab-sends', 'tab-history']);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=send-card]').length === 2, { timeout: 10_000 });
   });
 });

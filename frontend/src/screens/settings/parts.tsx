@@ -72,7 +72,27 @@ function useDismiss(open: boolean, close: () => void) {
  * there's no room below; `placement="above"` opens it above, or under when it doesn't fit above (`menuSide`).
  * Cards and tables can't clip it, and it follows scrolling.
  */
-function FloatMenu({ anchor, menu, children, role, label, id, minWidth, placement = 'below' }: { anchor: React.RefObject<HTMLDivElement | null>; menu: React.RefObject<HTMLDivElement | null>; children: ReactNode; role: string; label?: string; id?: string; minWidth?: number; placement?: MenuPlacement }) {
+function FloatMenu({
+  anchor,
+  menu,
+  children,
+  role,
+  label,
+  id,
+  minWidth,
+  placement = 'below',
+  align = 'end',
+}: {
+  anchor: React.RefObject<HTMLDivElement | null>;
+  menu: React.RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+  role: string;
+  label?: string;
+  id?: string;
+  minWidth?: number;
+  placement?: MenuPlacement;
+  align?: 'start' | 'end';
+}) {
   const [box, setBox] = useState<DOMRect | null>(() => anchor.current?.getBoundingClientRect() ?? null);
   // An upward menu is measured before it is painted, so a short one still opens above a button near the top.
   const [height, setHeight] = useState<number | undefined>(undefined);
@@ -92,9 +112,13 @@ function FloatMenu({ anchor, menu, children, role, label, id, minWidth, placemen
   }, [menu, placement, box]);
   if (!box) return null;
   const side = menuSide(box, window.innerHeight, placement, height);
+  const least = Math.max(minWidth ?? 0, box.width);
+  // From the button's left edge, moved back left when its narrowest width wouldn't fit before the window's edge.
+  const left = Math.max(8, Math.min(box.left, window.innerWidth - least - 8));
   const style: React.CSSProperties = {
-    right: Math.max(8, window.innerWidth - box.right),
-    minWidth: Math.max(minWidth ?? 0, box.width),
+    // `align="start"` (the meeting's "+ Add" in To and Cc): it opens from the button's left edge, like an address field's list.
+    ...(align === 'start' ? { left, maxWidth: Math.min(360, window.innerWidth - left - 8), transformOrigin: 'top left' } : { right: Math.max(8, window.innerWidth - box.right) }),
+    minWidth: least,
     ...(side === 'below' ? { top: box.bottom + MENU_GAP } : { bottom: window.innerHeight - box.top + MENU_GAP }),
     // It grows out of its button (board C-Company: transform-origin bottom right).
     ...(placement === 'above' && side === 'above' ? { transformOrigin: 'bottom right' } : {}),
@@ -501,21 +525,41 @@ export type MenuItem = { label: string; onClick: () => void; danger?: boolean; d
  * (a record header's 32 px pill); `placement="above"` opens the menu above the button (the company page's contact rows,
  * CD-534), under it only when it doesn't fit above.
  */
-export function RowMenu({ label, items, testId, buttonClass = 'gs-x plain', placement }: { label: string; items: MenuItem[]; testId?: string; buttonClass?: string; placement?: MenuPlacement }) {
+export function RowMenu({
+  label,
+  items,
+  testId,
+  buttonClass = 'gs-x plain',
+  placement,
+  trigger,
+  align,
+}: {
+  label: string;
+  items: MenuItem[];
+  testId?: string;
+  buttonClass?: string;
+  placement?: MenuPlacement;
+  /** What the button shows instead of ⋯ (the meeting's "+ Add" in To and Cc, CD-541); `label` stays its name. */
+  trigger?: ReactNode;
+  /** `start` opens the menu from the button's left edge instead of its right one. */
+  align?: 'start' | 'end';
+}) {
   const [open, setOpen] = useState(false);
   const { ref, menu } = useDismiss(open, () => setOpen(false));
   if (!items.length) return null;
   return (
     <div className="gs-dd" ref={ref}>
       <button type="button" className={buttonClass} aria-label={label} aria-haspopup="menu" aria-expanded={open} data-testid={testId} onClick={() => setOpen(!open)}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
-        </svg>
+        {trigger ?? (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.7" />
+            <circle cx="12" cy="12" r="1.7" />
+            <circle cx="19" cy="12" r="1.7" />
+          </svg>
+        )}
       </button>
       {open && (
-        <FloatMenu anchor={ref} menu={menu} role="menu" label={label} minWidth={190} placement={placement}>
+        <FloatMenu anchor={ref} menu={menu} role="menu" label={label} minWidth={190} placement={placement} align={align}>
           {items.map((it) => (
             <button
               key={it.label}
@@ -756,8 +800,8 @@ export function Confirm({
   onConfirm: () => void;
   onCancel: () => void;
   move?: { label: string; options: Opt[]; value: string; onPick: (v: string) => void };
-  /** The tile: a bin for deletes, a lock for switching something off (its data is kept), a box for archiving (CD-539). */
-  icon?: 'trash' | 'lock' | 'archive';
+  /** The tile: a bin for deletes, a lock for switching something off (its data is kept), a box for archiving (CD-539), a clock for a date in the past (CD-541). */
+  icon?: 'trash' | 'lock' | 'archive' | 'clock';
   /** The action can't run yet (the text says why): the red button is off. */
   blocked?: boolean;
   testId?: string;

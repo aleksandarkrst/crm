@@ -231,7 +231,8 @@ describe('company and contact pages', () => {
 
   step('Schedule a meeting opens the new meeting with the contact as a guest (CD-538)', async () => {
     await click(page, '[data-testid=contact-schedule-meeting]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-guests-list]')?.innerText.includes('Alice Abernathy'));
+    // The glass New meeting dialog (CD-540) lists her under Participants.
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting] [data-testid=meeting-participants]')?.innerText.includes('Alice Abernathy'), { timeout: 10_000 });
     await page.goto(`${BASE_URL}/contacts/${contact.id}`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=contact-details]');
   });

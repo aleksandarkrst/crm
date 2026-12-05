@@ -3,7 +3,7 @@
 // who doesn't take part seeing the minutes read-only.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, createReadyCompany, BASE_URL, click, clickButton, email, eventually, finishOnboarding, newUserWithWorkspace, RUN, setValue, signIn, steps, useBrowser } from '../lib/harness.mjs';
+import { api, createReadyCompany, BASE_URL, click, clickButton, email, eventually, finishOnboarding, newUserWithWorkspace, RUN, signIn, steps, useBrowser } from '../lib/harness.mjs';
 
 const TZ = 'Europe/Belgrade'; // new workspaces use it
 
@@ -48,7 +48,7 @@ describe('internal minutes', () => {
   });
 
   step('writes the summary and the agreements; each saves itself', async () => {
-    await mia.goto(`${BASE_URL}/meetings/${meeting.id}`, { waitUntil: 'networkidle0' });
+    await mia.goto(`${BASE_URL}/meetings/${meeting.id}?tab=internal`, { waitUntil: 'networkidle0' });
     await mia.waitForSelector('[data-testid=internal-minutes][data-editable=true]');
     await click(mia, '[data-testid=minutes-summary]');
     await mia.keyboard.type('We agreed on the scope of the ');
@@ -81,8 +81,13 @@ describe('internal minutes', () => {
   step('adds a next step with an owner and a due date', async () => {
     await mia.waitForSelector('[data-testid=minutes-step] [data-testid=step-text]');
     await mia.type('[data-testid=minutes-step] [data-testid=step-text]', STEP);
-    await setValue(mia, '[data-testid=minutes-step] [data-testid=step-owner]', miaId);
-    await setValue(mia, '[data-testid=minutes-step] [data-testid=step-due]', today());
+    // The owner is a glass list (the team, then the client's people, CD-541); the due date a glass calendar.
+    await click(mia, '[data-testid=minutes-step] [data-testid=step-owner]');
+    await mia.waitForSelector('.gs-menu [role=option]');
+    await mia.evaluate(() => [...document.querySelectorAll('.gs-menu [role=option]')].find((el) => el.textContent.endsWith('Mia Minutes')).click());
+    await click(mia, '[data-testid=minutes-step] [data-testid=step-due-open]');
+    await click(mia, `[data-testid=step-due-calendar] [data-date="${today()}"]`);
+    assert.equal(await mia.$eval('[data-testid=minutes-step] [data-testid=step-due-open]', (el) => el.innerText.trim()), today().split('-').reverse().join('.'), 'dd.mm.yyyy');
     await saved(mia);
     const steps = await eventually(async () => {
       const list = (await minutes()).nextSteps;
@@ -96,6 +101,8 @@ describe('internal minutes', () => {
   step('the ✓ makes a task on the opportunity without leaving the meeting, then goes away; the task shows on Today', async () => {
     await click(mia, '[data-testid=step-create-task]');
     await mia.waitForFunction(() => !document.querySelector('[data-testid=step-create-task]'), { timeout: 10_000 });
+    await mia.waitForSelector('[data-testid=step-task-saved]');
+    await mia.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Saved as a task on Globex pilot. It shows on Today.'));
     const { nextSteps } = await minutes();
     assert.ok(nextSteps[0].taskId, 'the step links to its task');
     const task = (await api(mia, `/crm/deal-tasks?dealIds=${deal.id}`)).find((t) => t.id === nextSteps[0].taskId);
@@ -113,7 +120,7 @@ describe('internal minutes', () => {
   });
 
   step('a member who is not at the meeting reads the minutes but cannot change them', async () => {
-    await bo.goto(`${BASE_URL}/meetings/${meeting.id}`, { waitUntil: 'networkidle0' });
+    await bo.goto(`${BASE_URL}/meetings/${meeting.id}?tab=internal`, { waitUntil: 'networkidle0' });
     await bo.waitForSelector('[data-testid=internal-minutes][data-editable=false]');
     assert.equal(await bo.$('[data-testid=minutes-summary]'), null, 'no editor');
     assert.equal(await bo.$('[data-testid=minutes-add-step]'), null);
@@ -122,6 +129,6 @@ describe('internal minutes', () => {
     const stepText = await bo.$eval('[data-testid=minutes-step]', (el) => el.innerText);
     assert.match(stepText, /Send the pilot contract/);
     assert.match(stepText, /Mia Minutes/);
-    assert.match(await bo.$eval('[data-testid=internal-minutes]', (el) => el.innerText), /Only the organizer, the internal participants, owners and admins can write the minutes/);
+    assert.match(await bo.$eval('[data-testid=internal-minutes]', (el) => el.innerText), /Only the organizer, the team on the meeting, owners and admins write the minutes/);
   });
 });

@@ -967,6 +967,8 @@ export interface ApiMeeting {
   internalMinutes: 'missing' | 'recorded';
   /** The minutes' version, null before anyone wrote them: an open minutes tab reads them again when it changes. */
   minutesUpdatedAt: string | null;
+  /** The minutes' own language (CD-541); null: the workspace's customer email language. */
+  minutesLanguage: ApiCustomerEmailLanguage | null;
   /** The external minutes' latest send (CD-133). */
   externalDelivery: 'not_sent' | 'queued' | 'sent' | 'failed';
   /** Moves whenever a send's delivery changes: an open send log reads again. */
@@ -999,6 +1001,8 @@ export interface ApiMeetingNextStep {
   id: string;
   text: string;
   ownerUserId: string | null;
+  /** Or one of the meeting's client participants (CD-541); at most one of the two. */
+  ownerContactId?: string | null;
   /** yyyy-mm-dd */
   dueDate: string | null;
   taskId: string | null;
@@ -1043,6 +1047,8 @@ export interface ApiMinutesSend {
   language: 'en' | 'sr';
   /** The PDF this send attached (CD-378); null for sends before minutes had one. */
   pdfFileName: string | null;
+  /** Its size in bytes (CD-541); null for older sends. */
+  pdfBytes: number | null;
   /** failed when any recipient failed, queued while any is queued, else sent. */
   status: MinutesDeliveryStatus;
   recipients: ApiMinutesRecipient[];
@@ -1287,7 +1293,7 @@ export const crmApi = {
     stepTask: (id: string, stepId: string) => api<{ minutes: ApiInternalMinutes; task: ApiDealTask }>(`/crm/meetings/${id}/minutes/next-steps/${stepId}/task`, { method: 'POST' }),
     /** External minutes (CD-133): the first read fills in the template. */
     external: (id: string) => api<ApiExternalMinutes>(`/crm/meetings/${id}/minutes/external`),
-    saveExternal: (id: string, input: { subject?: string; body?: string }, version: string | null) =>
+    saveExternal: (id: string, input: { subject?: string; body?: string; language?: ApiCustomerEmailLanguage }, version: string | null) =>
       api<ApiExternalMinutes>(`/crm/meetings/${id}/minutes/external`, { method: 'PUT', json: input, headers: ifMatch(version ?? '1970-01-01T00:00:00.000Z') }),
     copyInternal: (id: string) => api<{ subject: string; body: string }>(`/crm/meetings/${id}/minutes/external/copy-internal`, { method: 'POST' }),
     updateFromMeeting: (id: string) => api<ApiExternalMinutes>(`/crm/meetings/${id}/minutes/external/update-from-meeting`, { method: 'POST' }),

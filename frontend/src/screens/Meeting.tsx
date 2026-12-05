@@ -1,51 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChangeHistory } from '../components/ChangeHistory';
+import { RecordCrumb, RecordTabs } from '../components/GlassRecord';
 import { Screen } from '../components/Layout';
-import { Modal, ModalHeader } from '../components/ui';
 import type { ApiMeeting } from '../lib/api';
 import { paths } from '../lib/paths';
+import { Confirm, Modal, RowMenu } from './settings/parts';
+import { meetingHead, MEETING_TABS, type MeetingTab, meetingTagOf } from '../store/meetingPage';
+import { curOf } from '../store/selectors';
 import { useStore } from '../store/store';
 import { timeLabel } from '../store/time';
 import { useMeeting } from '../store/useMeetings';
-import { StatusBadge } from './calendar/parts';
 import { ExternalMinutes } from './meeting/ExternalMinutes';
 import { InternalMinutes } from './meeting/InternalMinutes';
-import { MeetingDetails, MeetingGuests, MeetingTitle, MeetingWhen } from './meeting/MeetingFields';
-import { MeetingHistory } from './meeting/MeetingHistory';
-import { MeetingReminders } from './meeting/Reminders';
-import { askConfirm } from '../components/ConfirmDialog';
-
-type Tab = 'internal' | 'external' | 'history';
-const TABS: { value: Tab; label: string }[] = [
-  { value: 'internal', label: 'Internal minutes' },
-  { value: 'external', label: 'External minutes' },
-  { value: 'history', label: 'History' },
-];
+import { MeetingAside } from './meeting/MeetingAside';
+import { MeetingDetailsCard } from './meeting/MeetingDetailsCard';
+import { SendHistory } from './meeting/SendHistory';
 
 /**
- * One meeting (CD-130, spec 4.5), opened from any Calendar view or a meeting link: its details,
- * status actions, and tabs for the minutes and the history. Every detail is edited in place, as on
- * the deal page (CD-212, MeetingFields). A cancelled meeting is read-only until restored.
+ * One meeting (CD-130; glass in CD-541, boards C-Meeting and C-Meeting-Sent): the breadcrumb, the
+ * title with its Held or Planned tag, a meta line (when, where, the company and the opportunity as
+ * links) and the status actions; tabs Details, Internal minutes, External minutes, Send history and
+ * History (an internal meeting has no External minutes, and Send history only when minutes went out before it became internal); on the right of every tab the participants and the reminders. A tab once opened stays
+ * mounted (hidden), so switching never loses what was typed. A cancelled meeting is read-only
+ * until restored.
  */
 export function Meeting() {
   const { id = '' } = useParams();
   const m = useMeeting(id);
   return (
-    <Screen title="Meeting" parent={{ label: 'Meetings', to: paths.calendar() }}>
+    <Screen title="Meetings" parent={{ label: 'Meetings', to: paths.calendar() }}>
       {m === undefined ? (
-        <div className="empty-state">Loading the meeting…</div>
+        <p className="cp-sub mp-wait">Loading the meeting</p>
       ) : m === 'error' ? (
-        <div className="empty-state">Couldn't load the meeting. It will load when the connection is back.</div>
+        <p className="cp-sub mp-wait">Couldn't load the meeting. It will load when the connection is back.</p>
       ) : m === null ? (
-        <div className="empty-block" data-testid="meeting-missing">
-          <div className="empty-block-title">This meeting doesn't exist</div>
-          <div className="empty-block-text">It may have been deleted.</div>
-          <div className="empty-block-actions">
-            <Link className="btn btn-primary" to={paths.calendar()}>
-              Open the calendar
-            </Link>
-          </div>
-        </div>
+        <section className="gs-glass cp-card mp-missing" data-testid="meeting-missing">
+          <p>This meeting doesn't exist. It may have been deleted.</p>
+          <Link className="gs-btn" to={paths.calendar()}>
+            Open the calendar
+          </Link>
+        </section>
       ) : (
         <MeetingPage key={m.id} m={m} />
       )}
@@ -57,29 +52,35 @@ function MeetingPage({ m }: { m: ApiMeeting }) {
   const { s, meetings } = useStore();
   const navigate = useNavigate();
   const tz = s.workspace.timezone;
-  const [tab, setTab] = useState<Tab>('internal');
-  // Switching tabs never makes the panel shorter than it has been on this meeting, so the page
-  // doesn't shrink while the next tab loads and the browser doesn't jump up (CD-378).
-  const panel = useRef<HTMLDivElement>(null);
-  const [panelMin, setPanelMin] = useState(0);
-  useEffect(() => setPanelMin(0), [m.id]);
-  const openTab = (next: Tab) => {
-    setPanelMin((h) => Math.max(h, panel.current?.offsetHeight ?? 0));
-    setTab(next);
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab');
+  // An internal meeting (no company, CD-540) has no client to send minutes to: no External minutes, and no
+  // Send history unless minutes went out before it was made internal (they stay visible, review on #267).
+  const hasSends = m.externalDelivery !== 'not_sent';
+  const showExternal = !!m.companyId;
+  const showSends = !!m.companyId || hasSends;
+  const tabs = MEETING_TABS.filter((t) => (t.key === 'external' ? showExternal : t.key === 'sends' ? showSends : true));
+  const tab: MeetingTab = tabs.some((t) => t.key === asked) ? (asked as MeetingTab) : 'details';
+  // Tabs opened once stay mounted, hidden: switching never drops an edit not saved yet.
+  const [seen, setSeen] = useState<Set<MeetingTab>>(() => new Set([tab]));
+  const openTab = (next: MeetingTab) => {
+    setSeen((x) => (x.has(next) ? x : new Set([...x, next])));
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        if (next === 'details') p.delete('tab');
+        else p.set('tab', next);
+        return p;
+      },
+      { replace: true },
+    );
   };
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const off = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
-    document.addEventListener('mousedown', off);
-    return () => document.removeEventListener('mousedown', off);
-  }, [menu]);
+  useEffect(() => setSeen((x) => (x.has(tab) ? x : new Set([...x, tab]))), [tab]);
 
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const canEdit = meetings.canEdit(m);
-  // Every field is edited in place (CD-212); a cancelled meeting is read-only until restored.
   const editable = canEdit && m.status !== 'cancelled';
   // Minutes went to the customer (CD-133): the meeting stays held; owners and admins can still delete it (CD-518).
   const sent = m.externalDelivery !== 'not_sent';
@@ -100,105 +101,128 @@ function MeetingPage({ m }: { m: ApiMeeting }) {
     setBusy(false);
   };
   const onDelete = async () => {
-    setMenu(false);
-    // Minutes already went to the customer (CD-518): the email stays sent, the record of it goes with the meeting.
-    const message = sent
-      ? "Its minutes were already emailed to the customer. The meeting, its minutes and its send log are deleted; the opportunity's timeline still shows that the minutes were sent. This can't be undone."
-      : "This can't be undone. To keep a record of it, cancel it instead.";
-    if (!(await askConfirm({ title: `Delete the meeting "${m.title}"?`, message, confirmLabel: 'Delete', danger: true }))) return;
+    setDeleting(false);
     if (await meetings.remove(m.id)) navigate(paths.calendar(), { replace: true });
   };
 
+  const tag = meetingTagOf(m);
+  const head = meetingHead(m, tz);
+  const counts: Partial<Record<MeetingTab, string>> = {};
   return (
-    <div className="meeting-page" data-testid="meeting-page" data-status={m.status}>
-      <div className="card meeting-head">
-        <div className="meeting-head-top">
-          <div className="meeting-head-title">
-            <MeetingTitle m={m} editable={editable} />
-            <span data-testid="meeting-status">
-              <StatusBadge m={m} />
+    <div className="cp mp" data-testid="meeting-page" data-status={m.status}>
+      <RecordCrumb parent={{ label: 'Meetings', to: paths.calendar() }} name={m.title} />
+      <header className="cp-head">
+        <div className="cp-title">
+          <h1 className="cp-name" data-testid="record-name">
+            {m.title}
+          </h1>
+          <span className="cp-meta mp-meta">
+            <span className={'gs-badge ' + tag.tone} data-testid="meeting-status">
+              {tag.label}
             </span>
-          </div>
-          <div className="deal-actions">
-            {canEdit && m.status === 'planned' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  data-testid="meeting-held"
-                  disabled={!started || busy}
-                  title={started ? 'The meeting took place' : `You can mark it as held once it has started (${timeLabel(m.startsAt, tz)})`}
-                  onClick={() => void run(() => meetings.markHeld(m.id))}
-                  style={started ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}
-                >
-                  Mark as held
-                </button>
-                <button type="button" className="btn btn-secondary" data-testid="meeting-cancel" disabled={busy} onClick={() => setCancelOpen(true)}>
-                  Cancel meeting
-                </button>
-              </>
+            <span className="cp-sub mp-when" data-testid="meeting-when">
+              {head}
+            </span>
+            {m.companyId && m.companyName && (
+              <Link className="cp-link" to={paths.company(m.companyId)} data-testid="meeting-company-link">
+                {m.companyName}
+              </Link>
             )}
-            {canEdit && m.status === 'held' && !sent && (
-              <button type="button" className="btn btn-secondary" data-testid="meeting-undo-held" disabled={busy} onClick={() => void run(() => meetings.undoHeld(m.id))}>
-                Undo held
-              </button>
+            {m.dealId && m.dealTitle && (
+              <Link className="cp-link" to={paths.lead(m.dealId)} data-testid="meeting-deal-link">
+                {m.dealTitle}
+              </Link>
             )}
-            {canEdit && m.status === 'cancelled' && (
-              <button type="button" className="btn btn-primary" data-testid="meeting-restore" disabled={busy} onClick={() => void run(() => meetings.restore(m.id))}>
-                Restore
-              </button>
-            )}
-            {meetings.canDelete && (
-              <div ref={menuRef} style={{ position: 'relative' }}>
-                <button type="button" className="btn btn-secondary" aria-label="More actions" data-testid="meeting-menu" aria-expanded={menu} onClick={() => setMenu((x) => !x)} style={{ padding: '10px 12px' }}>
-                  ⋯
-                </button>
-                {menu && (
-                  <div className="deal-menu" role="menu">
-                    <button type="button" role="menuitem" data-testid="meeting-delete" onClick={() => void onDelete()}>
-                      Delete meeting
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+            {!m.companyId && <span className="cp-sub">Internal</span>}
+          </span>
         </div>
-        <MeetingWhen m={m} editable={editable} />
-        {m.status === 'cancelled' && (
-          <div className="meeting-muted" data-testid="meeting-cancelled">
-            Cancelled{m.cancelReason ? `: ${m.cancelReason}` : ''}. Restore it to change it.
-          </div>
-        )}
-        {!canEdit && <div className="meeting-muted">Only the organizer, the internal participants, owners and admins can change this meeting.</div>}
-      </div>
-
-      <div className="card mf-cols meeting-body">
-        <div className="mf-side">
-          <MeetingDetails m={m} editable={editable} />
-          {/* Each person's own email reminders (CD-376), while the meeting is planned. */}
-          {m.status === 'planned' && meetings.takesPart(m) && <MeetingReminders m={m} />}
-        </div>
-        <MeetingGuests m={m} editable={editable} />
-      </div>
-
-      {/* clip, not hidden: hidden would make the card the scroll box, and the minutes toolbar couldn't stick to the window (CD-378 QA). */}
-      <div className="lead-main card" style={{ minWidth: 0, overflow: 'clip', marginTop: 16 }}>
-        <div className="meeting-tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} data-testid={'meeting-tab-' + t.value} className="composer-tab" onClick={() => openTab(t.value)} style={{ borderBottom: `2px solid ${tab === t.value ? 'var(--brand)' : 'transparent'}`, fontWeight: tab === t.value ? 600 : 500, color: tab === t.value ? 'var(--brand)' : 'var(--text-2)' }}>
-              {t.label}
+        <span className="cp-actions">
+          {canEdit && m.status === 'planned' && (
+            <>
+              <button type="button" className="gs-btn" data-testid="meeting-cancel" disabled={busy} onClick={() => setCancelOpen(true)}>
+                Cancel meeting
+              </button>
+              <button
+                type="button"
+                className="gs-btn primary"
+                data-testid="meeting-held"
+                disabled={!started || busy}
+                title={started ? 'The meeting took place' : `You can mark it as held once it has started (${timeLabel(m.startsAt, tz)})`}
+                onClick={() => void run(() => meetings.markHeld(m.id))}
+              >
+                Mark as held
+              </button>
+            </>
+          )}
+          {canEdit && m.status === 'held' && !sent && (
+            <button type="button" className="gs-btn" data-testid="meeting-undo-held" disabled={busy} onClick={() => void run(() => meetings.undoHeld(m.id))}>
+              Undo held
             </button>
-          ))}
+          )}
+          {canEdit && m.status === 'cancelled' && (
+            <button type="button" className="gs-btn primary" data-testid="meeting-restore" disabled={busy} onClick={() => void run(() => meetings.restore(m.id))}>
+              Restore
+            </button>
+          )}
+          {meetings.canDelete && <RowMenu label="More actions" testId="meeting-menu" buttonClass="cp-iconb" items={[{ label: 'Delete meeting', danger: true, onClick: () => setDeleting(true), testId: 'meeting-delete' }]} />}
+        </span>
+      </header>
+      {m.status === 'cancelled' && (
+        <p className="cp-banner mp-banner" data-testid="meeting-cancelled">
+          Cancelled{m.cancelReason ? `: ${m.cancelReason}` : ''}. Restore it to change it.
+        </p>
+      )}
+
+      <RecordTabs label="Meeting" tabs={tabs} tab={tab} counts={counts} onTab={openTab} />
+
+      <div className="mp-grid">
+        <div className="cp-dcol mp-main">
+          {seen.has('details') && (
+            <div role="tabpanel" hidden={tab !== 'details'} data-testid="panel-details">
+              <MeetingDetailsCard m={m} editable={editable} />
+            </div>
+          )}
+          {seen.has('internal') && (
+            <div role="tabpanel" hidden={tab !== 'internal'} data-testid="panel-internal">
+              <InternalMinutes meeting={m} />
+            </div>
+          )}
+          {showExternal && seen.has('external') && (
+            <div role="tabpanel" hidden={tab !== 'external'} data-testid="panel-external">
+              <ExternalMinutes meeting={m} onSent={() => openTab('sends')} />
+            </div>
+          )}
+          {showSends && seen.has('sends') && (
+            <div role="tabpanel" hidden={tab !== 'sends'} data-testid="panel-sends">
+              <SendHistory meeting={m} />
+            </div>
+          )}
+          {seen.has('history') && (
+            <div role="tabpanel" hidden={tab !== 'history'} data-testid="panel-history">
+              <section className="gs-glass cp-card mp-history">
+                <div className="cp-card-head">
+                  <h2>History</h2>
+                </div>
+                <ChangeHistory entity="meeting" id={m.id} cur={curOf(s)} rev={`${m.updatedAt}|${m.minutesUpdatedAt ?? ''}`} />
+              </section>
+            </div>
+          )}
         </div>
-        <div ref={panel} style={{ padding: 18, minHeight: panelMin || undefined }}>
-          {tab === 'internal' && <InternalMinutes meeting={m} />}
-          {tab === 'external' && <ExternalMinutes meeting={m} />}
-          {tab === 'history' && <MeetingHistory meeting={m} />}
-        </div>
+        <MeetingAside m={m} editable={editable} />
       </div>
 
       {cancelOpen && <CancelDialog m={m} onClose={() => setCancelOpen(false)} />}
+      {deleting && (
+        <Confirm
+          title={`Delete "${m.title}"?`}
+          // Minutes already went to the customer (CD-518): the email stays sent, the record of it goes with the meeting.
+          text={sent ? "Its minutes were already emailed to the customer. The meeting, its minutes and its send history are deleted; the opportunity's timeline still shows that the minutes were sent." : 'This cannot be undone. To keep a record of it, cancel it instead.'}
+          confirmLabel="Delete meeting"
+          onConfirm={() => void onDelete()}
+          onCancel={() => setDeleting(false)}
+          testId="meeting-delete-confirm"
+        />
+      )}
     </div>
   );
 }
@@ -209,19 +233,18 @@ function CancelDialog({ m, onClose }: { m: ApiMeeting; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <Modal maxWidth={480} onBackdrop={onClose}>
-      <ModalHeader title="Cancel the meeting?" sub={`${m.title}. It stays on the calendar as cancelled (hidden by default) and can be restored.`} />
-      <label className="form-label">
-        Reason (optional)
-        <textarea className="form-input" data-testid="cancel-reason" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. The customer asked to move it to next month" />
+    <Modal title="Cancel the meeting?" desc={`${m.title} stays on the calendar as cancelled and can be restored.`} onClose={onClose} testId="cancel-dialog">
+      <label className="gs-label">
+        <span>Reason (optional)</span>
+        <textarea className="gs-input cp-notes" data-testid="cancel-reason" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: the client asked to move it to next month" />
       </label>
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={onClose}>
           Keep it
         </button>
         <button
           type="button"
-          className="btn btn-lost"
+          className="gs-btn red"
           data-testid="cancel-confirm"
           disabled={busy}
           onClick={async () => {
