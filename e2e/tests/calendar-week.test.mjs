@@ -127,6 +127,18 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await drag(await centerOf('[data-testid=cal-draft-resize]'), 0, HOUR / 2);
     await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]')?.dataset.value === '13:00');
     assert.equal(await draftTime(), '11:00 to 13:00');
+    // A time typed in the sheet moves the block too (Aleksandar, 5 Dec): one click selects it, "1115" and Enter.
+    await page.click('[data-testid=meeting-start]');
+    await page.keyboard.type('1115');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '11:15 to 13:15');
+    // Something that isn't a time goes back, and says how to type one.
+    await page.click('[data-testid=meeting-end]');
+    await page.keyboard.type('25:00');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('[data-testid=meeting-end-error]');
+    assert.equal(await page.$eval('[data-testid=meeting-end-error]', (el) => el.textContent), 'Type a time like 09:30.');
+    assert.equal(await draftTime(), '11:15 to 13:15');
     // A start picked in the sheet moves the block (the length kept).
     await click(page, '[data-testid=meeting-start]');
     await click(page, '[data-testid=meeting-start-list] [data-time="10:00"]');
