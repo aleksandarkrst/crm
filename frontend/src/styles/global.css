@@ -472,6 +472,7 @@ html.modal-open { overflow: hidden; }
 .drp-day.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .drp-day.edge { background: var(--brand); color: var(--white); }
 .drp-hint { font-size: 11.5px; color: var(--text-2); }
+.drp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 700px) {
   .stage-chev:not(.current) { font-size: 0; padding: 0; }
   .stage-chev.current { flex: 4 1 0; }
@@ -2711,7 +2712,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-field { display: flex; flex-direction: column; gap: 6px; }
 .mp-field-label { font-size: 12.5px; font-weight: 500; color: var(--gs-text-2); }
 .mp-rich { border-radius: 12px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); }
-.mp-rich:focus-within { box-shadow: inset 0 0 0 1.5px var(--gs-green-500); }
+/* One focus ring around the whole editor, toolbar and text (Aleksandar, 5 Dec): drawn outside, so the sticky toolbar can't cover it; the text inside draws none. */
+.mp-rich:focus-within { outline: 2px solid var(--gs-green); outline-offset: 0; }
+.gs .mp-rich .mp-text:focus, .gs .mp-rich .mp-text:focus-visible { outline: none; }
 .mp-toolbar { position: sticky; top: 74px; z-index: 2; display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--gs-divider); background: var(--white); border-radius: 12px 12px 0 0; }
 .mp-tbb { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: var(--gs-ink); cursor: pointer; }
 .mp-tbb:hover { background: var(--gs-chip); }
@@ -2746,7 +2749,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-chip { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; color: var(--gs-text-2); cursor: pointer; white-space: nowrap; }
 .mp-chip.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-ink); font-weight: 500; }
 .mp-chip:disabled { cursor: default; opacity: 0.6; }
-.mp-copy { align-self: flex-start; font-size: 13px; }
 .mp-steps-box { padding: 12px 14px; border-radius: 12px; background: rgba(231, 242, 238, 0.7); font-size: 13.5px; line-height: 20px; }
 .mp-steps-box ol { margin: 6px 0 0; padding-left: 20px; }
 .mp-none { margin: 4px 0 0; }

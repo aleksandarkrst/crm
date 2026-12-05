@@ -284,14 +284,18 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
                               <Dropdown label="Owner" value={ownerValue(st)} options={ownerOptions(st)} width="100%" testId="step-owner" onChange={(v) => setOwner(st.id, v)} />
                             </td>
                             <td className="mp-due">
-                              <span className="mp-due-cell">
-                                <DateRangePicker glass single label="Due date" placeholder="No date" testId="step-due" month={st.dueDate?.slice(0, 7) ?? month} value={st.dueDate ? { from: st.dueDate, to: st.dueDate } : null} onChange={(r) => setStep(st.id, { dueDate: r.from })} />
-                                {st.dueDate && (
-                                  <button type="button" className="gs-x plain" aria-label="Clear the due date" data-testid="step-due-clear" onClick={() => setStep(st.id, { dueDate: null })}>
-                                    <XIcon size={11} />
-                                  </button>
-                                )}
-                              </span>
+                              {/* One X per row, the step's (Aleksandar, 5 Dec): the date is taken away in its calendar, "No date". */}
+                              <DateRangePicker
+                                glass
+                                single
+                                label="Due date"
+                                placeholder="No date"
+                                testId="step-due"
+                                month={st.dueDate?.slice(0, 7) ?? month}
+                                value={st.dueDate ? { from: st.dueDate, to: st.dueDate } : null}
+                                onChange={(r) => setStep(st.id, { dueDate: r.from })}
+                                onClear={() => setStep(st.id, { dueDate: null })}
+                              />
                             </td>
                             <td className="mp-step-actions">
                               {m.dealId && <StepTask st={st} busy={busyStep === st.id} onSave={() => void createTask(st.id)} />}

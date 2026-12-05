@@ -44,7 +44,9 @@ describe('external minutes by email', () => {
 
   step('explains that sending waits for the meeting to be held, then marks it as held', async () => {
     await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=external-not-held]');
+    // No line above Subject (Aleksandar, 5 Dec): only the hint by Send minutes says why.
+    await page.waitForFunction(() => document.querySelector('[data-testid=external-send-hint]')?.textContent === 'Mark the meeting as held to send the minutes.');
+    assert.equal(await page.$('[data-testid=external-not-held]'), null);
     assert.equal(await page.$eval('[data-testid=external-send]', (el) => el.disabled), true, 'no sending before held');
     await click(page, '[data-testid=meeting-held]');
     await page.waitForSelector('[data-testid=meeting-undo-held]', { timeout: 10_000 });

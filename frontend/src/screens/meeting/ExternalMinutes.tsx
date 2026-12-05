@@ -277,11 +277,6 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
       </div>
       {m.status === 'cancelled' && <p className="cp-empty">This meeting is cancelled, so its minutes are read-only. Restore it to change them.</p>}
       {!allowed && <p className="cp-empty">Only the organizer, the team on the meeting, owners and admins write and send the minutes for the client.</p>}
-      {allowed && m.status === 'planned' && (
-        <p className="cp-empty" data-testid="external-not-held">
-          You can prepare the text now. Sending opens once the meeting is marked as held.
-        </p>
-      )}
       {editable && stored.meetingChanged && (
         <p className="cp-empty mp-note" data-testid="external-meeting-changed">
           {stored.meetingChanged === 'time' ? 'The meeting time changed since this text was written.' : 'The meeting changed since this text was written.'}{' '}
@@ -331,6 +326,15 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
           </span>
         </div>
       )}
+      {editable && (
+        // A real secondary button above the text it fills (Aleksandar, 5 Dec).
+        <div className="cp-row mp-copy-row">
+          <span className="cp-label narrow" aria-hidden="true" />
+          <button type="button" className="gs-btn small" data-testid="external-copy-internal" disabled={copying} onClick={() => void copy()}>
+            {copying ? 'Copying' : 'Copy from internal minutes'}
+          </button>
+        </div>
+      )}
       <div className="cp-row">
         <span className="cp-label narrow">Subject</span>
         <span className="cp-control">
@@ -343,11 +347,6 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
       </div>
       <div className="mp-fields">
         <RichField label="Minutes for the client" testId="external-body" value={draft.body} max={BODY_MAX} editable={editable} placeholder="What you want the client to read" onChange={(v) => change('body', v)} onBlur={() => void flush()} />
-        {editable && (
-          <button type="button" className="cp-link mp-copy" data-testid="external-copy-internal" disabled={copying} onClick={() => void copy()}>
-            {copying ? 'Copying' : 'Copy from internal minutes'}
-          </button>
-        )}
         <div className="mp-steps-box" data-testid="external-next-steps">
           <b>Next steps</b> <span className="cp-sub">are added when the minutes are sent, from the internal minutes as they are then:</span>
           {stored.nextSteps.length ? (
@@ -384,7 +383,11 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
           </button>
         )}
       </div>
-      {allowed && m.status !== 'cancelled' && sendBlocked && <p className="cp-empty mp-blocked">{sendBlocked}</p>}
+      {allowed && m.status !== 'cancelled' && sendBlocked && (
+        <p className="cp-empty mp-blocked" data-testid="external-send-hint">
+          {sendBlocked}
+        </p>
+      )}
       {sendError && (
         <p className="gs-error mp-form-error" role="alert">
           {sendError}
