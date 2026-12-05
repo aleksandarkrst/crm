@@ -85,7 +85,7 @@ export function TodoTab({ lead }: { lead: Lead }) {
                     {item.label}
                   </button>
                 )}
-                <span className="cp-sub">{t.done && t.by ? todoMeta(type, `done ${t.at ?? ''} by ${t.by}`.replace('  ', ' ')) : todoMeta(type, owner)}</span>
+                <span className="cp-sub">{t.done && t.by ? todoMeta(type, ['done', t.at, 'by', t.by].filter(Boolean).join(' ')) : todoMeta(type, owner)}</span>
               </span>
               <span className={'gs-badge ' + (t.done ? '' : 'green')}>{t.done ? 'Done' : 'Today'}</span>
               {item.offPlaybook && (
@@ -220,7 +220,7 @@ function TodoMore({ lead, stageId, idx, activity, channel }: { lead: Lead; stage
       )}
       <div className="op-outcomes" role="group" aria-label="Outcome">
         {OUTCOMES.map((o) => (
-          <button key={o} type="button" className={'op-pill' +(t.outcome === o ? ' on' : '')} aria-pressed={t.outcome === o} onClick={() => store.patchTask(lead.id, stageId, idx, { outcome: o })}>
+          <button key={o} type="button" className={'op-pill' + (t.outcome === o ? ' on' : '')} aria-pressed={t.outcome === o} onClick={() => store.patchTask(lead.id, stageId, idx, { outcome: o })}>
             {o}
           </button>
         ))}
