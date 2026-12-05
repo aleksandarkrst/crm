@@ -41,21 +41,40 @@ describe('the opportunity summary and contacts', () => {
         last.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         const reach = last.getBoundingClientRect().right - tabs.getBoundingClientRect().right;
         tabs.scrollLeft = 0;
+        // The glass layout clips overflow (.gs { overflow: clip }), so the page's scrollWidth never shows it:
+        // measure the boxes against their column and the viewport instead.
+        const main = document.querySelector('.op-main').getBoundingClientRect();
         return {
           title: el.querySelector('.op-todo-text').getBoundingClientRect().width,
           row: el.getBoundingClientRect().height,
           tabRows: Math.round((box.height - 6) / tab.height),
           reach,
-          sideways: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+          overColumn: box.right - main.right,
+          scrolls: tabs.scrollWidth > tabs.clientWidth,
+          overView: document.querySelector('.op-side').getBoundingClientRect().right - window.innerWidth,
         };
       });
       assert.ok(m.title >= 180, `${width}px: the title is ${Math.round(m.title)}px wide`);
       // At most two lines of title over the meta line (the bug's row was 177 px tall).
       assert.ok(m.row <= 90, `${width}px: the row is ${Math.round(m.row)}px tall`);
       assert.equal(m.tabRows, 1, `${width}px: the tabs take ${m.tabRows} rows`);
+      assert.ok(m.overColumn <= 1, `${width}px: the tab bar ends ${Math.round(m.overColumn)}px past its column`);
+      // Beside the side column the seven tabs (641 px) are wider than the column: the bar scrolls.
+      if (width === 1181 || width === 1280) assert.ok(m.scrolls, `${width}px: the tab bar does not scroll`);
       assert.ok(m.reach <= 1, `${width}px: the last tab ends ${Math.round(m.reach)}px past the bar`);
-      assert.ok(m.sideways <= 0, `${width}px: the page scrolls sideways by ${m.sideways}px`);
+      assert.ok(m.overView <= 0, `${width}px: the side column ends ${Math.round(m.overView)}px past the window`);
     }
+
+    // Choosing a tab that is scrolled out of the bar brings it into the bar (the reviewer on #264).
+    await page.setViewport({ width: 1181, height: 900 });
+    await page.$eval('[data-testid=tab-activity]', (el) => el.click());
+    await page.waitForFunction(() => {
+      const bar = document.querySelector('[role=tablist][aria-label=Opportunity]').getBoundingClientRect();
+      const on = document.querySelector('[role=tablist][aria-label=Opportunity] [aria-selected=true]');
+      const r = on?.getBoundingClientRect();
+      return on?.dataset.testid === 'tab-activity' && r.left >= bar.left - 1 && r.right <= bar.right + 1;
+    }, { timeout: 5000 });
+    await click(page, '[data-testid=tab-todo]');
     await page.setViewport({ width: 1400, height: 1100 });
   });
 
