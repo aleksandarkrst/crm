@@ -57,13 +57,11 @@ describe('proposal approval', () => {
     // No documents yet: the Add documents row is the empty state, one short line (Aleksandar's check, 4 Dec).
     assert.equal(await page.$eval('[data-testid=deal-documents]', (el) => el.innerText.includes('No documents yet')), false);
     assert.match(await page.$eval('.op-docs-add', (el) => el.innerText), /Start with the proposal\./);
-    // No templates in this workspace: Generate says so, with More options as a real button that opens the glass sheet.
+    // No templates in this workspace: Generate says so and offers Upload a template only, no More options (Aleksandar, 5 Dec).
     await click(page, '[data-testid=docs-mode-generate]');
-    await click(page, '[data-testid=docs-no-templates] [data-testid=docs-more]');
-    await page.waitForSelector('[data-testid=generate-modal] [data-testid=generate-no-templates]');
-    assert.match(await page.$eval('[data-testid=generate-modal]', (el) => el.innerText), /No document templates yet[\s\S]*Upload a template/);
-    await click(page, '[data-testid=generate-modal] [data-testid=gs-close]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=generate-modal]'));
+    await page.waitForSelector('[data-testid=docs-no-templates] [data-testid=docs-upload-template]');
+    assert.match(await page.$eval('[data-testid=docs-no-templates]', (el) => el.innerText), /No document templates yet/);
+    assert.equal(await page.$('[data-testid=docs-no-templates] [data-testid=docs-more]'), null, 'no More options');
     const pdf = join(tmpdir(), `Ponuda-${Date.now()}.pdf`);
     await writeFile(pdf, '%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
     await click(page, '[data-testid=docs-mode-import]');

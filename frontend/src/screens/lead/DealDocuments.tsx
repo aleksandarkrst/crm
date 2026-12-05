@@ -125,16 +125,14 @@ export function DealDocuments({ lead }: { lead: Lead }) {
                 <b>{settled ? 'No templates besides proposals yet' : 'No document templates yet'}</b>
                 <span className="cp-sub">{isAdmin ? 'Upload a Word template in Settings.' : 'Ask an owner or admin to upload one in Settings.'}</span>
               </span>
-              <span className="op-prop-actions">
-                <button type="button" className="gs-btn small" data-testid="docs-more" onClick={() => startGeneration(lead.id)}>
-                  More options
-                </button>
-                {isAdmin && (
+              {/* Upload a template is the way forward here; no More options (Aleksandar's check, 5 Dec). */}
+              {isAdmin && (
+                <span className="op-prop-actions">
                   <button type="button" className="gs-btn primary small" data-testid="docs-upload-template" onClick={() => navigate(paths.settings('templates'))}>
                     Upload a template
                   </button>
-                )}
-              </span>
+                </span>
+              )}
             </div>
           )}
         </div>
