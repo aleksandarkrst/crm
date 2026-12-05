@@ -276,6 +276,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
   /** The Products tab's line edits, saved one after another per opportunity (CD-557). */
   const lineQueue = useRef(lineSaveQueue<DealLine>());
   const writeSeq = useRef(0);
+  const logGen = useRef(new Map<string, { gen: number; writing: number }>());
   const idleWaiters = useRef<(() => void)[]>([]);
   const reloading = useRef<Promise<void> | null>(null);
   const logRequested = useRef(new Set<string>());
@@ -436,8 +437,22 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       };
       saveTimers.current.set(key, { timer: setTimeout(run, 600), run });
     };
+    /**
+     * Per opportunity: a counter that each timeline read and each note write moves, and the note writes
+     * still running. A read that another read or a note write overtook, or that comes back while a note
+     * write runs, is dropped, so an older answer never wipes a note just added, changed or deleted
+     * (Bugbot on #263); the write's own read follows.
+     */
+    const logState = (leadId: string) => {
+      let st = logGen.current.get(leadId);
+      if (!st) logGen.current.set(leadId, (st = { gen: 0, writing: 0 }));
+      return st;
+    };
     const refreshLog = async (leadId: string) => {
+      const st = logState(leadId);
+      const gen = ++st.gen;
       const rows = await crmApi.activities(leadId);
+      if (st.gen !== gen || st.writing) return;
       set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) }, logLoaded: { ...x.logLoaded, [leadId]: true } }));
     };
     /** The version this tab shows of a record: its edits say they are based on it (If-Match, CD-20). */
@@ -887,6 +902,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * what was typed). Each resolves whether it was saved.
      */
     const noteWrite = async (leadId: string, write: () => Promise<void>, failed: string): Promise<boolean> => {
+      const st = logState(leadId);
+      st.gen++;
+      st.writing++;
       inFlight.current++;
       writeSeq.current++;
       try {
@@ -895,6 +913,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
         flash(`${failed} (${errText(err)}).`, 7000);
         return false;
       } finally {
+        st.writing--;
         inFlight.current--;
         notifyIfIdle();
       }

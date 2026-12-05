@@ -37,7 +37,16 @@ export function History({ lead, changes }: { lead: Lead; changes: RecordChanges 
           </span>
         </div>
       ))}
-      {rows.length === 0 && (changes.entries !== null || changes.failed) && <div className="cp-empty">{changes.failed ? "Couldn't load the changes. They load when the connection is back." : 'Nothing here yet.'}</div>}
+      {/* Empty only once both reads are back (Bugbot on #263); a failed changes read shows even with activity listed. */}
+      {rows.length === 0 && !changes.failed && changes.entries !== null && s.logLoaded[lead.id] && <div className="cp-empty">Nothing here yet.</div>}
+      {changes.failed && (
+        <div className="cp-empty" role="alert" data-testid="activity-failed">
+          Couldn't load the field changes.{' '}
+          <button type="button" className="cp-link" onClick={changes.retry}>
+            Try again
+          </button>
+        </div>
+      )}
       {((!expanded && rows.length > FIRST) || changes.more) && (
         <div className="cp-row cp-more">
           <button
