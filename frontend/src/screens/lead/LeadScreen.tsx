@@ -163,7 +163,8 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
           <ol className="op-stages" data-testid="stage-bar" aria-label="Stages">
             {stages.map((st, i) => {
               const tone = chevronTone(i, idx, outcome, !!st.won);
-              const current = tone === 'current';
+              // A won opportunity is in Won: that chevron is where it is, not a move.
+              const current = tone === 'current' || (outcome === 'won' && !!st.won);
               return (
                 <li key={st.id}>
                   <button
@@ -245,7 +246,7 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
       {asking && (
         <Modal title={`Mark ${name} as won?`} desc={asking.text} onClose={() => setAsking(null)} testId="won-zero">
           <p className="gs-sub op-sheet-text">
-            The company becomes a client and a project is created from this opportunity. You can undo this for a few seconds.
+            The company becomes a client, and a project can be created from the opportunity. You can undo this for a few seconds.
           </p>
           <div className="gs-sheet-actions">
             <button type="button" className="gs-btn" onClick={() => setAsking(null)}>

@@ -50,7 +50,9 @@ export function OpportunitySide({ lead, value, projects, created }: { lead: Lead
   const ownerOptions: Opt[] = [...memberLabels(s)].map(([v, label]) => ({ value: v, label, icon: face(label) }));
   if (lead.ownerId && !ownerOptions.some((o) => o.value === lead.ownerId)) ownerOptions.push({ value: lead.ownerId, label: memberName(s, lead.ownerId, lead.owner), icon: face(memberName(s, lead.ownerId, lead.owner)) });
   const companyOwner = company?.ownerId ? memberName(s, company.ownerId, company.owner) : null;
-  const sources = [...new Set([...SOURCES, ...(lead.source ? [lead.source] : [])])].map((v) => ({ value: v, label: v }));
+  // No source is stored as "—": that is "Not set", not an option.
+  const source = known(lead.source);
+  const sources = [...new Set([...SOURCES, ...(source ? [source] : [])])].map((v) => ({ value: v, label: v }));
 
   return (
     <aside className="op-side" aria-label="Opportunity details">
@@ -100,7 +102,7 @@ export function OpportunitySide({ lead, value, projects, created }: { lead: Lead
           <Dropdown label="Funnel" value={lead.segment} options={funnelOptions(s)} onChange={(v) => store.patchLeadSegment(lead.id, v)} width="100%" testId="deal-funnel" />
         </SideRow>
         <SideRow label="Source">
-          <Dropdown label="Source" value={lead.source} placeholder="Not set" options={sources} onChange={(v) => store.patchLead(lead.id, { source: v })} width="100%" testId="deal-source" />
+          <Dropdown label="Source" value={source} placeholder="Not set" options={sources} onChange={(v) => store.patchLead(lead.id, { source: v })} width="100%" testId="deal-source" />
         </SideRow>
         {!!projects?.length && (
           <SideRow label={projects.length === 1 ? 'Project' : 'Projects'} testId="deal-projects">
