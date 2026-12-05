@@ -65,7 +65,8 @@ export function sizeText(bytes: number): string {
 /** One send of the minutes as the Send history card says it, newest first; `versions` counts them all. */
 export function sendLines(send: Pick<ApiMinutesSend, 'createdAt' | 'senderName' | 'language' | 'recipients' | 'pdfFileName' | 'pdfBytes'>, index: number, total: number, tz: string, today: string) {
   const z = instantToZoned(send.createdAt, tz);
-  const to = send.recipients.filter((r) => r.kind === 'to').length;
+  // Everyone it went to, To and Cc, as the toast and External minutes count them (review on #268).
+  const to = send.recipients.length;
   return {
     title: `Sent ${z.date === today ? 'today' : dayText(z.date).slice(4)}, ${z.time}`,
     version: `Version ${total - index}`,
@@ -85,35 +86,40 @@ export function pdfFileName(title: string, startsAt: string, tz: string): string
   return `${['Minutes', safe, instantToZoned(startsAt, tz).date].filter(Boolean).join(' ')}.pdf`;
 }
 
-/** A recipient's delivery as a tag (CD-541 review on #267: failed sends stay visible). */
-export const DELIVERY_TAG = { queued: { text: 'Queued', tone: 'amber' }, sent: { text: 'Sent', tone: 'green' }, failed: { text: 'Failed', tone: 'red' } } as const;
+/**
+ * How many emails of a send went out, as the mail server (SMTP) reported it: the addresses (To and
+ * Cc) it accepted. Aleksandar's decision on CD-541 (28 Nov): Send history and External minutes show
+ * this count, with no per-person delivery status and no Retry.
+ */
+export const emailsSent = (send: Pick<ApiMinutesSend, 'recipients'>) => send.recipients.filter((r) => r.status === 'sent').length;
 
-const names = (list: { name: string }[]) => list.map((r) => r.name).join(', ');
+/** The Send history card's count: "2 emails sent", or "Sending" while none went out yet. */
+export function sentCountText(send: Pick<ApiMinutesSend, 'status' | 'recipients'>): string {
+  const n = emailsSent(send);
+  if (!n && send.status === 'queued') return 'Sending';
+  return `${n} ${n === 1 ? 'email' : 'emails'} sent`;
+}
 
 /**
- * The line about the last send on External minutes: who it went to, or, when it failed, who it
- * didn't reach and why ("Not delivered to Jovan (refused). Sent to Mila on 5 Dec, 10:42."), with
- * anyone it is still going out to ("Still sending to Ana."), or that it is still going out. Never
- * "Minutes sent to …" for a send that failed, and never leaves out someone who may still get it.
+ * The line about the last send on External minutes, from the count alone: "Minutes sent to 2 people
+ * on 5 Dec, 10:42, with the PDF.", "Sending the minutes." while none went out yet, and "The minutes
+ * didn't go out on 5 Dec, 10:42." when the mail server took none.
  */
-export function deliveryLine(send: Pick<ApiMinutesSend, 'status' | 'recipients'>, sentOn: string): { tone: 'sent' | 'queued' | 'failed'; text: string } {
-  const to = send.recipients.filter((r) => r.kind === 'to');
-  const failed = send.recipients.filter((r) => r.status === 'failed');
-  if (failed.length) {
-    const sent = to.filter((r) => r.status === 'sent');
-    const queued = send.recipients.filter((r) => r.status === 'queued');
-    const notDelivered = failed.map((r) => `${r.kind === 'cc' ? 'Cc ' : ''}${r.name}${r.error ? ` (${r.error})` : ''}`).join(', ');
-    return {
-      tone: 'failed',
-      text:
-        `Not delivered to ${notDelivered}.` +
-        (queued.length ? ` Still sending to ${queued.map((r) => `${r.kind === 'cc' ? 'Cc ' : ''}${r.name}`).join(', ')}.` : '') +
-        (sent.length ? ` Sent to ${names(sent)} on ${sentOn}.` : ''),
-    };
-  }
-  if (send.status === 'queued') return { tone: 'queued', text: `Sending the minutes to ${names(to)}.` };
-  return { tone: 'sent', text: `Minutes sent to ${names(to)} on ${sentOn}.` };
+export function lastSendLine(send: Pick<ApiMinutesSend, 'status' | 'recipients' | 'pdfFileName'>, sentOn: string): string {
+  const n = emailsSent(send);
+  if (!n) return send.status === 'queued' ? 'Sending the minutes.' : `The minutes didn't go out on ${sentOn}.`;
+  return `Minutes sent to ${n} ${n === 1 ? 'person' : 'people'} on ${sentOn}${send.pdfFileName ? ', with the PDF' : ''}.`;
 }
 
 /** The toast after a send (board C-Meeting): "Minutes sent to 2 people, with the PDF." */
 export const sentToast = (people: number) => `Minutes sent to ${people} ${people === 1 ? 'person' : 'people'}, with the PDF.`;
+
+/**
+ * The toast when a next step becomes a task (board C-Meeting): "Saved as a task on [opportunity].
+ * It shows on Today."; a name that ends with a dot ("Nova d.o.o.") ends the sentence itself (QA on CD-541).
+ */
+export function stepTaskToast(deal: string | null | undefined): string {
+  const name = deal?.trim();
+  if (!name) return 'Saved as a task. It shows on Today.';
+  return `Saved as a task on ${name}${name.endsWith('.') ? '' : '.'} It shows on Today.`;
+}

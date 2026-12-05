@@ -1,7 +1,7 @@
 // Unit tests of the meeting page's text (CD-541, boards C-Meeting and C-Meeting-Sent): `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { deliveryLine, meetingHead, meetingTagOf, pdfFileName, sendLines, sentToast, sizeText, typeText, whenText } from '../src/store/meetingPage.ts';
+import { emailsSent, lastSendLine, meetingHead, meetingTagOf, pdfFileName, sendLines, sentCountText, sentToast, sizeText, stepTaskToast, typeText, whenText } from '../src/store/meetingPage.ts';
 
 const TZ = 'Europe/Belgrade';
 const DAY = 86_400_000;
@@ -54,7 +54,7 @@ describe('the minutes', () => {
       title: 'Sent 28 Oct, 15:20',
       version: 'Version 1',
       latest: false,
-      by: 'By Ana Petrović, English, to 2 people',
+      by: 'By Ana Petrović, English, to 3 people',
       file: 'Minutes Discovery call 2026-10-28.pdf, 208 KB',
     });
     const today = sendLines({ ...send, language: 'sr', pdfBytes: null }, 0, 2, TZ, '2026-10-28');
@@ -66,25 +66,29 @@ describe('the minutes', () => {
   });
 });
 
-describe('the last send on External minutes (review on #267: failed sends stay visible)', () => {
-  const r = (name: string, kind: 'to' | 'cc', status: 'queued' | 'sent' | 'failed', error: string | null = null) => ({ id: name, kind, contactId: null, userId: null, name, email: `${name}@x.test`, status, error, sentAt: null });
-  it('says who got it when it went out', () => {
-    assert.deepEqual(deliveryLine({ status: 'sent', recipients: [r('Mila', 'to', 'sent'), r('Vuk', 'cc', 'sent')] }, '5 Dec, 10:42'), { tone: 'sent', text: 'Minutes sent to Mila on 5 Dec, 10:42.' });
+describe('how many emails went out (decision of 28 Nov: the SMTP tool reports a count, no per-person status or Retry)', () => {
+  const r = (name: string, kind: 'to' | 'cc', status: 'queued' | 'sent' | 'failed') => ({ id: name, kind, contactId: null, userId: null, name, email: `${name}@x.test`, status, error: null, sentAt: null });
+  const pdf = 'Minutes Pilot 2026-12-05.pdf';
+  it('counts the emails the mail server took, To and Cc', () => {
+    assert.equal(emailsSent({ recipients: [r('Mila', 'to', 'sent'), r('Vuk', 'cc', 'sent'), r('Jovan', 'to', 'failed')] }), 2);
+    assert.equal(sentCountText({ status: 'sent', recipients: [r('Mila', 'to', 'sent'), r('Vuk', 'cc', 'sent')] }), '2 emails sent');
+    assert.equal(sentCountText({ status: 'failed', recipients: [r('Mila', 'to', 'sent'), r('Jovan', 'to', 'failed')] }), '1 email sent');
+    assert.equal(sentCountText({ status: 'failed', recipients: [r('Jovan', 'to', 'failed')] }), '0 emails sent');
+    assert.equal(sentCountText({ status: 'queued', recipients: [r('Mila', 'to', 'queued')] }), 'Sending');
   });
-  it('never says "sent" for a failed send: who it did not reach and why, then who got it', () => {
-    assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Mila', 'to', 'sent'), r('Jovan', 'to', 'failed', 'refused')] }, '5 Dec, 10:42'), {
-      tone: 'failed',
-      text: 'Not delivered to Jovan (refused). Sent to Mila on 5 Dec, 10:42.',
-    });
-    assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Jovan', 'to', 'failed'), r('Vuk', 'cc', 'failed', 'mailbox full')] }, 'x'), { tone: 'failed', text: 'Not delivered to Jovan, Cc Vuk (mailbox full).' });
+  it('says on External minutes how many people the last send reached, never who failed', () => {
+    assert.equal(lastSendLine({ status: 'sent', pdfFileName: pdf, recipients: [r('Mila', 'to', 'sent'), r('Vuk', 'cc', 'sent')] }, '5 Dec, 10:42'), 'Minutes sent to 2 people on 5 Dec, 10:42, with the PDF.');
+    assert.equal(lastSendLine({ status: 'failed', pdfFileName: pdf, recipients: [r('Mila', 'to', 'sent'), r('Jovan', 'to', 'failed')] }, '5 Dec, 10:42'), 'Minutes sent to 1 person on 5 Dec, 10:42, with the PDF.');
+    assert.equal(lastSendLine({ status: 'sent', pdfFileName: null, recipients: [r('Mila', 'to', 'sent')] }, '5 Dec, 10:42'), 'Minutes sent to 1 person on 5 Dec, 10:42.');
+    assert.equal(lastSendLine({ status: 'failed', pdfFileName: pdf, recipients: [r('Jovan', 'to', 'failed')] }, '5 Dec, 10:42'), "The minutes didn't go out on 5 Dec, 10:42.");
+    assert.equal(lastSendLine({ status: 'queued', pdfFileName: pdf, recipients: [r('Mila', 'to', 'queued')] }, 'x'), 'Sending the minutes.');
   });
-  it('names who is still being sent to when someone else already failed (Bugbot on #267)', () => {
-    assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Jovan', 'to', 'failed', 'refused'), r('Ana', 'to', 'queued'), r('Vuk', 'cc', 'queued'), r('Mila', 'to', 'sent')] }, '5 Dec, 10:42'), {
-      tone: 'failed',
-      text: 'Not delivered to Jovan (refused). Still sending to Ana, Cc Vuk. Sent to Mila on 5 Dec, 10:42.',
-    });
-  });
-  it('says it is still going out while queued', () => {
-    assert.deepEqual(deliveryLine({ status: 'queued', recipients: [r('Mila', 'to', 'queued')] }, 'x'), { tone: 'queued', text: 'Sending the minutes to Mila.' });
+});
+
+describe('the toast when a next step becomes a task', () => {
+  it('names the opportunity, with one period even when its name ends with one', () => {
+    assert.equal(stepTaskToast('Initech pilot'), 'Saved as a task on Initech pilot. It shows on Today.');
+    assert.equal(stepTaskToast('TEST-CD556 Nova d.o.o.'), 'Saved as a task on TEST-CD556 Nova d.o.o. It shows on Today.');
+    assert.equal(stepTaskToast(null), 'Saved as a task. It shows on Today.');
   });
 });

@@ -1300,7 +1300,6 @@ export const crmApi = {
     previewMinutes: (id: string, input: MinutesEmailInput) => api<ApiMinutesEmail>(`/crm/meetings/${id}/minutes/preview`, { method: 'POST', json: input }),
     sendMinutes: (id: string, input: MinutesEmailInput) => api<ApiMinutesSend>(`/crm/meetings/${id}/minutes/send`, { method: 'POST', json: input }),
     sends: (id: string) => api<ApiMinutesSend[]>(`/crm/meetings/${id}/minutes/sends`),
-    retrySend: (id: string, sendId: string) => api<ApiMinutesSend>(`/crm/meetings/${id}/minutes/sends/${sendId}/retry`, { method: 'POST' }),
   },
 };
 

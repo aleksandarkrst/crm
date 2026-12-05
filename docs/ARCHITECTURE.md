@@ -3245,11 +3245,12 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   email, then "Minutes sent to N people, with the PDF." and the Send history tab). An internal
   meeting has no External minutes tab, and has a Send history tab only when minutes went out before
   it was made internal (`externalDelivery` isn't `not_sent`). **Send history** (`meeting/SendHistory.tsx`): one card per
-  send, newest first: when, Version N, Latest, "Not delivered" when someone wasn't reached, "By
-  [who], [language], to N people", the PDF's name and size (`meeting_minutes_sends.pdf_bytes`),
-  Download PDF, **Retry failed** (people who may change the meeting), the people it went to, each
-  with its delivery tag (Queued, Sent, Failed with the mail server's reason) and "Show the email"
-  with the exact subject and body.
+  send, newest first: when, Version N, Latest, how many emails went out ("2 emails sent", the
+  addresses the mail server accepted; "Sending" until the worker sent it; `sentCountText`), "By
+  [who], [language], to N people" (To and Cc, as the toast and External minutes count them), the PDF's name and size (`meeting_minutes_sends.pdf_bytes`),
+  Download PDF, the names of the people it went to and "Show the email" with the exact subject and
+  body. Aleksandar's decision (28 Nov, on CD-541): the SMTP tool reports a count, so there is no
+  per-person delivery status and no Retry on the screen (the API's retry endpoint stays).
 - **Elsewhere**: a Meetings card on company, contact (as external participant) and deal pages
   (`components/MeetingsCard.tsx`: next three, "Show all" → Table filtered to the record from
   2000-01-01 to five years ahead, "+ Meeting" prefilled; on a company "Visits this month" and
@@ -3387,7 +3388,8 @@ Service `meetings/external-minutes.service.ts`, email builder `meetings/minutes-
   sender. `Mailer.send` reports the addresses the server refused (`{ rejected }`): those fail
   ("The mail server refused this address."), the others are sent. When the whole send fails, the
   recipients stay queued while pg-boss retries it and fail with the error on the last attempt.
-  Retry queues only the failed ones, so the next email goes only to them (nobody gets it twice).
+  The API's retry queues only the failed ones, so the next email goes only to them (nobody gets it
+  twice); the screens have no Retry (CD-541, 28 Nov).
   The log driver refuses `.invalid` addresses one by one (all refused = the send fails). In
   production without a provider (`notDelivered`) they fail with that reason.
 - **Delivery on the meeting**: `externalDelivery` = the latest send's recipients: `failed` if any
@@ -3402,7 +3404,7 @@ Service `meetings/external-minutes.service.ts`, email builder `meetings/minutes-
   minutes; the integration test writes a marker into the internal minutes and checks that it is in
   no part of the preview, the email or the send log.
 - **Screen** (`screens/meeting/ExternalMinutes.tsx`, store `meetings.loadExternal / saveExternal /
-  copyInternal / previewMinutes / sendMinutes / loadSends / retrySend`; glass since CD-541): the
+  copyInternal / previewMinutes / sendMinutes / loadSends`; glass since CD-541): the
   English or Srpski switch (the meeting's minutes language; a text nobody changed since the template
   follows it, and text written below the template's lines keeps its place while those lines switch),
   To and Cc as recipient lists, subject, the body (the rich-text editor) with "Copy from internal
@@ -3414,10 +3416,10 @@ Service `meetings/external-minutes.service.ts`, email builder `meetings/minutes-
   member on the meeting (Cc). Only the listed chips are sent; an empty To keeps Send off with a
   reason. **Send minutes** opens the glass preview (from, reply-to, to, cc, subject, and the HTML in
   a sandboxed iframe); **Send minutes** there sends. Under the editor, the last send
-  (`deliveryLine` in `store/meetingPage.ts`): "Minutes sent to <names> on <date>", or, when someone
-  wasn't reached, "Not delivered to <name> (<reason>)." with who did get it and **Retry failed**,
-  or "Sending the minutes to …" while queued; "Changed since last send" while the text differs from
-  the last send. The meeting page hides Undo held once sent; the Send history tab lists every send.
+  (`lastSendLine` in `store/meetingPage.ts`, from the count alone): "Minutes sent to N people on
+  <date>, with the PDF.", "Sending the minutes." until the worker sent it, or "The minutes didn't go
+  out on <date>." when the mail server took none; no names of who failed and no Retry (28 Nov);
+  "Changed since last send" while the text differs from the last send. The meeting page hides Undo held once sent; the Send history tab lists every send.
 
 ## People: employees and org structure (milestone 13)
 

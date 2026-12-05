@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiCustomerEmailLanguage, ApiExternalMinutes, ApiMeeting, ApiMinutesEmail, MinutesEmailInput } from '../../lib/api';
-import { deliveryLine, dmy, pdfFileName } from '../../store/meetingPage';
+import { dmy, lastSendLine, pdfFileName } from '../../store/meetingPage';
 import { XIcon } from '../../components/ui';
 import { type MenuItem, Modal, RowMenu, Segmented } from '../settings/parts';
 import { hasEmail } from '../../store/meetings';
@@ -34,8 +34,8 @@ export const sentLabel = (at: string, tz: string) => {
  * next steps, with owner and due date, are shown under the text and added after it when it is
  * sent, as they are then (CD-374). It saves itself like the internal minutes. Once the meeting is held, the people who
  * may change it send it by email: To lists the customer's people (those with an email), Cc the members
- * added; × takes someone off and "+ Add" puts them on. Preview the exact email, send. Below: who it was last sent to, each recipient's delivery
- * and Retry for the failed ones, and "Changed since last send".
+ * added; × takes someone off and "+ Add" puts them on. Preview the exact email, send. Below: how many emails the last send got out (the mail
+ * server reports a count; no per-person status and no Retry, decision of 28 Nov), and "Changed since last send".
  */
 export function ExternalMinutes({ meeting, onSent }: { meeting: ApiMeeting; onSent?: () => void }) {
   const { meetings } = useStore();
@@ -237,14 +237,6 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
     setPreviewing(false);
   };
   const reload = () => void actions.current.loadExternal(m.id).then(onStored, () => undefined);
-  // A send that failed for someone says so, with Retry for the failed ones (review on #267).
-  const [retrying, setRetrying] = useState(false);
-  const retry = async (sendId: string) => {
-    setRetrying(true);
-    await actions.current.retrySend(m.id, sendId);
-    setRetrying(false);
-    reload();
-  };
   // The PDF of the saved text (CD-378): the edits waiting to be saved go first.
   const [pdfBusy, setPdfBusy] = useState(false);
   const downloadPdf = async () => {
@@ -261,7 +253,6 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
   };
 
   const last = stored.lastSend;
-  const lastLine = last ? deliveryLine(last, sentLabel(last.createdAt, tz)) : null;
   // The server compares the saved text with the last send, next steps included (CD-374); an edit not saved yet counts as a change.
   const changed = !!last && (draft.subject === stored.subject && draft.body === stored.body ? stored.changedSinceLastSend : true);
   const stateText = state === 'saving' ? 'Saving' : state === 'saved' ? 'Saved' : state === 'error' ? 'Not saved' : '';
@@ -372,14 +363,9 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
           )}
         </div>
       </div>
-      {lastLine && last && (
-        <p className={'cp-empty mp-last-send' + (lastLine.tone === 'failed' ? ' bad' : '')} data-testid="external-last-send" data-status={lastLine.tone}>
-          {lastLine.text}
-          {lastLine.tone === 'failed' && allowed && (
-            <button type="button" className="gs-btn small" data-testid="external-retry" disabled={retrying} onClick={() => void retry(last.id)}>
-              {retrying ? 'Retrying' : 'Retry failed'}
-            </button>
-          )}
+      {last && (
+        <p className="cp-empty mp-last-send" data-testid="external-last-send">
+          {lastSendLine(last, sentLabel(last.createdAt, tz))}
           {changed && (
             <span className="gs-badge amber" data-testid="external-changed">
               Changed since last send
