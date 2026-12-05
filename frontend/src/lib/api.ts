@@ -557,6 +557,9 @@ export interface ApiProduct {
   billingFrequency: ApiBillingFrequency;
   /** Recurring only; null renews until canceled. */
   billingCycles: number | null;
+  /** ISO time it was archived (CD-539); null while in the catalog. */
+  archivedAt: string | null;
+  createdAt: string;
 }
 export interface ApiDealDiscount {
   id: string;
@@ -878,6 +881,8 @@ export type ProductInput = Partial<{
   vatRate: number;
   billingFrequency: ApiBillingFrequency;
   billingCycles: number | null;
+  /** Owners and admins only (CD-539). */
+  archived: boolean;
 }>;
 /** Everything the deal's "Products" dialog saves at once (PUT /crm/deals/:id/products). */
 export interface DealProductsInput {

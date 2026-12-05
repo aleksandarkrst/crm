@@ -24,11 +24,13 @@ describe('opportunity currency', () => {
     await waitForToastToClear(page);
   });
 
-  step('the Products screen shows prices without a currency', async () => {
+  step('the Products screen shows prices in the workspace currency, with no currency of their own', async () => {
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
-    const headers = await page.$$eval('.table-head .th', (els) => els.map((el) => el.textContent));
+    await page.waitForSelector('[data-testid=product-row]');
+    const headers = await page.$$eval('[data-testid=products-table] th', (els) => els.map((el) => el.textContent));
     assert.ok(!headers.includes('Currency'), JSON.stringify(headers));
-    assert.match(await text(page), /1,000\.00/);
+    // CD-539 (board C-Products): "Price excl. VAT" in the workspace currency (GBP here).
+    assert.match(await page.$eval('[data-testid=product-price]', (el) => el.textContent), /£1,000/);
   });
 
   step('the products dialog sets the opportunity currency to USD and adds the product', async () => {

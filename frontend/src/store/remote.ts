@@ -115,6 +115,8 @@ export const mapProduct = (p: ApiProduct): CatalogItem => ({
   vat: Number(p.vatRate),
   frequency: p.billingFrequency,
   cycles: p.billingFrequency === 'one_time' ? null : p.billingCycles,
+  archived: !!p.archivedAt,
+  createdAt: p.createdAt,
 });
 
 /** Bonus rules by user id (CD-17); numbers as the inputs show them. */

@@ -93,6 +93,8 @@ describe('members', () => {
 describe('admins', () => {
   it('can delete deals, companies, contacts and products', async () => {
     const rows = await makeRows(member);
+    // A product is deleted once archived (CD-539).
+    await ok('PATCH', rows.product, { ...as(admin), body: { archived: true } });
     for (const path of Object.values(rows)) expect((await call('DELETE', path, as(admin))).status, path).toBe(204);
     for (const path of [rows.deal, rows.company, rows.contact]) expect((await call('GET', path, as(admin))).status, path).toBe(404);
     const products = await ok('GET', '/crm/products', as(admin));

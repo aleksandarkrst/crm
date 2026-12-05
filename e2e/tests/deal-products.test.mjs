@@ -14,38 +14,59 @@ describe('products and the opportunity page', () => {
   let page;
   let dealId;
 
-  step('adds a recurring product in the product dialog', async () => {
+  step('the product dialog says what is wrong under the fields', async () => {
     page = await browser.person('paula');
     await newUserWithWorkspace(page, { label: 'products', name: 'Paula Products', workspace: 'Products Co' });
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
-    await clickButton(page, 'New product');
-    await page.waitForSelector('.modal');
-    await page.type('.modal input[placeholder="e.g. Brand identity sprint"]', 'Automation');
-    await page.type('.modal textarea', 'Workflow automation seats');
-    await page.type('.modal input[placeholder="6500"]', '40');
-    await page.type('.modal input[placeholder="e.g. hour"]', 'seat');
-    await setValue(page, '.modal input[inputmode=decimal]:not([placeholder])', '2'); // quantity
-    await page.waitForFunction(() => document.querySelector('[data-testid=product-price]')?.textContent === '80.00');
-    await setValue(page, '.modal select', 'monthly');
-    await click(page, '.modal input[type=radio]:not(:checked)');
-    await setValue(page, '.modal input[aria-label="Number of billing cycles"]', '4');
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    // CD-539: the empty card's one line and its button.
+    assert.match(await page.$eval('[data-testid=products-empty]', (el) => el.innerText), /No products yet\. Add what you sell so opportunities can use it\./);
+    await click(page, '[data-testid=products-new]');
+    await page.waitForSelector('[data-testid=product-dialog]');
+    await click(page, '[data-testid=product-save]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=product-dialog] [data-testid=field-error]').length === 2);
+    const errors = await page.$$eval('[data-testid=product-dialog] [data-testid=field-error]', (els) => els.map((el) => el.textContent));
+    assert.deepEqual(errors, ['Give the product a name.', 'Enter the price, for example 1800 or 1800.50.']);
+    await page.type('[data-testid=product-price-input]', '12k');
+    await page.waitForFunction(() => document.querySelector('[data-testid=product-dialog]')?.innerText.includes('Numbers only, for example 1800 or 1800.50.'));
+    // No native selects, radios or number inputs left in it.
+    assert.equal(await page.$$eval('[data-testid=product-dialog] select, [data-testid=product-dialog] input[type=radio], [data-testid=product-dialog] input[type=number]', (els) => els.length), 0);
+    // Cancel closes without asking or saving.
+    await clickButton(page, 'Cancel');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=product-dialog]'));
+    assert.equal((await api(page, '/crm/products')).length, 0);
+  });
+
+  step('adds a recurring product in the product dialog', async () => {
+    await click(page, '[data-testid=products-new]');
+    await page.waitForSelector('[data-testid=product-dialog]');
+    await page.type('[data-testid=product-name]', 'Automation');
+    await page.type('[data-testid=product-description]', 'Workflow automation seats');
+    await page.type('[data-testid=product-price-input]', '40');
+    await setValue(page, '[data-testid=product-vat]', '10');
+    await page.type('[data-testid=product-unit]', 'seat');
+    await click(page, '[data-testid=product-billing-monthly]');
+    await click(page, '[data-testid=product-cycles-fixed]');
+    await setValue(page, '[data-testid=product-cycles]', '4');
+    await click(page, '[data-testid=product-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=product-dialog]'));
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Product created.'));
     const product = await eventually(async () => (await api(page, '/crm/products')).find((p) => p.name === 'Automation'));
     assert.deepEqual(
-      { description: product.description, unit: product.unit, unitPrice: Number(product.unitPrice), quantity: Number(product.quantity), billingFrequency: product.billingFrequency, billingCycles: product.billingCycles },
-      { description: 'Workflow automation seats', unit: 'seat', unitPrice: 40, quantity: 2, billingFrequency: 'monthly', billingCycles: 4 },
+      { description: product.description, unit: product.unit, unitPrice: Number(product.unitPrice), quantity: Number(product.quantity), vatRate: Number(product.vatRate), billingFrequency: product.billingFrequency, billingCycles: product.billingCycles },
+      { description: 'Workflow automation seats', unit: 'seat', unitPrice: 40, quantity: 1, vatRate: 10, billingFrequency: 'monthly', billingCycles: 4 },
     );
   });
 
-  step('the list shows the billing, and a row opens the product for editing', async () => {
-    await page.waitForFunction(() => document.body.innerText.includes('Monthly (4 cycles)'));
+  step('the list shows the billing tag and price, and a row opens the product for editing', async () => {
+    await page.waitForFunction(() => document.querySelector('[data-testid=product-billing]')?.textContent === 'Monthly');
+    assert.match(await page.$eval('[data-testid=product-price]', (el) => el.textContent), /40 per seat/);
     await click(page, '[data-testid=product-row]');
-    await page.waitForSelector('.modal');
-    assert.equal(await page.$eval('.modal input[placeholder="e.g. Brand identity sprint"]', (el) => el.value), 'Automation');
-    await click(page, '.modal input[type=radio]:not(:checked)'); // "Renew until canceled"
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await page.waitForSelector('[data-testid=product-dialog]');
+    assert.equal(await page.$eval('[data-testid=product-name]', (el) => el.value), 'Automation');
+    assert.equal(await page.$eval('[data-testid=product-vat]', (el) => el.value), '10');
+    await click(page, '[data-testid=product-cycles-renew]');
+    await click(page, '[data-testid=product-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=product-dialog]'));
     const renewed = await eventually(async () => (await api(page, '/crm/products')).find((p) => p.name === 'Automation' && p.billingCycles === null));
     assert.ok(renewed, 'renews until canceled');
     await api(page, '/crm/products', { method: 'POST', body: JSON.stringify({ name: 'Setup', unitPrice: 1000, vatRate: 20 }) });

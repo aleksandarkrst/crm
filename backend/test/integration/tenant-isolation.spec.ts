@@ -72,6 +72,7 @@ describe('through the API', () => {
       ['PATCH', `/crm/companies/${a.company}`, { name: 'Hijacked' }],
       ['PATCH', `/crm/contacts/${a.contact}`, { fullName: 'Hijacked' }],
       ['PATCH', `/crm/products/${a.product}`, { name: 'Hijacked' }],
+      ['PATCH', `/crm/products/${a.product}`, { archived: true }],
       ['PUT', `/crm/deals/${a.deal}/products`, { taxMode: 'exclusive', lines: [] }],
       ['PATCH', `/crm/deal-tasks/${a.playbookTask}`, { done: false }],
       ['PATCH', `/crm/deal-tasks/${a.extraTask}`, { label: 'Hijacked' }],

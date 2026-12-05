@@ -484,6 +484,8 @@ export const products = pgTable(
     vatRate: numeric('vat_rate', { precision: 5, scale: 2 }).notNull().default('20'),
     billingFrequency: text('billing_frequency', { enum: BILLING_FREQUENCIES }).notNull().default('one_time'),
     billingCycles: integer('billing_cycles'),
+    /** When the product was archived (CD-539): hidden from the catalog and "Add product", kept on deals that have it. */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [

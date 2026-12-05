@@ -44,9 +44,9 @@ describe('pipeline journey', () => {
   step('adds a product to the catalog', async () => {
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
     await clickButton(page, 'New product');
-    await page.type('input[placeholder="e.g. Brand identity sprint"]', 'Website build');
-    await page.type('input[placeholder="6500"]', '9000');
-    await clickButton(page, 'Add to catalog');
+    await page.type('[data-testid=product-name]', 'Website build');
+    await page.type('[data-testid=product-price-input]', '9000');
+    await clickButton(page, 'Create product');
     const saved = await eventually(async () => (await api(page, '/crm/products')).find((p) => p.name === 'Website build'));
     assert.ok(saved, 'product saved');
     assert.equal(Number(saved.unitPrice), 9000);

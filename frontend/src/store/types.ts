@@ -233,6 +233,10 @@ export interface CatalogItem {
   frequency: BillingFrequency;
   /** Recurring only: how many times it is billed; null renews until canceled. */
   cycles: number | null;
+  /** Archived (CD-539): left out of the catalog and the product pickers, kept on deals that have it. */
+  archived?: boolean;
+  /** ISO time it was added: the Products page lists in this order. */
+  createdAt?: string;
 }
 
 /** A product on a deal. Numbers stay as typed while the products dialog edits them. */

@@ -2496,7 +2496,12 @@ milestones on lines); `drizzle/0022_products_deal_billing.sql` converts existing
   (`one_time`, `weekly`, `monthly`, `quarterly`, `annually`) and, when recurring, billing cycles
   (a number, or null for "renew until canceled"; one-time products have none, a check constraint
   keeps that). The Products screen lists them; a row opens the product dialog, which also adds
-  new ones. A product on a deal can't be deleted.
+  new ones. **Archive** (CD-539, owners and admins, `PATCH /api/crm/products/:id { archived }`,
+  `products.archived_at` from `drizzle/0133_product_archive.sql`) takes a product out of the catalog and
+  the product pickers; deals that have it keep it, and the API still lists it so they show its name.
+  The Products screen's Status filter (Active by default, Archived, All) shows archived ones with a tag;
+  their dialog offers Unarchive and Delete. `DELETE` answers 409 unless the product is archived and on
+  no deal, with a message that says which.
 - **Deal products** are saved as a whole by the deal's products dialog:
   `PUT /api/crm/deals/:id/products { currency?, taxMode, lines, discounts, installments }`
   (`deal-lines.service.ts`). Lines keep their ids (sent back unchanged are updated, new ones are

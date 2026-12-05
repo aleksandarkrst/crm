@@ -9,6 +9,7 @@ import { paths } from '../lib/paths';
 import { currencyOptions } from '../store/seed';
 import { closeIsoOf, curOf, currencySymbol, defaultStart, leadById, linesOf, moneyExact, num, todayIso } from '../store/selectors';
 import { type DealProductsDraft, useStore } from '../store/store';
+import { activeCatalog, pickableProducts } from '../store/productList';
 import type { DealDiscount, DealLine, DiscountKind, Installment } from '../store/types';
 
 let seq = 0;
@@ -98,7 +99,8 @@ export function DealProductsDialog() {
     patchLine(id, { itemId, price: it.price, qty: it.qty, vat: it.vat, frequency: it.frequency, cycles: it.cycles, description: it.description });
   };
   const addLine = () => {
-    const it = s.catalog[0];
+    // Archived products are not offered (CD-539).
+    const it = activeCatalog(s)[0];
     if (!it) return setError('There are no products in the catalog yet. Add them on the Products page first.');
     patch((d) => ({
       ...d,
@@ -110,7 +112,8 @@ export function DealProductsDialog() {
   };
   const patchDiscount = (id: string, change: Partial<DealDiscount>) => patch((d) => ({ ...d, discounts: d.discounts.map((x) => (x.id === id ? { ...x, ...change } : x)) }));
   const patchInstallment = (id: string, change: Partial<Installment>) => patch((d) => ({ ...d, installments: d.installments.map((x) => (x.id === id ? { ...x, ...change } : x)) }));
-  const catalog = s.catalog.map((c) => ({ value: c.id, label: c.name }));
+  // A line's picker offers the active catalog, plus its own product when that was archived since (CD-539).
+  const catalogFor = (id: string) => pickableProducts(s, id).map((c) => ({ value: c.id, label: c.name }));
 
   const submit = async () => {
     if (draft.lines.some((l) => !l.itemId)) return setError('Pick a product on every line.');
@@ -172,7 +175,7 @@ export function DealProductsDialog() {
               </div>
               {draft.lines.length === 0 && (
                 <div className="gs-table-empty" data-testid="deal-lines-empty">
-                  {s.catalog.length ? (
+                  {activeCatalog(s).length ? (
                     'No products on this opportunity yet.'
                   ) : (
                     <>
@@ -202,7 +205,7 @@ export function DealProductsDialog() {
                 return (
                   <div key={l.id} className="pd-line" data-testid="deal-line">
                     <div className="pd-grid">
-                      <Dropdown label="Product" value={l.itemId} options={it ? catalog : [{ value: l.itemId, label: 'Removed product' }, ...catalog]} onChange={(v) => pickProduct(l.id, v)} width="100%" testId="line-product" />
+                      <Dropdown label="Product" value={l.itemId} options={it ? catalogFor(l.itemId) : [{ value: l.itemId, label: 'Removed product' }, ...catalogFor(l.itemId)]} onChange={(v) => pickProduct(l.id, v)} width="100%" testId="line-product" />
                       {dateField('Billing start date', l.start, (start) => patchLine(l.id, { start }), `line-start-${i}`)}
                       <input className="gs-input s num" inputMode="decimal" aria-label="Price" aria-invalid={!!bad.price || undefined} value={l.price} onChange={(e) => patchLine(l.id, { price: e.target.value })} />
                       <input className="gs-input s num" inputMode="decimal" aria-label="Quantity" aria-invalid={!!bad.qty || undefined} title={it?.unit || undefined} value={l.qty} onChange={(e) => patchLine(l.id, { qty: e.target.value })} />
