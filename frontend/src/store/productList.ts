@@ -103,3 +103,11 @@ export function vatProblem(raw: string): string {
   const p = amountProblem(raw, 'VAT', 100);
   return p.endsWith('must be a number') ? 'Numbers only, for example 20.' : p ? p + '.' : '';
 }
+
+/** How many opportunities have the product, open, won or lost alike: an archived product can be deleted only at 0 (CD-539). */
+export const opportunitiesWith = (dealLines: Record<string, readonly { itemId: string }[]>, productId: string): number =>
+  Object.values(dealLines).filter((lines) => lines.some((l) => l.itemId === productId)).length;
+
+/** Why an archived product can't be deleted, or '' when it can (the API says the same). */
+export const deleteBlocker = (name: string, opportunities: number): string =>
+  !opportunities ? '' : opportunities === 1 ? `${name} is on 1 opportunity. Remove it from that opportunity first.` : `${name} is on ${opportunities} opportunities. Remove it from them first.`;

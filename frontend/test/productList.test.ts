@@ -1,7 +1,7 @@
 // Products (CD-539, board C-Products): `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { activeCatalog, billingTag, firstDir, pickableProducts, priceLabel, priceProblem, productUse, sortProducts, vatProblem } from '../src/store/productList.ts';
+import { activeCatalog, billingTag, deleteBlocker, firstDir, opportunitiesWith, pickableProducts, priceLabel, priceProblem, productUse, sortProducts, vatProblem } from '../src/store/productList.ts';
 import type { CatalogItem } from '../src/store/types.ts';
 
 const item = (id: string, over: Partial<CatalogItem> = {}): CatalogItem => ({ id, name: id, description: '', unit: '', price: 100, qty: 1, vat: 20, frequency: 'one_time', cycles: null, createdAt: '2026-01-0' + id.length + 'T10:00:00Z', ...over });
@@ -105,5 +105,18 @@ describe('the dialog', () => {
     assert.equal(vatProblem('twenty'), 'Numbers only, for example 20.');
     assert.equal(vatProblem('120'), 'VAT can be at most 100.');
     assert.equal(vatProblem('0'), '');
+  });
+});
+
+describe('the Status filter and deleting (Aleksandar, CD-539 local check)', () => {
+  it('counts every opportunity that has the product, whatever its outcome', () => {
+    const lines = { open: [{ itemId: 'p' }, { itemId: 'p' }], lost: [{ itemId: 'p' }], other: [{ itemId: 'q' }] };
+    assert.equal(opportunitiesWith(lines, 'p'), 2);
+    assert.equal(opportunitiesWith(lines, 'z'), 0);
+  });
+  it('says why an archived product on opportunities cannot be deleted, as the API does', () => {
+    assert.equal(deleteBlocker('Training day', 3), 'Training day is on 3 opportunities. Remove it from them first.');
+    assert.equal(deleteBlocker('Training day', 1), 'Training day is on 1 opportunity. Remove it from that opportunity first.');
+    assert.equal(deleteBlocker('Training day', 0), '');
   });
 });

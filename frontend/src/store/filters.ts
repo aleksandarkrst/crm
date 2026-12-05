@@ -34,6 +34,8 @@ export interface FilterField<R = never> {
   pinned?: boolean;
   /** One value only (radio buttons), no is / is not. */
   single?: boolean;
+  /** A pinned chip's starting value, which Clear filters goes back to (Products' Status: Active, CD-539); else "Any". */
+  initial?: FieldFilter;
   /** The row that ticks every `sub` option at once ("Open"). */
   groupLabel?: string;
   /** Money: the currency symbol the range is in. */
@@ -427,7 +429,7 @@ export function removeField(value: FilterValue, id: string): FilterValue {
 export function clearAll<R>(fields: FilterField<R>[]): FilterValue {
   const pinned = fields.filter((fd) => fd.pinned);
   const f: Record<string, FieldFilter> = {};
-  for (const fd of pinned) f[fd.id] = emptyFilter(fd as FilterField<never>);
+  for (const fd of pinned) f[fd.id] = fd.initial ?? emptyFilter(fd as FilterField<never>);
   return { order: pinned.map((fd) => fd.id), f };
 }
 
@@ -436,7 +438,9 @@ export function canClear<R>(fields: FilterField<R>[], value: FilterValue): boole
   return value.order.some((id) => {
     const fd = fields.find((x) => x.id === id);
     // A typed range that isn't applied (CD-507) still has something to clear.
-    return !!fd && (!fd.pinned || hasInput(fd as FilterField<never>, value.f[id]));
+    if (!fd) return false;
+    if (fd.pinned && fd.initial) return JSON.stringify(value.f[id]?.vals ?? []) !== JSON.stringify(fd.initial.vals ?? []);
+    return !fd.pinned || hasInput(fd as FilterField<never>, value.f[id]);
   });
 }
 

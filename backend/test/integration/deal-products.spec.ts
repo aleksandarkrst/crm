@@ -46,13 +46,26 @@ describe('products', () => {
     }
   });
 
-  it('on a deal cannot be deleted from the catalog', async () => {
+  it('can be deleted only once archived, and only while no opportunity has them (CD-539)', async () => {
     const p = await product({ name: 'Retainer' });
     const deal = await newDeal('Retainer deal');
-    await saveProducts(owner, tenant, deal, [productLine(p.id)]);
-    expect((await call('DELETE', `/crm/products/${p.id}`, as())).status).toBe(409);
+    const other = await newDeal('Second retainer deal');
+    await saveProducts(owner, tenant, deal, [productLine(p.id), productLine(p.id)]);
+    await saveProducts(owner, tenant, other, [productLine(p.id)]);
+    // Not archived: refused, whatever its use.
+    const active = await call('DELETE', `/crm/products/${p.id}`, as());
+    expect(active.status).toBe(409);
+    expect(active.body.message).toBe('Archive Retainer before you delete it.');
+    await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: true } });
+    // Archived but on two opportunities (three lines): refused, and says on how many.
+    const used = await call('DELETE', `/crm/products/${p.id}`, as());
+    expect(used.status).toBe(409);
+    expect(used.body.message).toBe('Retainer is on 2 opportunities. Remove it from them first.');
     await saveProducts(owner, tenant, deal, []);
-    await ok('DELETE', `/crm/products/${p.id}`, as());
+    expect((await call('DELETE', `/crm/products/${p.id}`, as())).body.message).toBe('Retainer is on 1 opportunity. Remove it from that opportunity first.');
+    await saveProducts(owner, tenant, other, []);
+    await ok('DELETE', `/crm/products/${p.id}`, as(), 204);
+    expect((await ok<Json[]>('GET', '/crm/products?limit=200', as())).some((x) => x.id === p.id)).toBe(false);
   });
 
   it('can be archived by owners and admins, and stay on the deals that have them (CD-539)', async () => {

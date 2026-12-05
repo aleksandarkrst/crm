@@ -218,19 +218,27 @@ export function contactPageFields(s: State): FilterField<Person>[] {
   ];
 }
 
+/** Products' Status filter: one of these ("All" matches every product). */
+export const PRODUCT_STATUSES: FilterOption[] = [
+  { id: 'active', name: 'Active' },
+  { id: 'archived', name: 'Archived' },
+  { id: 'all', name: 'All' },
+];
+
 /** Products: the fields of the table, plus name, description and unit; `use` counts its open and won-this-year opportunities. */
 export function productFields(s: State, use: { open: (c: CatalogItem) => number; won: (c: CatalogItem) => number }): FilterField<CatalogItem>[] {
   const unit = currencySymbol(curOf(s));
   const g = 'Product';
-  const live = s.catalog.filter((c) => !c.archived);
   return [
     // Billing and Price are pinned (CD-539, board C-Products); Price is the range filter it was (At least / At most).
     { id: 'frequency', label: 'Billing', group: g, kind: 'list', pinned: true, options: FREQUENCIES.map((f) => ({ id: f.value, name: f.value === 'annually' ? 'Yearly' : f.label })), get: (c) => c.frequency },
     { id: 'price', label: 'Price', group: g, kind: 'number', icon: 'value', unit, pinned: true, get: (c) => c.price },
+    // Status (Aleksandar, CD-539 local check): Active by default; Archived or All show archived products too.
+    { id: 'status', label: 'Status', group: g, kind: 'list', pinned: true, single: true, initial: { op: 'is', vals: ['active'] }, options: PRODUCT_STATUSES, get: (c) => (c.archived ? ['archived', 'all'] : ['active', 'all']) },
     { id: 'name', label: 'Name', group: g, kind: 'text', get: (c) => c.name },
     { id: 'description', label: 'Description', group: g, kind: 'text', get: (c) => c.description },
-    { id: 'unit', label: 'Unit', group: g, kind: 'list', options: optionsOf([], live.map((c) => c.unit)), get: (c) => c.unit },
-    { id: 'tax', label: 'VAT', group: g, kind: 'list', options: [...new Set(live.map((c) => c.vat))].sort((a, b) => a - b).map((v) => ({ id: String(v), name: v + '%' })), get: (c) => String(c.vat) },
+    { id: 'unit', label: 'Unit', group: g, kind: 'list', options: optionsOf([], s.catalog.map((c) => c.unit)), get: (c) => c.unit },
+    { id: 'tax', label: 'VAT', group: g, kind: 'list', options: [...new Set(s.catalog.map((c) => c.vat))].sort((a, b) => a - b).map((v) => ({ id: String(v), name: v + '%' })), get: (c) => String(c.vat) },
     { id: 'inUse', label: 'In opportunities', group: g, kind: 'number', get: use.open },
     { id: 'won', label: 'Won this year', group: g, kind: 'number', get: use.won },
   ];

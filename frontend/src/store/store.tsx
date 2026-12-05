@@ -2097,16 +2097,27 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
         }
       },
       /**
-       * Archives a product (CD-539, owners and admins): it stays in the store, marked, so the
-       * opportunities that have it still show its name; the catalog and the pickers leave it out.
+       * Archives a product, or brings it back (CD-539, owners and admins). An archived one stays in the
+       * store, marked, so the opportunities that have it still show its name; the pickers leave it out.
        */
-      archiveProduct: async (id: string): Promise<boolean> => {
+      setProductArchived: async (id: string, archived: boolean): Promise<boolean> => {
         try {
-          const p = mapProduct(await crmApi.updateProduct(id, { archived: true }));
+          const p = mapProduct(await crmApi.updateProduct(id, { archived }));
           set((x) => ({ catalog: x.catalog.map((c) => (c.id === id ? p : c)) }));
           return true;
         } catch (err) {
-          flash('Not archived: ' + errText(err));
+          flash((archived ? 'Not archived: ' : 'Not brought back: ') + errText(err));
+          return false;
+        }
+      },
+      /** Deletes an archived product no opportunity has (CD-539); the API says why when it can't. */
+      deleteProduct: async (id: string): Promise<boolean> => {
+        try {
+          await crmApi.deleteProduct(id);
+          set((x) => ({ catalog: x.catalog.filter((c) => c.id !== id) }));
+          return true;
+        } catch (err) {
+          flash('Not deleted: ' + errText(err));
           return false;
         }
       },

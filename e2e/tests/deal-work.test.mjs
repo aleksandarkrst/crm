@@ -17,6 +17,7 @@ import {
   useBrowser,
   waitForToastToClear,
 } from '../lib/harness.mjs';
+import { closePopover, pickOption } from '../lib/filters.mjs';
 
 describe('opportunity products and stage to-dos', () => {
   const browser = useBrowser();
@@ -149,6 +150,47 @@ describe('opportunity products and stage to-dos', () => {
     const [website] = await api(page, '/crm/products');
     assert.ok(website.archivedAt, 'archived, not deleted');
     assert.ok((await api(page, '/crm/deal-lines')).some((l) => l.dealId === dealId && l.productId === website.id), 'the opportunity keeps it');
+  });
+
+  step('Status shows archived products; Delete waits until no opportunity has one; Unarchive brings it back (CD-539)', async () => {
+    // Status: Archived lists it, with its tag.
+    await pickOption(page, 'status', 'archived');
+    await closePopover(page);
+    await page.waitForSelector('[data-testid=product-archived]');
+    await click(page, '[data-testid=product-row]');
+    await page.waitForSelector('[data-testid=product-dialog]');
+    assert.equal(await page.$('[data-testid=product-archive]'), null, 'no Archive on an archived product');
+    // On an opportunity: the confirm says why, and its red button is off.
+    await click(page, '[data-testid=product-delete]');
+    await page.waitForSelector('[data-testid=product-delete-confirm]');
+    assert.match(await page.$eval('[data-testid=product-delete-confirm]', (el) => el.innerText), /Website is on 1 opportunity\. Remove it from that opportunity first\./);
+    assert.equal(await page.$eval('[data-testid=product-delete-confirm] [data-testid=gs-confirm]', (el) => el.disabled), true);
+    await click(page, '[data-testid=product-delete-confirm] [data-testid=gs-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=product-delete-confirm]'));
+    // Unarchive: back in the catalog, under Active, without the tag.
+    await click(page, '[data-testid=product-unarchive]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Product is back in the catalog.'));
+    assert.equal((await api(page, '/crm/products'))[0].archivedAt, null);
+    await pickOption(page, 'status', 'active');
+    await closePopover(page);
+    await page.waitForSelector('[data-testid=product-row]');
+    assert.equal(await page.$('[data-testid=product-archived]'), null);
+
+    // An archived product no opportunity has is deleted for good.
+    const leaflet = await api(page, '/crm/products', { method: 'POST', body: JSON.stringify({ name: 'Old leaflet', unitPrice: 50 }) });
+    await api(page, `/crm/products/${leaflet.id}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) });
+    await page.reload({ waitUntil: 'networkidle0' });
+    await pickOption(page, 'status', 'all');
+    await closePopover(page);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=product-row]').length === 2);
+    await page.evaluate(() => [...document.querySelectorAll('[data-testid=product-row]')].find((r) => r.innerText.startsWith('Old leaflet')).click());
+    await click(page, '[data-testid=product-delete]');
+    await page.waitForSelector('[data-testid=product-delete-confirm]');
+    assert.match(await page.$eval('[data-testid=product-delete-confirm] h2', (el) => el.textContent), /Delete Old leaflet\?/);
+    await click(page, '[data-testid=product-delete-confirm] [data-testid=gs-confirm]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Product deleted.'));
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=product-row]').length === 1);
+    assert.ok(!(await api(page, '/crm/products')).some((p) => p.name === 'Old leaflet'), 'deleted');
   });
 
   it('throws no uncaught errors in the page', () => {

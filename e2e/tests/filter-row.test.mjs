@@ -178,8 +178,8 @@ describe('filter row', () => {
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
     const rows = '[data-testid=product-row]';
     await waitRows(page, 2, rows);
-    // Billing and Price are pinned (CD-539, board C-Products).
-    assert.deepEqual(await chips(page), ['frequency', 'price']);
+    // Billing and Price are pinned (CD-539, board C-Products), and Status (Active until changed).
+    assert.deepEqual(await chips(page), ['frequency', 'price', 'status']);
     await pickOption(page, 'frequency', 'annually');
     await closePopover(page);
     await setRange(page, 'price', { min: '1000' });

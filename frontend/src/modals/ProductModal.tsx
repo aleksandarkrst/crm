@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Confirm, Modal, Segmented } from '../screens/settings/parts';
 import { FREQUENCIES } from '../store/dealMath';
-import { priceProblem, vatProblem } from '../store/productList';
+import { deleteBlocker, opportunitiesWith, priceProblem, vatProblem } from '../store/productList';
 import { curOf, currencySymbol } from '../store/selectors';
 import { type ProductDraft, useStore } from '../store/store';
 import type { BillingFrequency } from '../store/types';
@@ -16,11 +16,13 @@ const billingLabel = (f: BillingFrequency) => (f === 'annually' ? 'Yearly' : (FR
  * segmented control and, when it recurs, how long; then optional Unit and Description. Errors show
  * under the fields after a try. A product keeps its default quantity, which the dialog doesn't show.
  * Editing adds a red "Archive product" for owners and admins: the product leaves the catalog and the
- * product pickers and stays on the opportunities that have it. Escape, the scrim and × ask before
+ * product pickers and stays on the opportunities that have it. An archived product offers Unarchive
+ * and "Delete product", which works only while no opportunity has it; otherwise its confirm says why
+ * (Aleksandar, CD-539 local check; the API holds the same rule). Escape, the scrim and × ask before
  * dropping what was typed; Cancel doesn't.
  */
 export function ProductModal() {
-  const { s, set, flash, saveProduct, archiveProduct, canDelete } = useStore();
+  const { s, set, flash, saveProduct, setProductArchived, deleteProduct, canDelete } = useStore();
   const editing = s.catalog.find((c) => c.id === s.productEditId) ?? null;
   const start: ProductDraft = editing
     ? { name: editing.name, description: editing.description, unit: editing.unit, price: String(editing.price), qty: String(editing.qty), vat: String(editing.vat), frequency: editing.frequency, cycles: editing.cycles }
@@ -30,6 +32,7 @@ export function ProductModal() {
   const [busy, setBusy] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const close = () => set({ productOpen: false, productEditId: null });
   const dismiss = () => {
     const changed = (Object.keys(start) as (keyof ProductDraft)[]).some((k) => String(start[k] ?? '') !== String(p[k] ?? ''));
@@ -54,12 +57,22 @@ export function ProductModal() {
     close();
     flash(editing ? 'Product saved.' : 'Product created.');
   };
-  const archive = async () => {
+  const archive = async (archived: boolean) => {
     if (!editing) return;
     setArchiving(false);
-    if (await archiveProduct(editing.id)) {
+    if (await setProductArchived(editing.id, archived)) {
       close();
-      flash('Product archived.');
+      flash(archived ? 'Product archived.' : 'Product is back in the catalog.');
+    }
+  };
+  // An archived product can be deleted only while no opportunity has it (Aleksandar, CD-539 local check).
+  const blocker = editing?.archived ? deleteBlocker(editing.name, opportunitiesWith(s.dealLines, editing.id)) : '';
+  const remove = async () => {
+    if (!editing || blocker) return;
+    setDeleting(false);
+    if (await deleteProduct(editing.id)) {
+      close();
+      flash('Product deleted.');
     }
   };
   const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && void submit();
@@ -109,10 +122,20 @@ export function ProductModal() {
         <textarea className="gs-input" data-testid="product-description" rows={2} maxLength={2000} placeholder="What the customer gets" value={p.description} onChange={edit('description')} />
       </Field>
       <div className="gs-sheet-actions">
-        {editing && canDelete && (
+        {editing && canDelete && !editing.archived && (
           <button type="button" className="gs-btn text-red" data-testid="product-archive" onClick={() => setArchiving(true)}>
             Archive product
           </button>
+        )}
+        {editing && canDelete && editing.archived && (
+          <>
+            <button type="button" className="gs-btn text-red" data-testid="product-delete" onClick={() => setDeleting(true)}>
+              Delete product
+            </button>
+            <button type="button" className="gs-btn" data-testid="product-unarchive" onClick={() => void archive(false)}>
+              Unarchive
+            </button>
+          </>
         )}
         <span className="grow" />
         <button type="button" className="gs-btn" onClick={close}>
@@ -129,9 +152,20 @@ export function ProductModal() {
           text="It leaves the catalog and can't be added to opportunities any more. Opportunities that already have it keep it."
           confirmLabel="Archive product"
           icon="archive"
-          onConfirm={() => void archive()}
+          onConfirm={() => void archive(true)}
           onCancel={() => setArchiving(false)}
           testId="product-archive-confirm"
+        />
+      )}
+      {deleting && editing && (
+        <Confirm
+          title={blocker ? `${editing.name} can't be deleted` : `Delete ${editing.name}?`}
+          text={blocker || 'It is removed for good. No opportunity has it.'}
+          confirmLabel="Delete product"
+          blocked={!!blocker}
+          onConfirm={() => void remove()}
+          onCancel={() => setDeleting(false)}
+          testId="product-delete-confirm"
         />
       )}
     </Modal>

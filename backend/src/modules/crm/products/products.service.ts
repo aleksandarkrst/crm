@@ -1,11 +1,11 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, inArray, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { hasRole, type TenantContext } from '../../../shared/authorization';
 import { DatabaseService } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
-import { BILLING_FREQUENCIES, products } from '../../../shared/database/schema';
+import { BILLING_FREQUENCIES, dealLines, products } from '../../../shared/database/schema';
 import { ListQuery, nonEmptyPatch, optionalText } from '../../../shared/validation/common';
 
 const decimal = (max: number) =>
@@ -93,9 +93,19 @@ export class ProductsService {
       .catch(mapDbError);
   }
 
+  /**
+   * Deleting (Aleksandar, CD-539 local check): only an archived product, and only while no
+   * opportunity has it; the deal_lines foreign key still backs the second rule.
+   */
   remove(ctx: TenantContext, id: string) {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
+        const [product] = await tx.select({ name: products.name, archivedAt: products.archivedAt }).from(products).where(eq(products.id, id));
+        if (!product) throw new NotFoundException('Product not found');
+        if (!product.archivedAt) throw new ConflictException(`Archive ${product.name} before you delete it.`);
+        const deals = await tx.selectDistinct({ dealId: dealLines.dealId }).from(dealLines).where(eq(dealLines.productId, id));
+        if (deals.length)
+          throw new ConflictException(deals.length === 1 ? `${product.name} is on 1 opportunity. Remove it from that opportunity first.` : `${product.name} is on ${deals.length} opportunities. Remove it from them first.`);
         const [row] = await tx.delete(products).where(eq(products.id, id)).returning({ id: products.id });
         if (!row) throw new NotFoundException('Product not found');
         await this.audit.record(tx, ctx, { action: 'product.deleted', entityType: 'product', entityId: id });
