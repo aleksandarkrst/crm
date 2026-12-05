@@ -139,6 +139,22 @@ describe('products and the opportunity page', () => {
     assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 750));
   });
 
+  step('× removes a product from the table and its Undo puts it back; the value follows (CD-557)', async () => {
+    await waitForToastToClear(page);
+    const linesOfDeal = async () => (await api(page, '/crm/deal-lines')).filter((l) => l.dealId === dealId);
+    await click(page, '[data-testid=deal-product] button[aria-label="Remove Setup"]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Setup removed.'));
+    await page.waitForFunction(() => !document.querySelector('[data-testid=deal-product]'));
+    assert.ok(await eventually(async () => (await linesOfDeal()).length === 0 && Number((await api(page, '/crm/deals/' + dealId)).amount) === 0), 'removed; the value drops');
+    // Undo saves it again (as a new line: the old one is gone), with its quantity and price.
+    await page.click('[data-testid=toast-action]');
+    await page.waitForSelector('[data-testid=deal-product] input[aria-label="Quantity of Setup"]');
+    assert.ok(await eventually(async () => Number((await api(page, '/crm/deals/' + dealId)).amount) === 750), 'Undo brings the value back');
+    const [line] = await linesOfDeal();
+    assert.deepEqual([Number(line.quantity), Number(line.unitPrice)], [1, 1000]);
+    await page.waitForFunction(() => document.querySelector('[data-testid=deal-value]')?.textContent.includes('750.00'));
+  });
+
   step('installments that don\'t add up get a warning; saved ones show on the opportunity', async () => {
     await waitForToastToClear(page);
     await click(page, '[data-testid=open-products]');

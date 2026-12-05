@@ -1,12 +1,20 @@
 import { useState } from 'react';
 import { Dropdown, Segmented } from '../screens/settings/parts';
 import { FREQUENCIES } from '../store/dealMath';
+import { clampCycles as clamp, cyclesText } from '../store/opportunityTabs';
 import type { BillingFrequency } from '../store/types';
 
-/** The number of billing cycles as text: digits only while typing (so "12" can be retyped as "24"), 1 to 1000 once left. */
+/**
+ * The number of billing cycles as text: digits only while typing (so "12" can be retyped as "24"), 1 to
+ * 1000 once left. Cycles changed from outside (another product picked on the line) show here at once.
+ */
 function CyclesInput({ cycles, onChange }: { cycles: number; onChange: (n: number) => void }) {
   const [text, setText] = useState(String(cycles));
-  const clamp = (raw: string) => Math.min(1000, Math.max(1, Number(raw) || 1));
+  const [shown, setShown] = useState(cycles);
+  if (cycles !== shown) {
+    setShown(cycles);
+    setText(cyclesText(text, cycles));
+  }
   return (
     <input
       className="gs-input s pd-cycles"

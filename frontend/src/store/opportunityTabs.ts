@@ -81,3 +81,56 @@ export function discountText(l: Pick<DealLine, 'discount' | 'discountKind'>, mon
   if (!n) return '-';
   return l.discountKind === 'percent' ? `${n}%` : money(n);
 }
+
+/**
+ * The Products tab's table saves (CD-557), one after another per opportunity. The API only takes the
+ * whole set of lines, so a queued edit starts from what the previous save returned (`saved`), since the
+ * store's snapshot only catches up on the next render. That copy lives only while that opportunity has
+ * saves queued: a save made outside the queue (the products dialog) records nothing, and once the queue
+ * is empty the store's own lines (with everyone's changes) count again. Opportunities queue apart.
+ */
+export function lineSaveQueue<L>() {
+  const chains = new Map<string, Promise<unknown>>();
+  const saved = new Map<string, L[]>();
+  return {
+    /** What the last save returned while saves for this opportunity are queued; otherwise undefined. */
+    saved: (id: string): L[] | undefined => saved.get(id),
+    /** The lines a queued edit starts from: what the previous queued save returned, else the store's own (`current`). */
+    startFrom: (id: string, current: () => L[]): L[] => saved.get(id) ?? current(),
+    /** A save's result, kept only while this opportunity has saves queued. */
+    record(id: string, lines: L[]): void {
+      if (chains.has(id)) saved.set(id, lines);
+    },
+    /** Runs `task` after this opportunity's earlier saves (failed ones too). */
+    run<T>(id: string, task: () => Promise<T>): Promise<T> {
+      const next = (chains.get(id) ?? Promise.resolve()).then(task, task);
+      chains.set(id, next);
+      const done = () => {
+        if (chains.get(id) !== next) return;
+        chains.delete(id);
+        saved.delete(id);
+      };
+      next.then(done, done);
+      return next;
+    },
+  };
+}
+
+/**
+ * The message under the products table (CD-557): the first cell's, in table order, keyed
+ * `<line id>:qty` or `<line id>:price`. Only lines still on the opportunity count, so a removed
+ * line's message (or another opportunity's) doesn't stay behind.
+ */
+export function productsTableMessage(errors: Record<string, string>, lineIds: readonly string[]): string {
+  return lineIds.flatMap((id) => [errors[id + ':qty'], errors[id + ':price']]).find(Boolean) ?? '';
+}
+
+/** Billing cycles typed in the Add products dialog (CD-557): 1 to 1000, an empty or zero entry is 1. */
+export const clampCycles = (raw: string): number => Math.min(1000, Math.max(1, Number(raw) || 1));
+
+/**
+ * What the billing cycles field shows when the cycles change (CD-557). A change that came from the
+ * typing keeps the text as typed ("0" while retyping, "2000" until the field is left). A change from
+ * elsewhere, such as another recurring product picked on the line, shows the new number.
+ */
+export const cyclesText = (text: string, cycles: number): string => (clampCycles(text) === cycles ? text : String(cycles));

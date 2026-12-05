@@ -2,7 +2,7 @@
 // products table, the VAT line and a line's discount.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { discountText, lineNumberInput, QUALIFICATION_SAVED, qualifiedMeta, qualifiedToast, sponsorContacts, sponsorCreatedToast, vatRows } from '../src/store/opportunityTabs.ts';
+import { clampCycles, cyclesText, discountText, lineNumberInput, lineSaveQueue, productsTableMessage, QUALIFICATION_SAVED, qualifiedMeta, qualifiedToast, sponsorContacts, sponsorCreatedToast, vatRows } from '../src/store/opportunityTabs.ts';
 import type { Person } from '../src/store/types.ts';
 
 describe('qualification toasts', () => {
@@ -95,5 +95,120 @@ describe('the Sponsor and Power sponsor pickers', () => {
   it('a contact made from the picker says it became the sponsor, and whether it is complete', () => {
     assert.equal(sponsorCreatedToast('sponsorContactId', 'Contact created.'), 'Contact created and set as Sponsor.');
     assert.equal(sponsorCreatedToast('powerSponsorContactId', 'Contact created. It is incomplete until the required fields are in.'), 'Contact created and set as Power sponsor. It is incomplete until the required fields are in.');
+  });
+});
+
+describe('the products table saves one after another (Bugbot on #260)', () => {
+  /** A save that finishes when the test says so. */
+  const gate = () => {
+    let open!: () => void;
+    const done = new Promise<void>((r) => (open = r));
+    return { done, open };
+  };
+
+  it('a queued edit starts from what the previous save returned', async () => {
+    const q = lineSaveQueue<string>();
+    const first = gate();
+    const seen: (string[] | undefined)[] = [];
+    const a = q.run('deal-1', async () => {
+      await first.done;
+      q.record('deal-1', ['saved by the first']);
+      return true;
+    });
+    const b = q.run('deal-1', async () => {
+      seen.push(q.saved('deal-1'));
+      return true;
+    });
+    first.open();
+    await Promise.all([a, b]);
+    assert.deepEqual(seen, [['saved by the first']]);
+  });
+
+  it('keeps nothing once the queue is empty, so the store lines (with others changes) count again', async () => {
+    const q = lineSaveQueue<string>();
+    await q.run('deal-1', async () => {
+      q.record('deal-1', ['old']);
+      return true;
+    });
+    assert.equal(q.saved('deal-1'), undefined);
+  });
+
+  it('a dialog save, then a change from elsewhere, then a table edit: the edit keeps that change (the lost update)', async () => {
+    // How the store uses it: `editDealLines` runs an edit through the queue, starting from
+    // `startFrom`, and every products save (the dialog's too) calls `record`.
+    type Line = { id: string; qty: number; price: number };
+    const q = lineSaveQueue<Line>();
+    let store: Line[] = [{ id: 'setup', qty: 1, price: 1000 }];
+    const save = (lines: Line[]) => {
+      q.record('deal-1', lines);
+      store = lines;
+    };
+    // 1. The products dialog saves (outside the queue).
+    save([{ id: 'setup', qty: 1, price: 1200 }]);
+    // 2. Someone else adds a product; the refresh brings it into the store.
+    store = [...store, { id: 'support', qty: 3, price: 50 }];
+    // 3. Qty of Setup is edited in the table.
+    await q.run('deal-1', async () => save(q.startFrom('deal-1', () => store).map((l) => (l.id === 'setup' ? { ...l, qty: 2 } : l))));
+    assert.deepEqual(store, [
+      { id: 'setup', qty: 2, price: 1200 },
+      { id: 'support', qty: 3, price: 50 },
+    ]);
+  });
+
+  it('a save outside the queue (the products dialog) leaves nothing a later table edit would start from', () => {
+    const q = lineSaveQueue<string>();
+    q.record('deal-1', ['saved by the dialog']);
+    assert.equal(q.saved('deal-1'), undefined);
+  });
+
+  it('opportunities queue apart: one finishing clears its copy while another is still saving', async () => {
+    const q = lineSaveQueue<string>();
+    const slow = gate();
+    const other = q.run('deal-2', async () => {
+      await slow.done;
+      return true;
+    });
+    await q.run('deal-1', async () => {
+      q.record('deal-1', ['deal 1 lines']);
+      return true;
+    });
+    assert.equal(q.saved('deal-1'), undefined);
+    slow.open();
+    await other;
+  });
+
+  it('a failed save does not stop the next one', async () => {
+    const q = lineSaveQueue<string>();
+    const failed = q.run('deal-1', () => Promise.reject(new Error('offline')));
+    const next = q.run('deal-1', async () => 'ran');
+    await assert.rejects(failed);
+    assert.equal(await next, 'ran');
+  });
+});
+
+describe('the message under the products table (Bugbot on #260)', () => {
+  it('shows the first cell message in table order', () => {
+    assert.equal(productsTableMessage({ 'b:qty': 'Quantity must be a number.', 'a:price': 'Price must be a number.' }, ['a', 'b']), 'Price must be a number.');
+  });
+  it('drops the message of a removed line, or of another opportunity', () => {
+    assert.equal(productsTableMessage({ 'gone:qty': 'Quantity must be a number.' }, ['a']), '');
+    assert.equal(productsTableMessage({ 'a:qty': '' }, ['a']), '');
+  });
+});
+
+describe('the billing cycles field (Bugbot on #260)', () => {
+  it('is 1 to 1000, empty or zero is 1', () => {
+    assert.equal(clampCycles(''), 1);
+    assert.equal(clampCycles('0'), 1);
+    assert.equal(clampCycles('24'), 24);
+    assert.equal(clampCycles('2000'), 1000);
+  });
+  it('keeps what is being typed when the change came from it', () => {
+    assert.equal(cyclesText('0', 1), '0');
+    assert.equal(cyclesText('2000', 1000), '2000');
+    assert.equal(cyclesText('24', 24), '24');
+  });
+  it('shows the new number when another product changed the cycles', () => {
+    assert.equal(cyclesText('12', 24), '24');
   });
 });

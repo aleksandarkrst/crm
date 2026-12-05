@@ -183,12 +183,20 @@ function ContactPick({ lead, field, label, contacts, testId }: { lead: Lead; fie
       </button>
       {open && (
         <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label={label} testId={testId + '-pop'}>
-          {contacts.length > 0 && <input className="gs-input s" value={q} onChange={(e) => {
+          {contacts.length > 0 && (
+            <input
+              className="gs-input s"
+              value={q}
+              onChange={(e) => {
                 setQ(e.target.value);
                 setActive(0);
               }}
               onKeyDown={onKey}
-              placeholder="Search contacts" aria-label={`Search contacts for ${label}`} autoFocus />}
+              placeholder="Search contacts"
+              aria-label={`Search contacts for ${label}`}
+              autoFocus
+            />
+          )}
           <div className="nd-list" role="listbox" aria-label={label}>
             {value && !query && option('', EMPTY)}
             {contacts.length === 0 ? (

@@ -10,7 +10,7 @@ import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
 import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
 import { movedText } from './pipeline';
-import { QUALIFICATION_SAVED, qualifiedToast } from './opportunityTabs';
+import { lineSaveQueue, QUALIFICATION_SAVED, qualifiedToast } from './opportunityTabs';
 import {
   allPeople,
   COMPANY_STATUS_LABELS,
@@ -273,10 +273,8 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
   const settingsToasts = useRef(false);
   /** Writes sent but not answered yet; `writeSeq` counts every write started. */
   const inFlight = useRef(0);
-  /** The Products tab's line edits, saved one after another (CD-557). */
-  const lineQueue = useRef<Promise<boolean>>(Promise.resolve(true));
-  /** What the last products save returned, per opportunity, while table edits are queued (CD-557). */
-  const savedLines = useRef<Record<string, DealLine[]>>({});
+  /** The Products tab's line edits, saved one after another per opportunity (CD-557). */
+  const lineQueue = useRef(lineSaveQueue<DealLine>());
   const writeSeq = useRef(0);
   const idleWaiters = useRef<(() => void)[]>([]);
   const reloading = useRef<Promise<void> | null>(null);
@@ -833,7 +831,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       try {
         const res = await crmApi.saveDealProducts(leadId, input);
         const lines = res.lines.map(mapLine);
-        savedLines.current[leadId] = lines;
+        lineQueue.current.record(leadId, lines);
         set((y) => ({
           dealLines: { ...y.dealLines, [leadId]: lines },
           leads: y.leads.map((l) => {
@@ -857,8 +855,8 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * One line changed (or removed) in the Products tab's table (CD-557). The API only takes the
      * whole set (PUT, as the products dialog sends it), so the set is built from what is saved now,
      * with this change, and the saves go one after another: a second edit waits for the first and
-     * starts from the lines that save returned (`savedLines`: the store's snapshot only catches up on
-     * the next render), never from a stale copy. Resolves whether it was saved.
+     * starts from the lines that save returned (the store's snapshot only catches up on
+     * the next render), never from a stale copy; see `lineSaveQueue`. Resolves whether it was saved.
      */
     const editDealLines = (leadId: string, change: (lines: DealLine[]) => DealLine[]): Promise<boolean> => {
       const run = async () => {
@@ -867,18 +865,12 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
         return saveDealProducts(leadId, {
           currency: curOf(cur(), lead).currency,
           taxMode: lead.taxMode,
-          lines: change((savedLines.current[leadId] ?? linesOf(cur(), lead)).map((l) => ({ ...l }))),
+          lines: change(lineQueue.current.startFrom(leadId, () => linesOf(cur(), lead)).map((l) => ({ ...l }))),
           discounts: lead.discounts.map((d) => ({ ...d })),
           installments: lead.installments.map((i) => ({ ...i })),
         });
       };
-      const next = lineQueue.current.then(run, run);
-      lineQueue.current = next;
-      // Once nothing is queued, the store's own copy is current again (and picks up others' changes).
-      void next.finally(() => {
-        if (lineQueue.current === next) delete savedLines.current[leadId];
-      });
-      return next;
+      return lineQueue.current.run(leadId, run);
     };
     const setDealLine = (leadId: string, lineId: string, patch: Partial<Pick<DealLine, 'qty' | 'price'>>) => editDealLines(leadId, (lines) => lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)));
     /** Removes a product from the opportunity; Undo puts it back (as a new line: the old one is gone). */

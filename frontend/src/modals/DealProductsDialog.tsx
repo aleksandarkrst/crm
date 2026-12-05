@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BillingFields } from '../components/BillingFields';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { Icon } from '../components/icons';
@@ -23,6 +23,7 @@ const newId = () => `new-${Date.now().toString(36)}-${++seq}`;
  */
 export function DealProductsDialog() {
   const { s, set, flash, saveDealProducts } = useStore();
+  const navigate = useNavigate();
   const lead = leadById(s, s.dealProductsId);
   const [draft, setDraft] = useState<DealProductsDraft | null>(() =>
     lead
@@ -41,11 +42,12 @@ export function DealProductsDialog() {
   const [billingOpen, setBillingOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
+  // Asking before changes are dropped: on closing, or on the way to the Products page (then it goes there).
+  const [discarding, setDiscarding] = useState<false | 'close' | 'products'>(false);
   const close = () => set({ dealProductsId: null });
   if (!lead || !draft) return null;
   const dirty = JSON.stringify(draft) !== opened.current;
-  const dismiss = () => (dirty ? setDiscarding(true) : close());
+  const dismiss = () => (dirty ? setDiscarding('close') : close());
 
   const cur = { ...curOf(s, lead), currency: draft.currency };
   const sym = currencySymbol(cur);
@@ -182,7 +184,7 @@ export function DealProductsDialog() {
                           // Changed currency, tax, discounts or installments are not dropped without asking.
                           if (dirty) {
                             e.preventDefault();
-                            setDiscarding(true);
+                            setDiscarding('products');
                           } else close();
                         }}
                       >
@@ -357,7 +359,19 @@ export function DealProductsDialog() {
           {busy ? 'Saving' : 'Save'}
         </button>
       </div>
-      {discarding && <Confirm title="Discard these changes?" text="The products, discounts and installments you changed here are not saved." confirmLabel="Discard" onConfirm={close} onCancel={() => setDiscarding(false)} testId="deal-products-discard" />}
+      {discarding && (
+        <Confirm
+          title="Discard these changes?"
+          text="The products, discounts and installments you changed here are not saved."
+          confirmLabel="Discard"
+          onConfirm={() => {
+            close();
+            if (discarding === 'products') navigate(paths.products);
+          }}
+          onCancel={() => setDiscarding(false)}
+          testId="deal-products-discard"
+        />
+      )}
     </Modal>
   );
 }

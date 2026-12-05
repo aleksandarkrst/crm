@@ -4,7 +4,7 @@
 // from the deal page and the Pipeline.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, createDealInUi, createReadyCompany, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 /** A row of the Qualification card by its label (labels like "Other" repeat elsewhere). */
 const rowOf = (label) => `[data-testid=qualification] .op-qrow[data-label="${label}"]`;
@@ -133,6 +133,24 @@ describe('qualification', () => {
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).qualifiedAt === null));
     const titles = (await api(page, `/crm/deals/${dealId}/activities`)).map((a) => a.title);
     assert.ok(titles.includes('Marked Qualified') && titles.includes('No longer Qualified'), titles.join(' | '));
+  });
+
+  step('at a company with no contacts the picker says so, with New contact ready (Aleksandar, 4 Dec)', async () => {
+    // What he saw on 4 Dec: an empty list. Now it says why and offers the way out. Only a company with
+    // a qualified contact enters the Pipeline (CD-360), so the contact goes once the opportunity exists.
+    const companyId = await createReadyCompany(page, 'Nobody Here', 'Gone Soon');
+    const funnels = await api(page, '/crm/funnels');
+    const deal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Nobody Here', funnelId: funnels[0].id, companyId }) });
+    for (const c of (await api(page, '/crm/contacts')).filter((x) => x.companyId === companyId)) await api(page, '/crm/contacts/' + c.id, { method: 'DELETE' });
+    await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=tab-qualification]');
+    await openPicker(page, 'Sponsor');
+    assert.equal(await page.$eval('[data-testid=sponsor-empty]', (el) => el.textContent), 'No contacts at Nobody Here yet.');
+    assert.equal(await page.$$eval('.nd-pop [data-testid=sponsor-option]', (els) => els.length), 0);
+    assert.ok(!(await page.$('.nd-pop input[aria-label^="Search contacts"]')), 'no search over nothing');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'qualification-sponsor-new-contact', 'New contact has the focus');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.nd-pop'));
   });
 
   step('the Pipeline shows no fit score', async () => {

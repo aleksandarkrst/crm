@@ -3080,8 +3080,11 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   come first. Then Amount excl. VAT, a VAT row per rate (`vatRows`: tax is set per line; none with
   No tax) and Total contract value (incl. VAT). The API only takes the whole
   set of lines (`PUT /crm/deals/:id/products`), so `editDealLines` in the store builds it from what
-  is saved now with the one change, and queues the saves; a queued edit starts from the lines the
-  previous save returned (`savedLines`), since the store's snapshot only catches up on the next render; the API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
+  is saved now with the one change, and queues the saves per opportunity (`lineSaveQueue` in
+  `store/opportunityTabs.ts`): a queued edit starts from the lines the previous queued save returned,
+  since the store's snapshot only catches up on the next render. That copy lives only while saves are
+  queued, so a dialog save or a refresh with someone else's change is never overwritten by an older
+  one. The API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
   (the composer's Note and Email) and Activity (`History`) keep their earlier cards until CD-558
   rebuilds them.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
