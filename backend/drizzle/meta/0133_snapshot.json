@@ -1,5 +1,5 @@
 {
-  "id": "35ac0df2-94d4-48d9-ac28-1b3a9410fb03",
+  "id": "e477857e-7e1e-4c17-b9f4-6593e976e250",
   "prevId": "ddb830d3-d406-485c-a1f3-2828dcc93771",
   "version": "7",
   "dialect": "postgresql",
@@ -5308,7 +5308,7 @@
           "name": "company_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "deal_id": {
           "name": "deal_id",
@@ -5611,6 +5611,12 @@
         "billing_cycles": {
           "name": "billing_cycles",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

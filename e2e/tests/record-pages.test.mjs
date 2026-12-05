@@ -113,7 +113,7 @@ describe('company and contact pages', () => {
 
   step('"New opportunity" starts the New opportunity dialog with this company', async () => {
     await click(page, '[data-testid=record-new-deal]');
-    await page.waitForSelector('::-p-text(Create & start funnel)');
+    await page.waitForSelector('::-p-text(Create opportunity)');
     const picked = await page.$eval('[data-testid=new-deal-company]', (el) => el.value);
     assert.equal(picked, company.id);
     await clickButton(page, 'Cancel');
@@ -157,7 +157,7 @@ describe('company and contact pages', () => {
 
   step("Escape closes the opportunity's ⋯ menu and gives the focus back to ⋯ (CD-490)", async () => {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
-    await click(page, '.deal-header button[aria-label="More actions"]');
+    await click(page, '[data-testid=deal-menu-more]');
     await page.waitForSelector('[data-testid=delete-deal]');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('[data-testid=delete-deal]'));

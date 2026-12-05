@@ -30,7 +30,6 @@ describe('meeting calendar', () => {
   const DAY = [8, 9, 10].map(isoDay).find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() % 6 !== 0);
   const statusOf = () => page.$eval('[data-testid=meeting-status]', (el) => el.innerText.trim());
   const dealMeetings = async () => (await api(page, `/crm/meetings?dealId=${deal.id}`)).meetings;
-  /** The deal's timeline, as its page shows it. */
   /** The New meeting dialog's company: its glass picker, searched by name. */
   async function pickCompany(id, name) {
     await click(page, '[data-testid=meeting-company]');
@@ -53,8 +52,10 @@ describe('meeting calendar', () => {
     for (let i = 0; i < 2 && !(await page.$(`[data-testid=meeting-date-calendar] [data-date="${day}"]`)); i++) await click(page, '[data-testid=meeting-date-calendar] [aria-label="Next month"]');
     await click(page, `[data-testid=meeting-date-calendar] [data-date="${day}"]`);
   }
+  /** The deal's timeline, as its page shows it (the Activity tab, CD-536). */
   async function timelineHas(entry) {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction((entry) => document.body.innerText.includes(entry), { timeout: 10_000 }, entry);
   }
 
@@ -364,26 +365,28 @@ describe('meeting calendar', () => {
     await page.waitForSelector(`[data-testid=pipeline-card][href="/deals/${deal.id}"]`);
   });
 
-  step("the opportunity's Composer schedules a real meeting", async () => {
+  step("the opportunity's Schedule a meeting opens the New meeting page with it picked", async () => {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
-    await click(page, '.composer-tab::-p-text(Meeting)');
-    await page.waitForSelector('.lead-main [data-testid=meeting-form]');
-    // The same layout as the New meeting page (CD-221): title, date and time, details beside the guests.
-    assert.ok(await page.$('.lead-main .mf-inline .mf-details'), 'the details column');
-    assert.ok(await page.$('.lead-main .mf-inline .mf-guests'), 'the guests column');
-    assert.equal(await page.$('.lead-main input[type=time], .lead-main input[type=date]'), null, 'no browser date or time inputs');
-    assert.equal(await page.$eval('.lead-main [data-testid=meeting-deal]', (el) => el.value), deal.id);
-    assert.match(await page.$eval('.lead-main [data-testid=meeting-guests-list]', (el) => el.innerText), /Petra Customer/, 'the primary contact is invited');
-    await setValue(page, '.lead-main [data-testid=meeting-date]', isoDay(3));
-    await page.waitForFunction((day) => document.querySelector('.lead-main [data-testid=meeting-date]').dataset.value === day, {}, isoDay(3));
-    await setValue(page, '.lead-main [data-testid=meeting-start]', '14:00');
-    assert.equal(await page.$eval('.lead-main [data-testid=meeting-save]', (el) => el.innerText.trim()), 'Schedule meeting');
-    await click(page, '.lead-main [data-testid=meeting-save]');
+    // The Meetings tab (CD-536): its meetings, and Schedule a meeting with this opportunity selected.
+    await click(page, '[data-testid=tab-meetings]');
+    await page.waitForSelector(`[data-testid=opportunity-meeting][href="/meetings/${meetingId}"]`);
+    await click(page, '[data-testid=opportunity-schedule]');
+    await page.waitForSelector('[data-testid=meeting-form]');
+    assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.value), deal.id);
+    assert.match(await page.$eval('[data-testid=meeting-guests-list]', (el) => el.innerText), /Petra Customer/, 'the primary contact is invited');
+    await setValue(page, '[data-testid=meeting-date]', isoDay(3));
+    await page.waitForFunction((day) => document.querySelector('[data-testid=meeting-date]').dataset.value === day, {}, isoDay(3));
+    await setValue(page, '[data-testid=meeting-start]', '14:00');
+    await click(page, '[data-testid=meeting-save]');
     const created = await eventually(async () => (await dealMeetings()).find((m) => m.id !== meetingId));
     assert.ok(created, 'a second meeting on the opportunity');
     assert.equal(created.participants.filter((p) => p.kind === 'external').map((p) => p.contactId).join(), contact.id);
-    await page.waitForFunction((id) => !!document.querySelector(`[data-testid=meetings-card] [data-meeting-id="${id}"]`), { timeout: 10_000 }, created.id);
-    // A second "Meeting scheduled" on the timeline.
+    // Save goes back to the opportunity, where the Meetings tab lists it.
+    await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=tab-meetings]');
+    await page.waitForSelector(`[data-testid=opportunity-meeting][href="/meetings/${created.id}"]`, { timeout: 10_000 });
+    // A second "Meeting scheduled" in the activity.
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.split('Meeting scheduled · ').length > 2, { timeout: 10_000 });
   });
 

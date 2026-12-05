@@ -115,6 +115,8 @@ export const mapProduct = (p: ApiProduct): CatalogItem => ({
   vat: Number(p.vatRate),
   frequency: p.billingFrequency,
   cycles: p.billingFrequency === 'one_time' ? null : p.billingCycles,
+  archived: !!p.archivedAt,
+  createdAt: p.createdAt,
 });
 
 /** Bonus rules by user id (CD-17); numbers as the inputs show them. */
@@ -186,7 +188,7 @@ export const mapTeam = (apiTeam: { members: ApiMember[]; invitations: ApiInvitat
   })),
 ];
 
-export const mapActivity = (a: ApiActivity, tz?: string): LogEntry => ({ date: dateLabel(a.occurredAt, tz), channel: a.channel ?? SYSTEM_CHANNEL, title: a.title, detail: a.detail ?? '', actor: a.actor?.name ?? null, at: a.occurredAt });
+export const mapActivity = (a: ApiActivity, tz?: string): LogEntry => ({ date: dateLabel(a.occurredAt, tz), channel: a.channel ?? SYSTEM_CHANNEL, title: a.title, detail: a.detail ?? '', actor: a.actor?.name ?? null, at: a.occurredAt, id: a.id, actorId: a.actor?.userId ?? null });
 
 export const mapStageChange = (c: ApiStageChange): StageChange => ({
   dealId: c.dealId,
@@ -408,6 +410,7 @@ export async function loadWorkspace(role: ApiRole, only?: ReadonlySet<Part>, cha
       discounts: deal.discounts ?? [],
       installments: (deal.installments ?? []).map((i) => ({ ...i, date: i.date ?? '' })),
       stageSince: deal.stageEnteredAt,
+      createdAt: deal.createdAt,
       lateDays: deal.stageLateDays ?? 0,
       docsComplete: Object.fromEntries((deal.stageStates ?? []).filter((st) => st.docsComplete).map((st) => [st.stageId, { at: st.docsCompleteAt ?? '', by: st.docsCompleteByUserId }])),
       approval: approvalOf(deal),

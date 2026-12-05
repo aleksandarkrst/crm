@@ -557,6 +557,9 @@ export interface ApiProduct {
   billingFrequency: ApiBillingFrequency;
   /** Recurring only; null renews until canceled. */
   billingCycles: number | null;
+  /** ISO time it was archived (CD-539); null while in the catalog. */
+  archivedAt: string | null;
+  createdAt: string;
 }
 export interface ApiDealDiscount {
   id: string;
@@ -878,6 +881,8 @@ export type ProductInput = Partial<{
   vatRate: number;
   billingFrequency: ApiBillingFrequency;
   billingCycles: number | null;
+  /** Owners and admins only (CD-539). */
+  archived: boolean;
 }>;
 /** Everything the deal's "Products" dialog saves at once (PUT /crm/deals/:id/products). */
 export interface DealProductsInput {
@@ -1209,6 +1214,9 @@ export const crmApi = {
   activities: (dealId: string) => api<ApiActivity[]>(`/crm/deals/${dealId}/activities`),
   logActivity: (dealId: string, input: { channel: Channel; title: string; detail?: string | null }) =>
     api<ApiActivity>(`/crm/deals/${dealId}/activities`, { method: 'POST', json: input }),
+  /** A note's new text, and deleting a note (CD-558): its writer, owners and admins. */
+  updateNote: (dealId: string, id: string, detail: string) => api<Omit<ApiActivity, 'actor'>>(`/crm/deals/${dealId}/activities/${id}`, { method: 'PATCH', json: { detail } }),
+  deleteNote: (dealId: string, id: string) => api<void>(`/crm/deals/${dealId}/activities/${id}`, { method: 'DELETE' }),
 
   dealLines: (dealIds?: readonly string[]) => all<ApiDealLine>(only('/crm/deal-lines', 'dealIds', dealIds)),
   saveDealProducts: (dealId: string, input: DealProductsInput) => api<{ lines: ApiDealLine[] }>(`/crm/deals/${dealId}/products`, { method: 'PUT', json: input }),

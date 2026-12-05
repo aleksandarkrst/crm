@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Modal, ModalHeader, ModalTitle } from '../components/ui';
+import { Modal, ModalHeader } from '../components/ui';
 import { paths } from '../lib/paths';
 import { DocProgress } from '../components/DocProgress';
+import { Icon } from '../components/icons';
+import { Dropdown, Modal as GlassModal } from '../screens/settings/parts';
 import { canManageTemplates, DOC_TYPES, type DocType, docBusy, fileSize, hasLiveProposal, type ScanResult, suggestedTemplate, templateFileProblem } from '../store/documents';
 import { leadById, stageOf } from '../store/selectors';
 import { useStore } from '../store/store';
@@ -38,107 +40,87 @@ export function GenerationModal() {
       ]
     : [];
 
-  return (
-    <Modal maxWidth={520} z={40} onClose={close}>
-      <div>
-        <div className="caps">{stageDoc && stageDoc !== 'None' ? `Stage document · ${stageDoc}` : 'Generate a document'}</div>
-        <ModalTitle className="" style={{ fontWeight: 600, letterSpacing: '-0.02em', fontSize: 24, lineHeight: 1.15, margin: '7px 0 6px' }}>
-          {doc ? `Building ${doc.name}` : `Generate a document for ${lead.company || lead.title}`}
-        </ModalTitle>
-        <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.5 }}>
-          {doc ? `Template: ${doc.templateName}` : 'The template is filled in with this opportunity: company, contact, products and amounts in the opportunity currency.'}
-        </div>
-      </div>
+  const isAdmin = canManageTemplates(session.tenant.role);
+  const stageLine = stageDoc && stageDoc !== 'None' ? `This stage starts with a ${stageDoc}. ` : '';
 
+  // The glass sheet (CD-558, Aleksandar's check: every dialog the opportunity page opens is in the new design).
+  return (
+    <GlassModal
+      title={doc ? `Building ${doc.name}` : 'Generate a document'}
+      desc={doc ? `From ${doc.templateName}.` : `${stageLine}Filled in with ${lead.company || lead.title}'s details.`}
+      onClose={close}
+      testId="generate-modal"
+    >
       {/* The raw list: with a proposal the filtered one is undefined while it loads (CD-535). */}
-      {!doc && s.templates === null && !s.templatesError && <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Loading templates…</div>}
+      {!doc && s.templates === null && !s.templatesError && <p className="gs-sub op-gen-line">Loading templates…</p>}
       {!doc && s.templates === null && s.templatesError && (
-        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--danger)' }}>
-          {s.templatesError}
-          <button type="button" className="btn-plain" style={{ color: 'var(--brand)', fontWeight: 600 }} onClick={() => void loadTemplates(true)}>
+        <span className="gs-error op-gen-line" role="alert">
+          {s.templatesError}{' '}
+          <button type="button" className="gs-btn small" onClick={() => void loadTemplates(true)}>
             Try again
           </button>
-        </div>
+        </span>
       )}
 
       {!doc && templates && templates.length === 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--bg-soft)', borderRadius: 10, padding: 14 }}>
-          <span style={{ fontSize: 13.5, fontWeight: 600 }}>No document templates yet</span>
-          <span style={{ fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.5 }}>
-            {canManageTemplates(session.tenant.role)
-              ? 'Upload a Word template in Settings → Document templates. There is a starter template to download there.'
-              : 'Ask an owner or admin to upload one in Settings → Document templates.'}
+        <div className="op-gen-empty" data-testid="generate-no-templates">
+          <span className="op-doc-file add" aria-hidden="true">
+            <Icon name="template" size={18} />
+          </span>
+          <span className="op-doc-text">
+            <b>No document templates yet</b>
+            <span className="cp-sub">{isAdmin ? 'Upload a Word template in Settings. A starter template is there to download.' : 'Ask an owner or admin to upload one in Settings.'}</span>
           </span>
         </div>
       )}
 
       {!doc && templates && templates.length > 0 && (
-        <label className="form-label">
+        <div className="gs-label">
           Template
-          <select className="form-input" aria-label="Template" value={templateId} onChange={(e) => setPicked(e.target.value)}>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} · {t.docType}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Dropdown label="Template" testId="generate-template" width="100%" value={templateId ?? ''} options={templates.map((t) => ({ value: t.id, label: `${t.name} · ${t.docType}` }))} onChange={setPicked} />
+        </div>
       )}
 
       {doc && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+        <div className="op-gen-steps" data-testid="generate-steps">
           {steps.map((step, i) => {
             const current = !step.done && (i === 0 || steps[i - 1]!.done) && docBusy(doc);
             return (
-              <div key={step.label} style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                <span style={{ flex: '0 0 18px', width: 18, height: 18, borderRadius: '50%', border: `1.5px solid ${step.done ? '#14503C' : current ? '#B4531B' : '#CAD3CE'}`, background: step.done ? '#14503C' : 'transparent', color: '#FFFFFF', fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{step.done ? '✓' : ''}</span>
-                <span style={{ fontSize: 13.5, color: step.done || current ? '#0F1B16' : '#93A39B' }}>{step.label}</span>
+              <div key={step.label} className={'op-gen-step' + (step.done ? ' done' : current ? ' now' : '')}>
+                <span className="op-gen-dot" aria-hidden="true">
+                  {step.done && <Icon name="check" size={11} />}
+                </span>
+                {step.label}
               </div>
             );
           })}
           <DocProgress doc={doc} />
-          {doc.status === 'failed' && <div style={{ fontSize: 12.5, color: 'var(--danger)', lineHeight: 1.5 }}>{doc.error || 'The document could not be generated.'}</div>}
-          {doc.status === 'ready' && doc.missingFields.length > 0 && (
-            <div style={{ fontSize: 12.5, color: 'var(--warn)', lineHeight: 1.5 }}>Left empty because the opportunity has no value yet: {doc.missingFields.map(opportunityCopy).join(', ')}.</div>
-          )}
+          {doc.status === 'failed' && <span className="gs-error">{doc.error || 'The document could not be generated.'}</span>}
+          {doc.status === 'ready' && doc.missingFields.length > 0 && <span className="op-doc-warn">Left empty because the opportunity has no value yet: {doc.missingFields.map(opportunityCopy).join(', ')}.</span>}
         </div>
       )}
 
-      <div className="modal-actions" style={{ flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={close}>
           Close
         </button>
-        {!doc && templates && templates.length === 0 && (
-          <>
-            {/* "Preview built-in proposal" is switched off (owner, 25 Oct).
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                close();
-                openDoc(lead.id);
-              }}
-            >
-              Preview built-in proposal
-            </button> */}
-            {canManageTemplates(session.tenant.role) && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  close();
-                  navigate(paths.settings('templates'));
-                }}
-              >
-                Upload a template
-              </button>
-            )}
-          </>
+        {!doc && templates && templates.length === 0 && isAdmin && (
+          <button
+            type="button"
+            className="gs-btn primary"
+            onClick={() => {
+              close();
+              navigate(paths.settings('templates'));
+            }}
+          >
+            Upload a template
+          </button>
         )}
         {!doc && templateId && (
           <button
             type="button"
-            className="btn btn-primary"
+            className="gs-btn primary"
+            data-testid="generate-start"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -150,12 +132,12 @@ export function GenerationModal() {
           </button>
         )}
         {doc && (
-          <button type="button" className={doc.status === 'ready' ? 'btn btn-primary' : 'btn btn-disabled'} disabled={doc.status !== 'ready'} onClick={() => void downloadDoc(doc)}>
+          <button type="button" className="gs-btn primary" disabled={doc.status !== 'ready'} onClick={() => void downloadDoc(doc)}>
             {docBusy(doc) ? 'Generating…' : 'Download .docx'}
           </button>
         )}
       </div>
-    </Modal>
+    </GlassModal>
   );
 }
 

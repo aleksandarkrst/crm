@@ -91,6 +91,7 @@ export function initialState(): State {
     extraTodoIds: {},
     leadTasks: [],
     log: {},
+    logLoaded: {},
     versions: {},
     changedAt: {},
     team: [], // loaded from the API
@@ -113,9 +114,6 @@ export function initialState(): State {
     genOpen: false,
     genLead: null,
     genDocId: null,
-    docOpen: false,
-    docLeadId: null,
-    showMerge: true,
     newLeadOpen: false,
     newCompanyOpen: false,
     newProject: null,

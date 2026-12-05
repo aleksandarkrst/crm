@@ -268,10 +268,6 @@ html.modal-open { overflow: hidden; }
 .drill-row { text-align: left; cursor: pointer; border: 1px solid var(--border); background: var(--white); border-radius: 10px; padding: 12px 13px; display: flex; align-items: center; gap: 12px; }
 .drill-row:hover { background: var(--panel); }
 
-.doc-btn { border: 1px solid #2A4238; background: transparent; color: var(--bg-soft); cursor: pointer; font-size: 12.5px; padding: 9px 13px; border-radius: 7px; }
-.doc-btn-primary { border-color: var(--bg-soft); background: var(--bg-soft); color: var(--ink); font-weight: 500; }
-.doc-btn:disabled { cursor: not-allowed; opacity: 0.55; }
-
 .pay-input { border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-size: 13px; color: var(--ink); background: var(--white); }
 
 .composer-tab { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; cursor: pointer; font-size: 13px; padding: 13px 11px 11px; white-space: nowrap; }
@@ -471,7 +467,9 @@ html.modal-open { overflow: hidden; }
 .drp-day:hover { background: var(--bg-soft); }
 .drp-day.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .drp-day.edge { background: var(--brand); color: var(--white); }
-.drp-hint { font-size: 11.5px; color: var(--text-2); }
+.drp-hint { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-2); }
+.drp-clear { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--brand); }
+.drp-glass .drp-clear { color: var(--gs-green); }
 @media (max-width: 700px) {
   .stage-chev:not(.current) { font-size: 0; padding: 0; }
   .stage-chev.current { flex: 4 1 0; }
@@ -1502,6 +1500,7 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 .gs-dialog-wrap { position: fixed; inset: 0; z-index: 51; display: flex; align-items: flex-start; justify-content: center; padding: 80px 16px 16px; overflow-y: auto; pointer-events: none; }
 .gs-sheet { pointer-events: auto; position: relative; width: 480px; max-width: 100%; box-sizing: border-box; border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 14px; background: rgba(255, 255, 255, 0.82); animation: gsRise 0.26s var(--gs-ease); font-family: var(--gs-font); color: var(--gs-ink); }
 .gs-sheet.wide { width: 600px; }
+.gs-sheet.xl { width: 1040px; }
 .gs-sheet.confirm { width: 440px; }
 .gs-sheet h2 { margin: 0; font-size: 19px; font-weight: 700; }
 .gs-sheet > h2 { padding-right: 36px; }
@@ -1529,7 +1528,9 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 .gs-dialog-wrap.confirm { z-index: 53; padding-top: 120px; }
 .gs-scrim.stacked { z-index: 52; }
 .gs-dialog-wrap.stacked { z-index: 53; padding-top: 120px; }
-.gs-float { position: fixed; top: auto; right: auto; z-index: 56; }
+/* A sheet over another (New company or New contact over New opportunity, CD-556): near opaque, so the sheet below does not read through. */
+.gs-dialog-wrap.stacked .gs-sheet { background: var(--gs-glass-strong); }
+.gs-float { position: fixed; top: auto; right: auto; z-index: 60; }
 .gs-drawer-scrim { position: fixed; inset: 0; z-index: 50; background: var(--gs-scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: gsFade 0.2s ease-out; }
 .gs-drawer { position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 51; width: min(760px, calc(100% - 24px)); border-radius: 24px; background: rgba(246, 248, 247, 0.97); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(13, 36, 28, 0.22); animation: gsSlide 0.28s var(--gs-ease); font-family: var(--gs-font); color: var(--gs-ink); }
 .gs-drawer-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--gs-divider); }
@@ -2126,7 +2127,6 @@ a.task-card-project:hover { color: var(--brand); }
   .popover.fr-pop { top: auto !important; bottom: 0; left: 0 !important; right: 0; width: auto; max-width: none; max-height: 80vh; overflow-y: auto; border-radius: 14px 14px 0 0; padding: 10px 10px 18px; }
 }
 /* The Qualification card's "To be qualified" steps (CD-362). */
-.qual-steps-pop { width: 260px; max-width: calc(100vw - 24px); background: var(--white); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 
 /* ---------------------------------------------------------------- CRM glass shell (CD-530, built with CD-531) */
 /*
@@ -2465,6 +2465,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .cl-new { height: 36px; padding: 0 16px; }
 .cl-actions .btn.btn-secondary { height: 36px; border: 0; border-radius: 999px; background: var(--ov-fill); box-shadow: inset 0 0 0 1px var(--gs-outline); color: var(--gs-ink); }
 .cl-actions .btn.btn-secondary:hover { background: var(--white); }
+/* The glass ⋯ of the CRM lists (Import and export, CD-539). */
+.gs-btn.cl-more { width: 36px; height: 36px; padding: 0; justify-content: center; }
 .cl-card { border-radius: 18px; min-width: 0; overflow: hidden; }
 /* Narrow screens: the table scrolls inside its card (CD-530). */
 .cl-scroll { overflow-x: auto; }
@@ -2545,6 +2547,198 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .cl-table .pl-center { text-align: center; }
 .pl-mk { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: var(--gs-chip); color: var(--gs-green); vertical-align: middle; }
 .pl-mk.on { background: var(--gs-green-soft); }
+/* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
+.op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.op-title { width: 100%; min-width: 0; margin: 0 0 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); text-overflow: ellipsis; }
+.op-title:hover { background: var(--gs-chip); }
+.op-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--gs-field); }
+.op-title[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--gs-danger); }
+.op-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.op-meta .cp-sub.op-meta-text { font-size: 14px; }
+.op-actions { flex-wrap: wrap; justify-content: flex-end; }
+.op-closed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+.gs-badge.op-closed-tag { height: 32px; padding: 0 14px; font-size: 13px; }
+.op-stagecard { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; overflow: visible; }
+.op-stages { display: flex; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+/* The <li> is the chevron's shape; its button fills it (overflow keeps the rounded ends on the button). */
+.op-stages > li { flex: 1; min-width: 0; display: flex; overflow: hidden; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%); }
+.op-stages > li:first-child { border-radius: 10px 0 0 10px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+.op-stages > li:last-child { border-radius: 0 10px 10px 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); }
+.op-stages > li:only-child { clip-path: none; border-radius: 10px; }
+.op-stg { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--gs-ink-3); background: var(--gs-chip); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.15s ease; }
+.op-stg.done { background: var(--ov-shade-0); color: var(--gs-green); }
+.op-stg.current { background: var(--gs-green); color: var(--white); cursor: default; }
+.op-stg.won { background: var(--ov-shade-won); color: var(--gs-green-dark); }
+.op-stg:hover:not(:disabled) { filter: brightness(0.97); }
+.op-stg:disabled:not(.current) { cursor: default; opacity: 0.7; }
+/* Inside the chevron: the <li>'s shape would clip an outline drawn outside it. */
+.op-stg:focus-visible { outline: 2px solid var(--gs-green-dark); outline-offset: -4px; }
+.op-stageline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 13.5px; }
+.op-stageline .cp-sub { font-size: 13.5px; }
+.op-owner { display: inline-flex; align-items: center; gap: 8px; }
+.op-stageline .cp-link { font-size: 13px; }
+.op-locked { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12.5px; color: var(--gs-amber); }
+.op-locked svg { flex: none; }
+.op-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 18px; align-items: start; }
+.op-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.op-main .cp-tabs { align-self: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.op-main .cp-tabs button { flex: none; }
+/* Inside the scrolling bar: the 3 px padding would clip a ring drawn outside the tab (as on the stage bar). */
+.op-main .cp-tabs button:focus-visible { outline-offset: -2px; }
+.op-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.op-todo { display: flex; flex-direction: column; gap: 14px; }
+.op-todo-head { align-items: flex-end; }
+.op-todo-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.op-todo-title h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.op-todo-title h2 .gs-badge { vertical-align: 2px; margin-left: 4px; }
+.op-todo-text { font-size: 14.5px; color: var(--gs-ink); overflow-wrap: anywhere; }
+.op-todo-text.done { text-decoration: line-through; color: var(--gs-muted); }
+/* A narrow row puts its tag and buttons under the title, on the right, rather than squeeze the title (staging QA, 5 Dec). */
+.op-todo .cp-task { flex-wrap: wrap; }
+.op-todo .cp-task > .gs-badge { margin-left: auto; }
+.op-todo-name { width: 100%; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: var(--gs-ink); }
+.op-todo-name.done { text-decoration: line-through; color: var(--gs-muted); }
+.op-todo-name:focus { outline: 2px solid var(--gs-green); outline-offset: 2px; border-radius: 4px; }
+.op-gate { background: var(--gs-amber-card); }
+.op-gate.on { background: var(--gs-check-bg); }
+.op-gate b { font-size: 14px; font-weight: 600; }
+.op-add { flex-wrap: nowrap; min-height: 50px; }
+.op-add-icon { flex: none; width: 22px; display: flex; justify-content: center; color: var(--gs-muted); }
+.op-add-input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--gs-ink); }
+.op-add-input:focus { outline: 2px solid var(--gs-green); outline-offset: 2px; border-radius: 4px; }
+.op-todo-more { display: flex; flex-direction: column; gap: 10px; padding: 4px 18px 14px 56px; }
+.op-script { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--gs-drop); font-size: 13px; line-height: 1.55; white-space: pre-line; }
+.op-outcomes { display: flex; flex-wrap: wrap; gap: 6px; }
+.op-pill { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-chip); font: inherit; font-size: 12.5px; font-weight: 500; color: var(--gs-ink); cursor: pointer; }
+.op-pill.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
+/* The Qualification tab (CD-557, board C-Opportunity): a label and hint on the left, the control on the right. */
+.op-qrow { flex-wrap: wrap; gap: 8px 16px; }
+.op-qrow.on { background: var(--gs-check-bg); }
+.op-qlabel { flex: 0 0 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.op-qrow.top .op-qlabel { padding-top: 8px; }
+.op-qrow:first-child .op-qlabel, .op-qrow.narrow .op-qlabel { flex: 1 1 200px; }
+.op-qrow.narrow .op-qval { flex: 0 1 250px; }
+.op-qlabel b { font-size: 14px; font-weight: 600; }
+.op-qval { flex: 1 1 260px; min-width: 0; display: flex; }
+.op-qval > * { flex: 1; min-width: 0; }
+.op-qval > .op-outcomes { flex: 1 1 auto; }
+.op-qtext { height: auto; min-height: 60px; padding: 9px 12px; resize: vertical; font-size: 13.5px; line-height: 19px; }
+/* The Products tab (CD-557): the products table with Qty and Price edited in place, then the totals. */
+.op-ptable td { vertical-align: middle; }
+.op-pname { display: flex; flex-direction: column; gap: 1px; min-width: 140px; }
+.op-pname b { font-size: 13.5px; font-weight: 600; }
+.op-pcell { width: 90px; text-align: right; }
+.op-pcell.qty { width: 56px; }
+.op-pinst-warn { grid-column: 1 / -1; }
+.op-pamount { font-weight: 600; }
+.op-pfoot { gap: 10px 14px; }
+.op-pinst { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 18px; border-top: 1px solid var(--gs-divider); font-size: 13px; }
+.op-pinst b { text-align: right; font-weight: 600; }
+.op-ptotals { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 12px 18px 16px; border-top: 1px solid var(--gs-divider); font-size: 13.5px; }
+.op-ptotals > span { display: flex; gap: 24px; }
+.op-ptotals > span > :last-child { min-width: 110px; text-align: right; }
+.op-ptotals .cp-sub { font-size: 13.5px; }
+.op-ptotals > .op-ptcv { padding-top: 6px; border-top: 1px solid var(--gs-divider); }
+.op-ptcv b:last-child { font-size: 15px; }
+/* The Documents tab (CD-558, board C-Opportunity): a row per document, the Add documents row, the Proposal row. */
+.op-doc { flex-wrap: nowrap; align-items: center; }
+.op-doc-file { flex: none; width: 36px; height: 44px; box-sizing: border-box; padding-bottom: 6px; border-radius: 8px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); display: flex; align-items: flex-end; justify-content: center; font-size: 9px; font-weight: 700; color: var(--gs-ink-3); }
+.op-doc-file.pdf { color: var(--gs-danger); }
+.op-doc-file.xls { color: var(--gs-green); }
+.op-doc-file.doc { color: var(--gs-blue); }
+/* Cards without a header: no hairline above the first row (the board's .srow:first-child). */
+.op-docs > :first-child, .op-activity > :first-child { border-top: 0; }
+/* Its dropdown menus open past the card, so it doesn't clip; the first and last rows keep its corners. */
+.op-docs { overflow: visible; }
+.op-docs > :first-child { border-radius: 18px 18px 0 0; }
+.op-docs > :last-child { border-radius: 0 0 18px 18px; }
+.op-doc-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.op-doc-text b { font-size: 14px; font-weight: 600; }
+.op-doc-warn { font-size: 12.5px; line-height: 18px; color: var(--gs-amber); }
+.op-docs-body { display: flex; flex-direction: column; gap: 10px; padding: 0 18px 14px; }
+.op-docs-gen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.op-docs-gen .gs-dd { flex: 1 1 220px; min-width: 0; }
+/* No documents yet (Aleksandar's check, 4 Dec): the Add documents row is the empty state, with a dashed tile. */
+.op-doc-file.add { align-items: center; padding-bottom: 0; background: var(--gs-drop); box-shadow: none; border: 1.5px dashed var(--gs-dash); color: var(--gs-green); }
+.op-docs-add.empty { min-height: 76px; }
+/* No templates yet: one line and the buttons, in a soft inset. */
+.op-docs-none, .op-gen-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+/* The Generate a document sheet: the job's steps, a dot each (done green, current amber). */
+.op-gen-steps { display: flex; flex-direction: column; gap: 10px; }
+.op-gen-step { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--gs-text-2); }
+.op-gen-step.done, .op-gen-step.now { color: var(--gs-ink); }
+.op-gen-dot { flex: none; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--gs-outline); display: flex; align-items: center; justify-content: center; color: var(--white); }
+.op-gen-step.done .op-gen-dot { background: var(--gs-green); border-color: var(--gs-green); }
+.op-gen-step.now .op-gen-dot { border-color: var(--gs-amber); }
+.op-gen-line { margin: 0; }
+.op-drop { align-items: center; text-align: center; }
+.op-drop.over { background: var(--gs-drop-hover); border-color: var(--gs-green); }
+.op-drop-link { color: var(--gs-green); }
+.op-import { display: flex; flex-direction: column; gap: 10px; }
+.op-import-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.op-import-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.op-import-actions .op-doc-warn { margin-right: auto; }
+.op-prop { background: var(--gs-drop); min-height: 72px; }
+.op-prop-head { display: flex; align-items: center; gap: 8px; }
+.op-prop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* The Notes tab (CD-558): the new note, then a card per note with who, when, Edit and Delete. */
+.op-notes { display: flex; flex-direction: column; gap: 12px; }
+.op-note-new, .op-note { display: flex; flex-direction: column; }
+.op-note-new { gap: 8px; padding: 12px; }
+.op-note { gap: 6px; padding: 14px 18px; }
+.op-note-input { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; font-size: 14px; line-height: 20px; }
+.op-note-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.op-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.op-note-head b { font-size: 13.5px; font-weight: 600; }
+.op-note-gap { flex: 1; }
+.op-note-head .cl-link { font-size: 12.5px; }
+.cl-link.danger { color: var(--gs-danger); }
+.op-notes-empty { padding: 4px 6px; } /* outside a card: under the new note, no divider (approved 5 Dec) */
+.op-note-text { font-size: 14px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
+/* The Activity tab (CD-558): who in bold, what they did, when under it. */
+.op-activity .cp-hist-text b { font-weight: 600; }
+@media (max-width: 700px) {
+  .op-doc { flex-wrap: wrap; }
+  .op-prop-actions { width: 100%; }
+  .op-qlabel { flex: 1 1 100%; }
+  .op-qrow.narrow .op-qval { flex: 1 1 100%; }
+  .op-qrow:first-child .op-qlabel { flex: 1 1 0; }
+  .op-ptotals { align-items: stretch; }
+  .op-ptotals > span { justify-content: space-between; }
+}
+.op-srow { flex-wrap: nowrap; min-height: 46px; gap: 12px; }
+.op-slabel { flex: 0 0 116px; font-size: 12.5px; color: var(--gs-text-2); }
+.op-sval { flex: 1; min-width: 0; display: flex; justify-content: flex-end; font-size: 13.5px; text-align: right; }
+.op-sval .gs-field, .op-sval .gs-input { width: 100%; max-width: 190px; }
+.op-sval .drp { width: 100%; max-width: 190px; }
+/* The glass task dialog's notes (CD-536, 4 Dec). */
+.op-task-note { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; line-height: 19px; }
+/* New contact at the foot of the Contacts card's Add list (CD-536, 4 Dec). */
+.op-new-contact { flex: none; max-width: none; gap: 6px; justify-content: flex-start; border-top: 1px solid var(--gs-divider-2); border-radius: 0 0 9px 9px; color: var(--gs-green); font-weight: 600; }
+.op-stext { overflow-wrap: anywhere; }
+.op-value { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
+.op-sheet-text { margin: 0; }
+.op-value b { font-size: 15px; }
+.cp-link.op-small-link, .cp-link.op-add-link { font-size: 12.5px; }
+.op-add-link { display: inline-flex; align-items: center; gap: 4px; }
+.gs-seg.op-seg button { height: 24px; padding: 0 10px; font-size: 12px; }
+.op-projects { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.gs a.op-project, .op-project { display: inline-flex; align-items: center; gap: 8px; color: var(--gs-ink); }
+.op-contact { flex-wrap: nowrap; gap: 10px; }
+.gs a.op-contact-link, .op-contact-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--gs-ink); }
+.op-contact-link b { font-size: 13.5px; }
+/* One column up to 1180 px (staging QA, 5 Dec): beside the 340 px side column the main column got 298 px at 1024 px and a
+   To-do title 33 px. A narrower side column squeezes the Summary card's fields, so the main column gets the width. */
+@media (max-width: 1180px) {
+  .op-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .op-stages { overflow-x: auto; scrollbar-width: none; }
+  .op-stages > li { flex: 0 0 auto; min-width: 96px; }
+  .op-locked { margin-left: 0; }
+  .op-title { font-size: 24px; line-height: 30px; }
+  .op-todo-more { padding-left: 18px; }
+}
 /* Contacts (CD-537, board C-Contacts): the table cells. New contact and its menu are on the filter bar (.ov-fbar.top, CD-538). */
 .gs a.kl-company, .kl-company { color: var(--gs-ink); }
 .gs a.kl-company:hover, .kl-company:hover { color: var(--gs-green); text-decoration: underline; }
@@ -2553,6 +2747,54 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 /* New contact: a required field whose dropdown is empty after a refused try. */
 .kn-bad .gs-ddb { box-shadow: inset 0 0 0 1.5px var(--gs-danger); background: var(--gs-danger-field); }
 .kn-row { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+/* Products (CD-539, board C-Products): name over description, bold price with its unit, counts right aligned. */
+.pr-table { min-width: 820px; }
+.pr-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 420px; padding: 0; border: 0; background: none; font: inherit; color: var(--gs-ink); text-align: left; line-height: 18px; cursor: pointer; }
+.pr-name b { font-weight: 600; }
+.pr-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* An archived product (CD-539): its tag says so and its numbers step back. */
+.pr-archived td { color: var(--gs-text-2); }
+.pr-name .cl-sub { white-space: normal; }
+.pr-table td.num { font-variant-numeric: tabular-nums; }
+.pr-table td.num b { font-weight: 600; }
+.pr-unit { font-size: 12.5px; color: var(--gs-text-2); }
+.gs-label > .gs-seg { align-self: flex-start; }
+.pr-cycles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pr-cycles-n { width: 84px; }
+.pr-unit-field { max-width: 280px; }
+/* CSV import (CD-64) in the glass design (CD-539). */
+.im-steps, .im-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.im-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.im-type { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; text-align: left; color: var(--gs-ink); cursor: pointer; }
+.im-type b { font-size: 13.5px; font-weight: 600; }
+.im-type span { font-size: 12px; line-height: 16px; color: var(--gs-text-2); }
+.im-type:hover { background: var(--white); }
+.im-type.on { background: var(--gs-green-soft); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
+.im-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.im-file label.gs-btn { position: relative; cursor: pointer; }
+.im-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.im-file label.gs-btn:focus-within { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+.gs-sheet .im-hint { margin: 0; font-size: 13px; line-height: 19px; }
+.im-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.im-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.im-or { font-weight: 400; color: var(--gs-muted); }
+.im-field-hint { font-size: 11.5px; font-weight: 400; line-height: 15px; color: var(--gs-muted); }
+.im-dupes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.im-table-wrap { overflow-x: auto; border-radius: 14px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+.im-table { min-width: 620px; font-size: 12.5px; }
+.im-table td { height: auto; padding: 9px 10px; }
+.im-line { color: var(--gs-muted); }
+.im-cell { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-notes { line-height: 17px; color: var(--gs-text-2); }
+.im-notes.bad { color: var(--gs-danger-dark); }
+.im-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.im-sum { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+.im-sum-label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gs-ink-3); }
+.im-sum-n { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.im-sum-n.bad { color: var(--gs-danger-dark); }
+@media (max-width: 560px) {
+  .im-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 /* The 28 Nov boards (C-Company, C-Company-Client): five KPIs over tabs. */
 .cp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .cp-kpi { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 14px 18px; border-radius: 18px; }
@@ -2628,10 +2870,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
 .nd-list .gs-opt { flex: none; max-width: none; }
 .nd-none { padding: 10px 8px; font-size: 13px; color: var(--gs-text-2); }
-.nd-link { align-self: flex-start; font-size: 12.5px; }
-.nd-sub { display: flex; flex-direction: column; gap: 6px; }
-.nd-warn { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--gs-amber-card); box-shadow: inset 0 0 0 1px var(--gs-amber-line); font-size: 13.5px; line-height: 19px; color: var(--gs-ink); }
-.nd-warn > b { color: var(--gs-amber-ink); }
+.nd-warn { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--gs-amber-card); box-shadow: inset 0 0 0 1px var(--gs-amber-line); font-size: 13.5px; line-height: 19px; color: var(--gs-ink); }
+.nd-warn > svg { flex: none; color: var(--gs-amber-ink); }
+.nd-warn b { color: var(--gs-amber-ink); }
 .nd-warn > span { color: var(--gs-text-2); }
 .nd-complete { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
 .nd-person { font-size: 13px; font-weight: 600; color: var(--gs-ink); }
@@ -2639,7 +2880,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-choice { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; text-align: left; color: var(--gs-ink); cursor: pointer; }
 .nd-choice:hover { background: var(--white); }
 .nd-choice.on { background: var(--gs-green-soft); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
-.nd-choice > b { font-size: 13.5px; font-weight: 600; }
 .nd-choice > span { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
 
 /* New meeting (CD-540): the glass dialog's own parts. */
@@ -2671,3 +2911,63 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nm-pop-add { color: var(--gs-green); font-weight: 600; }
 .nm-new-contact { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--gs-divider); padding: 8px 2px 2px; }
 .nm-new-actions { display: flex; justify-content: flex-end; gap: 6px; }
+/* The opportunity's Add products dialog in glass (CD-557): currency and tax, the product lines, discounts, summary, installments. */
+.gs-sheet > .gs-seg { align-self: flex-start; }
+.pd-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.pd-label > span:first-child { font-size: 12.5px; font-weight: 600; color: var(--gs-text-2); }
+.pd-card { overflow: hidden; }
+.pd-scroll { overflow-x: auto; }
+.pd-grid { display: grid; grid-template-columns: minmax(170px, 2fr) 140px 100px 84px 150px 70px 110px 28px; gap: 10px; align-items: center; min-width: 920px; }
+.pd-igrid { display: grid; grid-template-columns: minmax(180px, 2fr) 160px 150px 28px; gap: 10px; align-items: center; min-width: 560px; }
+.pd-th { min-width: max-content; padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--gs-text-2); border-bottom: 1px solid var(--gs-divider); }
+.pd-th .num, .pd-line .num { text-align: right; }
+.pd-line { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--gs-divider-2); min-width: max-content; }
+.pd-th + .pd-line { border-top: 0; }
+.pd-disc { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.pd-disc .gs-input { min-width: 0; flex: 1; }
+.pd-disc .gs-seg button, .pd-drow .gs-seg button { padding: 0 9px; }
+.pd-amount { font-size: 13.5px; font-weight: 600; text-align: right; white-space: nowrap; }
+.pd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pd-desc { flex: 1 1 240px; width: auto; }
+.pd-tcv { font-size: 12.5px; white-space: nowrap; }
+.pd-tcv b { color: var(--gs-ink); font-weight: 600; }
+.pd-billbox { max-width: 380px; padding: 12px 14px; border-radius: 14px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.pd-billing { display: flex; flex-direction: column; gap: 12px; }
+.pd-cycles { width: 90px; margin-top: 4px; }
+.pd-add { padding: 10px 16px; border-top: 1px solid var(--gs-divider-2); }
+.pd-bottom { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.pd-discounts { flex: 1 1 340px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.pd-discounts .gs-sub { font-size: 12.5px; }
+.pd-drow-wrap { display: flex; flex-direction: column; gap: 4px; }
+.pd-drow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto 28px; gap: 8px; align-items: center; }
+.pd-summary { flex: 0 1 320px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: var(--gs-tile-hover); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; }
+.pd-summary > b { font-size: 14px; font-weight: 600; }
+.pd-srow { display: flex; justify-content: space-between; gap: 16px; color: var(--gs-text-2); }
+.pd-srow > span:last-child { color: var(--gs-ink); white-space: nowrap; }
+.pd-srow.strong { font-size: 14px; font-weight: 600; color: var(--gs-ink); padding-top: 6px; border-top: 1px solid var(--gs-divider); }
+.pd-summary > .gs-sub { font-size: 12px; }
+.pd-inst { display: flex; flex-direction: column; gap: 12px; }
+.pd-inst > .gs-sub { font-size: 13px; }
+.pd-note { padding: 12px 14px; border-radius: 14px; background: var(--gs-chip); font-size: 13px; line-height: 18px; }
+.pd-ifoot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.pd-isum { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; text-align: right; }
+.pd-warn { max-width: 420px; font-size: 12.5px; line-height: 17px; font-weight: 500; color: var(--gs-amber); }
+.pd-link { color: var(--gs-green); font-weight: 600; }
+@media (max-width: 640px) {
+  .gs-sheet.xl { padding: 18px 14px; }
+  .pd-drow { grid-template-columns: minmax(0, 1fr) 80px auto 28px; }
+  .pd-summary { flex: 1 1 100%; }
+  .pd-isum { align-items: flex-start; text-align: left; }
+}
+/* The New opportunity dialog in the redesign (CD-556, board C-Pipeline). */
+.nd-list .gs-opt.nd-off { opacity: 0.62; cursor: default; }
+.nd-list .gs-opt.nd-off:hover { background: transparent; }
+.nd-new { flex: none; max-width: none; gap: 6px; justify-content: flex-start; border-top: 1px solid var(--gs-divider-2); border-radius: 0 0 9px 9px; color: var(--gs-green); font-weight: 600; }
+.nd-funnel { gap: 8px; }
+.nd-fhead { display: flex; align-items: baseline; gap: 6px; }
+.nd-fhead > b { font-size: 14px; font-weight: 600; color: var(--gs-ink); }
+.nd-fhead > span { flex: none; font-size: 11.5px; white-space: nowrap; }
+.nd-fbar { display: flex; align-items: center; gap: 3px; }
+.nd-fbar > i { flex: 1; height: 5px; border-radius: 999px; }
+.nd-funnel > .nd-fend { font-size: 11px; }
+.nd-seg { align-self: flex-start; }

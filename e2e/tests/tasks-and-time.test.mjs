@@ -2,7 +2,7 @@
 // dialog (CD-28), the workspace currency and fiscal year (CD-73), and "1 lead" (CD-74).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, clickButton, createReadyCompany, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear, createNew } from '../lib/harness.mjs';
+import { api, BASE_URL, click, clickButton, createReadyCompany, pickGlassDate, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear, createNew } from '../lib/harness.mjs';
 import { closePopover, pickOption as pickFilterOption } from '../lib/filters.mjs';
 
 /** An ISO date `days` from today in a time zone (new workspaces use Europe/Belgrade). */
@@ -46,7 +46,7 @@ describe('tasks: overdue, editing and channels', () => {
   step('the opportunity screen highlights the overdue task', async () => {
     await page.goto(BASE_URL + '/deals/' + deal.id, { waitUntil: 'networkidle0' });
     await page.waitForSelector(`[data-lead-task="${task.id}"][data-overdue]`);
-    assert.match(await page.$eval(`[data-lead-task="${task.id}"]`, (el) => el.innerText), /Overdue · due/);
+    assert.match(await page.$eval(`[data-lead-task="${task.id}"]`, (el) => el.innerText), /\d+ days? late/);
   });
 
   step('the task dialog offers all seven channels, Call and Note included', async () => {
@@ -54,11 +54,12 @@ describe('tasks: overdue, editing and channels', () => {
     await waitForToastToClear(page).catch(() => {});
     await createNew(page, 'task');
     await page.waitForSelector('input[placeholder="e.g. Send revised scope to procurement"]');
-    const labels = await page.evaluate(() => {
-      const sel = [...document.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'EM'));
-      return [...sel.options].map((o) => o.textContent);
-    });
+    // The glass dialog (CD-536): the Channel dropdown lists them.
+    await click(page, '[data-testid=task-channel]');
+    await page.waitForSelector('.gs-menu [role=option]');
+    const labels = await page.$$eval('.gs-menu [role=option]', (els) => els.map((o) => o.textContent.trim()));
     assert.deepEqual(labels, ['Research task', 'Email', 'LinkedIn message', 'WhatsApp message', 'Meeting', 'Call', 'Note']);
+    await page.keyboard.press('Escape');
     await clickButton(page, 'Cancel');
   });
 
@@ -70,7 +71,8 @@ describe('tasks: overdue, editing and channels', () => {
     await page.waitForSelector('::-p-text(Edit task)');
     const titleInput = 'input[placeholder="e.g. Send revised scope to procurement"]';
     await setValue(page, titleInput, 'Chase the countersigned NDA');
-    await setValue(page, '.overlay input[type=date], input[type=date]', isoDay(5));
+    // The dialog's due date: the glass calendar (CD-536).
+    await pickGlassDate(page, 'task-due', isoDay(5));
     await clickButton(page, 'Save task');
     const saved = await eventually(async () => {
       const t = (await api(page, '/crm/deal-tasks')).find((x) => x.id === task.id);

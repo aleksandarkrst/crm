@@ -2,49 +2,46 @@
 // other edits still waiting to be saved are kept and saved instead of being thrown away.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, createDealInUi, eventually, newUserWithWorkspace, setByLabel, setValue, sleep, steps, useBrowser } from '../lib/harness.mjs';
+import { api, chooseOption, createDealInUi, eventually, newUserWithWorkspace, setValue, sleep, steps, useBrowser } from '../lib/harness.mjs';
 
 describe('failed saves', () => {
   const browser = useBrowser();
   const step = steps(browser, 'save-errors');
   let page;
   let dealId;
-  let companyId;
   let failDealPatches = false;
 
   step('sets up an opportunity and makes saving the opportunity fail', async () => {
     page = await browser.person('fiona');
     await newUserWithWorkspace(page, { label: 'fiona', name: 'Fiona Fail', workspace: 'Failing Co' });
     dealId = await createDealInUi(page, { company: 'Sturdy d.o.o.', contact: 'Petar Petrović' });
-    companyId = (await api(page, '/crm/deals/' + dealId)).companyId;
     await page.setRequestInterception(true);
     page.on('request', (req) => {
       if (req.isInterceptResolutionHandled()) return;
-      if (failDealPatches && req.method() === 'PATCH' && req.url().endsWith('/api/crm/deals/' + dealId))
+      // Only the title's save fails, so another field's save (the Source) can go through.
+      if (failDealPatches && req.method() === 'PATCH' && req.url().endsWith('/api/crm/deals/' + dealId) && (req.postData() ?? '').includes('"title"'))
         return void req.respond({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'Simulated failure' }) });
       void req.continue();
     });
     failDealPatches = true;
   });
 
-  step('a failed title save keeps the HQ typed right after it', async () => {
+  // The HQ was a company field on the old opportunity page; since CD-536 the page's Summary has the Source.
+  step('a failed title save keeps the Source picked right after it', async () => {
     await page.waitForSelector('[data-testid=deal-title]');
-    // The title is saved (and fails) while the HQ edit is still waiting out its typing pause.
+    // The title is saved (and fails) while the Source edit is still waiting to be saved.
     await setValue(page, '[data-testid=deal-title]', 'Renamed but not saved');
     await sleep(500);
-    assert.ok(await setByLabel(page, 'HQ', 'Novi Sad'), 'HQ field found');
+    await chooseOption(page, '[data-testid=deal-source]', 'Referral');
 
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Not saved'));
     const toast = await page.$eval('.toast', (el) => el.textContent);
 
-    // The HQ reached the database, and the screen still shows it after the reload.
-    const saved = await eventually(async () => (await api(page, '/crm/companies/' + companyId)).hq === 'Novi Sad');
-    assert.ok(saved, 'HQ saved');
+    // The Source reached the database, and the screen still shows it after the reload.
+    const saved = await eventually(async () => (await api(page, '/crm/deals/' + dealId)).source === 'Referral');
+    assert.ok(saved, 'Source saved');
     await sleep(1_000); // let the reload after the failure land
-    const hq = await page.evaluate(() => {
-      return document.querySelector('.icon-row[data-label="HQ"] input')?.value;
-    });
-    assert.equal(hq, 'Novi Sad');
+    assert.match(await page.$eval('[data-testid=deal-source]', (el) => el.textContent), /Referral/);
 
     // The failed title is back to what the database has, so the screen doesn't claim it was saved.
     const title = await page.$eval('[data-testid=deal-title]', (el) => el.value);

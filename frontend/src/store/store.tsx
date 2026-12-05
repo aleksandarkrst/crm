@@ -10,6 +10,8 @@ import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
 import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
 import { movedText } from './pipeline';
+import { lineSaveQueue, QUALIFICATION_SAVED, qualifiedToast } from './opportunityTabs';
+import { createdToast } from './newDeal';
 import {
   allPeople,
   COMPANY_STATUS_LABELS,
@@ -19,6 +21,7 @@ import {
   customFieldsOf,
   initialsOf,
   leadById,
+  linesOf,
   memberName,
   momentLabel,
   money,
@@ -271,7 +274,10 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
   const settingsToasts = useRef(false);
   /** Writes sent but not answered yet; `writeSeq` counts every write started. */
   const inFlight = useRef(0);
+  /** The Products tab's line edits, saved one after another per opportunity (CD-557). */
+  const lineQueue = useRef(lineSaveQueue<DealLine>());
   const writeSeq = useRef(0);
+  const logGen = useRef(new Map<string, { gen: number; writing: number }>());
   const idleWaiters = useRef<(() => void)[]>([]);
   const reloading = useRef<Promise<void> | null>(null);
   const logRequested = useRef(new Set<string>());
@@ -432,9 +438,23 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       };
       saveTimers.current.set(key, { timer: setTimeout(run, 600), run });
     };
+    /**
+     * Per opportunity: a counter that each timeline read and each note write moves, and the note writes
+     * still running. A read that another read or a note write overtook, or that comes back while a note
+     * write runs, is dropped, so an older answer never wipes a note just added, changed or deleted
+     * (Bugbot on #263); the write's own read follows.
+     */
+    const logState = (leadId: string) => {
+      let st = logGen.current.get(leadId);
+      if (!st) logGen.current.set(leadId, (st = { gen: 0, writing: 0 }));
+      return st;
+    };
     const refreshLog = async (leadId: string) => {
+      const st = logState(leadId);
+      const gen = ++st.gen;
       const rows = await crmApi.activities(leadId);
-      set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) } }));
+      if (st.gen !== gen || st.writing) return;
+      set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) }, logLoaded: { ...x.logLoaded, [leadId]: true } }));
     };
     /** The version this tab shows of a record: its edits say they are based on it (If-Match, CD-20). */
     const ver = (kind: HistoryEntity, id: string): string | undefined => cur().versions[`${kind}:${id}`];
@@ -827,6 +847,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       try {
         const res = await crmApi.saveDealProducts(leadId, input);
         const lines = res.lines.map(mapLine);
+        lineQueue.current.record(leadId, lines);
         set((y) => ({
           dealLines: { ...y.dealLines, [leadId]: lines },
           leads: y.leads.map((l) => {
@@ -844,6 +865,100 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       }
       void reload();
       return true;
+    };
+
+    /**
+     * One line changed (or removed) in the Products tab's table (CD-557). The API only takes the
+     * whole set (PUT, as the products dialog sends it), so the set is built from what is saved now,
+     * with this change, and the saves go one after another: a second edit waits for the first and
+     * starts from the lines that save returned (the store's snapshot only catches up on
+     * the next render), never from a stale copy; see `lineSaveQueue`. Resolves whether it was saved.
+     */
+    const editDealLines = (leadId: string, change: (lines: DealLine[]) => DealLine[]): Promise<boolean> => {
+      const run = async () => {
+        const lead = leadById(cur(), leadId);
+        if (!lead) return false;
+        return saveDealProducts(leadId, {
+          currency: curOf(cur(), lead).currency,
+          taxMode: lead.taxMode,
+          lines: change(lineQueue.current.startFrom(leadId, () => linesOf(cur(), lead)).map((l) => ({ ...l }))),
+          discounts: lead.discounts.map((d) => ({ ...d })),
+          installments: lead.installments.map((i) => ({ ...i })),
+        });
+      };
+      return lineQueue.current.run(leadId, run);
+    };
+    const setDealLine = (leadId: string, lineId: string, patch: Partial<Pick<DealLine, 'qty' | 'price'>>) => editDealLines(leadId, (lines) => lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)));
+    /** Removes a product from the opportunity; Undo puts it back (as a new line: the old one is gone). */
+    const removeDealLine = async (leadId: string, lineId: string, name: string) => {
+      const before = linesOf(cur(), leadById(cur(), leadId)).find((l) => l.id === lineId);
+      if (!before || !(await editDealLines(leadId, (lines) => lines.filter((l) => l.id !== lineId)))) return;
+      flash(name + ' removed.', UNDO_TOAST_MS, false, { label: 'Undo', run: () => void editDealLines(leadId, (lines) => [...lines, { ...before, id: 'new-undo-' + lineId }]) });
+    };
+
+    // ------------------------------------------------------------ notes (CD-558)
+    /**
+     * The Notes tab's writes. Each shows its result at once (the API's answer has the note's id),
+     * then reads the timeline again; a failed write says so and changes nothing here (the tab keeps
+     * what was typed). Each resolves whether it was saved.
+     */
+    const noteWrite = async (leadId: string, write: () => Promise<void>, failed: string): Promise<boolean> => {
+      const st = logState(leadId);
+      st.gen++;
+      st.writing++;
+      inFlight.current++;
+      writeSeq.current++;
+      try {
+        await write();
+      } catch (err) {
+        flash(`${failed} (${errText(err)}).`, 7000);
+        return false;
+      } finally {
+        st.writing--;
+        inFlight.current--;
+        notifyIfIdle();
+        // Read the timeline again whether or not the write went through: a read it dropped (even the
+        // first load) is replaced by this one (Bugbot on #263).
+        void refreshLog(leadId).catch(() => undefined);
+      }
+      return true;
+    };
+    const addNote = async (leadId: string, text: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
+        async () => {
+          const row = await crmApi.logActivity(leadId, { channel: 'NT', title: 'Note', detail: text.trim() });
+          const entry = mapActivity({ ...row, actor: row.actor ?? { userId: session.userId, name: session.userName } }, cur().workspace.timezone);
+          set((x) => ({ log: { ...x.log, [leadId]: [entry, ...(x.log[leadId] || [])] } }));
+        },
+        'Note not saved',
+      );
+      if (ok) flash('Note saved.');
+      return ok;
+    };
+    const editNote = async (leadId: string, id: string, text: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
+        async () => {
+          await crmApi.updateNote(leadId, id, text.trim());
+          set((x) => ({ log: { ...x.log, [leadId]: (x.log[leadId] || []).map((e) => (e.id === id ? { ...e, detail: text.trim() } : e)) } }));
+        },
+        'Note not changed',
+      );
+      if (ok) flash('Note changed.');
+      return ok;
+    };
+    const deleteNote = async (leadId: string, id: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
+        async () => {
+          await crmApi.deleteNote(leadId, id);
+          set((x) => ({ log: { ...x.log, [leadId]: (x.log[leadId] || []).filter((e) => e.id !== id) } }));
+        },
+        'Note not deleted',
+      );
+      if (ok) flash('Note deleted.');
+      return ok;
     };
 
     // ------------------------------------------------------------ people
@@ -1019,16 +1134,29 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       flash('Marked done · added to the activity timeline');
     };
 
-    const addTodo = (leadId: string, stageId: string) => {
+    /**
+     * An off-playbook to-do on a stage: blank to be named in place, or with its name (the Opportunity
+     * page's add row, CD-536). Resolves whether it was saved; a refusal is already said by `save`.
+     */
+    const addTodo = async (leadId: string, stageId: string, label = ''): Promise<boolean> => {
       const key = leadId + '::' + stageId;
       const position = (cur().extraTodos[key] || []).length;
-      void save(async () => {
-        const row = await crmApi.createTask(leadId, { stageId, label: '', position });
-        set((x) => ({
-          extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), ''] },
-          extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
-        }));
-      });
+      const name = label.trim();
+      let saved = false;
+      await save(
+        async () => {
+          const row = await crmApi.createTask(leadId, { stageId, label: name, position });
+          saved = true;
+          set((x) => ({
+            extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), name] },
+            extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
+          }));
+        },
+        // A named one logged "To-do added" (CD-477).
+        name ? () => refreshLog(leadId) : undefined,
+        'the to-do',
+      );
+      return saved;
     };
     const renameExtra = (leadId: string, stageId: string, extraIdx: number, val: string) => {
       const key = leadId + '::' + stageId;
@@ -1474,7 +1602,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
      * Deal fields save to the deal; industry, HQ and team size belong to the company. `companyId`
      * moves the deal to another company, `ownerId` hands it to another workspace member.
      */
-    const patchLead = (id: string, patch: Partial<Lead>) => {
+    const patchLead = (id: string, patch: Partial<Lead>, opts?: { quiet?: boolean }) => {
       const lead = leadById(cur(), id);
       if (!lead) return;
       const { industry, hq, size, ...dealPatch } = patch;
@@ -1499,14 +1627,15 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       // Qualification (CD-362): text as you type; sponsors and the steps to be qualified at once.
       for (const key of QUALIFICATION_TEXT) {
         const v = dealPatch[key];
-        if (v !== undefined) saveLater(`${key}:${id}`, () => crmApi.updateDeal(id, { [key]: v }, ver('deal', id)), 'the qualification');
+        // Each field says so once saved (CD-557, "fields save as you type, with their toasts").
+        if (v !== undefined) saveLater(`${key}:${id}`, () => crmApi.updateDeal(id, { [key]: v }, ver('deal', id)), 'the qualification', () => flash(QUALIFICATION_SAVED[key]));
       }
       for (const key of ['sponsorContactId', 'powerSponsorContactId'] as const) {
         const v = dealPatch[key];
-        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), undefined, key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
+        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), opts?.quiet ? undefined : () => flash(QUALIFICATION_SAVED[key]), key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
       }
       const steps = dealPatch.qualificationSteps;
-      if (steps !== undefined) void save(() => crmApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), undefined, 'the steps to be qualified');
+      if (steps !== undefined) void save(() => crmApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), () => flash(QUALIFICATION_SAVED.qualificationSteps), 'the steps to be qualified');
       if (dealPatch.companyId !== undefined && dealPatch.companyId !== companyId) {
         const target = dealPatch.companyId;
         const rec = target ? companyRecords(cur()).find((c) => c.id === target) : undefined;
@@ -1534,7 +1663,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     /** Settles after the save and its refresh, or after the rollback when it failed. */
     const setQualified = (id: string, on: boolean): Promise<void> => {
       mapLead(id, (l) => ({ ...l, qualifiedAt: on ? new Date().toISOString() : undefined, qualifiedBy: on ? session.userId : undefined }));
-      return save(() => crmApi.updateDeal(id, { qualified: on }, ver('deal', id)), () => Promise.all([reload(), refreshLog(id)]), 'Qualified');
+      return save(() => crmApi.updateDeal(id, { qualified: on }, ver('deal', id)), () => Promise.all([reload(), refreshLog(id)]).then(() => flash(qualifiedToast(on))), 'Qualified');
     };
 
     // ------------------------------------------------------------ deleting (owners and admins)
@@ -1796,11 +1925,15 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           flash('Could not delete the template: ' + errText(err), 7000);
         }
       },
-      openDoc: (leadId: string) => set({ docOpen: true, docLeadId: leadId }),
       markProposalSent,
       proposalApproval,
       uploadDocs,
       saveDealProducts,
+      setDealLine,
+      addNote,
+      editNote,
+      deleteNote,
+      removeDealLine,
       openDealProducts: (leadId: string) => set({ dealProductsId: leadId }),
       linkPerson,
       unlinkPerson,
@@ -1865,23 +1998,33 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        */
       createCompany: async (
         input: CompanyInput & { name: string; pib: string },
-        contact?: { id: string } | { name: string; jobTitle: string; email: string; phone: string; buyerRole: string },
+        contact?: { id: string; buyerRole?: string } | { name: string; jobTitle: string; email: string; phone: string; buyerRole: string },
       ): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> => {
         try {
           const created = await crmApi.createCompany(input);
           let contactFailed = false;
           if (contact) {
             try {
-              if ('id' in contact) await moveContact(contact.id, created.id);
+              if ('id' in contact) {
+                await moveContact(contact.id, created.id);
+                // From New opportunity a moved contact without a role gets the one picked there (CD-556).
+                if (contact.buyerRole) await crmApi.updateContact(contact.id, { buyerRole: contact.buyerRole });
+              }
               else await crmApi.createContact({ fullName: contact.name, jobTitle: contact.jobTitle || null, email: contact.email || null, phone: contact.phone || null, buyerRole: contact.buyerRole || null, companyId: created.id, ownerUserId: session.userId });
             } catch {
               contactFailed = true;
             }
           }
           await reload();
-          set({ newCompanyOpen: false });
-          navigate(paths.company(created.id));
-          flash(input.name + ' created as a lead' + (contactFailed ? ', but the contact could not be added' : ''));
+          // Opened from New opportunity (CD-556), it goes back there with the new company selected.
+          if (cur().newLeadOpen) set({ newCompanyOpen: false, newLeadCompanyId: created.id, newLeadContactId: null });
+          else {
+            set({ newCompanyOpen: false });
+            navigate(paths.company(created.id));
+          }
+          // From New opportunity the dialog asks for all seven checks (CD-556), so with its contact added it is an opportunity.
+          const asOpportunity = cur().newLeadOpen && !!contact && !contactFailed;
+          flash(input.name + (asOpportunity ? ' created as an opportunity' : ' created as a lead') + (contactFailed ? ', but the contact could not be added' : ''));
           return { ok: true };
         } catch (err) {
           const existingId = err instanceof ApiError && err.status === 409 ? (err.body as { existingCompanyId?: string } | null)?.existingCompanyId : undefined;
@@ -1907,7 +2050,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        * New deal; creates the company and the primary contact first when they are new. Opened from
        * the meeting form (CD-213), it stays there and the form picks the new deal.
        */
-      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; customFields?: CustomFieldPatch }) => {
+      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; title?: string; customFields?: CustomFieldPatch }) => {
         const funnelId = cur().funnels[input.segment]?.id;
         if (!funnelId) return;
         try {
@@ -1915,7 +2058,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           const companyId = input.company.id;
           let primaryContactId = input.contact?.contactId;
           if (input.contact && !primaryContactId) primaryContactId = (await crmApi.createContact({ fullName: input.contact.name, companyId, buyerRole: 'Decision maker' })).id;
-          const deal = await crmApi.createDeal({ title: input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.customFields ? { customFields: input.customFields } : {}) });
+          const deal = await crmApi.createDeal({ title: input.title || input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.customFields ? { customFields: input.customFields } : {}) });
           await reload();
           if (cur().newLeadForMeeting) {
             set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newLeadForMeeting: false, newLeadMade: { companyId, dealId: deal.id }, segment: input.segment });
@@ -1924,7 +2067,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           }
           set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, segment: input.segment });
           navigate(paths.lead(deal.id));
-          flash(input.company.name + ' added · funnel assigned · first task due today');
+          // The design's toast (CD-556): the funnel and the stage the opportunity starts in.
+          const funnel = cur().funnels[input.segment];
+          flash(createdToast(funnel?.label ?? 'the funnel', funnel?.stages[0]?.name));
         } catch (err) {
           flash('Not saved: ' + errText(err));
         }
@@ -1954,7 +2099,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           // Named after the company it was added to (the company page, CD-534), else the opportunity.
           const company = companyId ? companyRecords(cur()).find((x) => x.id === companyId)?.name : undefined;
           await reload();
-          set({ contactOpen: false, contactCompanyId: null, contactDealId: '', newContact: EMPTY_CONTACT });
+          set({ contactOpen: false, contactCompanyId: null, contactDealId: '', contactSponsor: undefined, newContact: EMPTY_CONTACT });
           flash(toast ?? draft.name + ' added' + (company ? ' to ' + company : lead ? ' to ' + lead.company : ''));
           return c.id;
         } catch (err) {
@@ -2092,13 +2237,34 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           set((x) => ({ catalog: id ? x.catalog.map((c) => (c.id === id ? p : c)) : [...x.catalog, p] }));
           return true;
         } catch (err) {
-          flash('Not saved: ' + errText(err));
+          flash('Not saved: ' + errText(err), 7000, true);
           return false;
         }
       },
-      removeProduct: (id: string) => {
-        set((x) => ({ catalog: x.catalog.filter((k) => k.id !== id) }));
-        void save(() => crmApi.deleteProduct(id), undefined, 'removing the product');
+      /**
+       * Archives a product, or brings it back (CD-539, owners and admins). An archived one stays in the
+       * store, marked, so the opportunities that have it still show its name; the pickers leave it out.
+       */
+      setProductArchived: async (id: string, archived: boolean): Promise<boolean> => {
+        try {
+          const p = mapProduct(await crmApi.updateProduct(id, { archived }));
+          set((x) => ({ catalog: x.catalog.map((c) => (c.id === id ? p : c)) }));
+          return true;
+        } catch (err) {
+          flash((archived ? 'Not archived: ' : 'Not brought back: ') + errText(err), 7000, true);
+          return false;
+        }
+      },
+      /** Deletes an archived product no opportunity has (CD-539); the API says why when it can't. */
+      deleteProduct: async (id: string): Promise<boolean> => {
+        try {
+          await crmApi.deleteProduct(id);
+          set((x) => ({ catalog: x.catalog.filter((c) => c.id !== id) }));
+          return true;
+        } catch (err) {
+          flash('Not deleted: ' + errText(err), 7000, true);
+          return false;
+        }
       },
       openProduct: (id: string | null) => set({ productOpen: true, productEditId: id }),
 

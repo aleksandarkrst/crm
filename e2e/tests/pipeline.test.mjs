@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   api,
   BASE_URL,
+  click,
   clickButton,
   createDealInUi,
   email,
@@ -43,9 +44,9 @@ describe('pipeline journey', () => {
   step('adds a product to the catalog', async () => {
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
     await clickButton(page, 'New product');
-    await page.type('input[placeholder="e.g. Brand identity sprint"]', 'Website build');
-    await page.type('input[placeholder="6500"]', '9000');
-    await clickButton(page, 'Add to catalog');
+    await page.type('[data-testid=product-name]', 'Website build');
+    await page.type('[data-testid=product-price-input]', '9000');
+    await clickButton(page, 'Create product');
     const saved = await eventually(async () => (await api(page, '/crm/products')).find((p) => p.name === 'Website build'));
     assert.ok(saved, 'product saved');
     assert.equal(Number(saved.unitPrice), 9000);
@@ -54,7 +55,11 @@ describe('pipeline journey', () => {
   step('creates an opportunity with a new company and contact', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     dealId = await createDealInUi(page, { company: 'Northwind d.o.o.', contact: 'Ana Marković' });
+    // The timeline is the Activity tab (CD-536). The toast says "Opportunity created in …" at once
+    // (CD-556), so wait for the lazily loaded page itself too.
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('Opportunity created'));
+    await page.waitForFunction(() => document.body.innerText.includes('Northwind d.o.o.') && document.body.innerText.includes('Ana Marković'));
     const body = await text(page);
     assert.ok(body.includes('Northwind d.o.o.') && body.includes('Ana Marković'), 'lead screen shows company and contact');
 
@@ -78,10 +83,12 @@ describe('pipeline journey', () => {
     assert.ok(deal, 'closeDate saved');
   });
 
-  step('logs a note from the composer', async () => {
+  step('logs a note on the Notes tab', async () => {
     await waitForToastToClear(page);
-    await clickButton(page, 'Note');
+    // The Notes tab (CD-558): Save note is off while the note is empty.
+    await click(page, '[data-testid=tab-notes]');
     const textarea = await page.waitForSelector('textarea[placeholder^="Write a note"]');
+    assert.equal(await page.$eval('[data-testid=note-save]', (el) => el.disabled), true);
     await textarea.type('Called, interested in a Q1 start.');
     await clickButton(page, 'Save note');
     const note = await eventually(async () =>

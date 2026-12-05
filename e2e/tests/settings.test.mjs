@@ -12,13 +12,12 @@ describe('settings and discovery fields', () => {
   const step = steps(browser, 'settings');
   let page;
   let member;
-  let dealId;
   const workspaceName = `Renamed Studio ${RUN}`;
 
   step('sets up a workspace and an opportunity', async () => {
     page = await browser.person('owner');
     await newUserWithWorkspace(page, { label: 'settings-owner', name: 'Olga Owner', workspace: 'Settings Co' });
-    dealId = await createDealInUi(page, { company: 'Umbrella', contact: 'Albert Wesker' });
+    await createDealInUi(page, { company: 'Umbrella', contact: 'Albert Wesker' });
     await waitForToastToClear(page);
   });
 
@@ -198,31 +197,6 @@ describe('settings and discovery fields', () => {
     await page.waitForFunction(() => location.pathname === '/projects');
     await click(page, '.app-sidebar a.ws-logo');
     await page.waitForSelector('[data-testid=home-modules]');
-  });
-
-  // Discovery notes are no longer shown on the deal page or merged into the proposal (CD-362),
-  // even when a deal still has them saved.
-  step('leaves the discovery notes out of the proposal', async () => {
-    await api(page, '/crm/deals/' + dealId, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        discoveryDate: '2026-09-03',
-        need: 'a repositioning across six markets',
-        constraint: 'procurement requires three approvals',
-        decisionMaker: 'the CMO with CFO sign-off',
-        headline: 'One story across six markets',
-      }),
-    });
-    // The built-in proposal's preview is in its row's menu in CRM → Document templates (CD-524).
-    await page.goto(`${BASE_URL}/settings/crm`, { waitUntil: 'networkidle0' });
-    await click(page, 'button[aria-label="Actions for Proposal v4"]');
-    await click(page, '[role=menuitem]::-p-text(Preview with an opportunity)');
-    // Scope is shown only when the opportunity has products (CD-518); Investment always is.
-    await page.waitForFunction(() => document.body.textContent.includes('— Investment'));
-    const doc = await text(page);
-    for (const note of ['What you told us', 'One story across six markets', '3 September 2026', 'a repositioning across six markets', 'procurement requires three approvals', 'the CMO with CFO sign-off']) {
-      assert.ok(!doc.includes(note), `"${note}" is not in the proposal`);
-    }
   });
 
   step("members don't see the workspace settings anywhere (CD-523)", async () => {
