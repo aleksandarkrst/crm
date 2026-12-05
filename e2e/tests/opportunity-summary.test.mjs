@@ -21,6 +21,8 @@ describe('the opportunity summary and contacts', () => {
   step('Closing date is the glass calendar, reads dd.mm.yyyy, and Clear empties it', async () => {
     assert.equal(await page.$('input[type=date][aria-label="Closing date"]'), null, 'not the browser date field');
     assert.match(await page.$eval('[data-testid=deal-close-date-open]', (el) => el.textContent), /Pick a date/);
+    // No source yet: the placeholder, never the stored dash (Bugbot on #261).
+    assert.match(await page.$eval('[data-testid=deal-source]', (el) => el.textContent), /Not set/);
     await setClosingDate(page, '2027-03-15');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === '2027-03-15'), 'saved');
     await page.waitForFunction(() => document.querySelector('[data-testid=deal-close-date-open]')?.textContent === '15.03.2027');

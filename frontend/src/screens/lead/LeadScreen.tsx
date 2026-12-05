@@ -76,10 +76,13 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
   const valueShort = money(amount, curOf(s, lead));
   const funnel = s.funnels[lead.segment]?.label ?? '';
 
-  // The history gives "Created" (who and when); it is read again after the page's own edits.
+  // "Created": when from the opportunity itself, who from its history (read again after the page's own
+  // edits). The history loads newest first, so on a long one the "created" entry may not be loaded yet:
+  // then the date shows without the name, as on the Company page.
   const changes = useRecordChanges('deal', lead.id, JSON.stringify(lead));
   const createdEntry = changes.entries?.find((e) => e.action === 'created');
-  const created = createdEntry ? { at: createdEntry.changedAt, by: createdEntry.actor?.name ?? null } : null;
+  const createdAt = lead.createdAt ?? createdEntry?.changedAt;
+  const created = createdAt ? { at: createdAt, by: createdEntry?.actor?.name ?? null } : null;
 
   const { meetings, more: moreMeetings, loadMore } = useMeetingList({ dealId: lead.id, from: MEETINGS_FROM, to: MEETINGS_TO, status: ['planned', 'held'], sort: 'desc', limit: 50 });
   const { open: openTodos } = todosOf(s, lead);
@@ -160,7 +163,8 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
           <ol className="op-stages" data-testid="stage-bar" aria-label="Stages">
             {stages.map((st, i) => {
               const tone = chevronTone(i, idx, outcome, !!st.won);
-              const current = tone === 'current';
+              // A won opportunity is in Won: that chevron is where it is, not a move.
+              const current = tone === 'current' || (outcome === 'won' && !!st.won);
               return (
                 <li key={st.id}>
                   <button
@@ -242,7 +246,7 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
       {asking && (
         <Modal title={`Mark ${name} as won?`} desc={asking.text} onClose={() => setAsking(null)} testId="won-zero">
           <p className="gs-sub op-sheet-text">
-            The company becomes a client and a project is created from this opportunity. You can undo this for a few seconds.
+            The company becomes a client, and a project can be created from the opportunity. You can undo this for a few seconds.
           </p>
           <div className="gs-sheet-actions">
             <button type="button" className="gs-btn" onClick={() => setAsking(null)}>

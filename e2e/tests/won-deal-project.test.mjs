@@ -1,8 +1,10 @@
 // Won deal → project (CD-275): a won deal offers "Create project"; the "New project from deal"
 // dialog is prefilled from the deal; creating opens the project, whose stage bar and Complete work;
-// the deal then offers "Open project" and its Summary lists the project with its status.
+// the deal then offers "Open project" and its Summary lists the project with its status. On the
+// Opportunity page (CD-536): Reopen takes a won one back to the last stage before Won, its project
+// kept; Mark as won at a value of 0 asks first.
 import assert from 'node:assert/strict';
-import { describe } from 'node:test';
+import { describe, it } from 'node:test';
 import { api, createReadyCompany, BASE_URL, click, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 describe('won opportunity → project', () => {
@@ -84,5 +86,53 @@ describe('won opportunity → project', () => {
     assert.match(await row.evaluate((el) => el.innerText), /Northwind rollout\s*Complete/);
     await click(page, '[data-testid=open-project]');
     await page.waitForFunction((id) => location.pathname === '/projects/' + id, {}, projectId);
+  });
+
+  step('Reopen takes the won opportunity back to the last stage before Won, and its project stays', async () => {
+    const [funnel] = await api(page, '/crm/funnels');
+    const lastWorking = funnel.stages.filter((st) => !st.isWon).sort((a, b) => a.position - b.position).at(-1);
+    await page.goto(BASE_URL + '/deals/' + dealId, { waitUntil: 'networkidle0' });
+    await waitForToastToClear(page);
+    await click(page, '[data-testid=reopen-deal]');
+    const toast = await page.waitForSelector('.toast');
+    assert.match(await toast.evaluate((el) => el.textContent), new RegExp(`Reopened in ${lastWorking.name}\\.`));
+    const deal = await eventually(async () => {
+      const d = await api(page, '/crm/deals/' + dealId);
+      return d.outcome === 'open' && d;
+    });
+    assert.ok(deal, 'open again in the API');
+    assert.equal(deal.stageId, lastWorking.id);
+    await page.waitForSelector('[data-testid=mark-won]');
+    assert.equal(await page.$('[data-testid=won-state]'), null);
+    assert.ok((await api(page, '/projects/' + projectId)).id, 'the project is kept');
+    await page.waitForSelector('[data-testid=deal-projects]');
+  });
+
+  step('Mark as won at a value of 0 asks first: Cancel keeps it open, Mark as won wins it', async () => {
+    const [funnel] = await api(page, '/crm/funnels');
+    const lastWorking = funnel.stages.filter((st) => !st.isWon).sort((a, b) => a.position - b.position).at(-1);
+    const company = await createReadyCompany(page, 'Zero Value d.o.o.', 'Zoran Zero');
+    const zero = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Nothing priced yet', funnelId: funnel.id, companyId: company }) });
+    await api(page, `/crm/deals/${zero.id}/move`, { method: 'POST', body: JSON.stringify({ stageId: lastWorking.id }) });
+    await page.goto(BASE_URL + '/deals/' + zero.id, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=mark-won]');
+    const sheet = await page.waitForSelector('[data-testid=won-zero]');
+    assert.match(await sheet.evaluate((el) => el.innerText), /Mark Nothing priced yet as won\?/);
+    // Winning doesn't create the project (Create project does), so the sheet doesn't promise one (Bugbot on #261).
+    assert.doesNotMatch(await sheet.evaluate((el) => el.innerText), /a project is created/);
+    await click(page, '[data-testid=won-zero] .gs-sheet-actions .gs-btn:not(.primary)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=won-zero]'));
+    assert.equal((await api(page, '/crm/deals/' + zero.id)).outcome, 'open', 'Cancel keeps it open');
+    await click(page, '[data-testid=mark-won]');
+    await click(page, '[data-testid=won-zero-confirm]');
+    await page.waitForSelector('[data-testid=won-state]');
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + zero.id)).outcome === 'won'), 'won in the API');
+    // Won is now its current stage: not a move (Bugbot on #261).
+    const won = await page.$eval('[data-testid=stage-bar] .op-stg.won', (el) => ({ disabled: el.disabled, current: el.getAttribute('aria-current'), title: el.title }));
+    assert.deepEqual(won, { disabled: true, current: 'step', title: `${funnel.stages.find((st) => st.isWon).name} (current stage)` });
+  });
+
+  it('throws no uncaught errors in the page', () => {
+    assert.deepEqual(browser.errors, []);
   });
 });

@@ -103,6 +103,8 @@ export interface Lead {
   approval: { requestedAt: string | null; requestedBy: string | null; approvedAt: string | null; approvedBy: string | null; sentAt: string | null };
   /** ISO date-time the deal entered its current stage. */
   stageSince?: string;
+  /** When it was added (ISO), for the Opportunity page's "Created" (CD-536). */
+  createdAt?: string;
   score: number;
   stall: number; // days since last contact
   industry: string;
