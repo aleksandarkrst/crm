@@ -2092,7 +2092,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           set((x) => ({ catalog: id ? x.catalog.map((c) => (c.id === id ? p : c)) : [...x.catalog, p] }));
           return true;
         } catch (err) {
-          flash('Not saved: ' + errText(err));
+          flash('Not saved: ' + errText(err), 7000, true);
           return false;
         }
       },
@@ -2106,7 +2106,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           set((x) => ({ catalog: x.catalog.map((c) => (c.id === id ? p : c)) }));
           return true;
         } catch (err) {
-          flash((archived ? 'Not archived: ' : 'Not brought back: ') + errText(err));
+          flash((archived ? 'Not archived: ' : 'Not brought back: ') + errText(err), 7000, true);
           return false;
         }
       },
@@ -2117,7 +2117,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           set((x) => ({ catalog: x.catalog.filter((c) => c.id !== id) }));
           return true;
         } catch (err) {
-          flash('Not deleted: ' + errText(err));
+          flash('Not deleted: ' + errText(err), 7000, true);
           return false;
         }
       },
