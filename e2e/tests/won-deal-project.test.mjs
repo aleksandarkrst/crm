@@ -118,6 +118,8 @@ describe('won opportunity → project', () => {
     await click(page, '[data-testid=mark-won]');
     const sheet = await page.waitForSelector('[data-testid=won-zero]');
     assert.match(await sheet.evaluate((el) => el.innerText), /Mark Nothing priced yet as won\?/);
+    // Winning doesn't create the project (Create project does), so the sheet doesn't promise one (Bugbot on #261).
+    assert.doesNotMatch(await sheet.evaluate((el) => el.innerText), /a project is created/);
     await click(page, '[data-testid=won-zero] .gs-sheet-actions .gs-btn:not(.primary)');
     await page.waitForFunction(() => !document.querySelector('[data-testid=won-zero]'));
     assert.equal((await api(page, '/crm/deals/' + zero.id)).outcome, 'open', 'Cancel keeps it open');
@@ -125,6 +127,9 @@ describe('won opportunity → project', () => {
     await click(page, '[data-testid=won-zero-confirm]');
     await page.waitForSelector('[data-testid=won-state]');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + zero.id)).outcome === 'won'), 'won in the API');
+    // Won is now its current stage: not a move (Bugbot on #261).
+    const won = await page.$eval('[data-testid=stage-bar] .op-stg.won', (el) => ({ disabled: el.disabled, current: el.getAttribute('aria-current'), title: el.title }));
+    assert.deepEqual(won, { disabled: true, current: 'step', title: `${funnel.stages.find((st) => st.isWon).name} (current stage)` });
   });
 
   it('throws no uncaught errors in the page', () => {
