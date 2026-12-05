@@ -50,7 +50,7 @@ describe('proposal approval', () => {
   step('imports the proposal on the Documents tab, typed Proposal', async () => {
     dealId = await createDealInUi(page, { company: 'Vega Trans', contact: 'Marko Jović' });
     await click(page, '[data-testid=tab-documents]');
-    // The next step sits where "Preview built-in proposal" is; nothing to request without a proposal.
+    // Nothing to request without a proposal.
     await page.waitForSelector('[data-testid=approval-status]');
     assert.equal(await page.$eval('[data-testid=approval-status]', (el) => el.textContent), 'Not requested');
     await page.waitForFunction(() => document.querySelector('[data-testid=approval-request]')?.disabled === true);
@@ -82,7 +82,6 @@ describe('proposal approval', () => {
 
     // Imported: no second proposal, so the row offers supporting documents, "Add documents" (CD-558).
     await page.waitForFunction(() => document.querySelector('.op-docs-add')?.innerText.includes('Supporting documents'));
-    assert.equal(await page.$('::-p-text(Preview built-in proposal)'), null);
     // Import again: supporting documents only (CD-120).
     await click(page, '[data-testid=docs-mode-import]');
     await (await page.waitForSelector('[data-testid=docs-import-input]')).uploadFile(pdf);

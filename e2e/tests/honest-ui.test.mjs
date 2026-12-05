@@ -100,8 +100,9 @@ describe('honest UI', () => {
     await page.goto(BASE_URL + '/settings/crm', { waitUntil: 'networkidle0' });
     const newTemplate = await page.waitForSelector('button::-p-text(New template)');
     assert.ok(!(await newTemplate.evaluate((el) => el.disabled)), 'New template is enabled for the owner');
-    // Only the built-in proposal is listed: no uploaded templates yet.
-    await page.waitForFunction(() => document.querySelector('[data-testid=templates]')?.innerText.includes('Proposal v4'));
+    // No uploaded templates yet: the short empty state, and no built-in "Proposal v4" row (CD-558).
+    await page.waitForSelector('[data-testid=templates-empty]');
+    assert.ok(!(await page.$eval('[data-testid=templates]', (el) => el.innerText)).includes('Proposal v4'), 'no built-in proposal row');
     assert.equal(await page.$('[data-template]'), null, 'no uploaded templates listed');
     const body = await text(page);
     assert.ok(!body.includes('Used 38 times') && !body.includes('owner: Mila'), 'no made-up template usage');
@@ -120,9 +121,8 @@ describe('honest UI', () => {
   });
 
   step('sending a proposal does not claim an email or a task', async () => {
-    // Send proposal waits for a proposal (CD-120): each opportunity gets an imported one ("Import my
-    // own"), since the preview shows the workspace's first opportunity.
-    for (const id of [datedId, undatedId]) {
+    // Send proposal waits for a proposal (CD-120): the opportunity gets an imported one.
+    for (const id of [datedId]) {
       await page.evaluate(async (id) => {
         const form = new FormData();
         form.append('files', new Blob(['%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n'], { type: 'application/pdf' }), 'Proposal.pdf');
@@ -132,10 +132,8 @@ describe('honest UI', () => {
         if (!res.ok) throw new Error(`upload → ${res.status} ${await res.text()}`);
       }, id);
     }
-    // The built-in proposal's preview is in its row's menu in Settings → CRM (CD-524).
-    await page.goto(BASE_URL + '/settings/crm', { waitUntil: 'networkidle0' });
-    await click(page, 'button[aria-label="Actions for Proposal v4"]');
-    await click(page, '[role=menuitem]::-p-text(Preview with an opportunity)');
+    // Send proposal is on the opportunity's Documents tab (the built-in preview is gone, CD-558).
+    await page.goto(`${BASE_URL}/deals/${datedId}?tab=docs`, { waitUntil: 'networkidle0' });
     // No approval in this funnel (CD-120): Send proposal only marks it as sent.
     await page.waitForFunction(() => document.querySelector('[data-testid=proposal-send]')?.disabled === false);
     await click(page, '[data-testid=proposal-send]');

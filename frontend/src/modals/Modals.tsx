@@ -25,7 +25,6 @@ import { NewProjectDialog } from './NewProjectDialog';
 import { NewTaskDialog } from './NewTaskDialog';
 import { NewWorkOrderDialog } from './NewWorkOrderDialog';
 import { ProductModal } from './ProductModal';
-import { ProposalDoc } from './ProposalDoc';
 
 /** Every overlay in the app; open/closed state lives in the store. */
 export function Modals() {
@@ -33,7 +32,6 @@ export function Modals() {
   return (
     <>
       {s.genOpen && <GenerationModal />}
-      {s.docOpen && <ProposalDoc />}
       {s.newLeadOpen && <NewDealModal />}
       {s.newCompanyOpen && <NewCompanyDialog />}
       {s.taskOpen && <NewTaskModal />}

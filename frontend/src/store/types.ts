@@ -503,9 +503,6 @@ export interface State {
   genLead: string | null;
   /** The document the generation dialog follows (CD-13); null until it is generated. */
   genDocId: string | null;
-  docOpen: boolean;
-  docLeadId: string | null;
-  showMerge: boolean;
   newLeadOpen: boolean;
   /** The New company dialog (CD-357). */
   newCompanyOpen: boolean;

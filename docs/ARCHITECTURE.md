@@ -310,7 +310,7 @@ the Overview audience filter).
   "Proposal approval revoked", "Proposal sent", "… reset") and an audit row.
 - The daily digest lists "Proposals waiting for your approval" to the funnel's approver.
 - In the app there is no separate approval card: the proposal's next step sits at the bottom of
-  the Documents tab and in the built-in proposal's header (`screens/lead/ProposalActions.tsx`):
+  the Documents tab (`screens/lead/ProposalActions.tsx`):
   Request approval → Approval pending (disabled) for the requester and other members; Approve and
   Decline for the approver, owners and admins; once approved Revoke approval and Send proposal;
   Send proposal straight away in a funnel without approval. A badge keeps the status, and a line
@@ -560,8 +560,9 @@ fields; anyone in the workspace generates a document on a deal from one and down
   the backup container archives it next to each database dump (see
   [DEPLOYMENT.md](DEPLOYMENT.md#5-backups)).
 - **UI**: Settings → Document templates lists the uploaded templates (fields, uploader, Download,
-  Edit, Delete for owners/admins), keeps the built-in "Proposal v4" browser preview, and has the
-  merge field reference with **Download starter template**. **New template** (owners/admins) takes the
+  Edit, Delete for owners/admins), only the uploaded ones that Generate offers (the built-in
+  "Proposal v4" browser preview was removed in CD-558); with none it shows a short empty state with
+  **New template** and the starter template. It has the merge field reference with **Download starter template**. **New template** (owners/admins) takes the
   type, name and file, scans it and shows the fields before **Save template**. **Edit** (CD-487)
   opens the same dialog prefilled and replaces the .docx in place (`PUT /api/crm/document-templates/:id`).
   On a deal, the
@@ -585,9 +586,8 @@ second one a 409 ("delete it first"), uploaded or generated (`currentProposal`: 
 doesn't count). The Generate dialog leaves out Proposal templates then, and entering a Proposal
 stage doesn't open it. Once a Proposal is generated (or being generated) or
 imported, the tab drops the "Generate automatically / Import my own" choice; "Add documents" opens
-it again for supporting documents: templates other than proposals, and every upload type but Proposal. "Preview built-in proposal" is commented out on the Documents
-tab and in the Generate dialog (owner, 25 Oct); the built-in view still opens from Settings → Document
-templates. While a document is generated its row (and the Generate
+it again for supporting documents: templates other than proposals, and every upload type but Proposal. The built-in proposal view is gone (CD-558): only uploaded templates
+are listed and generated. While a document is generated its row (and the Generate
 dialog) shows a progress bar with a percentage: the worker reports only queued → running → ready,
 so `store/docProgress.ts` estimates it from the time since it was queued and stays below 100 %
 until it is ready.

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, describe, it } from 'node:test';
+import { after, describe } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import { api, BASE_URL, click, clickButton, createDealInUi, eventually, newUserWithWorkspace, RUN, setValue, steps, text, useBrowser } from '../lib/harness.mjs';
 
@@ -119,27 +119,6 @@ describe('document templates and generated documents', () => {
     assert.ok(body.includes('Dora Documents'), 'the owner');
     assert.ok(!body.includes('{{'), 'no merge field left');
     assert.match(await text(page), /Left empty:/);
-  });
-
-  // Skipped while "Preview built-in proposal" is switched off on the Documents tab (owner, 25 Oct).
-  it.skip("the built-in proposal preview's background reaches the end of the document (CD-226)", async () => {
-    await page.setViewport({ width: 1280, height: 640 });
-    // A DOM click: nothing on the deal page (a toast, the smaller window) may catch it.
-    const preview = await page.waitForSelector('button::-p-text(Preview built-in proposal)');
-    await preview.evaluate((button) => button.click());
-    const opened = () => [...document.querySelectorAll('.overlay')].some((o) => /Proposal — /.test(o.innerText));
-    await page.waitForFunction(opened);
-    const bottom = await page.evaluate(() => {
-      const overlay = [...document.querySelectorAll('.overlay')].find((o) => /Proposal — /.test(o.innerText));
-      overlay.scrollTop = overlay.scrollHeight;
-      const sheet = overlay.firstElementChild.getBoundingClientRect();
-      return { scrolls: overlay.scrollHeight > overlay.clientHeight, sheetBottom: Math.round(sheet.bottom), overlayBottom: Math.round(overlay.getBoundingClientRect().bottom) };
-    });
-    assert.ok(bottom.scrolls, 'the preview is taller than the window');
-    // Scrolled to the end, the page (its --bg-soft background) still reaches the bottom of the window.
-    assert.ok(bottom.sheetBottom >= bottom.overlayBottom - 1, JSON.stringify(bottom));
-    await click(page, '.overlay button.doc-btn::-p-text(Close)');
-    await page.waitForFunction(() => ![...document.querySelectorAll('.overlay')].some((o) => /Proposal — /.test(o.innerText)));
   });
 
   step('throws no uncaught errors in the page', async () => {

@@ -1894,7 +1894,6 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           flash('Could not delete the template: ' + errText(err), 7000);
         }
       },
-      openDoc: (leadId: string) => set({ docOpen: true, docLeadId: leadId }),
       markProposalSent,
       proposalApproval,
       uploadDocs,
