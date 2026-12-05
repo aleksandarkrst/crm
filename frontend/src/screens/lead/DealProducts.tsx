@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../components/icons';
 import { billingText, dealTotals, MAX_DEAL_VALUE } from '../../store/dealMath';
-import { discountText, lineNumberInput, vatRows } from '../../store/opportunityTabs';
+import { discountText, lineNumberInput, productsTableMessage, vatRows } from '../../store/opportunityTabs';
 import { curOf, EMPTY, isoLabel, itemById, linesOf, moneyExact, num, totalsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { DealLine, Lead } from '../../store/types';
@@ -66,7 +66,7 @@ function NumberCell({ kind, line, label, check, save, onError }: { kind: Kind; l
  */
 export function DealProducts({ lead }: { lead: Lead }) {
   const { s, openDealProducts, removeDealLine, setDealLine } = useStore();
-  // Each cell's message, by line and field; the first one shows under the table.
+  // Each cell's message, by line and field; the first one of a line still listed shows under the table.
   const [errors, setErrors] = useState<Record<string, string>>({});
   const lines = linesOf(s, lead);
   const totals = totalsOf(s, lead);
@@ -84,7 +84,10 @@ export function DealProducts({ lead }: { lead: Lead }) {
   const discount = Math.round((gross.subtotal - totals.subtotal) * 100) / 100;
   const installmentSum = installments.reduce((a, x) => a + num(x.amount), 0);
   const mismatch = installments.length > 0 && Math.abs(installmentSum - totals.oneTimeTotal) >= 0.01;
-  const message = Object.values(errors).find(Boolean) ?? '';
+  const message = productsTableMessage(
+    errors,
+    lines.map((l) => l.id),
+  );
   const setError = (key: string) => (msg: string) => setErrors((e) => ({ ...e, [key]: msg }));
   // A change that would pass what an opportunity can hold is refused here, with the dialog's message.
   const checkFor = (line: DealLine, kind: Kind) => (v: number) =>

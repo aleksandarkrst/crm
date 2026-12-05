@@ -3,7 +3,7 @@
 // table sorted by value, the remembered view and filters, a move back with Undo, and the pencil.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, createReadyCompany, BASE_URL, eventually, newUserWithWorkspace, steps, text, useBrowser } from '../lib/harness.mjs';
+import { api, click, createReadyCompany, BASE_URL, eventually, newUserWithWorkspace, steps, text, useBrowser } from '../lib/harness.mjs';
 import { addFilter, chips, chipText, clearFilters, closePopover, setRange, typeText } from '../lib/filters.mjs';
 
 const tableRows = (page) => page.$$eval('[data-testid=pipeline-table-row]', (els) => els.map((el) => ({ text: el.innerText, lost: el.hasAttribute('data-lost') })));
@@ -79,6 +79,45 @@ describe('pipeline views', () => {
     await page.click('[data-testid=toast-action]');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + beta.id)).stageId === funnel.stages[1].id), 'Undo moved it forward again');
     await page.waitForFunction((stage) => [...document.querySelectorAll('[data-testid=pipeline-column]')].find((c) => c.innerText.includes('Beta Ltd rollout'))?.getAttribute('aria-label') === stage, {}, funnel.stages[1].name);
+  });
+
+  step('a forward drag the gate refuses says why, and the card stays in its column', async () => {
+    // This workspace has the to-do gate off (newUserWithWorkspace); switch it on for the first stage,
+    // whose playbook to-dos Alpha hasn't done.
+    const first = funnel.stages[0];
+    await api(page, `/crm/funnels/${funnel.id}/stages/${first.id}`, { method: 'PATCH', body: JSON.stringify({ gateTodos: true }) });
+    await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=pipeline-card]');
+    assert.equal(await drag(page, 'Alpha Ltd rollout', funnel.stages[1].name), 'ok');
+    await page.waitForFunction((t) => document.querySelector('.toast')?.innerText.includes(t), {}, `Can't move Alpha Ltd rollout to ${funnel.stages[1].name}: `);
+    assert.match(await page.$eval('.toast', (el) => el.innerText), new RegExp(`to-dos? open in ${first.name}`));
+    assert.equal(await columnOf(page, 'Alpha Ltd rollout'), first.name, 'the card stays where it was');
+    const alpha = (await api(page, '/crm/deals')).find((r) => r.deal.title === 'Alpha Ltd rollout').deal;
+    assert.equal(alpha.stageId, first.id, 'not moved in the API');
+    await api(page, `/crm/funnels/${funnel.id}/stages/${first.id}`, { method: 'PATCH', body: JSON.stringify({ gateTodos: false }) });
+  });
+
+  step('a drop on Won with no value asks first, and Cancel leaves the opportunity where it was', async () => {
+    // An opportunity worth €0 in the stage before Won (a forward move can't skip a stage).
+    const wonIdx = funnel.stages.findIndex((st) => st.isWon);
+    const company = await createReadyCompany(page, 'Delta Ltd');
+    const delta = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Delta Ltd zero', funnelId: funnel.id, companyId: company }) });
+    for (let i = 1; i < wonIdx; i++) await api(page, `/crm/deals/${delta.id}/move`, { method: 'POST', body: JSON.stringify({ stageId: funnel.stages[i].id }) });
+    await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
+    await page.waitForFunction(() => document.body.innerText.includes('Delta Ltd zero'));
+    assert.equal(await drag(page, 'Delta Ltd zero', funnel.stages[wonIdx].name), 'ok');
+    const sheet = await page.waitForSelector('[data-testid=pipeline-won-zero]');
+    assert.match(await sheet.evaluate((el) => el.innerText), /Mark Delta Ltd zero as won\?/);
+    await click(page, '[data-testid=pipeline-won-zero] .gs-sheet-actions .gs-btn:not(.primary)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=pipeline-won-zero]'));
+    assert.equal(await columnOf(page, 'Delta Ltd zero'), funnel.stages[wonIdx - 1].name, 'still in the stage before Won');
+    const after = await api(page, '/crm/deals/' + delta.id);
+    assert.equal(after.stageId, funnel.stages[wonIdx - 1].id);
+    assert.notEqual(after.outcome, 'won');
+    // Gone again, so the table below has its two opportunities.
+    await api(page, '/crm/deals/' + delta.id, { method: 'DELETE' });
+    await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=pipeline-card]');
   });
 
   step('the table is flat, by value then name, sorts by a header both ways, and a row opens the opportunity', async () => {

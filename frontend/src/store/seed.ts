@@ -107,6 +107,7 @@ export function initialState(): State {
     bonusTrigger: 'On contract signed',
     toast: '',
     templates: null,
+    templatesError: null,
     dealDocs: {},
 
     genOpen: false,

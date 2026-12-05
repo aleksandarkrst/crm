@@ -41,6 +41,19 @@ describe("an opportunity's primary contact (CD-533)", () => {
     assert.equal(p.companyId, null);
     assert.equal(p.company, undefined);
   });
+
+  // CD-538 QA (30 Nov): remote.ts gives an opportunity whose primary contact has no job title, email or
+  // phone the long dash in those fields. The contact page's inputs showed "—" as their value; a person's
+  // empty detail is '', as it is for every other contact (remote.ts maps their nulls to '').
+  it('has an empty job title, email and phone when the contact row has none, not the long dash', () => {
+    const p = primaryPerson({ ...deal, role: '—', email: '—', phone: '—' });
+    assert.deepEqual([p.role, p.email, p.phone], ['', '', '']);
+  });
+
+  it('keeps a saved job title, email and phone as they are', () => {
+    const p = primaryPerson({ ...deal, phone: '+381 60 123 4567' });
+    assert.deepEqual([p.role, p.email, p.phone], ['Head of purchasing', 'ana@example.test', '+381 60 123 4567']);
+  });
 });
 
 describe("a company's people (CD-518)", () => {

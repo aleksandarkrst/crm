@@ -562,7 +562,8 @@ fields; anyone in the workspace generates a document on a deal from one and down
 - **UI**: Settings → Document templates lists the uploaded templates (fields, uploader, Download,
   Edit, Delete for owners/admins), only the uploaded ones that Generate offers (the built-in
   "Proposal v4" browser preview was removed in CD-558); with none it shows a short empty state with
-  **New template** and the starter template. It has the merge field reference with **Download starter template**. **New template** (owners/admins) takes the
+  **New template** and **Download starter template** (the only place it downloads), then the merge field
+  reference. **New template** (owners/admins) takes the
   type, name and file, scans it and shows the fields before **Save template**. **Edit** (CD-487)
   opens the same dialog prefilled and replaces the .docx in place (`PUT /api/crm/document-templates/:id`).
   On a deal, the
@@ -3060,7 +3061,10 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   with Schedule a meeting (the New meeting page with it picked). **Qualification**
   (`screens/lead/Discovery.tsx`, CD-557): one card of rows, the name and hint on the left and the
   control on the right: the Qualified switch (who and when, or what it is for), Sponsor and Power
-  sponsor (glass dropdowns of the company's contacts; "-" clears one), Pain and Solution, "To be
+  sponsor (glass pickers of the company's contacts, `sponsorContacts` in `store/opportunityTabs.ts`:
+  searchable, "-" clears one, "No contacts at <company> yet." instead of an empty list, and New
+  contact at the bottom, which opens the shared New contact dialog with `contactSponsor` set: the
+  contact joins the opportunity and becomes that sponsor, "Contact created and set as Sponsor."), Pain and Solution, "To be
   qualified" as pills and Other. Each saves as it is typed or picked and says so ("Pain saved.",
   `QUALIFICATION_SAVED` in `store/opportunityTabs.ts`); the switch says "Marked Qualified. Added to
   the activity." **Products** (`screens/lead/DealProducts.tsx`, CD-557): the products table (Product,
@@ -3068,21 +3072,26 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   Enter or blur; text is refused with the board's "Quantity must be a number." / "Price must be a
   number, for example 1800 or 1800.50.", so is a total the opportunity can't hold, each cell keeps
   its own message, and Escape puts the saved value back), × removes a line with Undo, "Add product"
-  opens the products dialog (tax mode, discounts, billing, installments), then the installments
+  opens the products dialog (`modals/DealProductsDialog.tsx`, glass since CD-557: the wide glass
+  `Modal`, glass dropdowns for currency, tax mode and product, the glass calendar for billing dates,
+  segmented %/currency and billing cycles, `BillingFields glass`; no native selects or date inputs;
+  closing with changes asks first; an empty catalog says so and links to Products), then the installments
   (with a warning when an edit made them stop adding up) and the totals. A line's amount is before
   the discount on the whole opportunity; with one, "Products excl. VAT" and "Opportunity discount"
   come first. Then Amount excl. VAT, a VAT row per rate (`vatRows`: tax is set per line; none with
   No tax) and Total contract value (incl. VAT). The API only takes the whole
   set of lines (`PUT /crm/deals/:id/products`), so `editDealLines` in the store builds it from what
-  is saved now with the one change, and queues the saves; a queued edit starts from the lines the
-  previous save returned (`savedLines`), since the store's snapshot only catches up on the next
-  render; the API recalculates the value, which the Summary shows. **Documents**
+  is saved now with the one change, and queues the saves per opportunity (`lineSaveQueue` in
+  `store/opportunityTabs.ts`): a queued edit starts from the lines the previous queued save returned,
+  since the store's snapshot only catches up on the next render. That copy lives only while saves are
+  queued, so a dialog save or a refresh with someone else's change is never overwritten by an older
+  one. The API recalculates the value, which the Summary shows. **Documents**
   (`screens/lead/DealDocuments.tsx`, CD-558): one card: a row per document (its file type, name,
   "Generated from [template]" or "Imported", who and when, its type as a tag, its state only while
   generating or failed, Download, × for its maker, owners and admins,
   after a confirm), then "Add documents" with a Generate / Import switch (before there is a
   proposal its hint says to start with it; after, supporting documents only), then the Proposal row
-  (`ProposalActions`, `look="tab"`): its approval status, what happens next, and Request approval,
+  (`ProposalActions`): its approval status, what happens next, and Request approval,
   Approve / Decline, Revoke approval (after a glass confirm) and Send proposal. Today's Review link
   (`?tab=docs`) opens this tab. **Notes** (`screens/lead/NotesTab.tsx`, CD-558): a field "Write a
   note for the team" with Save note (off while it is empty), then the notes, newest first, each
@@ -3101,8 +3110,10 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   sale type (0125) isn't in it, so its changes don't show.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
   Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
-  Projects, Created from the record history, custom fields) and Contacts (title and role, the
-  Sponsor or Power sponsor tag from Qualification, Add from the contact directory, × to take one off).
+  Projects, Created from the record history, custom fields), Contacts (title and role, the
+  Sponsor or Power sponsor tag from Qualification, Add from the contact directory or New contact, ×
+  to take one off) and Company (the company linked to its page with its status tag, Change to move
+  the opportunity to another company, and its Industry, HQ and Team size, saved on the company).
 
 ## Meetings: screens (CD-130)
 

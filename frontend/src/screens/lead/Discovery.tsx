@@ -1,10 +1,14 @@
-import { useEffect, useRef } from 'react';
-import { qualifiedMeta } from '../../store/opportunityTabs';
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/icons';
+import { Popover } from '../../components/Popover';
+import { Chevron } from '../../components/ui';
+import { qualifiedMeta, type SponsorKey, sponsorContacts } from '../../store/opportunityTabs';
+import { fold, foldIncludes } from '../../store/search';
 import { QUALIFICATION_STEPS } from '../../store/seed';
 import { allPeople, EMPTY, isoInZone, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead } from '../../store/types';
-import { Dropdown, Switch } from '../settings/parts';
+import { Switch, useEscape } from '../settings/parts';
 
 /** How long after an outside change a click on the Qualified switch is held back (CD-518). */
 const SETTLE_MS = 1500;
@@ -34,17 +38,8 @@ export function Discovery({ lead }: { lead: Lead }) {
   const { s } = store;
   const text = (key: 'pain' | 'painSolution' | 'qualificationOther') => (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => store.patchLead(lead.id, { [key]: e.target.value });
 
-  // The company's contacts; a sponsor from elsewhere (the deal moved company) stays pickable.
-  const byContact = new Map<string, string>();
-  for (const p of allPeople(s)) {
-    const id = p.contactId ?? p.id;
-    if (p.name && !byContact.has(id) && (p.companyId === lead.companyId || !lead.companyId || id === lead.sponsorContactId || id === lead.powerSponsorContactId)) byContact.set(id, p.name);
-  }
-  // A sponsor whose contact was deleted since (or isn't loaded) reads as such, not as its id.
-  for (const id of [lead.sponsorContactId, lead.powerSponsorContactId]) if (id && !byContact.has(id)) byContact.set(id, 'Former contact');
-  const contacts = [...byContact].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
-  // Picked, a sponsor can be cleared ("-"); not picked, the field says "Pick a contact".
-  const optionsFor = (value: string) => (value ? [{ value: '', label: EMPTY }, ...contacts] : contacts);
+  // The company's contacts (every contact while it has no company); a sponsor from elsewhere stays listed.
+  const contacts = sponsorContacts(allPeople(s), lead);
   const qualified = !!lead.qualifiedAt;
 
   // A click right after the switch was flipped from elsewhere (another tab or person, shown by a
@@ -82,10 +77,10 @@ export function Discovery({ lead }: { lead: Lead }) {
         <Switch on={qualified} label="Qualified" onChange={toggleQualified} />
       </div>
       <QualRow label="Sponsor" hint="Backs the opportunity on their side" narrow>
-        <Dropdown label="Sponsor" value={lead.sponsorContactId} options={optionsFor(lead.sponsorContactId)} placeholder="Pick a contact" onChange={(v) => store.patchLead(lead.id, { sponsorContactId: v })} width="100%" testId="qualification-sponsor" />
+        <ContactPick lead={lead} field="sponsorContactId" label="Sponsor" contacts={contacts} testId="qualification-sponsor" />
       </QualRow>
       <QualRow label="Power sponsor" hint="Can push it through" narrow>
-        <Dropdown label="Power sponsor" value={lead.powerSponsorContactId} options={optionsFor(lead.powerSponsorContactId)} placeholder="Pick a contact" onChange={(v) => store.patchLead(lead.id, { powerSponsorContactId: v })} width="100%" testId="qualification-power-sponsor" />
+        <ContactPick lead={lead} field="powerSponsorContactId" label="Power sponsor" contacts={contacts} testId="qualification-power-sponsor" />
       </QualRow>
       <QualRow label="Pain" hint="What hurts them" top>
         <textarea className="gs-input op-qtext" aria-label="Pain" rows={2} maxLength={2000} value={lead.pain} onChange={text('pain')} placeholder="Write it in their words" />
@@ -108,6 +103,128 @@ export function Discovery({ lead }: { lead: Lead }) {
       <QualRow label="Other" hint="Conditions for this opportunity">
         <input className="gs-input s" aria-label="Other" maxLength={1000} value={lead.qualificationOther} onChange={text('qualificationOther')} placeholder="For example: IT security review by their bank" />
       </QualRow>
+    </div>
+  );
+}
+
+/**
+ * Sponsor or Power sponsor (Aleksandar, 4 Dec): a glass picker of the company's contacts, searchable,
+ * with "-" to clear a picked one and New contact at the bottom. The new contact (at this opportunity's
+ * company) joins the opportunity and becomes this sponsor. With no contacts yet the list says so
+ * instead of opening empty.
+ */
+function ContactPick({ lead, field, label, contacts, testId }: { lead: Lead; field: SponsorKey; label: string; contacts: { value: string; label: string }[]; testId: string }) {
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLButtonElement>(null);
+  const value = lead[field];
+  const current = contacts.find((c) => c.value === value);
+  const query = fold(q.trim());
+  const shown = query ? contacts.filter((c) => foldIncludes(c.label, query)) : contacts;
+  // What the list offers, in order, for the arrow keys and Enter ("-" first while one is picked).
+  const choices = [...(value && !query ? [''] : []), ...shown.map((c) => c.value)];
+  const [active, setActive] = useState(0);
+  const close = () => {
+    setOpen(false);
+    setQ('');
+    setActive(0);
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') setActive((i) => Math.min(i + 1, choices.length - 1));
+    else if (e.key === 'ArrowUp') setActive((i) => Math.max(i - 1, 0));
+    else if (e.key === 'Enter' && choices[active] !== undefined) pick(choices[active]);
+    else return;
+    e.preventDefault();
+  };
+  // While open it is the top of the glass Escape stack: Escape closes the list and focus goes back.
+  useEscape(open, () => {
+    close();
+    ref.current?.focus();
+  });
+  const pick = (v: string) => {
+    close();
+    ref.current?.focus();
+    if (v !== value) store.patchLead(lead.id, { [field]: v });
+  };
+  const option = (v: string, text: string) => (
+    <button
+      key={v || 'none'}
+      type="button"
+      role="option"
+      aria-selected={v === value}
+      className={'gs-opt' + (v === value ? ' on' : '') + (choices[active] === v ? ' active' : '')}
+      data-testid="sponsor-option"
+      onMouseEnter={() => setActive(choices.indexOf(v))}
+      onClick={() => pick(v)}
+    >
+      <span>{text}</span>
+      <span className="ok">
+        <Icon name="check" size={12} />
+      </span>
+    </button>
+  );
+  return (
+    <div className="gs-dd" style={{ width: '100%' }}>
+      <button
+        ref={ref}
+        type="button"
+        className="gs-ddb"
+        style={{ width: '100%' }}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${label}: ${current?.label ?? 'not set'}`}
+        data-testid={testId}
+        data-value={value}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <span className={'v' + (current ? '' : ' gs-placeholder')}>{current?.label ?? 'Pick a contact'}</span>
+        <Chevron />
+      </button>
+      {open && (
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label={label} testId={testId + '-pop'}>
+          {contacts.length > 0 && (
+            <input
+              className="gs-input s"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onKey}
+              placeholder="Search contacts"
+              aria-label={`Search contacts for ${label}`}
+              autoFocus
+            />
+          )}
+          <div className="nd-list" role="listbox" aria-label={label}>
+            {value && !query && option('', EMPTY)}
+            {contacts.length === 0 ? (
+              <div className="cp-empty" data-testid="sponsor-empty">
+                {lead.companyId ? `No contacts at ${lead.company} yet.` : 'No contacts yet.'}
+              </div>
+            ) : (
+              shown.length === 0 && <div className="cp-empty">No contact matches.</div>
+            )}
+            {shown.map((c) => option(c.value, c.label))}
+          </div>
+          {/* Someone not in the CRM yet: New contact, at this opportunity's company; it becomes this sponsor. */}
+          <button
+            type="button"
+            className="gs-opt op-new-contact"
+            data-testid={testId + '-new-contact'}
+            autoFocus={contacts.length === 0}
+            onClick={() => {
+              close();
+              ref.current?.focus();
+              store.set({ contactOpen: true, contactDealId: lead.id, contactCompanyId: null, contactSponsor: field });
+            }}
+          >
+            <Icon name="plus" size={13} />
+            New contact
+          </button>
+        </Popover>
+      )}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { opportunityCopy } from '../store/wording';
  * deal's Documents tab and when a deal enters a stage whose entry document is a Proposal.
  */
 export function GenerationModal() {
-  const { s, set, session, navigate, generateInDialog, downloadDoc, ensureDocs } = useStore();
+  const { s, set, session, navigate, generateInDialog, downloadDoc, ensureDocs, loadTemplates } = useStore();
   const lead = leadById(s, s.genLead);
   const stageDoc = lead ? stageOf(s, lead).doc : undefined;
   useEffect(() => {
@@ -51,7 +51,16 @@ export function GenerationModal() {
       onClose={close}
       testId="generate-modal"
     >
-      {!doc && templates === null && <p className="gs-sub op-gen-line">Loading templates…</p>}
+      {/* The raw list: with a proposal the filtered one is undefined while it loads (CD-535). */}
+      {!doc && s.templates === null && !s.templatesError && <p className="gs-sub op-gen-line">Loading templates…</p>}
+      {!doc && s.templates === null && s.templatesError && (
+        <span className="gs-error op-gen-line" role="alert">
+          {s.templatesError}{' '}
+          <button type="button" className="gs-btn small" onClick={() => void loadTemplates(true)}>
+            Try again
+          </button>
+        </span>
+      )}
 
       {!doc && templates && templates.length === 0 && (
         <div className="op-gen-empty" data-testid="generate-no-templates">

@@ -90,7 +90,8 @@ export function Contact() {
   const newDeal = () => set({ newLeadOpen: true, newLeadCompanyId: companyId ?? null, newLeadContactId: p.contactId ?? null });
   const menu = store.canDelete && p.contactId ? [{ label: 'Delete contact', danger: true, onClick: () => setConfirmDelete(true), testId: 'delete-contact' }] : [];
   const primaryOf = p.contactId ? s.leads.filter((l) => l.contactId === p.contactId) : [];
-  const metaLine = [p.role.trim() && p.role !== '—' ? p.role.trim() : '', company?.name ?? ''].filter(Boolean).join(', ');
+  // A person's empty detail is '' (companyPeople.ts primaryPerson, CD-538 QA).
+  const metaLine = [p.role.trim(), company?.name ?? ''].filter(Boolean).join(', ');
 
   // The KPI row and the tab counts.
   const tasks = companyTasks(s.leadTasks, deals.map((l) => l.id));
@@ -175,7 +176,7 @@ export function Contact() {
                 <span className="cp-sub">Changes save as you type</span>
               </div>
               <NameRow value={p.name} onSave={patch('name')} />
-              <TextRow label="Job title" value={p.role === '—' ? '' : p.role} placeholder="Job title" maxLength={200} onSave={patch('role')} />
+              <TextRow label="Job title" value={p.role} placeholder="Job title" maxLength={200} onSave={patch('role')} />
               <Row label="Role in the decision" hint={role ? undefined : 'Needed for a complete contact'}>
                 <span className={'cp-role ct-role' + (role ? '' : ' missing')}>
                   <Dropdown label="Role in the decision" value={role} placeholder="No role yet" options={[{ value: '', label: 'No role yet' }, ...withCurrent(BUYER_ROLES, role)]} onChange={patch('buyerRole')} width="100%" testId="contact-buyer-role" />
