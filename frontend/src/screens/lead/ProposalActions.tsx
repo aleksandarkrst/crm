@@ -69,43 +69,43 @@ export function ProposalActions({ lead }: { lead: Lead }) {
   const note = blocked ?? detail;
   const buttons = (
     <>
-        {lead.outcome === 'open' && (
-          <>
-            {status === 'not_requested' && (
-              <button
-                type="button"
-                className={primary}
-                data-testid="approval-request"
-                disabled={busy || noProposal || !approverId}
-                title={blocked ?? `Emails ${approver} and gives them a task to approve it.`}
-                onClick={() => run(() => proposalApproval(lead.id, 'request'))}
-              >
-                Request approval
+      {lead.outcome === 'open' && (
+        <>
+          {status === 'not_requested' && (
+            <button
+              type="button"
+              className={primary}
+              data-testid="approval-request"
+              disabled={busy || noProposal || !approverId}
+              title={blocked ?? `Emails ${approver} and gives them a task to approve it.`}
+              onClick={() => run(() => proposalApproval(lead.id, 'request'))}
+            >
+              Request approval
+            </button>
+          )}
+          {status === 'pending' && !mayDecide && (
+            <button type="button" className={primary} data-testid="approval-pending" disabled>
+              Approval pending
+            </button>
+          )}
+          {status === 'pending' && mayDecide && (
+            <>
+              <button type="button" className={secondary} data-testid="approval-decline" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'decline'))}>
+                Decline
               </button>
-            )}
-            {status === 'pending' && !mayDecide && (
-              <button type="button" className={primary} data-testid="approval-pending" disabled>
-                Approval pending
+              <button type="button" className={primary} data-testid="approval-approve" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'approve'))}>
+                Approve
               </button>
-            )}
-            {status === 'pending' && mayDecide && (
-              <>
-                <button type="button" className={secondary} data-testid="approval-decline" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'decline'))}>
-                  Decline
-                </button>
-                <button type="button" className={primary} data-testid="approval-approve" disabled={busy} onClick={() => run(() => proposalApproval(lead.id, 'approve'))}>
-                  Approve
-                </button>
-              </>
-            )}
-            {status === 'approved' && mayDecide && !a.sentAt && (
-              <button type="button" className={secondary} data-testid="approval-revoke" disabled={busy} onClick={() => setRevoking(true)}>
-                Revoke approval
-              </button>
-            )}
-            {(status === 'approved' || status === 'not_required') && send}
-          </>
-        )}
+            </>
+          )}
+          {status === 'approved' && mayDecide && !a.sentAt && (
+            <button type="button" className={secondary} data-testid="approval-revoke" disabled={busy} onClick={() => setRevoking(true)}>
+              Revoke approval
+            </button>
+          )}
+          {(status === 'approved' || status === 'not_required') && send}
+        </>
+      )}
     </>
   );
   const tone = status === 'approved' ? 'green' : status === 'pending' ? 'amber' : '';

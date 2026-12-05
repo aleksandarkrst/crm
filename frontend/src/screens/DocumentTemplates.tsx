@@ -3,7 +3,7 @@ import { Icon } from '../components/icons';
 import { canManageTemplates, DOC_TYPES, type DocTemplate, type DocType, docMoment, fileSize, type PlaceholderReference, type ScanResult, templateFileProblem } from '../store/documents';
 import { useStore } from '../store/store';
 import { mergeFieldReference, opportunityCopy } from '../store/wording';
-import { askGlassConfirm, Badge, Card, Modal, Row, RowMenu, Section, Table } from './settings/parts';
+import { askGlassConfirm, Badge, Card, Modal, Note, Row, RowMenu, Section, Table } from './settings/parts';
 
 const TONE: Record<string, 'violet' | 'blue' | 'green' | undefined> = { Proposal: 'violet', Quote: 'blue', Contract: 'green' };
 
@@ -23,7 +23,8 @@ export function TemplatesSection() {
   // The template being uploaded or replaced ('new' for New template), in the glass modal below.
   const [upload, setUpload] = useState<DocTemplate | 'new' | null>(null);
   useEffect(() => {
-    void loadTemplates();
+    // Quiet: a failed load shows here with Try again, not as a toast.
+    void loadTemplates(true);
   }, [loadTemplates]);
   useEffect(() => {
     let live = true;
@@ -49,6 +50,20 @@ export function TemplatesSection() {
       }
       testId="templates"
     >
+      {s.templates === null && (
+        <Note testId="templates-loading">
+          {s.templatesError ? (
+            <span className="gs-error" role="alert">
+              {s.templatesError}{' '}
+              <button type="button" className="gs-btn small" onClick={() => void loadTemplates(true)}>
+                Try again
+              </button>
+            </span>
+          ) : (
+            'Loading templates…'
+          )}
+        </Note>
+      )}
       {s.templates?.length === 0 && (
         <Card testId="templates-empty">
           <Row

@@ -5,6 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addMember, call, createTenant, type Funnel, ok, readyCompany, type Session, signIn } from './helpers';
+import { asTenantSql } from './people-helpers';
 
 let owner: Session;
 let writer: Session;
@@ -21,6 +22,8 @@ const as = (s: Session) => ({ token: s.token, tenant });
 type Activity = { id: string; channel: string | null; title: string; detail: string | null; actor: { userId: string | null; name: string } | null };
 const note = (by: Session, detail: string) => ok<Activity>('POST', `/crm/deals/${dealId}/activities`, { ...as(by), body: { channel: 'NT', title: 'Note', detail } });
 const timeline = () => ok<Activity[]>('GET', `/crm/deals/${dealId}/activities`, as(owner));
+/** The audit rows for one note: someone else's note changed or deleted leaves one, the writer's own edits don't. */
+const audits = async (action: string, activityId: string) => (await asTenantSql<{ n: number }>(tenant, `select count(*)::int as n from audit_logs where action = $1 and data->>'activityId' = $2`, [action, activityId]))[0]!.n;
 
 beforeAll(async () => {
   [owner, writer, colleague, admin, outsider] = await Promise.all([signIn('notes-owner'), signIn('notes-writer'), signIn('notes-colleague'), signIn('notes-admin'), signIn('notes-outsider')]);
@@ -39,6 +42,7 @@ describe('editing a note', () => {
     const changed = await ok<Activity>('PATCH', `/crm/deals/${dealId}/activities/${n.id}`, { ...as(writer), body: { detail: '  Call back on Tuesday  ' } });
     expect(changed).toMatchObject({ id: n.id, channel: 'NT', title: 'Note', detail: 'Call back on Tuesday' });
     expect((await timeline()).find((a) => a.id === n.id)).toMatchObject({ detail: 'Call back on Tuesday', actor: { userId: writer.userId } });
+    expect(await audits('deal_note.updated', n.id)).toBe(0);
   });
 
   it('an owner can change anyone’s note; another member can’t (403)', async () => {
@@ -46,6 +50,7 @@ describe('editing a note', () => {
     expect((await call('PATCH', `/crm/deals/${dealId}/activities/${n.id}`, { ...as(colleague), body: { detail: 'Mine now' } })).status).toBe(403);
     await ok('PATCH', `/crm/deals/${dealId}/activities/${n.id}`, { ...as(owner), body: { detail: 'Budget is approved for Q1' } });
     expect((await timeline()).find((a) => a.id === n.id)?.detail).toBe('Budget is approved for Q1');
+    expect(await audits('deal_note.updated', n.id)).toBe(1);
   });
 
   it('empty text is refused (400)', async () => {
@@ -74,6 +79,7 @@ describe('deleting a note', () => {
     expect((await timeline()).some((a) => a.id === n.id)).toBe(true);
     await ok('DELETE', `/crm/deals/${dealId}/activities/${n.id}`, as(admin));
     expect((await timeline()).some((a) => a.id === n.id)).toBe(false);
+    expect(await audits('deal_note.deleted', n.id)).toBe(1);
   });
 
   it('a system entry on the note channel (Marked as lost) is a record, not a note (400)', async () => {

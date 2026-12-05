@@ -31,10 +31,13 @@ export function DealDocuments({ lead }: { lead: Lead }) {
   const [deleting, setDeleting] = useState<DealDoc | null>(null);
   useEffect(() => {
     ensureDocs(lead.id);
-    void loadTemplates();
+    // Quiet: a failed load shows under Generate with Try again, not as a toast.
+    void loadTemplates(true);
   }, [lead.id, ensureDocs, loadTemplates]);
 
   const docs = s.dealDocs[lead.id] || [];
+  // The empty state waits for the list, so it doesn't flash before the documents load.
+  const empty = !!s.dealDocs[lead.id] && docs.length === 0;
   // A proposal generated (or being generated) or imported; a failed generation doesn't count.
   const settled = hasLiveProposal(docs);
   // One Proposal per opportunity: once it has one, the other templates only.
@@ -81,9 +84,9 @@ export function DealDocuments({ lead }: { lead: Lead }) {
           </div>
         );
       })}
-      <div className={'cp-row op-docs-add' + (docs.length === 0 ? ' empty' : '')}>
+      <div className={'cp-row op-docs-add' + (empty ? ' empty' : '')}>
         {/* With no documents the row is the empty state (Aleksandar's check, 4 Dec): a tile, one short line. */}
-        {docs.length === 0 && (
+        {empty && (
           <span className="op-doc-file add" aria-hidden="true">
             <Icon name="template" size={18} />
           </span>
@@ -104,6 +107,20 @@ export function DealDocuments({ lead }: { lead: Lead }) {
       {mode === 'import' && (
         <div className="op-docs-body">
           <ImportDocuments lead={lead} hasProposal={settled} onDone={() => setMode(null)} />
+        </div>
+      )}
+      {mode === 'generate' && !templates && (
+        <div className="op-docs-body">
+          {s.templatesError ? (
+            <span className="gs-error" role="alert">
+              {s.templatesError}{' '}
+              <button type="button" className="gs-btn small" onClick={() => void loadTemplates(true)}>
+                Try again
+              </button>
+            </span>
+          ) : (
+            <span className="cp-sub">Loading templates…</span>
+          )}
         </div>
       )}
       {mode === 'generate' && templates && (

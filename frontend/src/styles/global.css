@@ -268,7 +268,6 @@ html.modal-open { overflow: hidden; }
 .drill-row { text-align: left; cursor: pointer; border: 1px solid var(--border); background: var(--white); border-radius: 10px; padding: 12px 13px; display: flex; align-items: center; gap: 12px; }
 .drill-row:hover { background: var(--panel); }
 
-
 .pay-input { border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; font-size: 13px; color: var(--ink); background: var(--white); }
 
 .composer-tab { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; cursor: pointer; font-size: 13px; padding: 13px 11px 11px; white-space: nowrap; }
@@ -2633,6 +2632,10 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-doc-file.doc { color: var(--gs-blue); }
 /* Cards without a header: no hairline above the first row (the board's .srow:first-child). */
 .op-docs > :first-child, .op-activity > :first-child { border-top: 0; }
+/* Its dropdown menus open past the card, so it doesn't clip; the first and last rows keep its corners. */
+.op-docs { overflow: visible; }
+.op-docs > :first-child { border-radius: 18px 18px 0 0; }
+.op-docs > :last-child { border-radius: 0 0 18px 18px; }
 .op-doc-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .op-doc-text b { font-size: 14px; font-weight: 600; }
 .op-doc-warn { font-size: 12.5px; line-height: 18px; color: var(--gs-amber); }
@@ -2657,7 +2660,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-drop-link { color: var(--gs-green); }
 .op-import { display: flex; flex-direction: column; gap: 10px; }
 .op-import-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); }
-.op-import-type { flex: 0 1 210px; }
 .op-import-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .op-import-actions .op-doc-warn { margin-right: auto; }
 .op-prop { background: var(--gs-drop); min-height: 72px; }
@@ -2665,7 +2667,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-prop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The Notes tab (CD-558): the new note, then a card per note with who, when, Edit and Delete. */
 .op-notes { display: flex; flex-direction: column; gap: 12px; }
-.op-note-new, .op-note { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.op-note-new, .op-note { display: flex; flex-direction: column; }
+.op-note-new { gap: 8px; padding: 12px; }
 .op-note { gap: 6px; padding: 14px 18px; }
 .op-note-input { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; font-size: 14px; line-height: 20px; }
 .op-note-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -2674,15 +2677,13 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-note-gap { flex: 1; }
 .op-note-head .cl-link { font-size: 12.5px; }
 .cl-link.danger { color: var(--gs-danger); }
+.op-notes-empty { padding: 4px 6px; } /* outside a card: under the new note, no divider (approved 5 Dec) */
 .op-note-text { font-size: 14px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
-.op-notes-empty { padding: 4px 6px; }
 /* The Activity tab (CD-558): who in bold, what they did, when under it. */
 .op-activity .cp-hist-text b { font-weight: 600; }
 @media (max-width: 700px) {
   .op-doc { flex-wrap: wrap; }
   .op-prop-actions { width: 100%; }
-}
-@media (max-width: 700px) {
   .op-qlabel { flex: 1 1 100%; }
   .op-qrow.narrow .op-qval { flex: 1 1 100%; }
   .op-qrow:first-child .op-qlabel { flex: 1 1 0; }

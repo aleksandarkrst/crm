@@ -104,7 +104,7 @@ export class ActivitiesService {
   updateNote(ctx: TenantContext, dealId: string, activityId: string, input: UpdateNote) {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
-        const note = await this.ownNote(tx, ctx, dealId, activityId);
+        const note = await this.editableNote(tx, ctx, dealId, activityId);
         const [row] = await tx
           .update(activities)
           .set({ detail: input.detail })
@@ -120,7 +120,7 @@ export class ActivitiesService {
   removeNote(ctx: TenantContext, dealId: string, activityId: string) {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
-        const note = await this.ownNote(tx, ctx, dealId, activityId);
+        const note = await this.editableNote(tx, ctx, dealId, activityId);
         if (note.actorUserId !== ctx.userId) await this.audit.record(tx, ctx, { action: 'deal_note.deleted', entityType: 'deal', entityId: dealId, data: { activityId, writerUserId: note.actorUserId, detail: note.detail } });
         await tx.delete(activities).where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)));
       })
@@ -128,7 +128,7 @@ export class ActivitiesService {
   }
 
   /** The note on this deal that `ctx` may change: 404 if there is none, 400 for another kind of entry, 403 for someone else's. */
-  private async ownNote(tx: Tx, ctx: TenantContext, dealId: string, activityId: string) {
+  private async editableNote(tx: Tx, ctx: TenantContext, dealId: string, activityId: string) {
     const [row] = await tx
       .select({ channel: activities.channel, title: activities.title, detail: activities.detail, actorUserId: activities.actorUserId })
       .from(activities)
