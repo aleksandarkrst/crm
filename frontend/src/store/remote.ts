@@ -408,6 +408,7 @@ export async function loadWorkspace(role: ApiRole, only?: ReadonlySet<Part>, cha
       discounts: deal.discounts ?? [],
       installments: (deal.installments ?? []).map((i) => ({ ...i, date: i.date ?? '' })),
       stageSince: deal.stageEnteredAt,
+      createdAt: deal.createdAt,
       lateDays: deal.stageLateDays ?? 0,
       docsComplete: Object.fromEntries((deal.stageStates ?? []).filter((st) => st.docsComplete).map((st) => [st.stageId, { at: st.docsCompleteAt ?? '', by: st.docsCompleteByUserId }])),
       approval: approvalOf(deal),

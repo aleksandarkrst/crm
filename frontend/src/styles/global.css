@@ -2541,17 +2541,17 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .op-title { width: 100%; min-width: 0; margin: 0 0 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); text-overflow: ellipsis; }
 .op-title:hover { background: var(--gs-chip); }
-.op-title:focus { outline: 0; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-border); }
+.op-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--gs-field); }
 .op-title[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--gs-danger); }
 .op-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .op-meta .cp-sub.op-meta-text { font-size: 14px; }
 .op-actions { flex-wrap: wrap; justify-content: flex-end; }
 .op-closed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
 .gs-badge.op-closed-tag { height: 32px; padding: 0 14px; font-size: 13px; }
-.op-stagecard { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; overflow: visible; }
+.op-stagecard { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; overflow: visible; }
 .op-stages { display: flex; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
-/* The <li> is the chevron's shape; its button fills it. */
-.op-stages > li { flex: 1; min-width: 0; display: flex; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%); }
+/* The <li> is the chevron's shape; its button fills it (overflow keeps the rounded ends on the button). */
+.op-stages > li { flex: 1; min-width: 0; display: flex; overflow: hidden; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%); }
 .op-stages > li:first-child { border-radius: 10px 0 0 10px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
 .op-stages > li:last-child { border-radius: 0 10px 10px 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%); }
 .op-stages > li:only-child { clip-path: none; border-radius: 10px; }
@@ -2582,14 +2582,14 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-todo-text.done { text-decoration: line-through; color: var(--gs-muted); }
 .op-todo-name { width: 100%; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: var(--gs-ink); }
 .op-todo-name.done { text-decoration: line-through; color: var(--gs-muted); }
-.op-todo-name:focus { outline: 0; box-shadow: 0 1px 0 var(--gs-green); }
+.op-todo-name:focus { outline: 2px solid var(--gs-green); outline-offset: 2px; border-radius: 4px; }
 .op-gate { background: var(--gs-amber-card); }
 .op-gate.on { background: var(--gs-check-bg); }
 .op-gate b { font-size: 14px; font-weight: 600; }
 .op-add { flex-wrap: nowrap; min-height: 50px; }
 .op-add-icon { flex: none; width: 22px; display: flex; justify-content: center; color: var(--gs-muted); }
 .op-add-input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--gs-ink); }
-.op-add-input:focus { outline: 0; }
+.op-add-input:focus { outline: 2px solid var(--gs-green); outline-offset: 2px; border-radius: 4px; }
 .op-todo-more { display: flex; flex-direction: column; gap: 10px; padding: 4px 18px 14px 56px; }
 .op-script { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--gs-drop); font-size: 13px; line-height: 1.55; white-space: pre-line; }
 .op-outcomes { display: flex; flex-wrap: wrap; gap: 6px; }

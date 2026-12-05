@@ -24,6 +24,8 @@ describe('opportunity products and stage to-dos', () => {
   const step = steps(browser, 'deal-work');
   let page;
   let dealId;
+  // A tab's count on the Opportunity page (CD-536), or null when it shows none.
+  const tabCount = (tab) => page.$eval(`[data-testid=tab-${tab}] .cp-tab-n`, (el) => el.textContent).catch(() => null);
 
   step('sets up a workspace with a product and an opportunity', async () => {
     page = await browser.person('lina');
@@ -73,13 +75,18 @@ describe('opportunity products and stage to-dos', () => {
 
   step('ticks, annotates and adds to-dos', async () => {
     await waitForToastToClear(page);
+    // The To-do tab's count follows the ticks and the add row (CD-536).
+    const open = Number(await tabCount('todo'));
+    assert.ok(open > 0, 'the To-do tab counts the open to-dos');
     // The To-do tab (CD-536): a round tick per to-do; a playbook to-do opens its details; the add row names a new one.
     await click(page, '[role=checkbox][aria-label="Website + socials reviewed"]');
+    await page.waitForFunction((n) => document.querySelector('[data-testid=tab-todo] .cp-tab-n')?.textContent === String(n), {}, open - 1);
     await clickButton(page, 'Fit score entered');
     await page.type('textarea[placeholder="One line. This becomes the activity entry."]', 'Budget confirmed');
     await page.type('[data-testid=todo-add-input]', 'Send NDA');
     await click(page, '[data-testid=todo-add]');
     await page.waitForFunction(() => [...document.querySelectorAll('input[placeholder="Name this to-do"]')].some((i) => i.value === 'Send NDA'));
+    await page.waitForFunction((n) => document.querySelector('[data-testid=tab-todo] .cp-tab-n')?.textContent === String(n), {}, open);
 
     const tasks = await eventually(async () => {
       const byLabel = Object.fromEntries((await api(page, '/crm/deal-tasks')).map((t) => [t.label, t]));
@@ -99,6 +106,7 @@ describe('opportunity products and stage to-dos', () => {
     const extra = await page.evaluate(() => [...document.querySelectorAll('input[placeholder="Name this to-do"]')].some((i) => i.value === 'Send NDA'));
     assert.ok(extra, 'off-playbook to-do shown');
     assert.match(await page.$eval('[data-testid=deal-value]', (el) => el.textContent), /60,000\.00/);
+    assert.equal(await tabCount('products'), '1', 'the Products tab counts its line');
     await click(page, '[data-testid=tab-products]');
     // The quantity is edited in the table (CD-557).
     await page.waitForFunction(() => document.querySelector('[data-testid=deal-product] input[aria-label="Quantity of Website"]')?.value === '3');
@@ -133,6 +141,23 @@ describe('opportunity products and stage to-dos', () => {
     assert.equal(await page.$('[data-testid=stage-locked]'), null, 'no Locked line once the to-dos are done');
     await click(page, `[data-testid=stage-bar] button[title="Move to ${next.name}"]`);
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).stageId === next.id), `moved to ${next.name}`);
+  });
+
+  step('the stage bar moves back a stage, and Undo puts it forward again', async () => {
+    const [funnel] = await api(page, '/crm/funnels');
+    const stages = funnel.stages.filter((st) => !st.isWon).sort((a, b) => a.position - b.position);
+    const { stageId } = await api(page, '/crm/deals/' + dealId);
+    const now = stages.find((st) => st.id === stageId);
+    const back = stages[stages.indexOf(now) - 1];
+    await waitForToastToClear(page);
+    await click(page, `[data-testid=stage-bar] button[title="Move back to ${back.name}"]`);
+    const toast = await page.waitForSelector('.toast');
+    assert.match(await toast.evaluate((el) => el.textContent), new RegExp(`Moved to ${back.name}.*Undo`));
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).stageId === back.id), `moved back to ${back.name}`);
+    await page.waitForSelector(`[data-testid=stage-bar] button[aria-current=step][title^="${back.name}"]`);
+    await clickButton(page, 'Undo');
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).stageId === now.id), `back in ${now.name} after Undo`);
+    await page.waitForSelector(`[data-testid=stage-bar] button[aria-current=step][title^="${now.name}"]`);
   });
 
   step("won't delete a product that is on an opportunity", async () => {

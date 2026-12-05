@@ -592,7 +592,7 @@ function TaskModal() {
         </div>
         <div className="gs-label">
           <span>Due date</span>
-          <DateRangePicker glass single label="Due date" value={due ? { from: due, to: due } : null} month={(due || todayIso(s.workspace.timezone)).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setDue(r.from)} testId="task-due" />
+          <DateRangePicker glass single label="Due date" value={due ? { from: due, to: due } : null} month={(due || todayIso(s.workspace.timezone)).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setDue(r.from)} onClear={() => setDue('')} testId="task-due" />
         </div>
       </div>
       <div className="gs-label">
