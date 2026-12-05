@@ -1,11 +1,10 @@
 // Lost deals (CD-60): mark a deal lost with a reason, it leaves the pipeline board (and shows
-// again when the Status filter includes Lost, CD-366), the timeline says why, and it can be reopened.
+// again with the Lost pill, CD-535), the timeline says why, and it can be reopened.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { api, createReadyCompany, BASE_URL, click, clickButton, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser } from '../lib/harness.mjs';
-import { chipText, clearFilters, closePopover, pickOption } from '../lib/filters.mjs';
 
-const boardCards = (page) => page.$$eval('[draggable]', (els) => els.map((el) => ({ text: el.innerText, lost: el.hasAttribute('data-lost') })));
+const boardCards = (page) => page.$$eval('[data-testid=pipeline-card]', (els) => els.map((el) => ({ text: el.innerText, lost: el.hasAttribute('data-lost') })));
 
 describe('lost opportunities', () => {
   const browser = useBrowser();
@@ -62,23 +61,22 @@ describe('lost opportunities', () => {
     await page.waitForFunction(() => document.body.innerText.includes('Keeper Ltd'));
     const cards = await boardCards(page);
     assert.ok(!cards.some((c) => c.text.includes('Gone Away')), 'lost opportunity hidden');
-    assert.equal(await chipText(page, 'status'), 'Status Open, Won');
+    // The Open, Won and Lost pills (CD-535): Lost is off by default.
+    assert.equal(await page.$eval('[data-testid=pipeline-pill-lost]', (el) => el.getAttribute('aria-pressed')), 'false');
     assert.doesNotMatch(await text(page), /lost hidden/);
   });
 
-  step('shows it when Status includes Lost, marked as lost', async () => {
-    await pickOption(page, 'status', '__lost');
+  step('shows it when the Lost pill is on, marked as lost', async () => {
+    await click(page, '[data-testid=pipeline-pill-lost]');
     await page.waitForFunction(() => document.body.innerText.includes('Gone Away'));
     const lost = (await boardCards(page)).find((c) => c.text.includes('Gone Away'));
     assert.ok(lost.lost, 'the card is marked as lost');
-    assert.match(lost.text, /Lost · Chose a competitor/);
+    assert.match(lost.text, /Lost: Chose a competitor/);
     assert.ok((await boardCards(page)).some((c) => c.text.includes('Keeper Ltd')), 'open opportunities still shown');
 
-    // Lost only: the open stages (the "Open" row) and Won off.
-    await pickOption(page, 'status', '__group');
-    await pickOption(page, 'status', '__won');
-    await closePopover(page);
-    assert.equal(await chipText(page, 'status'), 'Status Lost');
+    // Lost only: Open and Won off.
+    await click(page, '[data-testid=pipeline-pill-open]');
+    await click(page, '[data-testid=pipeline-pill-won]');
     await page.waitForFunction(() => !document.body.innerText.includes('Keeper Ltd'));
     assert.ok((await boardCards(page)).some((c) => c.text.includes('Gone Away')));
   });
@@ -96,9 +94,9 @@ describe('lost opportunities', () => {
     await page.waitForFunction(() => document.body.innerText.includes('Reopened'));
 
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
-    // The Status chip is remembered (Lost only); Clear filters lets every status through.
-    await clearFilters(page);
-    await page.waitForFunction(() => [...document.querySelectorAll('[draggable]')].some((el) => el.innerText.includes('Gone Away') && !el.hasAttribute('data-lost')));
+    // The pills are remembered (Lost only); with Open on again it is an open card.
+    await click(page, '[data-testid=pipeline-pill-open]');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=pipeline-card]')].some((el) => el.innerText.includes('Gone Away') && !el.hasAttribute('data-lost')));
     const history = await api(page, '/crm/deal-stage-history?dealId=' + dealId);
     assert.deepEqual(
       history.map((h) => h.kind),

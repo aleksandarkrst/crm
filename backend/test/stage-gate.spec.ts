@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceBlockers, funnelIsGated, type GateStage, type GateTask, skipBlocker, stageLateDays, wonBlocker } from '../src/modules/crm/deals/stage-gate';
+import { advanceBlockers, APPROVAL_PENDING, approvalBlocker, funnelIsGated, type GateStage, isUndo, type GateTask, skipBlocker, stageLateDays, wonBlocker } from '../src/modules/crm/deals/stage-gate';
 
 const stage = (over: Partial<GateStage> = {}): GateStage => ({
   id: 's1',
@@ -92,6 +92,31 @@ describe('skipping stages (CD-363)', () => {
   it('allows the next stage, and jumps over ungated stages', () => {
     expect(skipBlocker(funnel[0]!, funnel[1]!, funnel)).toBeNull();
     expect(skipBlocker(funnel[1]!, funnel[3]!, funnel)).toBeNull();
+  });
+});
+
+describe('approvalBlocker (CD-535)', () => {
+  it('stops a forward move only while the approval is pending', () => {
+    expect(approvalBlocker('pending')).toBe(APPROVAL_PENDING);
+    for (const status of ['not_required', 'not_requested', 'approved'] as const) expect(approvalBlocker(status), status).toBeNull();
+  });
+});
+
+describe('isUndo (CD-535)', () => {
+  const now = new Date('2026-11-30T10:00:30Z');
+  const last = { kind: 'moved', fromStageId: 'b', toStageId: 'a', changedAt: new Date('2026-11-30T10:00:00Z'), changedByUserId: 'u1' };
+  const move = { fromStageId: 'a', toStageId: 'b', userId: 'u1', now };
+
+  it('is the same person putting the deal back where its last move took it from, within a minute', () => {
+    expect(isUndo(last, move)).toBe(true);
+  });
+
+  it('is not an undo for anyone else, later, another stage, or after another kind of change', () => {
+    expect(isUndo(last, { ...move, userId: 'u2' })).toBe(false);
+    expect(isUndo(last, { ...move, now: new Date('2026-11-30T10:01:01Z') })).toBe(false);
+    expect(isUndo(last, { ...move, toStageId: 'c' })).toBe(false);
+    expect(isUndo({ ...last, kind: 'reopened' }, move)).toBe(false);
+    expect(isUndo(undefined, move)).toBe(false);
   });
 });
 

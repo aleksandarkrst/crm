@@ -124,9 +124,10 @@ describe('workspace currency, fiscal year and counters', () => {
     assert.equal(deal.currency, 'USD');
   });
 
-  step('Pipeline says "1 opportunity" and totals in dollars', async () => {
+  step('the Pipeline shows the opportunity and its column in dollars', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.body.innerText.includes('1 open opportunity · $12,000'));
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=pipeline-card]')].some((el) => el.innerText.includes('$12,000')));
+    assert.ok(await page.$$eval('[data-testid=pipeline-column-owner]', (els) => els.some((el) => el.innerText.includes('$12k'))), 'the column value');
     assert.ok(!(await text(page)).includes('€'), 'no euro sign anywhere on the board');
   });
 

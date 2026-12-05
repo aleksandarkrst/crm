@@ -1,7 +1,8 @@
 /**
  * The advance gate (CD-363), as plain rules: what stops an opportunity from moving forward out of
- * its stage. DealsService.moveToStage refuses a forward move (409) while this returns anything;
- * backward moves and Lost are never gated. The frontend shows the same reasons on the Advance button.
+ * its stage. DealsService.moveToStage refuses a forward move (409) while this returns anything, or
+ * while the proposal approval is pending (approvalBlocker); backward moves and Lost are never gated.
+ * The frontend shows the same reasons on the Advance button and on a Pipeline drag.
  */
 
 export interface GateStage {
@@ -40,6 +41,32 @@ export function advanceBlockers(input: { stage: GateStage; tasks: GateTask[]; st
   }
   if (stage.gateDocsComplete && !stageState?.docsComplete) out.push(`Documentation isn't marked complete in ${stage.name}`);
   return out;
+}
+
+/** What a pending proposal approval says when it stops a forward move. */
+export const APPROVAL_PENDING = 'Proposal approval is pending';
+
+/**
+ * A proposal approval that was asked for and not given yet stops every forward move, from any stage
+ * (Aleksandar, 29 Nov, CD-535): the approver answers first. Not required, Not requested and Approved
+ * don't block. Null when the move may go on.
+ */
+export const approvalBlocker = (status: 'not_required' | 'not_requested' | 'pending' | 'approved'): string | null => (status === 'pending' ? APPROVAL_PENDING : null);
+
+/** How long after a move its Undo is still an Undo (the toast shows for a few seconds). */
+export const UNDO_WINDOW_MS = 60_000;
+
+/**
+ * Undo on the Pipeline (CD-535): the move puts the deal back in the stage its last move took it out
+ * of, by the same person, within UNDO_WINDOW_MS. It was in that stage a moment ago, so the gate
+ * doesn't apply: undoing a move back (forward again, maybe past a gated stage) must always work.
+ */
+export function isUndo(
+  last: { kind: string; fromStageId: string | null; toStageId: string; changedAt: Date; changedByUserId: string | null } | undefined,
+  move: { fromStageId: string; toStageId: string; userId: string; now: Date },
+): boolean {
+  if (!last || last.kind !== 'moved') return false;
+  return last.fromStageId === move.toStageId && last.toStageId === move.fromStageId && last.changedByUserId === move.userId && move.now.getTime() - last.changedAt.getTime() <= UNDO_WINDOW_MS;
 }
 
 /** A funnel has gates when any of its working stages has one switched on. */

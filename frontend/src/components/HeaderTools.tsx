@@ -14,8 +14,9 @@ export function HeaderCenter({ create = true }: { create?: boolean }) {
   const { pathname } = useLocation();
   // The Projects module searches its own records first (CD-229).
   const placeholder = currentModule(pathname, session.userId).id === 'projects' ? 'Search projects, tasks, opportunities' : 'Search opportunities, companies, contacts';
-  // On Companies and Contacts the search filters the table as you type (CD-533, CD-537); Ctrl K still opens the palette.
-  const listNoun = pathname === paths.companies ? 'companies' : pathname === paths.contacts ? 'contacts' : null;
+  // On Companies, Contacts and the Pipeline the search filters the page as you type (CD-533, CD-537,
+  // CD-535: opportunity, company or contact name); Ctrl K still opens the palette.
+  const listNoun = pathname === paths.companies ? 'companies' : pathname === paths.contacts ? 'contacts' : pathname === paths.pipeline ? 'opportunities' : null;
   if (listNoun)
     return (
       <div className="header-center">

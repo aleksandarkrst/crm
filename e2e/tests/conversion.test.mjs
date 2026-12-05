@@ -123,12 +123,13 @@ describe('stage conversion on Overview', () => {
     await page.waitForFunction(() => location.pathname === '/pipeline');
     await page.waitForSelector('[data-testid=filter-chip-stall]');
     assert.match(await chipText(page, 'stall'), /^Days since contact/);
-    // Won opens the Pipeline with Status Won only, not "Open, Won".
+    // Won opens the Pipeline with the Won pill only, not Open and Won (the pills, CD-535).
     await page.goto(BASE_URL + '/overview', { waitUntil: 'networkidle0' });
     await (await page.$$('[data-testid=overview-kpi]'))[2].click();
     await page.waitForFunction(() => location.pathname === '/pipeline');
-    await page.waitForSelector('[data-testid=filter-chip-status]');
-    assert.equal(await chipText(page, 'status'), 'Status Won');
+    await page.waitForSelector('[data-testid=pipeline-pill-won]');
+    const pills = await page.$$eval('[data-testid^=pipeline-pill-]', (els) => els.map((el) => el.dataset.testid.slice('pipeline-pill-'.length) + ':' + el.getAttribute('aria-pressed')));
+    assert.deepEqual(pills, ['open:false', 'won:true', 'lost:false']);
   });
 
   it('throws no uncaught errors in the page', () => {

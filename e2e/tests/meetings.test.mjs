@@ -281,9 +281,13 @@ describe('meeting calendar', () => {
     assert.equal(await chipText(page, 'type'), 'Type Any');
   });
 
+  // The Pipeline's cards (CD-535) have no "Not scheduled" tag; the "No next step" filter finds them.
   step('without a planned meeting to come, the opportunity has no next step', async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=no-next-step]');
+    await addFilter(page, 'noNextStep');
+    await pickOption(page, 'noNextStep', 'yes');
+    await closePopover(page);
+    await page.waitForSelector(`[data-testid=pipeline-card][href="/deals/${deal.id}"]`);
   });
 
   step("the opportunity's Composer schedules a real meeting", async () => {
@@ -311,7 +315,8 @@ describe('meeting calendar', () => {
 
   step('an opportunity with a planned meeting to come has a next step', async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => !document.querySelector('[data-testid=no-next-step]'), { timeout: 10_000 });
+    assert.match(await chipText(page, 'noNextStep'), /No next step/);
+    await page.waitForFunction((id) => !document.querySelector(`[data-testid=pipeline-card][href="/deals/${id}"]`), { timeout: 10_000 }, deal.id);
   });
 
   step('a meeting needs an opportunity: a company without one gets "+ New opportunity", which is picked after creating it', async () => {

@@ -79,8 +79,8 @@ describe('funnels and stages', () => {
 
   step('the Pipeline and Overview show the third funnel and its opportunity', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
-    // The Pipeline's funnel select and Overview's Pipeline chip (CD-531) list it.
-    await page.select('[data-testid=pipeline-funnel]', funnel.id);
+    // The Pipeline's and Overview's Pipeline chips (CD-531, CD-535) list it.
+    await pickOption(page, 'pipeline', funnel.id);
     await page.waitForFunction(() => document.body.innerText.includes('Umbrella Corp'));
     await page.goto(BASE_URL + '/overview', { waitUntil: 'networkidle0' });
     await pickOption(page, 'pipeline', funnel.id);
