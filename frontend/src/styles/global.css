@@ -3007,9 +3007,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-steps-box ol { margin: 6px 0 0; padding-left: 20px; }
 .mp-none { margin: 4px 0 0; }
 .mp-last-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-/* A send that didn't reach someone says so in red, with Retry failed (review on #267). */
-.mp-last-send.bad { color: var(--gs-danger-dark); }
-.mp-recipient-error { color: var(--gs-danger-dark); }
 .mp-send-row { flex-wrap: wrap; }
 .mp-blocked { border-top: 0; padding-top: 0; text-align: right; }
 .mp-preview-head { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }

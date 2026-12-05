@@ -148,18 +148,22 @@ describe('external minutes by email', () => {
     assert.equal(await page.$('[data-testid=meeting-undo-held]'), null, 'no Undo held after sending');
     assert.ok(await page.$('[data-testid=meeting-menu]'), 'an owner can still delete it after sending (CD-518)');
 
-    // Send history: the version, who sent it in which language to how many, the PDF, the people, and the exact email.
+    // Send history: the version, how many emails went out, who sent it in which language to how many, the PDF,
+    // the people (names only), and the exact email. No per-person status and no Retry (decision of 28 Nov).
     assert.match(await page.$eval('[data-testid=send-card]', (el) => el.innerText), /Version 1/);
+    await page.waitForFunction(() => document.querySelector('[data-testid=send-sent-count]')?.textContent === '1 email sent', { timeout: 10_000 });
     assert.match(await page.$eval('[data-testid=send-by]', (el) => el.textContent), /^By Erin Sender, English, to 1 person$/);
     assert.match(await page.$eval('[data-testid=send-file]', (el) => el.textContent), /^Minutes Pilot review \d{4}-\d{2}-\d{2}\.pdf, \d+ KB$/);
-    assert.ok((await page.$eval('[data-testid=send-recipient]', (el) => el.innerText)).includes(CUSTOMER), 'the person it went to');
+    assert.equal(await page.$eval('[data-testid=send-recipient] .mp-recipient-name', (el) => el.innerText.trim()), 'Jovan Customer', 'the person it went to, by name');
+    assert.ok(!(await page.$eval('[data-testid=send-recipient]', (el) => el.innerText)).includes('@'), 'names only');
+    assert.equal(await page.$('[data-testid=send-retry]'), null, 'no Retry');
     await click(page, '[data-testid=send-show-email]');
     const sentEmail = await page.$eval('[data-testid=send-email]', (el) => el.innerText);
     assert.ok(sentEmail.includes(SUBJECT), 'the exact subject');
     assert.ok(sentEmail.includes('We start the pilot in November'), 'the exact body');
   });
 
-  step('a send that fails for someone says so, never "Minutes sent to …", with Retry failed on both tabs', async () => {
+  step('a send the mail server took only partly shows how many emails went out, with no per-person status or Retry', async () => {
     // The dev mailer refuses addresses at the reserved .invalid domain.
     const company = (await api(page, `/crm/meetings/${meeting.id}`)).companyId;
     const bo = await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Bo Bounce', companyId: company, email: `bo-${RUN}@customer.invalid` }) });
@@ -171,27 +175,25 @@ describe('external minutes by email', () => {
     assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery === 'failed', { timeout: 20_000 }), 'Bo was refused');
 
     await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=external-last-send][data-status=failed]', { timeout: 10_000 });
+    // External minutes says how many people the last send reached, from the count alone.
+    await page.waitForSelector('[data-testid=external-last-send]', { timeout: 10_000 });
     const line = await page.$eval('[data-testid=external-last-send]', (el) => el.innerText);
-    assert.match(line, /^Not delivered to Bo Bounce \(.+\)\. Sent to Jovan Customer on /);
-    assert.ok(await page.$('[data-testid=external-retry]'), 'Retry failed on External minutes');
+    assert.match(line, /^Minutes sent to 1 person on .+, with the PDF\./);
+    assert.ok(!line.includes('Bo Bounce') && !/not delivered/i.test(line), 'no per-person delivery claim');
+    assert.equal(await page.$('[data-testid=external-retry]'), null, 'no Retry on External minutes');
 
     await click(page, '[data-testid=tab-sends]');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=send-card]').length === 2, { timeout: 10_000 });
     const first = await page.$('[data-testid=send-card]');
-    assert.ok(await first.$('[data-testid=send-not-delivered]'), 'the newest send says Not delivered');
-    const people = await first.$$eval('[data-testid=send-recipient]', (els) => els.map((el) => [el.querySelector('.mp-recipient-name').innerText.trim(), el.dataset.status, el.querySelector('[data-testid=send-recipient-status]').innerText]));
-    assert.deepEqual(people.sort(), [
-      ['Bo Bounce', 'failed', 'Failed'],
-      ['Jovan Customer', 'sent', 'Sent'],
-    ]);
-    assert.match(await first.$eval('[data-testid=send-recipient-error]', (el) => el.innerText), /refused/);
-    await click(page, '[data-testid=send-card] [data-testid=send-retry]');
-    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Sending again to the recipients that failed'), { timeout: 10_000 });
-    // The older send went out to everyone: no tag, no Retry.
+    assert.equal(await first.$eval('[data-testid=send-sent-count]', (el) => el.textContent), '1 email sent');
+    assert.equal(await first.$eval('[data-testid=send-by]', (el) => el.textContent), 'By Erin Sender, English, to 2 people');
+    const people = await first.$$eval('[data-testid=send-recipient] .mp-recipient-name', (els) => els.map((el) => el.innerText.trim()));
+    assert.deepEqual(people.sort(), ['Bo Bounce', 'Jovan Customer'], 'the names it went to');
+    const card = await first.evaluate((el) => el.innerText);
+    assert.ok(!/\b(Failed|Queued|Not delivered|Retry)\b/.test(card) && !card.includes('refused'), 'no per-person status, reason or Retry');
+    assert.equal(await page.$('[data-testid=send-retry]'), null, 'no Retry button');
     const older = (await page.$$('[data-testid=send-card]'))[1];
-    assert.equal(await older.$('[data-testid=send-not-delivered]'), null);
-    assert.equal(await older.$('[data-testid=send-retry]'), null);
+    assert.equal(await older.$eval('[data-testid=send-sent-count]', (el) => el.textContent), '1 email sent');
   });
 
   step('made internal after the minutes went out, it keeps Send history but has no External minutes', async () => {

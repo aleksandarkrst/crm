@@ -562,7 +562,8 @@ export function meetingActions(ctx: Ctx) {
     const m = cur().meetings[id];
     if (m?.dealId) ctx.dealChanged(m.dealId);
     void fetchOne(id).catch(() => undefined);
-    flash(sentToast(sent.recipients.filter((r) => r.kind === 'to').length));
+    // Everyone the email went to, To and Cc, as External minutes counts them after (lastSendLine).
+    flash(sentToast(sent.recipients.length));
     return sent;
   };
   /** Every send, newest first; throws when they can't be read. */
@@ -577,18 +578,6 @@ export function meetingActions(ctx: Ctx) {
       else await download(`/crm/meetings/${id}/minutes/external/pdf`, 'Minutes.pdf');
     } catch (err) {
       flash('PDF not downloaded: ' + ctx.errText(err), 7000);
-    }
-  };
-  /** Retry the failed recipients of a send; null (after saying why) when refused. */
-  const retrySend = async (id: string, sendId: string): Promise<ApiMinutesSend | null> => {
-    try {
-      const res = await crmApi.meetings.retrySend(id, sendId);
-      void fetchOne(id).catch(() => undefined);
-      flash('Sending again to the recipients that failed');
-      return res;
-    } catch (err) {
-      flash('Not retried: ' + ctx.errText(err), 7000);
-      return null;
     }
   };
 
@@ -636,7 +625,6 @@ export function meetingActions(ctx: Ctx) {
     previewMinutes,
     sendMinutes,
     loadSends,
-    retrySend,
     downloadPdf,
     /** Opens the New meeting dialog (prefilled), or the dialog editing a meeting (`seed.id`). */
     openDialog: (seed: MeetingDialogSeed = {}) => set({ meetingDialog: seed }),
