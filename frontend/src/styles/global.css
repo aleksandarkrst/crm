@@ -1525,7 +1525,7 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 .gs-dialog-wrap.stacked { z-index: 53; padding-top: 120px; }
 /* A sheet over another (New company or New contact over New opportunity, CD-556): near opaque, so the sheet below does not read through. */
 .gs-dialog-wrap.stacked .gs-sheet { background: var(--gs-glass-strong); }
-.gs-float { position: fixed; top: auto; right: auto; z-index: 56; }
+.gs-float { position: fixed; top: auto; right: auto; z-index: 60; }
 .gs-drawer-scrim { position: fixed; inset: 0; z-index: 50; background: var(--gs-scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: gsFade 0.2s ease-out; }
 .gs-drawer { position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 51; width: min(760px, calc(100% - 24px)); border-radius: 24px; background: rgba(246, 248, 247, 0.97); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(13, 36, 28, 0.22); animation: gsSlide 0.28s var(--gs-ease); font-family: var(--gs-font); color: var(--gs-ink); }
 .gs-drawer-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--gs-divider); }

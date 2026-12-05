@@ -1912,7 +1912,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        * New deal; creates the company and the primary contact first when they are new. Opened from
        * the meeting form (CD-213), it stays there and the form picks the new deal.
        */
-      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; title?: string; amount?: string | null; customFields?: CustomFieldPatch }) => {
+      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; title?: string; customFields?: CustomFieldPatch }) => {
         const funnelId = cur().funnels[input.segment]?.id;
         if (!funnelId) return;
         try {
@@ -1920,7 +1920,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           const companyId = input.company.id;
           let primaryContactId = input.contact?.contactId;
           if (input.contact && !primaryContactId) primaryContactId = (await crmApi.createContact({ fullName: input.contact.name, companyId, buyerRole: 'Decision maker' })).id;
-          const deal = await crmApi.createDeal({ title: input.title || input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.amount ? { amount: input.amount } : {}), ...(input.customFields ? { customFields: input.customFields } : {}) });
+          const deal = await crmApi.createDeal({ title: input.title || input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.customFields ? { customFields: input.customFields } : {}) });
           await reload();
           if (cur().newLeadForMeeting) {
             set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newLeadForMeeting: false, newLeadMade: { companyId, dealId: deal.id }, segment: input.segment });

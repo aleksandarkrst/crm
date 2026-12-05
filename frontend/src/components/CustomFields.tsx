@@ -38,7 +38,7 @@ function CustomInput({ field: f, value, ghost, glass, onChange }: { field: Custo
   const text = value === undefined || value === null ? '' : String(value);
   const data = { 'data-custom-field': f.label };
   const cls = glass ? 'gs-input s' : 'form-input';
-  if (glass && f.type === 'checkbox') return <CheckButton on={value === true} label={value === true ? 'Yes' : 'No'} onChange={(on) => onChange(on)} />;
+  if (glass && f.type === 'checkbox') return <CheckButton on={value === true} label={value === true ? 'Yes' : 'No'} ariaLabel={f.label} onChange={(on) => onChange(on)} />;
   if (glass && f.type === 'select')
     return <Dropdown label={f.label} value={text} placeholder="-" options={[{ value: '', label: '-' }, ...f.options.map((o) => ({ value: o.id, label: o.label }))]} onChange={(v) => onChange(v || null)} width="100%" testId={'custom-' + f.id} />;
   if (glass && f.type === 'date')
