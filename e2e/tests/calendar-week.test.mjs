@@ -216,6 +216,14 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     assert.match(await page.$eval('[data-testid=meeting-people]', (el) => el.innerText), /Ana Alpha\s+Quick Alpha/);
     await click(page, '[data-testid=meeting-edit]');
     assert.equal(await page.$('[data-testid=meeting-details-form] input[type=time], [data-testid=meeting-details-form] input[type=date], [data-testid=meeting-details-form] select'), null, 'no native controls');
+    // A time can be typed (Aleksandar, 5 Dec): "14.30" and Enter is 14:30, the length kept.
+    await page.click('[data-testid=edit-start]', { clickCount: 3 });
+    await page.keyboard.type('14.30');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=edit-start]')?.dataset.value === '14:30');
+    assert.equal(await page.$eval('[data-testid=edit-end]', (el) => el.dataset.value), '17:30');
+    assert.equal(await page.$('[data-testid=edit-start-list]'), null, 'Enter closes the list');
+    // Or picked from the list.
     await click(page, '[data-testid=edit-start]');
     await click(page, '[data-testid=edit-start-list] [data-time="15:00"]');
     await page.waitForFunction(() => document.querySelector('[data-testid=edit-end]')?.dataset.value === '18:00');
@@ -224,6 +232,13 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     const first = await page.$eval('[data-testid=edit-end-list] [data-time]', (el) => el.innerText);
     assert.match(first, /^15:15\s*15 min/);
     await page.keyboard.press('Escape');
+    // Something that isn't a time goes back to the time before, and says how to type one.
+    await page.click('[data-testid=edit-end]', { clickCount: 3 });
+    await page.keyboard.type('25:00');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('[data-testid=edit-end-error]');
+    assert.equal(await page.$eval('[data-testid=edit-end-error]', (el) => el.textContent), 'Type a time like 09:30.');
+    assert.equal(await page.$eval('[data-testid=edit-end]', (el) => el.value), '18:00');
     await click(page, '[data-testid=meeting-edit-save]');
     const saved = await eventually(async () => {
       const m = await api(page, `/crm/meetings/${meetingId}`);

@@ -2,7 +2,7 @@
 // TypeScript run as is by Node 24's type stripping).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { defaultStart, endSlots, keepLength, lengthLabel, parseDate, parseTime, startInPeriod } from '../src/store/meetingTime.ts';
+import { defaultStart, endAt, endSlots, keepLength, lengthLabel, parseDate, parseTime, startInPeriod } from '../src/store/meetingTime.ts';
 import { zonedToInstant } from '../src/store/time.ts';
 
 const TZ = 'Europe/Belgrade';
@@ -87,6 +87,18 @@ describe('parseTime', () => {
   });
   it('refuses what is not a time', () => {
     for (const text of ['', '24:00', '9:75', 'noon', '13pm', '1:2']) assert.equal(parseTime(text), null, text);
+  });
+});
+
+describe('endAt (a typed end, CD-541)', () => {
+  const start = at('2026-12-08', '10:00');
+  it('is that time on the start day when it comes after the start, at any minute', () => {
+    assert.equal(endAt(start, '11:30', TZ), at('2026-12-08', '11:30'));
+    assert.equal(endAt(start, '10:07', TZ), at('2026-12-08', '10:07'));
+  });
+  it('is the next day when it is not after the start (as the list says "next day")', () => {
+    assert.equal(endAt(start, '09:00', TZ), at('2026-12-09', '09:00'));
+    assert.equal(endAt(start, '10:00', TZ), at('2026-12-09', '10:00'));
   });
 });
 

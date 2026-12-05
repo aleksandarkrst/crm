@@ -8,7 +8,7 @@ import { mapLink } from '../../lib/maps';
 import { paths } from '../../lib/paths';
 import { dmy, LANGUAGE_LABEL, typeText } from '../../store/meetingPage';
 import { MEETING_TYPES } from '../../store/meetings';
-import { DAY_SLOTS, endSlots, keepLength, lengthLabel, momentOf } from '../../store/meetingTime';
+import { DAY_SLOTS, endAt, endSlots, keepLength, lengthLabel, momentOf } from '../../store/meetingTime';
 import { companyLabels, companyRecords, EMPTY, memberLabels, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { instantToZoned } from '../../store/time';
@@ -199,13 +199,14 @@ function DetailsForm({ m, language, onDone }: { m: ApiMeeting; language: ApiCust
       <Row label="When">
         <span className="mp-when-edit">
           <DateRangePicker glass single label="Date" testId="edit-date" month={a.date.slice(0, 7)} value={{ from: a.date, to: a.date }} onChange={(r) => setStart(momentOf(r.from, a.time, tz))} />
-          <TimePick label="Start" testId="edit-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} onPick={(o) => setStart(o.at)} />
+          <TimePick label="Start" testId="edit-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} typed={(t) => ({ time: t, at: momentOf(a.date, t, tz) })} onPick={(o) => setStart(o.at)} />
           <TimePick
             label="End"
             testId="edit-end"
             value={b.time}
             invalid={d.end <= d.start}
             options={slots.map((x) => ({ time: x.time, at: x.at, hint: lengthLabel((x.at - d.start) / MINUTE) + (x.nextDay ? ', next day' : '') }))}
+            typed={(t) => ({ time: t, at: endAt(d.start, t, tz) })}
             onPick={(o) => patch({ end: o.at })}
           />
         </span>

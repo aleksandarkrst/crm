@@ -7,7 +7,7 @@ import { paths } from '../lib/paths';
 import { Confirm, Dropdown, Modal, Segmented } from '../screens/settings/parts';
 import { useCompanyContacts } from '../screens/meeting/Guests';
 import { hasEmail, MEETING_TYPES, type MeetingDialogSeed } from '../store/meetings';
-import { DAY_SLOTS, defaultStart, endSlots, keepLength, lengthLabel, momentOf } from '../store/meetingTime';
+import { DAY_SLOTS, defaultStart, endAt, endSlots, keepLength, lengthLabel, momentOf } from '../store/meetingTime';
 import { allPeople, companyIdOfPerson, companyLabels, companyRecords, memberLabels } from '../store/selectors';
 import { useStore } from '../store/store';
 import { instantToZoned, timeLabel, zonedToInstant } from '../store/time';
@@ -286,7 +286,7 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
         </Field>
         <div className="nm-times">
           <Field label="Start" div>
-            <TimePick label="Start" testId="meeting-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} onPick={(o) => setStart(o.at)} />
+            <TimePick label="Start" testId="meeting-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} typed={(t) => ({ time: t, at: momentOf(a.date, t, tz) })} onPick={(o) => setStart(o.at)} />
           </Field>
           <Field label="End" error={shown('time')} div>
             <TimePick
@@ -295,6 +295,7 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
               value={b.time}
               invalid={!!errors.time}
               options={slots.map((x) => ({ time: x.time, at: x.at, hint: lengthLabel((x.at - d.start) / MINUTE) + (x.nextDay ? ', next day' : '') }))}
+              typed={(t) => ({ time: t, at: endAt(d.start, t, tz) })}
               onPick={(o) => patch({ end: o.at })}
             />
           </Field>

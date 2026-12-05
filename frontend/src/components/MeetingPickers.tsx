@@ -3,12 +3,14 @@ import { Icon } from './icons';
 import { Popover } from './Popover';
 import { Chevron } from './ui';
 import { useEscape } from '../screens/settings/parts';
+import { isWholeTime, parseTime } from '../store/meetingTime';
 import { fold, foldIncludes } from '../store/search';
 import { initialsOf } from '../store/selectors';
 import { useStore } from '../store/store';
 
 // The glass pickers of a meeting (CD-540's New meeting dialog, reused by CD-541's meeting page):
-// the company searched by name or ID, a quarter-hour time list, and the people on it with Add people.
+// the company searched by name or ID, a time typed or picked from a quarter-hour list, and the people
+// on it with Add people.
 // Each open list is the top of the glass Escape stack, so Escape closes it and not the dialog.
 
 /** The company, searched by name or company ID (as New contact's). */
@@ -70,35 +72,113 @@ export interface TimeOpt {
   hint?: string;
 }
 
-/** A 24-hour time picked from quarter hours in a glass list that opens at the current time (End shows each length). */
-export function TimePick({ value, options, onPick, label, testId, invalid }: { value: string; options: TimeOpt[]; onPick: (o: TimeOpt) => void; label: string; testId: string; invalid?: boolean }) {
+/**
+ * A 24-hour time, typed or picked (CD-541, Aleksandar: typing is faster sometimes). The field takes
+ * "09:30", "9:30", "930", "9.30" or "9" and keeps it on Enter, Tab or a click elsewhere (a time
+ * typed out in full, as it is typed); something that isn't a time goes back to the time before,
+ * with a line saying how to type one. A click in the field, or ↓, opens the quarter-hour list at
+ * the current time (End shows each length); typing scrolls it to the time typed. `typed` turns a
+ * typed time into its moment (any minute, not only quarter hours); without it only the listed times
+ * are taken.
+ */
+export function TimePick({ value, options, onPick, label, testId, invalid, typed }: { value: string; options: TimeOpt[]; onPick: (o: TimeOpt) => void; label: string; testId: string; invalid?: boolean; typed?: (time: string) => TimeOpt | null }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLButtonElement>(null);
+  // What is being typed; null shows the time.
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEscape(open, () => {
     setOpen(false);
-    ref.current?.focus();
+    setText(null);
   });
-  const at = Math.max(0, options.findIndex((o) => o.time >= value));
+  const shown = text ?? value;
+  const near = (time: string) => Math.max(0, options.findIndex((o) => o.time >= time));
+  const scrollTo = (i: number) => {
+    const el = list.current?.children[i] as HTMLElement | undefined;
+    if (el && list.current) list.current.scrollTop = el.offsetTop - list.current.clientHeight / 2 + el.offsetHeight / 2;
+  };
   useEffect(() => {
     if (!open) return;
-    // Wait for the popover to be placed, then scroll the current time to the middle.
-    const t = requestAnimationFrame(() => {
-      const el = list.current?.children[at] as HTMLElement | undefined;
-      if (el && list.current) list.current.scrollTop = el.offsetTop - list.current.clientHeight / 2 + el.offsetHeight / 2;
-    });
+    // Wait for the popover to be placed, then scroll the time typed (opened by typing), else the current one, to the middle.
+    const t = requestAnimationFrame(() => scrollTo(near((text !== null && parseTime(text)) || value)));
     return () => cancelAnimationFrame(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
   }, [open]);
+  const toOpt = (time: string) => typed?.(time) ?? options.find((o) => o.time === time) ?? null;
+  /** Keeps what was typed when it is a time; otherwise back to the time before, and says how. */
+  const commit = (raw: string | null) => {
+    setText(null);
+    if (raw === null || raw.trim() === value) return;
+    const time = parseTime(raw);
+    const o = time ? toOpt(time) : null;
+    setBad(!o);
+    if (o && o.time !== value) onPick(o);
+  };
+  const pick = (o: TimeOpt) => {
+    setOpen(false);
+    setText(null);
+    setBad(false);
+    onPick(o);
+  };
   return (
-    <div className="gs-dd" style={{ width: '100%' }}>
-      <button ref={ref} type="button" className="gs-ddb" style={{ width: '100%' }} data-testid={testId} data-value={value} aria-haspopup="listbox" aria-expanded={open} aria-invalid={invalid} aria-label={`${label}: ${value}`} onClick={() => setOpen(!open)}>
-        <span className="v nm-time">{value}</span>
-        <Chevron />
-      </button>
+    <div className="gs-dd mp-timefield" style={{ width: '100%' }}>
+      <div ref={box} className={'mp-timebox' + (open ? ' open' : '')}>
+        <input
+          ref={input}
+          className="gs-input nm-time"
+          data-testid={testId}
+          data-value={value}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${testId}-list`}
+          aria-invalid={invalid || bad}
+          aria-label={label}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={8}
+          placeholder="HH:MM"
+          value={shown}
+          onClick={() => setOpen(true)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setText(raw);
+            setBad(false);
+            setOpen(true);
+            const time = parseTime(raw);
+            if (time) requestAnimationFrame(() => scrollTo(near(time)));
+            // "09:30" typed out in full counts at once.
+            if (isWholeTime(raw)) {
+              const o = toOpt(parseTime(raw)!);
+              if (o && o.time !== value) onPick(o);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commit(text);
+              setOpen(false);
+            } else if (e.key === 'ArrowDown' && !open) {
+              e.preventDefault();
+              setOpen(true);
+            } else if (e.key === 'Tab') setOpen(false);
+          }}
+          onBlur={() => commit(text)}
+        />
+        <button type="button" className="mp-timechev" tabIndex={-1} aria-label={`Pick the ${label.toLowerCase()} time`} data-testid={`${testId}-open`} onClick={() => (open ? setOpen(false) : (setOpen(true), input.current?.focus()))}>
+          <Chevron />
+        </button>
+      </div>
+      {bad && (
+        <span className="gs-error" role="alert" data-testid={`${testId}-error`}>
+          Type a time like 09:30.
+        </span>
+      )}
       {open && (
-        <Popover anchor={ref} onClose={() => setOpen(false)} className="gs-tokens nd-pop nm-time-pop" label={label} testId={`${testId}-list`}>
-          <div ref={list} className="nd-list" role="listbox" aria-label={label}>
+        <Popover anchor={box} onClose={() => setOpen(false)} className="gs-tokens nd-pop nm-time-pop" label={label} testId={`${testId}-list`}>
+          {/* A press on the list doesn't take the focus from the field (so its blur doesn't keep a half-typed time first). */}
+          <div ref={list} className="nd-list" role="listbox" aria-label={label} id={`${testId}-list`} onMouseDown={(e) => e.preventDefault()}>
             {options.map((o, i) => (
               <button
                 key={i}
@@ -107,10 +187,7 @@ export function TimePick({ value, options, onPick, label, testId, invalid }: { v
                 aria-selected={o.time === value}
                 className={'gs-opt' + (o.time === value ? ' on' : '')}
                 data-time={o.time}
-                onClick={() => {
-                  setOpen(false);
-                  onPick(o);
-                }}
+                onClick={() => pick(o)}
               >
                 <span>
                   {o.time}
