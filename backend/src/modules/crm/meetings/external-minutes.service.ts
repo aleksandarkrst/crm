@@ -10,6 +10,7 @@ import { DatabaseService, type Tx } from '../../../shared/database/database.serv
 import { mapDbError } from '../../../shared/database/errors';
 import {
   contacts,
+  CUSTOMER_EMAIL_LANGUAGES,
   type CustomerEmailLanguage,
   type ExternalPrefill,
   type MinutesDeliveryStatus,
@@ -47,6 +48,8 @@ export const SaveExternalMinutes = nonEmptyPatch(
   z.object({
     subject: z.string().max(EXTERNAL_SUBJECT_MAX).optional(),
     body: z.string().max(EXTERNAL_BODY_MAX).optional(),
+    /** This meeting's minutes language (CD-541): the email's fixed text and the PDF. A text nobody changed since the template follows it. */
+    language: z.enum(CUSTOMER_EMAIL_LANGUAGES).optional(),
   }),
 );
 export type SaveExternalMinutes = z.infer<typeof SaveExternalMinutes>;
@@ -91,6 +94,8 @@ export interface ApiMinutesSend {
   language: CustomerEmailLanguage;
   /** The PDF this send attached (CD-378), downloadable from the send log; null for sends before it. */
   pdfFileName: string | null;
+  /** Its size in bytes (CD-541); null for sends before it was kept. */
+  pdfBytes: number | null;
   /** failed when any recipient failed, queued while any is still queued, else sent. */
   status: MinutesDeliveryStatus;
   recipients: ApiMinutesRecipient[];
@@ -105,7 +110,7 @@ export interface ApiExternalMinutes {
   /** The version (If-Match) of the external text; null before it was written. */
   updatedAt: Date | null;
   updatedByName: string | null;
-  /** The language of the email's fixed text (the workspace's customer email language). */
+  /** The language of the email's fixed text and the PDF: the meeting's (CD-541), else the workspace's customer email language. */
   language: CustomerEmailLanguage;
   lastSend: ApiMinutesSend | null;
   /** The text differs from what was last sent. */
@@ -221,7 +226,23 @@ export class ExternalMinutesService {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
         await this.meetings.lockForChange(tx, ctx, meetingId, 'edit');
-        const row = await this.lockMinutes(tx, meetingId);
+        let row = await this.lockMinutes(tx, meetingId);
+        // Another language (CD-541): stored first, so the template below speaks it.
+        let refilled: { externalSubject?: string; externalBody?: string; externalPrefill?: ExternalPrefill } = {};
+        if (input.language !== undefined && input.language !== row?.language) {
+          if (row) await tx.update(meetingMinutes).set({ language: input.language }).where(eq(meetingMinutes.id, row.id));
+          else await tx.insert(meetingMinutes).values({ tenantId: ctx.tenantId, meetingId, language: input.language });
+          row = await this.lockMinutes(tx, meetingId);
+          // The parts nobody changed since the template filled them in follow the language.
+          if (row?.externalPrefill) {
+            const now = await this.template(tx, ctx, meetingId);
+            refilled = {
+              ...(input.subject === undefined && (row.externalSubject ?? '') === row.externalPrefill.subject ? { externalSubject: now.subject } : {}),
+              ...(input.body === undefined && (row.externalBody ?? '') === row.externalPrefill.body ? { externalBody: now.body } : {}),
+              externalPrefill: now,
+            };
+          }
+        }
         const fields = {
           ...(input.subject !== undefined ? { externalSubject: input.subject } : {}),
           ...(input.body !== undefined ? { externalBody: input.body } : {}),
@@ -231,7 +252,14 @@ export class ExternalMinutesService {
           if (changed.length) await this.conflict(tx, row, changed);
         }
         const now = new Date();
-        const set = { ...fields, externalUpdatedAt: now, externalUpdatedByUserId: ctx.userId };
+        // Only the language changed: the text, its version and its writer stay; a refill by the
+        // template moves the version (the editor reads it again) but isn't anyone's edit.
+        if (!Object.keys(fields).length) {
+          if (row && (refilled.externalSubject !== undefined || refilled.externalBody !== undefined || refilled.externalPrefill)) await tx.update(meetingMinutes).set({ ...refilled, externalUpdatedAt: now }).where(eq(meetingMinutes.id, row.id));
+          await this.audit.record(tx, ctx, { action: 'meeting.external_minutes_updated', entityType: 'meeting', entityId: meetingId, data: { fields: ['language'] } });
+          return this.present(tx, ctx, meetingId);
+        }
+        const set = { ...refilled, ...fields, externalUpdatedAt: now, externalUpdatedByUserId: ctx.userId };
         // Written before anyone opened it: the template no longer applies.
         if (row) await tx.update(meetingMinutes).set({ ...set, externalPrefilledAt: row.externalPrefilledAt ?? now }).where(eq(meetingMinutes.id, row.id));
         else await tx.insert(meetingMinutes).values({ ...set, tenantId: ctx.tenantId, meetingId, externalPrefilledAt: now });
@@ -305,6 +333,7 @@ export class ExternalMinutesService {
             language: p.language,
             pdfStorageKey: pdfKey,
             pdfFileName: pdf.name,
+            pdfBytes: pdf.content.length,
           });
         await tx.insert(meetingMinutesRecipients).values([
           ...p.to.map((r) => ({ tenantId: ctx.tenantId, sendId, meetingId, kind: 'to' as const, contactId: r.contactId, userId: null, name: r.name, email: r.email })),
@@ -425,8 +454,8 @@ export class ExternalMinutesService {
     if (!me || !usableEmail(me.email)) throw new BadRequestException('Your account has no email address for the customer to reply to');
     const sender = { name: me.name, email: me.email.trim() };
     // tenants is a platform table without RLS, so filter by the caller's tenant explicitly.
-    const [workspace] = await tx.select({ name: tenants.name, language: tenants.customerEmailLanguage }).from(tenants).where(eq(tenants.id, ctx.tenantId));
-    const language = workspace?.language ?? 'en';
+    const [workspace] = await tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.tenantId));
+    const language = await this.languageOf(tx, ctx, meetingId);
     const steps = await this.externalSteps(tx, ctx, meetingId);
     const body = withNextSteps(input.body, steps, language);
     // The send keeps the whole body, next steps included, within the same limit as the text (CD-374).
@@ -454,14 +483,15 @@ export class ExternalMinutesService {
     const meeting = await this.meetings.load(tx, ctx, meetingId);
     // tenants is a platform table without RLS, so filter by the caller's tenant explicitly.
     const [workspace] = await tx
-      .select({ name: tenants.name, language: tenants.customerEmailLanguage, timezone: tenants.timezone, logoKey: tenants.logoStorageKey })
+      .select({ name: tenants.name, timezone: tenants.timezone, logoKey: tenants.logoStorageKey })
       .from(tenants)
       .where(eq(tenants.id, ctx.tenantId));
     const timeZone = workspace?.timezone ?? 'UTC';
+    const language = await this.languageOf(tx, ctx, meetingId);
     // A logo file that went missing leaves the name alone in the header rather than failing the minutes.
     const logo = workspace?.logoKey ? await this.storage.getBuffer(ctx.tenantId, workspace.logoKey).catch(() => null) : null;
     const content = await renderMinutesPdf({
-      language: workspace?.language ?? 'en',
+      language,
       timeZone,
       workspaceName: workspace?.name ?? '',
       logo,
@@ -490,12 +520,12 @@ export class ExternalMinutesService {
   private async template(tx: Tx, ctx: TenantContext, meetingId: string): Promise<ExternalPrefill> {
     const meeting: ApiMeeting = await this.meetings.load(tx, ctx, meetingId);
     const [workspace] = await tx
-      .select({ name: tenants.name, language: tenants.customerEmailLanguage, timezone: tenants.timezone })
+      .select({ name: tenants.name, timezone: tenants.timezone })
       .from(tenants)
       .where(eq(tenants.id, ctx.tenantId));
     const [internal] = await tx.select({ agreements: meetingMinutes.agreements }).from(meetingMinutes).where(eq(meetingMinutes.meetingId, meetingId));
     const facts = {
-      language: workspace?.language ?? 'en',
+      language: await this.languageOf(tx, ctx, meetingId),
       timeZone: workspace?.timezone ?? 'UTC',
       workspaceName: workspace?.name ?? '',
       meeting,
@@ -530,7 +560,10 @@ export class ExternalMinutesService {
           .innerJoin(users, eq(users.id, memberships.userId))
           .where(and(eq(memberships.tenantId, ctx.tenantId), inArray(memberships.userId, ownerIds)))
       : [];
-    return externalNextSteps({ nextSteps: steps }, new Map(owners.flatMap((o) => (o.name ? [[o.id, o.name] as const] : []))));
+    // A client owner (CD-541) by the contact's name.
+    const contactIds = [...new Set(steps.flatMap((s) => (s.ownerContactId ? [s.ownerContactId] : [])))];
+    const clients = contactIds.length ? await tx.select({ id: contacts.id, name: contacts.fullName }).from(contacts).where(inArray(contacts.id, contactIds)) : [];
+    return externalNextSteps({ nextSteps: steps }, new Map([...owners, ...clients].flatMap((o) => (o.name ? [[o.id, o.name] as const] : []))));
   }
 
   /** A text nobody changed since the template filled it in follows the meeting when it moved (CD-222). */
@@ -582,12 +615,11 @@ export class ExternalMinutesService {
       })
       .from(meetingMinutes)
       .where(eq(meetingMinutes.meetingId, meetingId));
-    const [workspace] = await tx.select({ language: tenants.customerEmailLanguage }).from(tenants).where(eq(tenants.id, ctx.tenantId));
     const [lastSend] = await this.loadSends(tx, meetingId, undefined, 1);
     const subject = row?.subject ?? '';
     const body = row?.body ?? '';
     const nextSteps = await this.externalSteps(tx, ctx, meetingId);
-    const language = workspace?.language ?? 'en';
+    const language = await this.languageOf(tx, ctx, meetingId);
     let meetingChanged: ApiExternalMinutes['meetingChanged'] = null;
     if (row?.prefill) {
       const now = await this.template(tx, ctx, meetingId);
@@ -607,6 +639,15 @@ export class ExternalMinutesService {
       nextSteps,
       nextStepsText: nextStepsSection(nextSteps, language),
     };
+  }
+
+  /** The meeting's minutes language (CD-541), else the workspace's customer email language. */
+  private async languageOf(tx: Tx, ctx: TenantContext, meetingId: string): Promise<CustomerEmailLanguage> {
+    const [own] = await tx.select({ language: meetingMinutes.language }).from(meetingMinutes).where(eq(meetingMinutes.meetingId, meetingId));
+    if (own?.language) return own.language;
+    // tenants is a platform table without RLS, so filter by the caller's tenant explicitly.
+    const [workspace] = await tx.select({ language: tenants.customerEmailLanguage }).from(tenants).where(eq(tenants.id, ctx.tenantId));
+    return workspace?.language ?? 'en';
   }
 
   /** Sends of a meeting (or one of them), newest first, with their recipients: people first, then copies. */
@@ -639,6 +680,7 @@ export class ExternalMinutesService {
         body: s.body,
         language: s.language,
         pdfFileName: s.pdfStorageKey ? s.pdfFileName : null,
+        pdfBytes: s.pdfStorageKey ? s.pdfBytes : null,
         status: deliveryOf(mine.map((r) => r.status)),
         recipients: mine,
         createdAt: s.createdAt,

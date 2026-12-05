@@ -54,7 +54,8 @@ export function meetingChangeError(change: MeetingChange, meeting: { status: Mee
 export type NextStepInput = Omit<MeetingNextStep, 'taskId'>;
 
 /** A next step with its keys in one order, so two lists compare by value (JSON) whatever order jsonb stored them in. */
-export const canonicalStep = (s: MeetingNextStep): MeetingNextStep => ({ id: s.id, text: s.text, ownerUserId: s.ownerUserId ?? null, dueDate: s.dueDate ?? null, taskId: s.taskId ?? null });
+// A client owner (CD-541) is only written when there is one, so steps saved before it compare (and read in the history) as they were.
+export const canonicalStep = (s: MeetingNextStep): MeetingNextStep => ({ id: s.id, text: s.text, ownerUserId: s.ownerUserId ?? null, ...(s.ownerContactId ? { ownerContactId: s.ownerContactId } : {}), dueDate: s.dueDate ?? null, taskId: s.taskId ?? null });
 
 /**
  * The next steps after a save of the internal minutes (CD-132): the list sent replaces the list,
@@ -64,6 +65,12 @@ export const canonicalStep = (s: MeetingNextStep): MeetingNextStep => ({ id: s.i
 export function mergeNextSteps(sent: readonly NextStepInput[], existing: readonly MeetingNextStep[]): MeetingNextStep[] {
   const tasks = new Map(existing.map((s) => [s.id, s.taskId ?? null]));
   return sent.map((s) => canonicalStep({ ...s, taskId: tasks.get(s.id) ?? null }));
+}
+
+/** The client owners a save sets anew (CD-541): they must take part in the meeting. Unchanged ones may have been taken off since. */
+export function newStepContacts(next: readonly MeetingNextStep[], existing: readonly MeetingNextStep[]): string[] {
+  const before = new Map(existing.map((s) => [s.id, s.ownerContactId ?? null]));
+  return [...new Set(next.flatMap((s) => (s.ownerContactId && before.get(s.id) !== s.ownerContactId ? [s.ownerContactId] : [])))];
 }
 
 /** The owners a save sets anew (new steps, or another owner): they must be members. Unchanged ones may have left since. */

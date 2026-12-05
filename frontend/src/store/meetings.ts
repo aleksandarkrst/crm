@@ -21,6 +21,7 @@
  * meeting's `sendsUpdatedAt` (live hint `meeting`), the external text its `minutesUpdatedAt`.
  */
 import {
+  type ApiCustomerEmailLanguage,
   type ApiExternalMinutes,
   type ApiInternalMinutes,
   type ApiMeeting,
@@ -511,7 +512,7 @@ export function meetingActions(ctx: Ctx) {
    * Saves the subject and/or body based on `version`. `{ saved }`, `{ conflict }` (shown; the text
    * read again, null if that failed) or null for another failure (shown).
    */
-  const saveExternal = async (id: string, input: { subject?: string; body?: string }, version: string | null): Promise<{ saved: ApiExternalMinutes } | { conflict: ApiExternalMinutes | null } | null> => {
+  const saveExternal = async (id: string, input: { subject?: string; body?: string; language?: ApiCustomerEmailLanguage }, version: string | null): Promise<{ saved: ApiExternalMinutes } | { conflict: ApiExternalMinutes | null } | null> => {
     try {
       return { saved: await crmApi.meetings.saveExternal(id, input, version) };
     } catch (err) {

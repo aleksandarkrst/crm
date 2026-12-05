@@ -5,12 +5,12 @@ import { AuditService } from '../../../shared/audit/audit.service';
 import type { TenantContext } from '../../../shared/authorization';
 import { DatabaseService, type Tx } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
-import { deals, dealTasks, type MeetingNextStep, meetingMinutes, meetings, memberships } from '../../../shared/database/schema';
+import { deals, dealTasks, type MeetingNextStep, meetingMinutes, meetingParticipants, meetings, memberships } from '../../../shared/database/schema';
 import { nonEmptyPatch } from '../../../shared/validation/common';
 import { DealTasksService } from '../deals/deal-tasks.service';
 import { RecordHistoryService } from '../history/record-history.service';
 import { userNameOf } from '../owner';
-import { canonicalStep, mergeNextSteps, newStepOwners } from './meeting-rules';
+import { canonicalStep, mergeNextSteps, newStepContacts, newStepOwners } from './meeting-rules';
 import { MeetingsService } from './meetings.service';
 
 /** Limits of the internal minutes (spec 6.1). */
@@ -28,11 +28,13 @@ const NextStep = z.object({
   text: z.string().trim().max(NEXT_STEP_MAX),
   /** Must be a member of the workspace. */
   ownerUserId: z.uuid().nullish().transform((v) => v ?? null),
+  /** Or (CD-541) one of the meeting's client participants (an external participant); not both. */
+  ownerContactId: z.uuid().nullish().transform((v) => v ?? null),
   dueDate: z.iso
     .date()
     .nullish()
     .transform((v) => v ?? null),
-});
+}).refine((s) => !(s.ownerUserId && s.ownerContactId), { message: 'A next step has one owner: a member or a client participant' });
 
 /**
  * A save of the internal minutes: the fields sent replace the stored ones (the text is kept as
@@ -105,7 +107,10 @@ export class MeetingMinutesService {
         const current = await this.lockMinutes(tx, meetingId);
         const existing = current?.nextSteps ?? [];
         const nextSteps = input.nextSteps ? mergeNextSteps(input.nextSteps, existing) : undefined;
-        if (nextSteps) await this.assertMembers(tx, ctx, newStepOwners(nextSteps, existing));
+        if (nextSteps) {
+          await this.assertMembers(tx, ctx, newStepOwners(nextSteps, existing));
+          await this.assertClientOwners(tx, meetingId, newStepContacts(nextSteps, existing));
+        }
 
         const patch = { summary: blankToNull(input.summary), agreements: blankToNull(input.agreements), nextSteps };
         const fields = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
@@ -170,6 +175,16 @@ export class MeetingMinutesService {
   private async lockMinutes(tx: Tx, meetingId: string) {
     const [row] = await tx.select().from(meetingMinutes).where(eq(meetingMinutes.meetingId, meetingId)).for('update');
     return row;
+  }
+
+  /** A client owner set anew must be one of the meeting's external participants (CD-541). */
+  private async assertClientOwners(tx: Tx, meetingId: string, contactIds: string[]) {
+    if (!contactIds.length) return;
+    const rows = await tx
+      .select({ contactId: meetingParticipants.contactId })
+      .from(meetingParticipants)
+      .where(and(eq(meetingParticipants.meetingId, meetingId), eq(meetingParticipants.kind, 'external'), inArray(meetingParticipants.contactId, contactIds)));
+    if (rows.length !== contactIds.length) throw new BadRequestException("A next step's client owner must take part in the meeting");
   }
 
   private async assertMembers(tx: Tx, ctx: TenantContext, userIds: string[]) {

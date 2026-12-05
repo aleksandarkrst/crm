@@ -851,7 +851,9 @@ export const meetingReminders = pgTable(
 export interface MeetingNextStep {
   id: string;
   text: string;
+  /** A member owns it, or (CD-541) one of the meeting's client participants: at most one of the two. */
   ownerUserId: string | null;
+  ownerContactId?: string | null;
   /** yyyy-mm-dd */
   dueDate: string | null;
   taskId: string | null;
@@ -895,6 +897,9 @@ export const meetingMinutes = pgTable(
     // changed it: saving the customer text doesn't change who last wrote the internal minutes.
     externalUpdatedAt: timestamp('external_updated_at', { withTimezone: true }),
     externalUpdatedByUserId: uuid('external_updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    // The language of the external minutes' fixed text and PDF for this meeting (CD-541, English
+    // or Srpski on the External minutes tab); null: the workspace's customer email language.
+    language: text('language', { enum: CUSTOMER_EMAIL_LANGUAGES }),
     updatedByUserId: uuid('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -903,6 +908,7 @@ export const meetingMinutes = pgTable(
     unique('meeting_minutes_meeting_uq').on(t.tenantId, t.meetingId),
     foreignKey({ columns: [t.tenantId, t.meetingId], foreignColumns: [meetings.tenantId, meetings.id], name: 'meeting_minutes_meeting_fk' }).onDelete('cascade'),
     check('meeting_minutes_length_ck', sql`coalesce(char_length(${t.summary}), 0) <= 10000 and coalesce(char_length(${t.agreements}), 0) <= 5000 and coalesce(char_length(${t.externalBody}), 0) <= 10000`),
+    check('meeting_minutes_language_ck', sql`${t.language} is null or ${t.language} in ('en', 'sr')`),
   ],
 );
 
@@ -935,6 +941,8 @@ export const meetingMinutesSends = pgTable(
      */
     pdfStorageKey: text('pdf_storage_key'),
     pdfFileName: text('pdf_file_name'),
+    /** The PDF's size in bytes, shown in the send history (CD-541); null on sends before it. */
+    pdfBytes: integer('pdf_bytes'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

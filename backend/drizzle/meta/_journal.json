@@ -939,6 +939,13 @@
       "when": 1796435324705,
       "tag": "0133_internal_meetings",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796439400327,
+      "tag": "0134_minutes_language_pdf_size",
+      "breakpoints": true
     }
   ]
 }

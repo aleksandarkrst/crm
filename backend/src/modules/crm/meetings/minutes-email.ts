@@ -271,13 +271,13 @@ export interface ExternalNextStep {
 
 /**
  * The next steps of the internal minutes as the customer sees them (CD-374): those with text,
- * in their order. `ownerNames` maps a user id to the display name;
+ * in their order. `ownerNames` maps a user id (or, for a client owner, CD-541, a contact id) to the display name;
  * an owner without a usable one (missing, or an email address) is left out rather than shown by email.
  */
 export function externalNextSteps(minutes: { nextSteps: readonly MeetingNextStep[] }, ownerNames: ReadonlyMap<string, string>): ExternalNextStep[] {
   return minutes.nextSteps
     .filter((s) => s.text.trim())
-    .map((s) => ({ text: s.text.trim(), owner: ownerLabel(s.ownerUserId ? ownerNames.get(s.ownerUserId) : undefined), dueDate: s.dueDate ?? null }));
+    .map((s) => ({ text: s.text.trim(), owner: ownerLabel(s.ownerUserId ? ownerNames.get(s.ownerUserId) : s.ownerContactId ? ownerNames.get(s.ownerContactId) : undefined), dueDate: s.dueDate ?? null }));
 }
 
 /** A display name fit for the customer: none when it is blank or an email address (sign-ups get their email as their name until they set one). */
