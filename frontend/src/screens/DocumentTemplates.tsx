@@ -9,8 +9,8 @@ const TONE: Record<string, 'violet' | 'blue' | 'green' | undefined> = { Proposal
 
 /**
  * CRM → Document templates (CD-13; the design's table since CD-524): the uploaded .docx templates,
- * each with a ⋯ menu; then the merge fields, with the starter template to download and the full
- * list behind "Show merge fields". Owners and admins upload and delete; everyone can download.
+ * each with a ⋯ menu; then the merge fields, the full list behind "Show merge fields". The starter
+ * template downloads from the empty state only (Aleksandar's check, CD-558). Owners and admins upload and delete; everyone can download.
  * The design's "Used in" column isn't shown: the app doesn't track it. Only uploaded templates are
  * listed, the ones Generate offers: the built-in "Proposal v4" preview is gone (CD-558, Aleksandar's
  * check: it looked like a template Generate never offered). No templates yet: a short empty state.
@@ -58,7 +58,7 @@ export function TemplatesSection() {
               </span>
             }
             label="No document templates yet"
-            desc={canManage ? 'Upload the Word document you already use. The starter template shows the merge fields.' : 'An owner or admin uploads them. The starter template shows the merge fields.'}
+            desc={canManage ? 'A Word template with merge fields fills in from the opportunity.' : 'A Word template with merge fields fills in from the opportunity. Owners and admins add them.'}
           >
             <button type="button" className="gs-btn" onClick={() => void downloadStarter()}>
               Download starter template
@@ -118,12 +118,6 @@ export function TemplatesSection() {
             </>
           }
         >
-          {/* With no templates the empty state above offers it. */}
-          {s.templates?.length !== 0 && (
-            <button type="button" className="gs-btn" onClick={() => void downloadStarter()}>
-              Download starter template
-            </button>
-          )}
           <button type="button" className="gs-btn" aria-expanded={showFields} onClick={() => setShowFields(!showFields)}>
             {showFields ? 'Hide merge fields' : 'Show merge fields'}
           </button>

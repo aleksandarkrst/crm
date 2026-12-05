@@ -57,9 +57,11 @@ describe('document templates and generated documents', () => {
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, browserContextId: page.browserContext().id });
   });
 
-  step('downloads the starter template from the merge field reference', async () => {
+  step('downloads the starter template from the empty templates list', async () => {
     // Document templates are a section of Settings → CRM; the merge fields list opens on request (CD-524).
+    // With no templates yet the empty state offers the starter template (CD-558).
     await page.goto(BASE_URL + '/settings/crm', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=templates-empty]');
     await clickButton(page, 'Show merge fields');
     await page.waitForFunction(() => document.querySelector('[data-testid=merge-fields]')?.innerText.includes('{{opportunity.amount}}'));
     await clickButton(page, 'Download starter template');
@@ -82,6 +84,9 @@ describe('document templates and generated documents', () => {
     await click(page, '[data-testid=template-save]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=template-modal]'));
     await page.waitForSelector('[data-template="E2E proposal"]');
+    // With a template listed: no empty state, and the Merge fields card has no starter download (CD-558).
+    assert.equal(await page.$('[data-testid=templates-empty]'), null);
+    assert.equal(await page.$('[data-testid=templates] button::-p-text(Download starter template)'), null);
     const templates = await api(page, '/crm/document-templates');
     assert.deepEqual(templates.map((t) => t.name), ['E2E proposal']);
   });
