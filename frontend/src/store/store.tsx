@@ -916,8 +916,10 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
         st.writing--;
         inFlight.current--;
         notifyIfIdle();
+        // Read the timeline again whether or not the write went through: a read it dropped (even the
+        // first load) is replaced by this one (Bugbot on #263).
+        void refreshLog(leadId).catch(() => undefined);
       }
-      void refreshLog(leadId).catch(() => undefined);
       return true;
     };
     const addNote = async (leadId: string, text: string): Promise<boolean> => {
