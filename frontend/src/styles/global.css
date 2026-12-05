@@ -513,8 +513,9 @@ html.modal-open { overflow: hidden; }
 .cal-legend { display: inline-flex; align-items: center; gap: 14px; margin-left: 8px; font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
 .cal-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend i, .fr-dot.mk-client, .fr-dot.mk-internal { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.mk-client { background: var(--gs-green, var(--brand)); }
-.mk-internal { background: #9DBEF5; }
+/* The kinds as on the calendar (the filter popover carries the glass tokens too). */
+.mk-client { background: var(--gs-green); }
+.mk-internal { background: var(--gs-blue-bg); box-shadow: inset 0 0 0 1.5px var(--gs-blue); }
 .cal-new { margin-left: auto; height: 40px; padding: 0 18px; }
 .cal-meta { margin: -6px 0 0; font-size: 12.5px; color: var(--gs-text-2); }
 .gs-chip-filter { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 14px; border-radius: 999px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); font-size: 13px; color: var(--gs-ink); max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -526,7 +527,7 @@ html.modal-open { overflow: hidden; }
 
 /* The week: a glass card, a 56 px time column and a column per day, one faint line an hour (60 px). */
 .cal-grid { overflow: hidden; border-radius: 22px; }
-.cal-grid-head { display: grid; border-bottom: 1px solid rgba(60, 60, 67, 0.1); }
+.cal-grid-head { display: grid; border-bottom: 1px solid var(--gs-divider); }
 .cal-day-head { display: flex; align-items: baseline; gap: 6px; padding: 10px 12px; font-size: 13px; color: var(--gs-ink); white-space: nowrap; overflow: hidden; }
 .cal-day-head b { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .cal-day-head.today { color: var(--gs-danger); }
@@ -534,10 +535,10 @@ html.modal-open { overflow: hidden; }
 .cal-hours { position: relative; }
 .cal-hours span { position: absolute; right: 8px; padding-top: 4px; font-size: 11px; color: var(--gs-text-2); }
 .cal-col { position: relative; min-width: 0; border-left: 1px solid var(--gs-divider); cursor: copy; touch-action: none; background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--gs-divider-2) calc(100% - 1px)); }
-.cal-col.today { background-color: rgba(255, 255, 255, 0.35); }
+.cal-col.today { background-color: var(--gs-drop-faint); }
 .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--gs-danger); z-index: 3; pointer-events: none; }
 .cal-now span { position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 999px; background: var(--gs-danger); }
-.cal-block { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 10px; font-size: 12px; line-height: 15px; cursor: pointer; user-select: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); transition: filter 0.15s ease; }
+.cal-block { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 10px; font-size: 12px; line-height: 15px; cursor: pointer; user-select: none; box-shadow: var(--gs-tile-hover-shadow); transition: filter 0.15s ease; }
 .cal-block.is-client { background: var(--gs-green); color: var(--white); }
 .cal-block.is-internal { background: var(--gs-blue-bg); color: var(--gs-blue); }
 .cal-block:hover { filter: brightness(1.06); }
@@ -558,7 +559,7 @@ html.modal-open { overflow: hidden; }
 .cal-draft:active { cursor: grabbing; }
 .cal-draft .cal-resize { height: 10px; }
 .cal-draft .cal-resize::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: currentColor; opacity: 0.5; }
-.gs-sheet.cal-pop { position: fixed; z-index: 45; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: rgba(255, 255, 255, 0.94); box-shadow: var(--gs-pop-shadow); animation: gsFade 0.16s ease-out; }
+.gs-sheet.cal-pop { position: fixed; z-index: 45; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--gs-glass-strong); box-shadow: var(--gs-pop-shadow); animation: gsFade 0.16s ease-out; }
 .cal-ghost { z-index: 4; pointer-events: none; opacity: 0.92; box-shadow: var(--gs-pop-shadow); }
 .cal-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
 .cal-empty { position: absolute; inset: 0 0 0 56px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13.5px; color: var(--gs-text-2); pointer-events: none; }
@@ -578,7 +579,8 @@ html.modal-open { overflow: hidden; }
 .cal-list-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cal-list-empty { margin: 0; padding: 18px 0; text-align: center; font-size: 13.5px; color: var(--gs-text-2); }
 @media (max-width: 700px) {
-  .cal-bar .cal-nav { order: -2; margin-right: 0; }
+  .cal-bar .cal-nav { order: -2; margin-right: 0; flex-wrap: wrap; flex: 1 1 100%; }
+  .cal-nav .drp { min-width: 0; flex: 1 1 180px; }
   .cal-bar .cal-range { display: none; }
   .cal-new { order: -1; }
   .cal-bar .fr-row { flex-basis: 100% !important; }
@@ -1282,7 +1284,7 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
  * Workspace settings is its own area in the design's glass style (CD-524 spec, sections 3 and 4).
  * Everything is scoped under `.gs` with its own tokens, so the rest of the app keeps its look.
  */
-.gs, .gs-tokens, .toast-glass {
+.gs, .gs-tokens, .toast-glass, .fr-pop {
   --gs-check: #7FD8A8; --gs-toast-error: rgba(215, 0, 21, 0.92); --gs-toast-error-shadow: 0 10px 30px rgba(215, 0, 21, 0.28);
   --gs-danger-tint: rgba(215, 0, 21, 0.08); --gs-dash: rgba(0, 0, 0, 0.18); --gs-drop: rgba(255, 255, 255, 0.6); --gs-drop-hover: rgba(255, 255, 255, 0.9);
   --gs-mono: ui-monospace, 'SF Mono', Menlo, monospace;
@@ -2899,7 +2901,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-timefield .gs-error { font-size: 12px; }
 .nm-hint { margin-left: 8px; font-size: 12px; color: var(--gs-text-2); }
 .nm-people { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.nm-person { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 4px 4px 4px 4px; padding-right: 10px; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.nm-person { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 4px 10px 4px 4px; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); }
 .nm-person .gs-x { width: 22px; height: 22px; margin-right: -6px; }
 .nm-person .cl-text { line-height: 15px; }
 .nm-person .cl-text b { font-size: 13px; }

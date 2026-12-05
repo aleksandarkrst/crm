@@ -238,6 +238,20 @@ describe('internal meetings (CD-540)', () => {
     expect((await call('PATCH', `/crm/meetings/${m.id}`, { ...as(owner), body: { companyId: acme.id } })).status).toBe(400);
     expect(await ok('PATCH', `/crm/meetings/${m.id}`, { ...as(owner), body: { companyId: acme.id, dealId: acmeDeal.id } })).toMatchObject({ companyId: acme.id, companyName: 'Switch Co', dealId: acmeDeal.id });
   });
+
+  it('keeps an internal meeting to its workspace, and to the people who may change it', async () => {
+    // Without a company there is no companies join behind it: row-level security alone keeps it in.
+    const m = await ok('POST', '/crm/meetings', { ...as(owner), body: internal({ title: 'Team only', startsAt: '2036-12-02T09:00:00.000Z', endsAt: '2036-12-02T10:00:00.000Z' }) });
+    expect((await call('GET', `/crm/meetings/${m.id}`, { token: outsider.token, tenant: otherTenant })).status).toBe(404);
+    const theirs = await ok<{ meetings: Json[] }>('GET', `/crm/meetings?ids=${m.id}`, { token: outsider.token, tenant: otherTenant });
+    expect(theirs.meetings).toEqual([]);
+    const listed = await ok<{ meetings: Json[] }>('GET', '/crm/meetings?from=2036-12-02T00:00:00.000Z&to=2036-12-03T00:00:00.000Z', { token: outsider.token, tenant: otherTenant });
+    expect(listed.meetings.map((x) => x.id)).not.toContain(m.id);
+    expect((await call('PATCH', `/crm/meetings/${m.id}`, { token: outsider.token, tenant: otherTenant, body: { title: 'Mine now' } })).status).toBe(404);
+    // A member who isn't on it sees it but can't change it.
+    expect((await ok('GET', `/crm/meetings/${m.id}`, as(bo))).title).toBe('Team only');
+    expect((await call('PATCH', `/crm/meetings/${m.id}`, { ...as(bo), body: { title: 'Taken over' } })).status).toBe(403);
+  });
 });
 
 describe('listing and filters', () => {

@@ -218,7 +218,7 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
   else if (d.title.trim().length > 200) errors.title = 'The title can be at most 200 characters.';
   if (d.end <= d.start) errors.time = 'The end must be after the start.';
   if (client && !d.companyId) errors.company = 'Pick the client company.';
-  if (client && d.companyId && !d.dealId) errors.deal = deals.length ? 'Pick the opportunity this meeting is for.' : 'This company has no opportunities yet. Add one with New opportunity.';
+  if (client && d.companyId && !d.dealId) errors.deal = deals.length ? 'Pick the opportunity this meeting is for.' : 'Add an opportunity first.';
   if (d.location.length > 300) errors.location = 'The location can be at most 300 characters.';
   const shown = (k: keyof typeof errors) => (tried ? (errors[k] ?? null) : null);
   const invalid = Object.keys(errors).length > 0;
@@ -281,7 +281,6 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
       </Field>
       <div className="nm-kind">
         <Segmented label="With a client or internal" value={d.kind} options={KINDS} onChange={setKind} testId="new-meeting-kind" />
-        <span className="gs-sub">{client ? 'With people from a client company, for one of its opportunities.' : 'Your team only: no company, opportunity or contacts.'}</span>
       </div>
       {client && (
         <div className="td-dialog-row kn-row">
@@ -361,7 +360,7 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
       )}
       {warnNoClient && noClientOk && (
         <p className="gs-note nm-note nm-warn" data-testid="meeting-no-external">
-          A customer visit without anyone from {company?.name ?? 'the customer'}. Add someone from them, or save it like this.
+          Nobody from {company?.name ?? 'the customer'} is on this visit.
         </p>
       )}
       {failure && (
