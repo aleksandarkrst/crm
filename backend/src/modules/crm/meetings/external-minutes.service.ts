@@ -233,12 +233,19 @@ export class ExternalMinutesService {
           if (row) await tx.update(meetingMinutes).set({ language: input.language }).where(eq(meetingMinutes.id, row.id));
           else await tx.insert(meetingMinutes).values({ tenantId: ctx.tenantId, meetingId, language: input.language });
           row = await this.lockMinutes(tx, meetingId);
-          // The parts nobody changed since the template filled them in follow the language.
+          // The parts nobody changed since the template filled them in follow the language. A body
+          // written below the template's lines (date, place, people) keeps that text and gets those
+          // lines in the new language, as "Update from meeting" does, so the basis stays the text's
+          // (Bugbot on #267: else a later "Update from meeting" would replace the whole body).
           if (row?.externalPrefill) {
+            const basis = row.externalPrefill;
             const now = await this.template(tx, ctx, meetingId);
+            const subject = row.externalSubject ?? '';
+            const body = row.externalBody ?? '';
+            const keepsBody = input.body !== undefined;
             refilled = {
-              ...(input.subject === undefined && (row.externalSubject ?? '') === row.externalPrefill.subject ? { externalSubject: now.subject } : {}),
-              ...(input.body === undefined && (row.externalBody ?? '') === row.externalPrefill.body ? { externalBody: now.body } : {}),
+              ...(input.subject === undefined && subject === basis.subject ? { externalSubject: now.subject } : {}),
+              ...(keepsBody ? {} : body === basis.body ? { externalBody: now.body } : body.startsWith(basis.headBody) ? { externalBody: now.headBody + body.slice(basis.headBody.length) } : {}),
               externalPrefill: now,
             };
           }
@@ -252,10 +259,17 @@ export class ExternalMinutesService {
           if (changed.length) await this.conflict(tx, row, changed);
         }
         const now = new Date();
-        // Only the language changed: the text, its version and its writer stay; a refill by the
-        // template moves the version (the editor reads it again) but isn't anyone's edit.
+        // Only the language changed. When that changed the text, it is the switcher's edit: the version
+        // moves and they are its writer, so their own editor's next save (still on the version before)
+        // isn't taken for someone else's and its draft isn't thrown away (Bugbot on #267). Otherwise the
+        // text, its version and its writer stay; only the basis follows the language.
         if (!Object.keys(fields).length) {
-          if (row && (refilled.externalSubject !== undefined || refilled.externalBody !== undefined || refilled.externalPrefill)) await tx.update(meetingMinutes).set({ ...refilled, externalUpdatedAt: now }).where(eq(meetingMinutes.id, row.id));
+          const textChanged = refilled.externalSubject !== undefined || refilled.externalBody !== undefined;
+          if (row && (textChanged || refilled.externalPrefill))
+            await tx
+              .update(meetingMinutes)
+              .set({ ...refilled, ...(textChanged ? { externalUpdatedAt: now, externalUpdatedByUserId: ctx.userId } : {}) })
+              .where(eq(meetingMinutes.id, row.id));
           await this.audit.record(tx, ctx, { action: 'meeting.external_minutes_updated', entityType: 'meeting', entityId: meetingId, data: { fields: ['language'] } });
           return this.present(tx, ctx, meetingId);
         }

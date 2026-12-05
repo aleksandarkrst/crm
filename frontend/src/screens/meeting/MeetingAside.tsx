@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Participants } from '../../components/MeetingPickers';
 import type { ApiMeeting, ApiReminder } from '../../lib/api';
@@ -35,10 +35,25 @@ export function MeetingAside({ m, editable }: { m: ApiMeeting; editable: boolean
   const internal = m.participants.filter((p) => p.kind === 'internal' && p.userId && p.userId !== m.organizerUserId).map((p) => p.userId!);
   const external = m.participants.filter((p) => p.kind === 'external' && p.contactId).map((p) => p.contactId!);
   const [saving, setSaving] = useState(false);
-  const save = async (input: { internalUserIds?: string[]; externalContactIds?: string[] }) => {
+  // Changes go out one after another, each built on the list the ones before it asked for (Bugbot on
+  // #267): a second add while the first is saving, or a new contact finishing later, keeps the earlier person.
+  const inFlight = useRef(0);
+  const wanted = useRef({ internal, external });
+  const shown = useRef({ internal, external });
+  shown.current = { internal, external };
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const change = (kind: 'internal' | 'external', next: (ids: string[]) => string[]) => {
+    const base = inFlight.current ? wanted.current : shown.current;
+    const ids = next(base[kind]);
+    wanted.current = { ...base, [kind]: ids };
+    inFlight.current++;
     setSaving(true);
-    await meetings.saveField(m.id, input, 'the participants');
-    setSaving(false);
+    chain.current = chain.current
+      .then(() => meetings.saveField(m.id, kind === 'internal' ? { internalUserIds: ids } : { externalContactIds: ids }, 'the participants'))
+      .catch(() => undefined)
+      .finally(() => {
+        if (--inFlight.current === 0) setSaving(false);
+      });
   };
 
   const roleOf = (contactId: string | null) => {
@@ -56,20 +71,20 @@ export function MeetingAside({ m, editable }: { m: ApiMeeting; editable: boolean
       name,
       sub,
       onRemove: removable
-        ? () => void save(p.kind === 'internal' ? { internalUserIds: internal.filter((id) => id !== p.userId) } : { externalContactIds: external.filter((id) => id !== p.contactId) })
+        ? () => (p.kind === 'internal' ? change('internal', (ids) => ids.filter((id) => id !== p.userId)) : change('external', (ids) => ids.filter((id) => id !== p.contactId)))
         : undefined,
     };
   });
   const companyPeople = useCompanyContacts(m.companyId ?? '');
   const addable = editable
     ? [
-        ...members.filter((x) => x.id !== m.organizerUserId && !internal.includes(x.id)).map((x) => ({ key: 'u:' + x.id, name: x.name, sub: 'Your team', add: () => void save({ internalUserIds: [...internal, x.id] }) })),
+        ...members.filter((x) => x.id !== m.organizerUserId && !internal.includes(x.id)).map((x) => ({ key: 'u:' + x.id, name: x.name, sub: 'Your team', add: () => change('internal', (ids) => (ids.includes(x.id) ? ids : [...ids, x.id])) })),
         ...(m.companyId
           ? companyPeople.filter((c) => !external.includes(c.contactId!)).map((c) => ({
               key: 'c:' + c.contactId,
               name: c.name,
               sub: m.companyName ?? 'Contact',
-              add: () => void save({ externalContactIds: [...external, c.contactId!] }),
+              add: () => change('external', (ids) => (ids.includes(c.contactId!) ? ids : [...ids, c.contactId!])),
             }))
           : []),
       ]
@@ -112,7 +127,7 @@ export function MeetingAside({ m, editable }: { m: ApiMeeting; editable: boolean
                 m.companyId
                   ? (c) =>
                       createContact({ name: c.name, email: c.email, role: c.role, phone: '', linkedin: '', buyerRole: '', notes: '' }, undefined, undefined, m.companyId!).then((id) => {
-                        if (id) void save({ externalContactIds: [...external, id] });
+                        if (id) change('external', (ids) => (ids.includes(id) ? ids : [...ids, id]));
                       })
                   : null
               }
