@@ -18,6 +18,47 @@ describe('the opportunity summary and contacts', () => {
     await waitForToastToClear(page);
   });
 
+  step('from 1024 to 1400 px a To-do title has room and the tabs stay on one row (staging QA, 5 Dec)', async () => {
+    // The side column kept 340 px at 1024 px: a late task's title got 25 px, one syllable per line,
+    // and the seven tabs wrapped to three rows up to 1280 px.
+    const me = (await api(page, '/profile')).userId;
+    const { stageId } = await api(page, '/crm/deals/' + dealId);
+    const task = await api(page, `/crm/deals/${dealId}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify({ stageId, label: 'TEST-374 Step A: confirm the site visit', blocksAdvance: false, channel: 'MT', dueDate: '2026-01-05', assigneeUserId: me }),
+    });
+    await page.reload({ waitUntil: 'networkidle0' });
+    // 1180 is the widest one-column width, 1181 the narrowest with the side column.
+    for (const width of [1024, 1100, 1180, 1181, 1280, 1400]) {
+      await page.setViewport({ width, height: 900 });
+      const row = await page.waitForSelector(`[data-lead-task="${task.id}"][data-overdue]`);
+      const m = await row.evaluate((el) => {
+        const tabs = document.querySelector('[role=tablist][aria-label=Opportunity]');
+        const tab = tabs.querySelector('[role=tab]').getBoundingClientRect();
+        const box = tabs.getBoundingClientRect();
+        // The last tab can be scrolled into the bar, not cut off.
+        const last = tabs.querySelector('[role=tab]:last-child');
+        last.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const reach = last.getBoundingClientRect().right - tabs.getBoundingClientRect().right;
+        tabs.scrollLeft = 0;
+        return {
+          title: el.querySelector('.op-todo-text').getBoundingClientRect().width,
+          row: el.getBoundingClientRect().height,
+          tabRows: Math.round((box.height - 6) / tab.height),
+          reach,
+          sideways: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+        };
+      });
+      assert.ok(m.title >= 180, `${width}px: the title is ${Math.round(m.title)}px wide`);
+      // At most two lines of title over the meta line (the bug's row was 177 px tall).
+      assert.ok(m.row <= 90, `${width}px: the row is ${Math.round(m.row)}px tall`);
+      assert.equal(m.tabRows, 1, `${width}px: the tabs take ${m.tabRows} rows`);
+      assert.ok(m.reach <= 1, `${width}px: the last tab ends ${Math.round(m.reach)}px past the bar`);
+      assert.ok(m.sideways <= 0, `${width}px: the page scrolls sideways by ${m.sideways}px`);
+    }
+    await page.setViewport({ width: 1400, height: 1100 });
+  });
+
   step('Closing date is the glass calendar, reads dd.mm.yyyy, and Clear empties it', async () => {
     assert.equal(await page.$('input[type=date][aria-label="Closing date"]'), null, 'not the browser date field');
     assert.match(await page.$eval('[data-testid=deal-close-date-open]', (el) => el.textContent), /Pick a date/);

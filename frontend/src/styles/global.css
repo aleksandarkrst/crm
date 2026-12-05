@@ -2575,7 +2575,8 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-locked svg { flex: none; }
 .op-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 18px; align-items: start; }
 .op-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.op-main .cp-tabs { align-self: flex-start; }
+.op-main .cp-tabs { align-self: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.op-main .cp-tabs button { flex: none; }
 .op-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .op-todo { display: flex; flex-direction: column; gap: 14px; }
 .op-todo-head { align-items: flex-end; }
@@ -2584,6 +2585,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-todo-title h2 .gs-badge { vertical-align: 2px; margin-left: 4px; }
 .op-todo-text { font-size: 14.5px; color: var(--gs-ink); overflow-wrap: anywhere; }
 .op-todo-text.done { text-decoration: line-through; color: var(--gs-muted); }
+/* A narrow row puts its tag and buttons under the title, on the right, rather than squeeze the title (staging QA, 5 Dec). */
+.op-todo .cp-task { flex-wrap: wrap; }
+.op-todo .cp-task > .gs-badge { margin-left: auto; }
 .op-todo-name { width: 100%; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: var(--gs-ink); }
 .op-todo-name.done { text-decoration: line-through; color: var(--gs-muted); }
 .op-todo-name:focus { outline: 2px solid var(--gs-green); outline-offset: 2px; border-radius: 4px; }
@@ -2620,7 +2624,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-contact { flex-wrap: nowrap; gap: 10px; }
 .gs a.op-contact-link, .op-contact-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--gs-ink); }
 .op-contact-link b { font-size: 13.5px; }
-@media (max-width: 960px) {
+/* One column up to 1180 px (staging QA, 5 Dec): beside the 340 px side column the main column got 298 px at 1024 px and a
+   To-do title 33 px. A narrower side column squeezes the Summary card's fields, so the main column gets the width. */
+@media (max-width: 1180px) {
   .op-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
