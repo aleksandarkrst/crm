@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Popover } from './Popover';
-import { useEscape } from '../screens/settings/parts';
 import { addDays } from '../store/time';
 
 export interface DateRange {
@@ -60,8 +59,6 @@ export function DateRangePicker({ value, onChange, onClear, month, placeholder =
   const [shown, setShown] = useState(value?.from.slice(0, 7) ?? month);
   const [start, setStart] = useState<string | null>(null);
   const field = useRef<HTMLButtonElement>(null);
-  // In a glass dialog the open calendar is the top of the glass Escape stack: Escape closes it, not the dialog.
-  useEscape(open && !!glass, () => setOpen(false));
   const toggle = () => {
     if (!open) {
       setShown(value?.from.slice(0, 7) ?? month);
