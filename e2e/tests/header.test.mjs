@@ -198,11 +198,11 @@ describe('command palette, + menu and account menu', () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await click(page, '[data-testid=new-menu]');
     await click(page, '[data-testid=new-deal]');
-    await page.waitForSelector('::-p-text(Create & start funnel)');
+    await page.waitForSelector('::-p-text(Create opportunity)');
     assert.equal(new URL(page.url()).pathname, '/contacts', 'still on Contacts');
     await pickDealCompany(page, menuMadeId);
     await click(page, '[data-testid=new-deal-sale-capital]');
-    await clickButton(page, 'Create & start funnel');
+    await clickButton(page, 'Create opportunity');
     await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
     const dealId = page.url().split('/deals/')[1];
     assert.equal((await api(page, '/crm/deals/' + dealId)).title, 'Menu Made d.o.o.');

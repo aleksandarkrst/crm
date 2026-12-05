@@ -74,6 +74,8 @@ describe('qualification', () => {
   });
 
   step('the card is called Qualification; CHAMP and the fit score are gone', async () => {
+    // The Qualification tab of the opportunity (CD-536).
+    await click(page, '[data-testid=tab-qualification]');
     await page.waitForSelector('[data-testid=qualification]');
     const body = await text(page);
     assert.ok(!body.includes('Fit score\n'), 'no Fit score card');
@@ -110,6 +112,7 @@ describe('qualification', () => {
 
   step('everything is still there after a reload, and a step can be removed', async () => {
     await page.reload({ waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=tab-qualification]');
     await page.waitForSelector('[data-testid=qualified-by]');
     assert.equal(await valueOnCard(page, 'Sponsor', 'select'), contactId);
     assert.equal(await valueOnCard(page, 'Power sponsor', 'select'), contactId);

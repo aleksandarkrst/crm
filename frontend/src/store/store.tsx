@@ -10,6 +10,7 @@ import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
 import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
 import { movedText } from './pipeline';
+import { createdToast } from './newDeal';
 import {
   allPeople,
   COMPANY_STATUS_LABELS,
@@ -1019,16 +1020,29 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       flash('Marked done · added to the activity timeline');
     };
 
-    const addTodo = (leadId: string, stageId: string) => {
+    /**
+     * An off-playbook to-do on a stage: blank to be named in place, or with its name (the Opportunity
+     * page's add row, CD-536). Resolves whether it was saved; a refusal is already said by `save`.
+     */
+    const addTodo = async (leadId: string, stageId: string, label = ''): Promise<boolean> => {
       const key = leadId + '::' + stageId;
       const position = (cur().extraTodos[key] || []).length;
-      void save(async () => {
-        const row = await crmApi.createTask(leadId, { stageId, label: '', position });
-        set((x) => ({
-          extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), ''] },
-          extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
-        }));
-      });
+      const name = label.trim();
+      let saved = false;
+      await save(
+        async () => {
+          const row = await crmApi.createTask(leadId, { stageId, label: name, position });
+          saved = true;
+          set((x) => ({
+            extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), name] },
+            extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
+          }));
+        },
+        // A named one logged "To-do added" (CD-477).
+        name ? () => refreshLog(leadId) : undefined,
+        'the to-do',
+      );
+      return saved;
     };
     const renameExtra = (leadId: string, stageId: string, extraIdx: number, val: string) => {
       const key = leadId + '::' + stageId;
@@ -1865,23 +1879,33 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        */
       createCompany: async (
         input: CompanyInput & { name: string; pib: string },
-        contact?: { id: string } | { name: string; jobTitle: string; email: string; phone: string; buyerRole: string },
+        contact?: { id: string; buyerRole?: string } | { name: string; jobTitle: string; email: string; phone: string; buyerRole: string },
       ): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> => {
         try {
           const created = await crmApi.createCompany(input);
           let contactFailed = false;
           if (contact) {
             try {
-              if ('id' in contact) await moveContact(contact.id, created.id);
+              if ('id' in contact) {
+                await moveContact(contact.id, created.id);
+                // From New opportunity a moved contact without a role gets the one picked there (CD-556).
+                if (contact.buyerRole) await crmApi.updateContact(contact.id, { buyerRole: contact.buyerRole });
+              }
               else await crmApi.createContact({ fullName: contact.name, jobTitle: contact.jobTitle || null, email: contact.email || null, phone: contact.phone || null, buyerRole: contact.buyerRole || null, companyId: created.id, ownerUserId: session.userId });
             } catch {
               contactFailed = true;
             }
           }
           await reload();
-          set({ newCompanyOpen: false });
-          navigate(paths.company(created.id));
-          flash(input.name + ' created as a lead' + (contactFailed ? ', but the contact could not be added' : ''));
+          // Opened from New opportunity (CD-556), it goes back there with the new company selected.
+          if (cur().newLeadOpen) set({ newCompanyOpen: false, newLeadCompanyId: created.id, newLeadContactId: null });
+          else {
+            set({ newCompanyOpen: false });
+            navigate(paths.company(created.id));
+          }
+          // From New opportunity the dialog asks for all seven checks (CD-556), so with its contact added it is an opportunity.
+          const asOpportunity = cur().newLeadOpen && !!contact && !contactFailed;
+          flash(input.name + (asOpportunity ? ' created as an opportunity' : ' created as a lead') + (contactFailed ? ', but the contact could not be added' : ''));
           return { ok: true };
         } catch (err) {
           const existingId = err instanceof ApiError && err.status === 409 ? (err.body as { existingCompanyId?: string } | null)?.existingCompanyId : undefined;
@@ -1907,7 +1931,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        * New deal; creates the company and the primary contact first when they are new. Opened from
        * the meeting form (CD-213), it stays there and the form picks the new deal.
        */
-      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; customFields?: CustomFieldPatch }) => {
+      createDeal: async (input: { company: { id: string; name: string }; contact: { contactId?: string; name: string } | null; segment: SegKey; saleType: SaleType; title?: string; customFields?: CustomFieldPatch }) => {
         const funnelId = cur().funnels[input.segment]?.id;
         if (!funnelId) return;
         try {
@@ -1915,7 +1939,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           const companyId = input.company.id;
           let primaryContactId = input.contact?.contactId;
           if (input.contact && !primaryContactId) primaryContactId = (await crmApi.createContact({ fullName: input.contact.name, companyId, buyerRole: 'Decision maker' })).id;
-          const deal = await crmApi.createDeal({ title: input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.customFields ? { customFields: input.customFields } : {}) });
+          const deal = await crmApi.createDeal({ title: input.title || input.company.name, funnelId, companyId, saleType: input.saleType, primaryContactId: primaryContactId ?? null, ...(input.customFields ? { customFields: input.customFields } : {}) });
           await reload();
           if (cur().newLeadForMeeting) {
             set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, newLeadForMeeting: false, newLeadMade: { companyId, dealId: deal.id }, segment: input.segment });
@@ -1924,7 +1948,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           }
           set({ newLeadOpen: false, newLeadCompanyId: null, newLeadContactId: null, segment: input.segment });
           navigate(paths.lead(deal.id));
-          flash(input.company.name + ' added · funnel assigned · first task due today');
+          // The design's toast (CD-556): the funnel and the stage the opportunity starts in.
+          const funnel = cur().funnels[input.segment];
+          flash(createdToast(funnel?.label ?? 'the funnel', funnel?.stages[0]?.name));
         } catch (err) {
           flash('Not saved: ' + errText(err));
         }

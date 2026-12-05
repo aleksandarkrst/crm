@@ -2,7 +2,7 @@
 // installments) and the redesigned deal page (header with Won and Lost, stage bar, sections).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, confirmInApp, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, clickButton, confirmGlass, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 describe('products and the opportunity page', () => {
   const browser = useBrowser();
@@ -68,20 +68,26 @@ describe('products and the opportunity page', () => {
     await api(page, '/crm/products', { method: 'POST', body: JSON.stringify({ name: 'Setup', unitPrice: 1000, vatRate: 20 }) });
   });
 
-  step('the opportunity page: name in the header, not in the screen title; no Products tab', async () => {
+  step('the opportunity page: name in the header, not in the screen title; its seven tabs', async () => {
     await page.reload({ waitUntil: 'networkidle0' });
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     dealId = await createDealInUi(page, { company: 'Globex', contact: 'Hank Scorpio' });
     await waitForToastToClear(page);
     assert.equal(await page.$eval('[data-testid=deal-title]', (el) => el.value), 'Globex');
     assert.equal(await page.$eval('header.crm-topbar h1', (el) => el.textContent), 'Pipeline');
-    assert.ok(await page.$('[data-testid=stage-bar] .stage-chev.current'), 'the stage bar marks the current stage');
-    const tabs = await page.$$eval('.composer-tab', (els) => els.map((el) => el.textContent.trim()));
-    assert.ok(!tabs.some((t) => t.startsWith('Products')), JSON.stringify(tabs));
-    // No WhatsApp or LinkedIn tabs until those integrations exist (CD-224).
-    assert.ok(!tabs.some((t) => t.startsWith('WhatsApp') || t.startsWith('LinkedIn')), JSON.stringify(tabs));
+    assert.ok(await page.$('[data-testid=stage-bar] .op-stg.current[aria-current=step]'), 'the stage bar marks the current stage');
+    // The board's tabs (CD-536), with Summary and Contacts beside them.
+    const tabs = await page.$$eval('.cp-tabs [role=tab]', (els) => els.map((el) => el.textContent.replace(/\d+\+?$/, '').trim()));
+    assert.deepEqual(tabs, ['To-do', 'Qualification', 'Products', 'Documents', 'Meetings', 'Notes', 'Activity']);
+    assert.ok(await page.$('[data-testid=opportunity-summary]'));
+    assert.ok(await page.$('[data-testid=opportunity-contacts]'));
+    assert.match(await page.$eval('[data-testid=deal-meta]', (el) => el.innerText), /Globex/);
+    // No WhatsApp or LinkedIn in the composer until those integrations exist (CD-224).
+    await click(page, '[data-testid=tab-notes]');
+    const composer = await page.$$eval('.composer-tab', (els) => els.map((el) => el.textContent.trim()));
+    assert.ok(!composer.some((t) => t.startsWith('WhatsApp') || t.startsWith('LinkedIn')), JSON.stringify(composer));
+    await click(page, '[data-testid=tab-todo]');
     assert.ok(!(await text(page)).includes('Delete opportunity'), 'Delete opportunity is in the menu, not on the page');
-    assert.ok(await page.$('[data-testid=company-section]'));
   });
 
   step('one-time products with tax included and an opportunity discount', async () => {
@@ -142,6 +148,8 @@ describe('products and the opportunity page', () => {
         ['2027-02-15', 500],
       ],
     );
+    // The Products tab shows them (CD-536).
+    await click(page, '[data-testid=tab-products]');
     await page.waitForSelector('[data-testid=deal-installments]');
     assert.match(await page.$eval('[data-testid=deal-installments]', (el) => el.innerText), /2[\s\S]*900\.00/);
   });
@@ -172,8 +180,8 @@ describe('products and the opportunity page', () => {
   step('the owner deletes the opportunity from the header menu', async () => {
     await click(page, 'button[aria-label="More actions"]');
     await clickButton(page, 'Delete opportunity');
-    // The app's own confirm (CD-278), not the browser's.
-    assert.match(await confirmInApp(page), /^Delete the opportunity ".*"\?$/);
+    // The app's own glass confirm (CD-278, CD-536), not the browser's.
+    assert.match(await confirmGlass(page), /^Delete .*\?$/);
     await page.waitForFunction(() => location.pathname.startsWith('/pipeline'));
     const gone = await eventually(async () => !(await api(page, '/crm/deals')).some((d) => d.deal.id === dealId));
     assert.ok(gone, 'opportunity deleted');

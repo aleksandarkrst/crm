@@ -23,14 +23,16 @@ const DEFAULT_TAB: Record<string, TabKey> = { EM: 'email', /* WA: 'whatsapp', LI
 const SEND_LABEL: Partial<Record<TabKey, string>> = { email: 'Send & log', whatsapp: 'Send on WhatsApp', linkedin: 'Send on LinkedIn', note: 'Save note' };
 
 /** "Next best action" (switched off, NEXT_BEST_ACTION_ENABLED): the stage's playbook step, with a composer per channel. */
-export function Composer({ lead }: { lead: Lead }) {
+export function Composer({ lead, only }: { lead: Lead; only?: readonly TabKey[] }) {
   const store = useStore();
   const { s } = store;
   const stage = stageOf(s, lead);
-  const def = DEFAULT_TAB[stage.channel] || 'note';
+  // The Opportunity page's Notes tab (CD-536) shows some of its tabs, in that order, and opens on the first.
+  const tabs = only ? TABS.filter((t) => only.includes(t.k)).sort((a, b) => only.indexOf(a.k) - only.indexOf(b.k)) : TABS;
+  const def = only ? (tabs[0]?.k ?? 'note') : DEFAULT_TAB[stage.channel] || 'note';
   // Today's Review button (CD-532) opens the opportunity on the Documents tab with ?tab=docs.
   const [params] = useSearchParams();
-  const fromLink = params.get('tab') === 'docs';
+  const fromLink = params.get('tab') === 'docs' && tabs.some((t) => t.k === 'docs');
   const [picked, setTab] = useState<TabKey | null>(fromLink ? 'docs' : null);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -106,8 +108,9 @@ export function Composer({ lead }: { lead: Lead }) {
         </div>
       )}
 
+      {tabs.length > 1 && (
       <div style={{ display: 'flex', gap: 2, overflowX: 'auto', borderBottom: '1px solid var(--divider)', padding: '0 8px' }}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.k}
             type="button"
@@ -120,6 +123,7 @@ export function Composer({ lead }: { lead: Lead }) {
           </button>
         ))}
       </div>
+      )}
 
       <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {isMessage && (
