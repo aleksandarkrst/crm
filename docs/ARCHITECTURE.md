@@ -1123,7 +1123,8 @@ increasing per row, and the same moment as the history rows of that change.
   (`store/lastLoad.ts`: `remember` for a whole list, the workspace and the profile, CD-519;
   `update` for rows, the companies whose row a save or a status read came back with, CD-534, and
   the opportunities whose field save, stage move, Won, Lost or Reopen came back with their deal,
-  `rememberDealRows` / `store/dealRows.ts`; an answer older than the row kept is skipped), so a
+  `rememberDealRows` / `store/dealRows.ts`; an answer older than the row kept is skipped, and the
+  late days the answer lacks are counted from the stage's target as the API counts them), so a
   refresh of other lists does not put back what was there at the last load (before the opportunities
   were kept, a colleague's company edit right after Reopen put the page back on Won). Like the reload after a failed save, it waits until this tab's own edits are saved
   (debounced typing is not sent early) and discards its result if an edit started while it loaded,
