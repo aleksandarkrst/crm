@@ -646,12 +646,21 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     };
 
     // ------------------------------------------------------------ documents (CD-13)
-    /** Loads the workspace's document templates (Settings, the deal's Documents tab, generation). */
-    const loadTemplates = async () => {
+    /**
+     * Loads the workspace's document templates (Settings, the deal's Documents tab, generation).
+     * `afterUndo`: an Undo toast is up (a move that opened generation, CD-535), so a failure is not a
+     * toast (it would replace that one) but `templatesError`, which the generation dialog shows with
+     * Try again (a retry that never toasts either).
+     */
+    const loadTemplates = async (afterUndo = false) => {
+      // A retry from the dialog shows "Loading templates…" again while it runs.
+      if (afterUndo) set({ templatesError: null });
       try {
-        set({ templates: await docsApi.templates() });
+        set({ templates: await docsApi.templates(), templatesError: null });
       } catch (err) {
-        flash('Could not load the document templates: ' + errText(err));
+        const text = 'Could not load the document templates: ' + errText(err);
+        if (afterUndo) set({ templatesError: text });
+        else flash(text);
       }
     };
     const putDoc = (doc: DealDoc) =>
@@ -718,9 +727,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       }
     };
     /** Opens the generation dialog for a deal (on entering a Proposal stage, or from its Documents tab). */
-    const startGeneration = (leadId: string) => {
+    const startGeneration = (leadId: string, afterUndo = false) => {
       set({ genOpen: true, genLead: leadId, genDocId: null });
-      void loadTemplates();
+      void loadTemplates(afterUndo);
     };
 
     /**
@@ -767,7 +776,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       // Entering a Proposal stage opens the generation dialog, not when it has its proposal already
       // (one per opportunity, CD-120). The Undo toast shows as well, so that move can be undone too.
       const generate = stage.doc === 'Proposal' && AUTO_GENERATE_DOCS && !hasLiveProposal(cur().dealDocs[leadId]);
-      if (generate) startGeneration(leadId);
+      if (generate) startGeneration(leadId, !!opts.undo);
       if (opts.undo) {
         // Undo after Won moves it back; the project the win created stays (Aleksandar, 29 Nov).
         // After the move is saved, so the API sees the two in order.
