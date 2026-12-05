@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Popover } from './Popover';
+import { useEscape } from '../screens/settings/parts';
 import { addDays } from '../store/time';
 
 export interface DateRange {
@@ -53,6 +54,8 @@ const shiftMonth = (month: string, by: number) => {
  */
 export function DateRangePicker({ value, onChange, onClear, month, placeholder = 'Pick dates', testId, label, single, glass }: { value: DateRange | null; onChange: (r: DateRange) => void; onClear?: () => void; month: string; placeholder?: string; testId?: string; label: string; single?: boolean; glass?: boolean }) {
   const [open, setOpen] = useState(false);
+  // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
+  useEscape(open, () => setOpen(false));
   const [shown, setShown] = useState(value?.from.slice(0, 7) ?? month);
   const [start, setStart] = useState<string | null>(null);
   const field = useRef<HTMLButtonElement>(null);
