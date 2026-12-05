@@ -77,6 +77,9 @@ describe('projects design v2', () => {
     await page.goto(BASE_URL + '/deals/' + dealId, { waitUntil: 'networkidle0' });
     await click(page, '[data-testid=create-project]');
     await click(page, '[data-testid=starter-tasks] [role=switch]');
+    // Create is off until the project types have loaded: a click before then does nothing (local
+    // full suite, 5 Dec), so wait for it to be on, as won-deal-project waits for the type.
+    await page.waitForSelector('[data-testid=create-project-submit]:not([disabled])');
     await click(page, '[data-testid=create-project-submit]');
     await page.waitForFunction(() => /^\/projects\/[0-9a-f-]+$/.test(location.pathname));
     const projectId = page.url().split('/projects/')[1];
