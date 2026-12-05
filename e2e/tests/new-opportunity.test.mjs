@@ -3,8 +3,9 @@
 // lead (from its contact's page) the dialog says why and can't be submitted. Once the company is complete
 // it can, with the sale type (no default) and a name; there is no value (it comes from the products).
 // The primary contact is picked from the company's contacts (no free text), and New contact there comes
-// back selected; the selected company shows no status tag. New company comes back selected, and only
-// from the meeting form is a lead completed right in the dialog (its selects are glass dropdowns).
+// back selected; the selected company shows no status tag. New company over the dialog asks for all seven
+// checks, so it comes back selected as an opportunity and Create works; only from the meeting form is a
+// lead completed right in the dialog (its selects are glass dropdowns).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { api, BASE_URL, chooseOption, click, clickButton, createNew, eventually, newUserWithWorkspace, pickDealCompany, READY_IDENTITY, RUN, setValue, steps, testPib, useBrowser } from '../lib/harness.mjs';
@@ -133,27 +134,60 @@ describe('new opportunity', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-deal-dialog]'));
   });
 
-  step('New company opens over the dialog and comes back with the new company selected', async () => {
+  step('New company over the dialog asks for all seven checks; created, it comes back selected as an opportunity and Create opens it', async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
     await createNew(page, 'deal');
     await click(page, '[data-testid=new-deal-company]');
     await click(page, '[data-testid=new-deal-add-company]');
     await page.waitForSelector('[data-testid=new-company-dialog]');
     assert.ok(await page.$('[data-testid=new-deal-dialog]'), 'New opportunity stays open under it');
+    // From New opportunity it asks for everything an opportunity needs (Aleksandar, 5 Dec): the address,
+    // the owner (you to begin with) and a contact with a role in the decision, besides the IDs.
     const name = `Nova Firma ${RUN}`;
     await setValue(page, '[data-testid=new-company-name]', name);
     await setValue(page, '[data-testid=new-company-pib]', testPib());
     await setValue(page, '[data-testid=new-company-mb]', READY_IDENTITY.mb);
     await setValue(page, '[data-testid=new-company-activity-code]', READY_IDENTITY.activityCode);
+    assert.match(await page.$eval('[data-testid=new-company-owner]', (el) => el.textContent), /(me)/);
+    await click(page, '[data-testid=new-company-create]');
+    await page.waitForFunction(() => ['The street is required.', 'The city is required.', 'The postal code is required.', 'Add a contact with a role in the decision.'].every((t) => document.querySelector('[data-testid=new-company-dialog]')?.innerText.includes(t)));
+    assert.ok(await page.$('[data-testid=new-company-dialog]'), 'not created while something is missing');
+    await setValue(page, '[data-testid=new-company-street]', READY_IDENTITY.address);
+    await setValue(page, '[data-testid=new-company-city]', READY_IDENTITY.city);
+    await setValue(page, '[data-testid=new-company-postal-code]', READY_IDENTITY.postalCode);
+    // The new contact needs a role in the decision here, and Not involved isn't offered.
+    await chooseOption(page, '[data-testid=new-company-contact]', '+ New contact');
+    await page.waitForSelector('[data-testid=new-company-contact-sheet]');
+    await setValue(page, '[data-testid=new-contact-name]', 'Petar Ilić');
+    await click(page, '[data-testid=new-contact-add]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-company-contact-sheet]')?.innerText.includes('Pick their role in the decision.'));
+    await click(page, '[data-testid=new-contact-buyer-role]');
+    await page.waitForSelector('.gs-menu [role=option]');
+    assert.ok(!(await page.$$eval('.gs-menu [role=option]', (els) => els.map((o) => o.textContent.trim()))).includes('Not involved'));
+    await click(page, '[data-testid=new-contact-buyer-role]');
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
+    await chooseOption(page, '[data-testid=new-contact-buyer-role]', 'Decision maker');
+    await click(page, '[data-testid=new-contact-add]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-company-contact-sheet]'));
     await click(page, '[data-testid=new-company-create]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-company-dialog]'));
     const made = await eventually(async () => (await api(page, '/crm/companies')).find((c) => c.name === name));
-    assert.ok(made, 'the company was created');
+    assert.equal(made.status, 'opportunity', 'an opportunity as soon as it is created');
+    await page.waitForFunction(() => /created as an opportunity/.test(document.querySelector('.toast')?.textContent ?? ''));
+    // Back in New opportunity: selected, no lead warning, its new contact picked, and Create works.
     await page.waitForFunction((id) => document.querySelector('[data-testid=new-deal-company]')?.value === id, {}, made.id);
     assert.equal(new URL(page.url()).pathname, '/pipeline', 'still on the Pipeline');
-    // A new company is a lead: selected, it says what it misses.
-    assert.match(await page.$eval('[data-testid=new-deal-lead]', (el) => el.innerText), new RegExp(`${name} is still a lead`));
-    await click(page, 'button::-p-text(Cancel)');
+    assert.equal(await page.$('[data-testid=new-deal-lead]'), null, 'not a lead');
+    const contact = (await api(page, '/crm/contacts')).find((c) => c.companyId === made.id);
+    assert.equal(contact.buyerRole, 'Decision maker');
+    await page.waitForFunction((id) => document.querySelector('[data-testid=new-deal-contact]')?.value === id, {}, contact.id);
+    await click(page, '[data-testid=new-deal-sale-capital]');
+    await click(page, '[data-testid=new-deal-create]');
+    await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
+    const deal = await api(page, `/crm/deals/${page.url().split('/deals/')[1]}`);
+    assert.equal(deal.companyId, made.id);
+    assert.equal(deal.primaryContactId, contact.id);
+    assert.equal(deal.title, name, 'named after the company');
   });
 
   step("from the meeting form a lead's missing MB and the contact's role are filled in right in the dialog", async () => {

@@ -4,8 +4,9 @@ import { paths } from '../lib/paths';
 import { checkActivityCode, mbProblem, pibProblem } from '../lib/serbianIds';
 import { checkEmail, checkPhone } from '../lib/validate';
 import { Confirm, Dropdown, Modal } from '../screens/settings/parts';
+import { countsInDecision, NOT_INVOLVED } from '../store/companyBoard';
 import { BUYER_ROLES, INDUSTRIES } from '../store/seed';
-import { allPeople } from '../store/selectors';
+import { allPeople, memberLabels } from '../store/selectors';
 import { useStore } from '../store/store';
 
 /** Contact dropdown values: "+ New contact" opens the sheet; the contact added there is picked as NEW_CONTACT. */
@@ -19,6 +20,11 @@ const NEW_CONTACT = '__new';
  * you as its owner, and its page opens (from New opportunity it goes back there, selected, CD-556). The IDs are checked as they are typed; a PIB the workspace
  * already has names that company, with a link to it, here and again from the API (a 409) if
  * someone added it meanwhile.
+ *
+ * From New opportunity (Aleksandar, 5 Dec) it asks for all seven checks of the lead → opportunity
+ * rule (backend company-status.ts): also the address (street, city, postal code), the company owner
+ * and a contact with a role in the decision. So it is an opportunity once created and goes back to
+ * New opportunity selected and ready, and Create works there without leaving.
  */
 export function NewCompanyDialog() {
   const { s, set, session, navigate, createCompany } = useStore();
@@ -29,6 +35,13 @@ export function NewCompanyDialog() {
   const [industry, setIndustry] = useState('');
   const [ownership, setOwnership] = useState<ApiOwnership | ''>('');
   const [contact, setContact] = useState('');
+  // Only from New opportunity: the rest of the seven checks.
+  const forOpportunity = s.newLeadOpen;
+  const [street, setStreet] = useState('');
+  const [city, setCity] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [ownerId, setOwnerId] = useState(session.userId);
+  const [role, setRole] = useState('');
   const [draft, setDraft] = useState<NewContactDraft | null>(null);
   const [addingContact, setAddingContact] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -49,7 +62,18 @@ export function NewCompanyDialog() {
   const existing = taken ? { id: taken.id!, name: taken.name } : failed?.existingId ? { id: failed.existingId, name: s.extraCompanies.find((c) => c.id === failed.existingId)?.name ?? 'another company' } : null;
 
   const people = allPeople(s).filter((p) => p.contactId);
-  const movesFrom = contact && contact !== NEW_CONTACT ? people.find((p) => p.contactId === contact)?.company : undefined;
+  const pickedPerson = contact && contact !== NEW_CONTACT ? people.find((p) => p.contactId === contact) : undefined;
+  const movesFrom = pickedPerson?.company;
+  const streetError = forOpportunity ? required(street.trim(), 'The street') : null;
+  const cityError = forOpportunity ? required(city.trim(), 'The city') : null;
+  const postalError = forOpportunity ? required(postalCode.trim(), 'The postal code') : null;
+  const ownerError = forOpportunity && touched && !ownerId ? 'Pick the company owner.' : null;
+  // A contact already in the workspace without a role in the decision gets one here.
+  const needsRole = forOpportunity && !!pickedPerson && !countsInDecision(pickedPerson.buyerRole);
+  const contactError = forOpportunity && touched && !contact ? 'Add a contact with a role in the decision.' : null;
+  const roleError = needsRole && touched && !role ? 'Pick their role in the decision.' : null;
+  const members = [...memberLabels(s)].map(([value, label]) => ({ value, label: value === session.userId ? `${label} (me)` : label }));
+  const roles = BUYER_ROLES.filter((r) => r !== NOT_INVOLVED).map((r) => ({ value: r, label: r }));
   const contacts = [...people]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((p) => ({ value: p.contactId!, label: p.company ? `${p.name}, ${p.company}` : p.name }));
@@ -59,7 +83,7 @@ export function NewCompanyDialog() {
   // over the dialog; Cancel doesn't ask. Escape on the confirm closes only the confirm.
   const [discarding, setDiscarding] = useState(false);
   const dismiss = () => {
-    if (![name, pib, mb, activityCode, industry, ownership, contact].some(Boolean) && !draft) close();
+    if (![name, pib, mb, activityCode, industry, ownership, contact, street, city, postalCode, role].some(Boolean) && !draft) close();
     else setDiscarding(true);
   };
   // From New opportunity (CD-556) the company with this PIB goes back there, selected, like a new one.
@@ -73,11 +97,13 @@ export function NewCompanyDialog() {
     setTouched(true);
     setFailed(null);
     const invalid = !name.trim() || !cleanPib || pibProblem(cleanPib) || !cleanMb || mbProblem(cleanMb) || !code || !codeCheck.ok;
-    if (busy || invalid || taken) return;
+    const incomplete = forOpportunity && (!street.trim() || !city.trim() || !postalCode.trim() || !ownerId || !contact || (needsRole && !role));
+    if (busy || invalid || incomplete || taken) return;
     setBusy(true);
-    const picked = contact === NEW_CONTACT ? (draft ?? undefined) : contact ? { id: contact } : undefined;
+    const picked = contact === NEW_CONTACT ? (draft ?? undefined) : contact ? { id: contact, ...(needsRole ? { buyerRole: role } : {}) } : undefined;
+    const address = forOpportunity ? { address: street.trim(), city: city.trim(), postalCode: postalCode.trim() } : {};
     const result = await createCompany(
-      { name: name.trim(), pib: cleanPib, mb: cleanMb, activityCode: code, industry: industry || null, ownershipType: ownership || null, ownerUserId: session.userId },
+      { name: name.trim(), pib: cleanPib, mb: cleanMb, activityCode: code, industry: industry || null, ownershipType: ownership || null, ownerUserId: forOpportunity ? ownerId : session.userId, ...address },
       picked,
     );
     setBusy(false);
@@ -88,7 +114,11 @@ export function NewCompanyDialog() {
   return (
     <Modal
       title="New company"
-      desc="It starts as a lead. Pultly makes it an opportunity by itself once all seven checks are done: name, PIB, MB, address, activity code, owner and a contact with a role in the decision."
+      desc={
+        forOpportunity
+          ? 'An opportunity needs all seven checks, so they are all asked for here: name, PIB, MB, address, activity code, owner and a contact with a role in the decision.'
+          : 'It starts as a lead. Pultly makes it an opportunity by itself once all seven checks are done: name, PIB, MB, address, activity code, owner and a contact with a role in the decision.'
+      }
       onClose={dismiss}
       // From New opportunity (CD-556) it opens over that dialog and goes back to it.
       stacked={s.newLeadOpen}
@@ -135,11 +165,26 @@ export function NewCompanyDialog() {
           />
         </Field>
       </div>
+      {forOpportunity && (
+        <>
+          <Field label="Street" required error={streetError}>
+            <input className="gs-input" data-testid="new-company-street" aria-required="true" placeholder="Street and number" value={street} maxLength={200} aria-invalid={!!streetError} onChange={(e) => setStreet(e.target.value)} onKeyDown={onEnter} />
+          </Field>
+          <div className="td-dialog-row">
+            <Field label="City" required error={cityError}>
+              <input className="gs-input" data-testid="new-company-city" aria-required="true" placeholder="City" value={city} maxLength={120} aria-invalid={!!cityError} onChange={(e) => setCity(e.target.value)} onKeyDown={onEnter} />
+            </Field>
+            <Field label="Postal code" required error={postalError}>
+              <input className="gs-input" data-testid="new-company-postal-code" aria-required="true" inputMode="numeric" placeholder="e.g. 21000" value={postalCode} maxLength={20} aria-invalid={!!postalError} onChange={(e) => setPostalCode(e.target.value)} onKeyDown={onEnter} />
+            </Field>
+          </div>
+        </>
+      )}
       <div className="td-dialog-row">
         <Field label="Industry" div>
           <Dropdown label="Industry" value={industry} placeholder="Pick an industry" options={[{ value: '', label: 'Not set' }, ...INDUSTRIES.map((i) => ({ value: i, label: i }))]} onChange={setIndustry} width="100%" testId="new-company-industry" />
         </Field>
-        <Field label="Contact" div>
+        <Field label="Contact" required={forOpportunity} error={contactError} div>
           <Dropdown
             label="Contact"
             value={contact}
@@ -151,6 +196,20 @@ export function NewCompanyDialog() {
           />
         </Field>
       </div>
+      {forOpportunity && (
+        <div className="td-dialog-row">
+          <Field label="Company owner" required error={ownerError} div>
+            <Dropdown label="Company owner" value={ownerId} placeholder="Pick one" options={members} onChange={setOwnerId} width="100%" testId="new-company-owner" />
+          </Field>
+          {needsRole ? (
+            <Field label={`${pickedPerson!.name}'s role in the decision`} required error={roleError} div>
+              <Dropdown label="Role in the decision" value={role} placeholder="Pick one" options={roles} onChange={setRole} width="100%" testId="new-company-contact-role" />
+            </Field>
+          ) : (
+            <span />
+          )}
+        </div>
+      )}
       {movesFrom && <span className="gs-sub">{`This contact moves from ${movesFrom} to the new company.`}</span>}
       {failed && !failed.existingId && (
         <span className="gs-error" role="alert" data-testid="new-company-error">
@@ -168,6 +227,7 @@ export function NewCompanyDialog() {
       {addingContact && (
         <NewContactSheet
           initial={draft}
+          needsRole={forOpportunity}
           onClose={() => setAddingContact(false)}
           onSave={(d) => {
             setDraft(d);
@@ -219,7 +279,7 @@ interface NewContactDraft {
  * Opportunity. Add keeps the contact in the dialog until the company is created; Escape, Cancel
  * and × close only this sheet.
  */
-function NewContactSheet({ initial, onSave, onClose }: { initial: NewContactDraft | null; onSave: (d: NewContactDraft) => void; onClose: () => void }) {
+function NewContactSheet({ initial, needsRole, onSave, onClose }: { initial: NewContactDraft | null; needsRole?: boolean; onSave: (d: NewContactDraft) => void; onClose: () => void }) {
   const [d, setD] = useState<NewContactDraft>(initial ?? { name: '', jobTitle: '', email: '', phone: '', buyerRole: '' });
   const [touched, setTouched] = useState(false);
   const field = (k: keyof NewContactDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setD((x) => ({ ...x, [k]: e.target.value }));
@@ -228,9 +288,11 @@ function NewContactSheet({ initial, onSave, onClose }: { initial: NewContactDraf
   const nameError = touched && !d.name.trim() ? "Enter the contact's full name." : null;
   const emailError = touched && !email.ok ? email.error : null;
   const phoneError = touched && !phone.ok ? phone.error : null;
+  // From New opportunity the contact must count (CD-556): a role, and not "Not involved".
+  const roleError = needsRole && touched && !countsInDecision(d.buyerRole) ? 'Pick their role in the decision.' : null;
   const save = () => {
     setTouched(true);
-    if (!d.name.trim() || !email.ok || !phone.ok) return;
+    if (!d.name.trim() || !email.ok || !phone.ok || (needsRole && !countsInDecision(d.buyerRole))) return;
     onSave({ name: d.name.trim(), jobTitle: d.jobTitle.trim(), email: email.value, phone: phone.value, buyerRole: d.buyerRole });
   };
   const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && save();
@@ -243,8 +305,16 @@ function NewContactSheet({ initial, onSave, onClose }: { initial: NewContactDraf
         <Field label="Job title">
           <input className="gs-input" data-testid="new-contact-job-title" placeholder="e.g. Marketing Director" value={d.jobTitle} maxLength={120} onChange={field('jobTitle')} onKeyDown={onEnter} />
         </Field>
-        <Field label="Role in the decision" div>
-          <Dropdown label="Role in the decision" value={d.buyerRole} placeholder="Not set" options={[{ value: '', label: 'Not set' }, ...BUYER_ROLES.map((r) => ({ value: r, label: r }))]} onChange={(buyerRole) => setD((x) => ({ ...x, buyerRole }))} width="100%" testId="new-contact-buyer-role" />
+        <Field label="Role in the decision" required={needsRole} error={roleError} div>
+          <Dropdown
+            label="Role in the decision"
+            value={d.buyerRole}
+            placeholder={needsRole ? 'Pick one' : 'Not set'}
+            options={needsRole ? BUYER_ROLES.filter((r) => r !== NOT_INVOLVED).map((r) => ({ value: r, label: r })) : [{ value: '', label: 'Not set' }, ...BUYER_ROLES.map((r) => ({ value: r, label: r }))]}
+            onChange={(buyerRole) => setD((x) => ({ ...x, buyerRole }))}
+            width="100%"
+            testId="new-contact-buyer-role"
+          />
         </Field>
       </div>
       <div className="td-dialog-row">

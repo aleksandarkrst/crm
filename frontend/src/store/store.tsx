@@ -1866,14 +1866,18 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
        */
       createCompany: async (
         input: CompanyInput & { name: string; pib: string },
-        contact?: { id: string } | { name: string; jobTitle: string; email: string; phone: string; buyerRole: string },
+        contact?: { id: string; buyerRole?: string } | { name: string; jobTitle: string; email: string; phone: string; buyerRole: string },
       ): Promise<{ ok: true } | { ok: false; error: string; existingId?: string }> => {
         try {
           const created = await crmApi.createCompany(input);
           let contactFailed = false;
           if (contact) {
             try {
-              if ('id' in contact) await moveContact(contact.id, created.id);
+              if ('id' in contact) {
+                await moveContact(contact.id, created.id);
+                // From New opportunity a moved contact without a role gets the one picked there (CD-556).
+                if (contact.buyerRole) await crmApi.updateContact(contact.id, { buyerRole: contact.buyerRole });
+              }
               else await crmApi.createContact({ fullName: contact.name, jobTitle: contact.jobTitle || null, email: contact.email || null, phone: contact.phone || null, buyerRole: contact.buyerRole || null, companyId: created.id, ownerUserId: session.userId });
             } catch {
               contactFailed = true;
@@ -1886,7 +1890,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
             set({ newCompanyOpen: false });
             navigate(paths.company(created.id));
           }
-          flash(input.name + ' created as a lead' + (contactFailed ? ', but the contact could not be added' : ''));
+          // From New opportunity the dialog asks for all seven checks (CD-556), so with its contact added it is an opportunity.
+          const asOpportunity = cur().newLeadOpen && !!contact && !contactFailed;
+          flash(input.name + (asOpportunity ? ' created as an opportunity' : ' created as a lead') + (contactFailed ? ', but the contact could not be added' : ''));
           return { ok: true };
         } catch (err) {
           const existingId = err instanceof ApiError && err.status === 409 ? (err.body as { existingCompanyId?: string } | null)?.existingCompanyId : undefined;

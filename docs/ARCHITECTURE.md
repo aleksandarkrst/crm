@@ -2774,8 +2774,11 @@ is per opportunity, so it counts for every contact on it), "-" when there is non
   closest to counting, "Not involved" not offered, or a new contact; CD-534): "Save and continue",
   and once it is an opportunity the dialog goes on. "New company" at the foot of the list opens the
   New company dialog over this one (`stacked`); `createCompany` then puts the new company in
-  `newLeadCompanyId` instead of opening its page, and the dialog selects it (a lead, so it says what
-  it misses). The selected company shows no status tag (only the list does). The opportunity name
+  `newLeadCompanyId` instead of opening its page, and the dialog selects it. Opened from here, New
+  company asks for all seven checks of `opportunityReadiness` (also street, city, postal code, the
+  company owner, you to begin with, and a contact with a role in the decision: a new one needs a role
+  other than "Not involved", an existing one without a role gets one there), so the company is an
+  opportunity once created and Create works right away (Aleksandar, 5 Dec). The selected company shows no status tag (only the list does). The opportunity name
   (optional: empty, it is the company's name) goes to `POST /crm/deals` as `title`; there is no value
   field: the value comes from the opportunity's products (Aleksandar, CD-556 local check). The
   primary contact is picked from the company's contacts (`companyContactsToPick`; the passed-in one,
