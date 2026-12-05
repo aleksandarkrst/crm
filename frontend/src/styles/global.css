@@ -2561,6 +2561,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .gs-label > .gs-seg { align-self: flex-start; }
 .pr-cycles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pr-cycles-n { width: 84px; }
+.pr-unit-field { max-width: 280px; }
 /* CSV import (CD-64) in the glass design (CD-539). */
 .im-steps, .im-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .im-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -2579,7 +2580,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .im-or { font-weight: 400; color: var(--gs-muted); }
 .im-field-hint { font-size: 11.5px; font-weight: 400; line-height: 15px; color: var(--gs-muted); }
 .im-dupes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.im-table-wrap { overflow-x: auto; border-radius: 14px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+.im-table-wrap { overflow-x: auto; border-radius: 14px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); }
 .im-table { min-width: 620px; font-size: 12.5px; }
 .im-table td { height: auto; padding: 9px 10px; }
 .im-line { color: var(--gs-muted); }
@@ -2587,7 +2588,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .im-notes { line-height: 17px; color: var(--gs-text-2); }
 .im-notes.bad { color: var(--gs-danger-dark); }
 .im-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.im-sum { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+.im-sum { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); }
 .im-sum-label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gs-ink-3); }
 .im-sum-n { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .im-sum-n.bad { color: var(--gs-danger-dark); }

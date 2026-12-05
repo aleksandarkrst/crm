@@ -29,7 +29,6 @@ describe('first-run onboarding', () => {
 
   step('each main screen has an empty state with the action that fills it', async () => {
     const screens = [
-      ['/products', 'No products or services yet', 'New product'],
       ['/today', 'Nothing to do yet', 'New opportunity'],
       ['/overview', 'Nothing to measure yet', 'New opportunity'],
     ];
@@ -47,10 +46,11 @@ describe('first-run onboarding', () => {
     assert.match(await page.$eval('[data-testid=contacts-empty]', (el) => el.innerText), /No contacts yet\. Add the first one\.\s+New contact/);
     await page.goto(BASE_URL + '/companies', { waitUntil: 'networkidle0' });
     assert.match(await page.$eval('[data-testid=companies-empty]', (el) => el.innerText), /No companies yet\. Add the first one\.\s+Add company/);
-    // The action works: "New product" from the empty state opens the dialog.
+    // Products too (CD-539); its action works: "New product" from the empty card opens the dialog.
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=empty-state] button.btn-primary');
-    await page.waitForFunction(() => document.querySelector('.modal')?.innerText.includes('product'));
+    assert.match(await page.$eval('[data-testid=products-empty]', (el) => el.innerText), /No products yet\. Add what you sell so opportunities can use it\.\s+New product/);
+    await click(page, '[data-testid=products-empty] button');
+    await page.waitForSelector('[data-testid=product-dialog]');
     await clickButton(page, 'Cancel');
   });
 
@@ -113,7 +113,7 @@ describe('first-run onboarding', () => {
     await finishOnboarding(member);
     // Products is still empty (the owner's opportunity brought a company since CD-360), so its empty state shows.
     await member.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
-    await member.waitForSelector('[data-testid=empty-state]');
+    await member.waitForSelector('[data-testid=products-empty]');
     assert.equal(await member.$('[data-testid=getting-started]'), null);
     assert.equal(await member.$('button::-p-text(load sample data)'), null);
   });

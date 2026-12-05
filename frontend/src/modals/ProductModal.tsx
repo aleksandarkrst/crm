@@ -102,14 +102,11 @@ export function ProductModal() {
           </span>
         </Field>
       )}
-      <div className="td-dialog-row kn-row">
-        <Field label="Unit (optional)">
-          <input className="gs-input" data-testid="product-unit" placeholder="For example: day" maxLength={40} value={p.unit} onChange={edit('unit')} onKeyDown={onEnter} />
-        </Field>
-        <span aria-hidden="true" />
-      </div>
+      <Field label="Unit (optional)">
+        <input className="gs-input pr-unit-field" data-testid="product-unit" placeholder="For example: day" maxLength={40} value={p.unit} onChange={edit('unit')} onKeyDown={onEnter} />
+      </Field>
       <Field label="Description (optional)">
-        <textarea className="gs-input pr-desc" data-testid="product-description" rows={2} maxLength={2000} placeholder="What the customer gets" value={p.description} onChange={edit('description')} />
+        <textarea className="gs-input" data-testid="product-description" rows={2} maxLength={2000} placeholder="What the customer gets" value={p.description} onChange={edit('description')} />
       </Field>
       <div className="gs-sheet-actions">
         {editing && canDelete && (

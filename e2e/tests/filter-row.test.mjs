@@ -174,24 +174,23 @@ describe('filter row', () => {
     assert.match((await rowsText(page, rows))[0], /Bob Bolt/);
   });
 
-  step('Products: Billing frequency and Unit price together; each page keeps its own filters', async () => {
+  step('Products: Billing and Price together; each page keeps its own filters', async () => {
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
     const rows = '[data-testid=product-row]';
     await waitRows(page, 2, rows);
-    assert.deepEqual(await chips(page), [], 'no pinned chips on Products');
-    await addFilter(page, 'frequency');
+    // Billing and Price are pinned (CD-539, board C-Products).
+    assert.deepEqual(await chips(page), ['frequency', 'price']);
     await pickOption(page, 'frequency', 'annually');
     await closePopover(page);
-    await addFilter(page, 'unitPrice');
-    await setRange(page, 'unitPrice', { min: '1000' });
+    await setRange(page, 'price', { min: '1000' });
     await closePopover(page);
     await waitRows(page, 1, rows);
     assert.match((await rowsText(page, rows))[0], /Annual licence/);
-    await setRange(page, 'unitPrice', { max: '1000' });
+    await setRange(page, 'price', { max: '1000' });
     await closePopover(page);
-    assert.match(await emptyCard(page), /No products match these filters/);
+    assert.match(await page.waitForSelector('[data-testid=products-no-match]').then((el) => el.evaluate((x) => x.innerText)), /No products match these filters/);
     // The empty card's own Clear filters.
-    await page.click('[data-testid=filter-empty] button');
+    await page.click('[data-testid=products-no-match] button');
     await waitRows(page, 2, rows);
     // Contacts still has its own.
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });

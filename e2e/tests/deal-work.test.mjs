@@ -134,15 +134,21 @@ describe('opportunity products and stage to-dos', () => {
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).stageId === next.id), `moved to ${next.name}`);
   });
 
-  step("won't delete a product that is on an opportunity", async () => {
+  step('archives a product that is on an opportunity: it leaves the list, the opportunity keeps it (CD-539)', async () => {
     await page.goto(BASE_URL + '/products', { waitUntil: 'networkidle0' });
     await waitForToastToClear(page);
+    // In opportunities counts the open opportunity that has it.
+    await page.waitForSelector('[data-testid=product-row]');
+    assert.equal(await page.$eval('[data-testid=product-open]', (el) => el.textContent), '1');
     await click(page, '[data-testid=product-row]');
-    await clickButton(page, 'Delete');
-    const toast = await page.waitForSelector('.toast');
-    const message = await toast.evaluate((el) => el.textContent);
-    assert.match(message, /is on 1 opportunity/);
-    assert.equal((await api(page, '/crm/products')).length, 1);
+    await page.waitForSelector('[data-testid=product-dialog]');
+    await click(page, '[data-testid=product-archive]');
+    await click(page, '[data-testid=product-archive-confirm] [data-testid=gs-confirm]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Product archived.'));
+    await page.waitForSelector('[data-testid=products-empty]');
+    const [website] = await api(page, '/crm/products');
+    assert.ok(website.archivedAt, 'archived, not deleted');
+    assert.ok((await api(page, '/crm/deal-lines')).some((l) => l.dealId === dealId && l.productId === website.id), 'the opportunity keeps it');
   });
 
   it('throws no uncaught errors in the page', () => {

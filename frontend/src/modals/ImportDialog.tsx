@@ -244,6 +244,7 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
           {type !== 'deals' && preview.counts.update + preview.counts.skip > 0 && (
             <div className="im-dupes" data-testid="import-duplicates">
               <span className="gs-sub">{DUPLICATE_LABEL[type]}</span>
+              {/* Not Segmented: clicking the chosen option again runs the preview again. */}
               <span className="gs-seg" role="group" aria-label={DUPLICATE_LABEL[type]}>
                 {(['skip', 'update'] as DuplicateMode[]).map((d) => (
                   <button
@@ -289,10 +290,10 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
                     </td>
                     {shownFields.map((f) => (
                       <td key={f.key} className="im-cell">
-                        {r.values[f.key]}
+                        {r.values[f.key] || '-'}
                       </td>
                     ))}
-                    <td className={'im-notes' + (r.status === 'invalid' ? ' bad' : '')}>{[...r.messages, ...r.notes].join(' · ')}</td>
+                    <td className={'im-notes' + (r.status === 'invalid' ? ' bad' : '')}>{[...r.messages, ...r.notes].join(' · ') || '-'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -74,6 +74,14 @@ describe('products', () => {
     expect(Number((await dealOf(deal)).amount)).toBe(250);
 
     expect((await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: false } })).archivedAt).toBeNull();
+
+    // Admins may too, both ways; a member can't bring one back either.
+    const admin = await signIn('products-archive-admin');
+    await addMember(owner, tenant, admin, 'admin');
+    const byAdmin = { token: admin.token, tenant };
+    expect((await ok('PATCH', `/crm/products/${p.id}`, { ...byAdmin, body: { archived: true } })).archivedAt).toEqual(expect.any(String));
+    expect((await call('PATCH', `/crm/products/${p.id}`, { token: seller.token, tenant, body: { archived: false } })).status).toBe(403);
+    expect((await ok('PATCH', `/crm/products/${p.id}`, { ...byAdmin, body: { archived: false } })).archivedAt).toBeNull();
   });
 });
 

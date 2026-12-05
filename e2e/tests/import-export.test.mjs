@@ -24,9 +24,9 @@ const csvFile = (name, content) => {
 async function upload(page, file) {
   await click(page, '[data-testid=data-menu]');
   await clickButton(page, 'Import data');
-  const input = await page.waitForSelector('.modal input[type=file]');
+  const input = await page.waitForSelector('[data-testid=import-dialog] input[type=file]');
   await input.uploadFile(file);
-  await page.waitForSelector('.modal select[data-field]');
+  await page.waitForSelector('[data-testid^=import-field-]');
 }
 
 /** "Export filter results" from the screen's "⋯" menu. */
@@ -35,7 +35,7 @@ async function exportList(page) {
   await clickButton(page, 'Export filter results');
 }
 
-const modalText = (page) => page.$eval('.modal', (el) => el.innerText);
+const modalText = (page) => page.$eval('[data-testid=import-dialog]', (el) => el.innerText);
 
 describe('CSV import and export', () => {
   const browser = useBrowser();
@@ -56,7 +56,8 @@ describe('CSV import and export', () => {
     const file = csvFile('companies.csv', `\uFEFFCompany name;PIB;Sector;City\r\n"${acme.replace(/"/g, '""')}";${testPib()};Retail;Belgrade\r\n${globex};${testPib()};Energy;Novi Sad\r\n;${testPib()};Nameless;Nowhere\r\n`);
     await upload(page, file);
     // The header names were matched to fields.
-    const mapped = await page.$$eval('.modal select[data-field]', (els) => Object.fromEntries(els.map((el) => [el.dataset.field, el.options[el.selectedIndex].text])));
+    // Glass dropdowns since CD-539: each says its field and the column it reads.
+    const mapped = await page.$$eval('[data-testid^=import-field-]', (els) => Object.fromEntries(els.map((el) => [el.dataset.testid.slice('import-field-'.length), el.innerText.trim()])));
     assert.equal(mapped.name, 'Company name');
     assert.equal(mapped.pib, 'PIB');
     assert.equal(mapped.industry, 'Sector');
@@ -76,7 +77,7 @@ describe('CSV import and export', () => {
     assert.match(summary, /Created 2 Updated 0 Skipped 0 Failed 1/i);
     assert.match(await modalText(page), /line 4: Name is required/);
     await clickButton(page, 'Done');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await page.waitForFunction(() => !document.querySelector('[data-testid=import-dialog]'));
     await page.waitForFunction((names) => names.every((n) => document.body.innerText.includes(n)), {}, [acme, globex]);
   });
 
@@ -181,7 +182,7 @@ describe('CSV import and export', () => {
     assert.ok(saved, 'both products imported');
     assert.equal(saved.find((p) => p.name === `Support plan ${RUN}`).billingCycles, 12);
     await clickButton(page, 'Done');
-    await page.waitForFunction(() => document.body.innerText.includes('Monthly (12 cycles)'));
+    await page.waitForFunction((name) => [...document.querySelectorAll('[data-testid=product-row]')].some((r) => r.innerText.includes(name)), {}, `Support plan ${RUN}`);
 
     rmSync(downloads, { recursive: true, force: true });
     await exportList(page);
