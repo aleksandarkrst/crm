@@ -78,6 +78,12 @@ describe('the last send on External minutes (review on #267: failed sends stay v
     });
     assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Jovan', 'to', 'failed'), r('Vuk', 'cc', 'failed', 'mailbox full')] }, 'x'), { tone: 'failed', text: 'Not delivered to Jovan, Cc Vuk (mailbox full).' });
   });
+  it('names who is still being sent to when someone else already failed (Bugbot on #267)', () => {
+    assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Jovan', 'to', 'failed', 'refused'), r('Ana', 'to', 'queued'), r('Vuk', 'cc', 'queued'), r('Mila', 'to', 'sent')] }, '5 Dec, 10:42'), {
+      tone: 'failed',
+      text: 'Not delivered to Jovan (refused). Still sending to Ana, Cc Vuk. Sent to Mila on 5 Dec, 10:42.',
+    });
+  });
   it('says it is still going out while queued', () => {
     assert.deepEqual(deliveryLine({ status: 'queued', recipients: [r('Mila', 'to', 'queued')] }, 'x'), { tone: 'queued', text: 'Sending the minutes to Mila.' });
   });

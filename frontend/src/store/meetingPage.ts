@@ -92,16 +92,24 @@ const names = (list: { name: string }[]) => list.map((r) => r.name).join(', ');
 
 /**
  * The line about the last send on External minutes: who it went to, or, when it failed, who it
- * didn't reach and why ("Not delivered to Jovan (refused). Sent to Mila on 5 Dec, 10:42."), or
- * that it is still going out. Never "Minutes sent to …" for a send that failed.
+ * didn't reach and why ("Not delivered to Jovan (refused). Sent to Mila on 5 Dec, 10:42."), with
+ * anyone it is still going out to ("Still sending to Ana."), or that it is still going out. Never
+ * "Minutes sent to …" for a send that failed, and never leaves out someone who may still get it.
  */
 export function deliveryLine(send: Pick<ApiMinutesSend, 'status' | 'recipients'>, sentOn: string): { tone: 'sent' | 'queued' | 'failed'; text: string } {
   const to = send.recipients.filter((r) => r.kind === 'to');
   const failed = send.recipients.filter((r) => r.status === 'failed');
   if (failed.length) {
     const sent = to.filter((r) => r.status === 'sent');
+    const queued = send.recipients.filter((r) => r.status === 'queued');
     const notDelivered = failed.map((r) => `${r.kind === 'cc' ? 'Cc ' : ''}${r.name}${r.error ? ` (${r.error})` : ''}`).join(', ');
-    return { tone: 'failed', text: `Not delivered to ${notDelivered}.` + (sent.length ? ` Sent to ${names(sent)} on ${sentOn}.` : '') };
+    return {
+      tone: 'failed',
+      text:
+        `Not delivered to ${notDelivered}.` +
+        (queued.length ? ` Still sending to ${queued.map((r) => `${r.kind === 'cc' ? 'Cc ' : ''}${r.name}`).join(', ')}.` : '') +
+        (sent.length ? ` Sent to ${names(sent)} on ${sentOn}.` : ''),
+    };
   }
   if (send.status === 'queued') return { tone: 'queued', text: `Sending the minutes to ${names(to)}.` };
   return { tone: 'sent', text: `Minutes sent to ${names(to)} on ${sentOn}.` };
