@@ -95,10 +95,10 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Gamma two', funnelId: funnels[0].id, companyId: gamma.id }) });
   });
 
-  step('dragging over empty slots opens the New meeting dialog at that time; it saves with a guest', async () => {
+  step('dragging over empty slots draws the meeting there, with New meeting next to it; the block and the times move together; it saves with a guest', async () => {
     await page.goto(`${BASE_URL}/calendar?date=${DAY}`, { waitUntil: 'networkidle0' });
     await page.waitForSelector(`.cal-col[data-day="${DAY}"]`);
-    // 10:00 to 11:30, in 15-minute steps; a placeholder shows while dragging.
+    // 10:00 to 11:30, in 15-minute steps; the block shows while dragging.
     const from = await at(10 * 60 + 2);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -106,10 +106,34 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await page.mouse.move(from.x, from.y + 1.5 * HOUR - 2, { steps: 5 });
     await page.waitForSelector('[data-testid=cal-draft]');
     await page.mouse.up();
-    await page.waitForSelector(DIALOG);
-    assert.equal(await page.$('[data-testid=cal-draft]'), null, 'the placeholder gave way to the dialog');
-    assert.equal(await page.$eval('[data-testid=meeting-start]', (el) => el.dataset.value), '10:00');
-    assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.dataset.value), '11:30');
+    // As in Google Calendar (Aleksandar, 5 Dec): the block stays on the grid and the sheet opens beside it, nothing dimmed.
+    await page.waitForSelector(`${DIALOG}[data-variant=pop]`);
+    assert.equal(await page.$('.gs-scrim'), null, 'not a dialog over the page');
+    const draftTime = () => page.$eval('[data-testid=cal-draft-time]', (el) => el.textContent);
+    const times = () => page.$$eval('[data-testid=meeting-start], [data-testid=meeting-end]', (els) => els.map((el) => el.dataset.value).join('-'));
+    assert.equal(await draftTime(), '10:00 to 11:30');
+    assert.equal(await times(), '10:00-11:30');
+    const side = await page.evaluate(() => {
+      const a = document.querySelector('[data-testid=cal-draft]').getBoundingClientRect();
+      const b = document.querySelector('[data-testid=new-meeting]').getBoundingClientRect();
+      return b.left >= a.right || b.right <= a.left;
+    });
+    assert.ok(side, 'the sheet sits beside the block');
+
+    // The block moved an hour later moves the times; its lower edge dragged makes it longer.
+    await drag(await centerOf('[data-testid=cal-draft]'), 0, HOUR);
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-start]')?.dataset.value === '11:00');
+    assert.equal(await times(), '11:00-12:30');
+    await drag(await centerOf('[data-testid=cal-draft-resize]'), 0, HOUR / 2);
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-end]')?.dataset.value === '13:00');
+    assert.equal(await draftTime(), '11:00 to 13:00');
+    // A start picked in the sheet moves the block (the length kept).
+    await click(page, '[data-testid=meeting-start]');
+    await click(page, '[data-testid=meeting-start-list] [data-time="10:00"]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 12:00');
+    await click(page, '[data-testid=meeting-end]');
+    await click(page, '[data-testid=meeting-end-list] [data-time="11:30"]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 11:30');
 
     // The deal is required: saving without a company says so.
     await click(page, '[data-testid=meeting-save]');

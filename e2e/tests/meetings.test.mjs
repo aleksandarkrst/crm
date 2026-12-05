@@ -67,7 +67,7 @@ describe('meeting calendar', () => {
     deal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Acme showroom lights', funnelId: funnels[0].id, companyId: company.id, primaryContactId: contact.id }) });
   });
 
-  step('creates a meeting by clicking 10:00 in the week: the glass New meeting dialog (CD-540)', async () => {
+  step('creates a meeting by clicking 10:00 in the week: the block there and the glass New meeting sheet beside it (CD-540)', async () => {
     await page.goto(`${BASE_URL}/calendar?date=${DAY}`, { waitUntil: 'networkidle0' });
     await page.waitForSelector(`.cal-col[data-day="${DAY}"]`);
     // 8:00 is the first row (60 px an hour): 10:00 is two hours down.
@@ -76,9 +76,10 @@ describe('meeting calendar', () => {
       const r = document.querySelector(`.cal-col[data-day="${day}"]`).getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + 2 * 60 + 12 };
     }, DAY);
-    // A click makes an hour from the half hour and opens the dialog at that time.
+    // A click makes an hour from the half hour: a block there, and New meeting beside it at that time.
     await page.mouse.click(at.x, at.y);
-    await page.waitForSelector('[data-testid=new-meeting]');
+    await page.waitForSelector('[data-testid=new-meeting][data-variant=pop]');
+    assert.equal(await page.$eval(`.cal-col[data-day="${DAY}"] [data-testid=cal-draft-time]`, (el) => el.textContent), '10:00 to 11:00');
     assert.equal(new URL(page.url()).pathname, '/calendar', 'a dialog over the calendar, not a page');
     // dd.mm.yyyy and 24-hour times, picked from glass lists, never the browser's inputs.
     assert.equal(await page.$eval('[data-testid=meeting-date-open]', (el) => el.innerText.trim()), `${DAY.slice(8)}.${DAY.slice(5, 7)}.${DAY.slice(0, 4)}`);
@@ -93,6 +94,8 @@ describe('meeting calendar', () => {
 
     await pickCompany(company.id, COMPANY);
     await page.waitForFunction((name) => document.querySelector('[data-testid=meeting-title]').value === `Meeting with ${name}`, {}, COMPANY);
+    // The block shows the title as it is typed or filled in.
+    await page.waitForFunction((name) => document.querySelector('[data-testid=cal-draft]')?.innerText.includes(`Meeting with ${name}`), {}, COMPANY);
     assert.equal(await page.$eval('[data-testid=meeting-deal]', (el) => el.dataset.value), deal.id, 'the company’s only open opportunity');
     assert.equal(await page.$eval('[data-testid=meeting-type]', (el) => el.dataset.value), 'visit');
     assert.equal(await page.$eval('[data-testid=meeting-location]', (el) => el.value), 'Belgrade, Knez Mihailova 1', 'a visit is at the HQ');
@@ -456,6 +459,40 @@ describe('meeting calendar', () => {
     await page.waitForSelector('[data-testid=new-meeting-discard]');
     await click(page, '[data-testid=new-meeting-discard] [data-testid=gs-confirm]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]'));
+
+    // The sheet beside a slot's block: the same, a pick from a list doesn't close it, and Escape
+    // with nothing typed takes the block away; a press on the grid with something typed asks first.
+    await page.goto(`${BASE_URL}/calendar?date=${DAY}`, { waitUntil: 'networkidle0' });
+    const slot = (hour) =>
+      page.evaluate(
+        (day, hour) => {
+          const r = document.querySelector(`.cal-col[data-day="${day}"]`).getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + (hour - 8) * 60 + 12 };
+        },
+        DAY,
+        hour,
+      );
+    let p = await slot(16);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForSelector('[data-testid=new-meeting][data-variant=pop]');
+    await chooseOption(page, '[data-testid=meeting-type]', 'Online meeting');
+    await click(page, '[data-testid=meeting-company]');
+    await page.waitForSelector('.popover');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.popover'));
+    assert.ok(await page.$('[data-testid=new-meeting]'), 'the sheet stays after a pick and an Escape in a list');
+    assert.equal(await page.$('[data-testid=new-meeting-discard]'), null, 'nothing asked');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]') && !document.querySelector('[data-testid=cal-draft]'));
+    p = await slot(16);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForSelector('[data-testid=new-meeting][data-variant=pop]');
+    await setValue(page, '[data-testid=meeting-title]', 'Half typed');
+    p = await slot(9);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForSelector('[data-testid=new-meeting-discard]');
+    await click(page, '[data-testid=new-meeting-discard] [data-testid=gs-confirm]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-meeting]') && !document.querySelector('[data-testid=cal-draft]'));
   });
 
   step('on a phone: the week as a list of days, the dialog fits, nothing scrolls sideways', async () => {

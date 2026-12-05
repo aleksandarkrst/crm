@@ -553,7 +553,14 @@ html.modal-open { overflow: hidden; }
 .cal-block-sub { opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-block.compact { flex-direction: row; align-items: baseline; gap: 6px; padding-top: 4px; }
 .cal-block.compact .cal-block-title { min-width: 0; flex: 0 1 auto; }
-.cal-draft { background: var(--white); color: var(--gs-green); box-shadow: inset 0 0 0 1.5px var(--gs-green), 0 2px 8px rgba(0, 0, 0, 0.08); pointer-events: none; }
+/* The meeting being made: a white block outlined in its kind's colour, moved and resized like a meeting; the New meeting sheet sits next to it. */
+.cal-draft { z-index: 4; background: var(--white); color: var(--gs-green); box-shadow: inset 0 0 0 2px var(--gs-green), var(--gs-pop-shadow); cursor: grab; touch-action: none; }
+.cal-draft.is-client, .cal-draft.is-client:hover { background: var(--white); color: var(--gs-green); filter: none; }
+.cal-draft.is-internal, .cal-draft.is-internal:hover { background: var(--white); color: var(--gs-blue); box-shadow: inset 0 0 0 2px var(--gs-blue), var(--gs-pop-shadow); filter: none; }
+.cal-draft:active { cursor: grabbing; }
+.cal-draft .cal-resize { height: 10px; }
+.cal-draft .cal-resize::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: currentColor; opacity: 0.5; }
+.gs-sheet.cal-pop { position: fixed; z-index: 45; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: rgba(255, 255, 255, 0.94); box-shadow: var(--gs-pop-shadow); animation: gsFade 0.16s ease-out; }
 .cal-ghost { z-index: 4; pointer-events: none; opacity: 0.92; box-shadow: var(--gs-pop-shadow); }
 .cal-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
 .cal-empty { position: absolute; inset: 0 0 0 56px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13.5px; color: var(--gs-text-2); pointer-events: none; }
@@ -799,12 +806,7 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 }
 
 /* ---- calendar quick create, meeting page editing (CD-212) ---- */
-.cal-draft { z-index: 4; cursor: grab; touch-action: none; box-shadow: var(--shadow-pop); outline: 2px solid var(--mt); outline-offset: -1px; }
-.cal-draft .cal-block-title { font-weight: 500; }
-.cal-draft .cal-resize { height: 10px; }
-.cal-draft .cal-resize::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: var(--mt); opacity: 0.7; }
 .cal-block.can-drag .cal-resize:hover { background: linear-gradient(transparent, rgba(13, 36, 28, 0.14)); }
-.cal-cell.drafting { background: var(--brand-soft); }
 .cal-quick { position: fixed; z-index: 44; width: 340px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop); animation: dcFade .14s ease-out both; }
 .cal-quick-head { display: flex; align-items: center; gap: 8px; }
 .cal-quick-title { flex: 1; min-width: 0; border: 0; border-bottom: 2px solid var(--brand); background: transparent; font: inherit; font-size: 17px; font-weight: 500; color: var(--ink); padding: 4px 2px; outline: none; }

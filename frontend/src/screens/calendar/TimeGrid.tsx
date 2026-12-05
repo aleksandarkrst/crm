@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiMeeting } from '../../lib/api';
+import type { MeetingDraft } from '../../modals/NewMeetingDialog';
 import { addDays, daysBetween, instantToZoned, timeOf, todayIn, weekdayOf, zonedToInstant } from '../../store/time';
 import { hourSpan } from '../../store/meetingWeek';
 import { layoutDays, MIN_BLOCK, type Segment } from './layout';
@@ -39,6 +40,17 @@ interface Making {
   moved: boolean;
 }
 
+/** Moving the draft block, or dragging its lower edge. */
+interface Adjust {
+  mode: 'move' | 'resize';
+  x0: number;
+  y0: number;
+  colWidth: number;
+  /** The draft when grabbed, and its column then. */
+  from: MeetingDraft;
+  day: number;
+}
+
 /**
  * The week on the Calendar (CD-540, board C-Meetings): a glass card with a 56px time column and a
  * column per day, Monday to Friday (a weekend day joins when a meeting falls on it). The hours are
@@ -49,7 +61,10 @@ interface Making {
  * Clicking a block opens the meeting. A planned meeting the user may edit can be dragged to
  * another time or day, and its lower edge dragged to change the end, in 15-minute steps (CD-130).
  * A click on an empty slot makes an hour from the half hour clicked, a drag the slots dragged
- * over: either opens the New meeting dialog at that time (`onCreate`).
+ * over (`onCreate`). On the Calendar that draws the draft block (`draft`, as in Google Calendar):
+ * the New meeting sheet opens next to it, and the block can be dragged to another time or day and
+ * its lower edge dragged to change the length (`onDraftMove`); the sheet's times follow. While a
+ * draft is open (or was just closed by this press, `busy`), a click on the grid only closes it.
  */
 export function TimeGrid({
   days,
@@ -60,6 +75,9 @@ export function TimeGrid({
   canDrag,
   onReschedule,
   empty,
+  draft,
+  onDraftMove,
+  busy,
 }: {
   days: string[];
   meetings: ApiMeeting[];
@@ -70,15 +88,26 @@ export function TimeGrid({
   onReschedule: (m: ApiMeeting, startsAt: string, endsAt: string) => void;
   /** Shown centred over the empty grid ("No meetings this week."). */
   empty?: string | null;
+  /** The meeting being made, shown as the draft block, and its moves. */
+  draft?: MeetingDraft | null;
+  onDraftMove?: (start: number, end: number) => void;
+  /** True when this press on the grid should only close the New meeting sheet. */
+  busy?: (e: Event) => boolean;
 }) {
   const layout = useMemo(() => layoutDays(days, meetings, tz), [days, meetings, tz]);
-  const { first, last } = useMemo(() => hourSpan(layout, MIN_BLOCK), [layout]);
+  const draftZ = draft ? instantToZoned(draft.start, tz) : null;
+  const draftDay = draftZ ? days.indexOf(draftZ.date) : -1;
+  const draftTop = draftZ ? draftZ.minutes : 0;
+  const draftBottom = draft && draftZ ? Math.min(1440, draftTop + (draft.end - draft.start) / MINUTE) : 0;
+  // The hours grow to show the draft too.
+  const { first, last } = useMemo(() => hourSpan(draftDay >= 0 ? [...layout, [{ top: draftTop, bottom: draftBottom }]] : layout, MIN_BLOCK), [layout, draftDay, draftTop, draftBottom]);
   const top0 = first * 60;
   const hours = Array.from({ length: last - first }, (_, i) => first + i);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const [making, setMaking] = useState<Making | null>(null);
   const makingRef = useRef<Making | null>(null);
+  const adjustRef = useRef<Adjust | null>(null);
   const today = todayIn(tz);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -150,6 +179,7 @@ export function TimeGrid({
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('.cal-block')) return;
     e.preventDefault();
+    if (busy?.(e.nativeEvent)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const at = Math.min(1439, minuteAt(e, e.currentTarget));
     const start = Math.floor(at / SNAP) * SNAP;
@@ -176,6 +206,41 @@ export function TimeGrid({
     const day = days[m.day]!;
     onCreate(new Date(zonedToInstant(day, start, tz)).toISOString(), new Date(zonedToInstant(day, Math.min(end, 1440), tz)).toISOString());
   };
+
+  // ------------------------------------------------------------ the draft block: moved, its lower edge dragged
+  const startAdjust = (e: React.PointerEvent, mode: Adjust['mode']) => {
+    if (!draft || !onDraftMove || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const col = (e.currentTarget as HTMLElement).closest('.cal-col') as HTMLElement | null;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    adjustRef.current = { mode, x0: e.clientX, y0: e.clientY, colWidth: col?.getBoundingClientRect().width || 1, from: draft, day: draftDay };
+  };
+  const moveAdjust = (e: React.PointerEvent) => {
+    const a = adjustRef.current;
+    if (!a || !onDraftMove) return;
+    const dMin = Math.round((e.clientY - a.y0) / PX / SNAP) * SNAP;
+    if (a.mode === 'resize') {
+      const end = Math.max(a.from.start + SNAP * MINUTE, a.from.end + dMin * MINUTE);
+      if (end !== draft?.end) onDraftMove(a.from.start, end);
+      return;
+    }
+    // The columns can skip the weekend: the column it is over decides the day.
+    const col = Math.max(0, Math.min(days.length - 1, a.day + Math.round((e.clientX - a.x0) / a.colWidth)));
+    const z = instantToZoned(a.from.start, tz);
+    const minutes = Math.max(0, Math.min(1440 - SNAP, Math.round((z.minutes + dMin) / SNAP) * SNAP));
+    const start = zonedToInstant(days[col]!, minutes, tz);
+    if (start !== draft?.start) onDraftMove(start, start + (a.from.end - a.from.start));
+  };
+  const endAdjust = () => {
+    adjustRef.current = null;
+  };
+  // What the draft block shows: the slots being dragged over, or the draft.
+  const shown = making?.moved
+    ? { day: making.day, top: making.start, bottom: making.end, start: timeOf(making.start), end: timeOf(making.end) }
+    : draft && draftZ && draftDay >= 0
+      ? { day: draftDay, top: draftTop, bottom: Math.max(draftBottom, draftTop + SNAP), start: draftZ.time, end: instantToZoned(draft.end, tz).time }
+      : null;
 
   return (
     <div className="gs-glass cal-grid" data-testid="time-grid" data-first-hour={first}>
@@ -255,12 +320,33 @@ export function TimeGrid({
                 </div>
               );
             })}
-            {making?.moved && making.day === i && (
-              <div className="cal-block cal-draft" data-testid="cal-draft" aria-hidden style={{ top: (making.start - top0) * PX, height: (making.end - making.start) * PX - 4, left: 4, width: 'calc(100% - 8px)' }}>
-                <b className="cal-block-title">New meeting</b>
-                <span className="cal-block-sub">
-                  {timeOf(making.start)} to {timeOf(making.end)}
+            {shown?.day === i && (
+              <div
+                className={`cal-block cal-draft is-${draft?.kind ?? 'client'}${shown.bottom - shown.top < 45 ? ' compact' : ''}`}
+                data-testid="cal-draft"
+                aria-label="New meeting"
+                style={{ top: (shown.top - top0) * PX, height: (shown.bottom - shown.top) * PX - 4, left: 4, width: 'calc(100% - 8px)' }}
+                onPointerDown={(e) => startAdjust(e, 'move')}
+                onPointerMove={moveAdjust}
+                onPointerUp={endAdjust}
+                onPointerCancel={endAdjust}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <b className="cal-block-title">{(!making?.moved && draft?.title.trim()) || 'New meeting'}</b>
+                <span className="cal-block-sub" data-testid="cal-draft-time">
+                  {shown.start} to {shown.end}
                 </span>
+                {!making?.moved && draft && (
+                  <span
+                    className="cal-resize"
+                    aria-hidden
+                    data-testid="cal-draft-resize"
+                    onPointerDown={(e) => startAdjust(e, 'resize')}
+                    onPointerMove={moveAdjust}
+                    onPointerUp={endAdjust}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                )}
               </div>
             )}
           </div>
