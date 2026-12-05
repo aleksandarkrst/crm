@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { TenantContext } from '../../../shared/authorization';
+import { AuditService } from '../../../shared/audit/audit.service';
+import { hasRole, type TenantContext } from '../../../shared/authorization';
 import { DatabaseService, type Tx } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
 import { activities, CHANNELS, deals, memberships, users } from '../../../shared/database/schema';
@@ -14,6 +15,13 @@ export const CreateActivity = z.object({
   occurredAt: z.iso.datetime().optional(),
 });
 export type CreateActivity = z.infer<typeof CreateActivity>;
+
+/** The title of a note written on the Notes tab; system entries with channel NT have their own (CD-558). */
+const NOTE_TITLE = 'Note';
+
+/** A note's new text (CD-558): required, like a new note's. */
+export const UpdateNote = z.object({ detail: z.string().trim().min(1).max(5000) });
+export type UpdateNote = z.infer<typeof UpdateNote>;
 
 const FORMER_MEMBER = 'Former member';
 const activityColumns = {
@@ -46,7 +54,10 @@ const CONTACT_CHANNELS = new Set(['EM', 'LI', 'WA', 'MT', 'PH']);
 
 @Injectable()
 export class ActivitiesService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   /** The deal's timeline, newest first, each entry with who did it (CD-318; null for the system). */
   list(ctx: TenantContext, dealId: string): Promise<ActivityView[]> {
@@ -82,6 +93,51 @@ export class ActivitiesService {
         return row!;
       })
       .catch(mapDbError);
+  }
+
+  /**
+   * Changes a note's text (CD-558, the Notes tab). Only a note someone wrote (channel NT, title
+   * "Note") can be changed, and only by who wrote it, or an owner or admin; everything else on the
+   * timeline (Marked as lost, Document generated, … also NT) is a record of what happened. Someone
+   * else's note changed or deleted leaves an audit row.
+   */
+  updateNote(ctx: TenantContext, dealId: string, activityId: string, input: UpdateNote) {
+    return this.database
+      .withTenant(ctx.tenantId, async (tx) => {
+        const note = await this.editableNote(tx, ctx, dealId, activityId);
+        const [row] = await tx
+          .update(activities)
+          .set({ detail: input.detail })
+          .where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)))
+          .returning();
+        if (note.actorUserId !== ctx.userId) await this.audit.record(tx, ctx, { action: 'deal_note.updated', entityType: 'deal', entityId: dealId, data: { activityId, writerUserId: note.actorUserId } });
+        return row!;
+      })
+      .catch(mapDbError);
+  }
+
+  /** Deletes a note (CD-558), with the same rules as changing one. */
+  removeNote(ctx: TenantContext, dealId: string, activityId: string) {
+    return this.database
+      .withTenant(ctx.tenantId, async (tx) => {
+        const note = await this.editableNote(tx, ctx, dealId, activityId);
+        if (note.actorUserId !== ctx.userId) await this.audit.record(tx, ctx, { action: 'deal_note.deleted', entityType: 'deal', entityId: dealId, data: { activityId, writerUserId: note.actorUserId, detail: note.detail } });
+        await tx.delete(activities).where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)));
+      })
+      .catch(mapDbError);
+  }
+
+  /** The note on this deal that `ctx` may change: 404 if there is none, 400 for another kind of entry, 403 for someone else's. */
+  private async editableNote(tx: Tx, ctx: TenantContext, dealId: string, activityId: string) {
+    const [row] = await tx
+      .select({ channel: activities.channel, title: activities.title, detail: activities.detail, actorUserId: activities.actorUserId })
+      .from(activities)
+      .where(and(eq(activities.id, activityId), eq(activities.dealId, dealId)))
+      .for('update');
+    if (!row) throw new NotFoundException('Note not found');
+    if (row.channel !== 'NT' || row.title !== NOTE_TITLE) throw new BadRequestException('Only notes can be changed or deleted.');
+    if (row.actorUserId !== ctx.userId && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Only who wrote the note, owners and admins can change or delete it.');
+    return row;
   }
 
   /**

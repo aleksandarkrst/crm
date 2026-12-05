@@ -8,7 +8,7 @@ import { mapLink } from '../../lib/maps';
 import { paths } from '../../lib/paths';
 import { dmy, LANGUAGE_LABEL, typeText } from '../../store/meetingPage';
 import { MEETING_TYPES } from '../../store/meetings';
-import { DAY_SLOTS, endAt, endSlots, keepLength, lengthLabel, momentOf } from '../../store/meetingTime';
+import { DAY_SLOTS, endSlots, keepLength, lengthLabel, momentOf } from '../../store/meetingTime';
 import { companyLabels, companyRecords, EMPTY, memberLabels, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { instantToZoned } from '../../store/time';
@@ -155,7 +155,7 @@ function DetailsForm({ m, language, onDone }: { m: ApiMeeting; language: ApiCust
   const problem = !d.title.trim()
     ? 'Give the meeting a title.'
     : d.end <= d.start
-      ? 'The end must be after the start.'
+      ? 'End must be after Start.'
       : client && !d.companyId
         ? 'Pick the client company.'
         : client && !d.dealId
@@ -196,7 +196,8 @@ function DetailsForm({ m, language, onDone }: { m: ApiMeeting; language: ApiCust
       <Row label="Title">
         <input className="gs-input s" data-testid="edit-title" aria-label="Title" maxLength={200} value={d.title} onChange={(e) => patch({ title: e.target.value })} />
       </Row>
-      <Row label="When">
+      {/* Said at once, not only after Save, as in the New meeting dialog (review on #266). */}
+      <Row label="When" error={d.end <= d.start ? 'End must be after Start.' : null}>
         <span className="mp-when-edit">
           <DateRangePicker glass single label="Date" testId="edit-date" month={a.date.slice(0, 7)} value={{ from: a.date, to: a.date }} onChange={(r) => setStart(momentOf(r.from, a.time, tz))} />
           <TimePick label="Start" testId="edit-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} typed={(t) => ({ time: t, at: momentOf(a.date, t, tz) })} onPick={(o) => setStart(o.at)} />
@@ -206,7 +207,9 @@ function DetailsForm({ m, language, onDone }: { m: ApiMeeting; language: ApiCust
             value={b.time}
             invalid={d.end <= d.start}
             options={slots.map((x) => ({ time: x.time, at: x.at, hint: lengthLabel((x.at - d.start) / MINUTE) + (x.nextDay ? ', next day' : '') }))}
-            typed={(t) => ({ time: t, at: endAt(d.start, t, tz) })}
+            // A typed end is on the start's day: one before the start is refused, not read as the next day
+            // (review on #266). The list still offers the next day's times for a meeting past midnight.
+            typed={(t) => ({ time: t, at: momentOf(a.date, t, tz) })}
             onPick={(o) => patch({ end: o.at })}
           />
         </span>

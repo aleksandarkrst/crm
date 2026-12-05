@@ -8,7 +8,7 @@ import { paths } from '../lib/paths';
 import { Confirm, Dropdown, Modal, Segmented } from '../screens/settings/parts';
 import { useCompanyContacts } from '../screens/meeting/Guests';
 import { hasEmail, MEETING_TYPES, type MeetingDialogSeed } from '../store/meetings';
-import { DAY_SLOTS, defaultStart, endAt, endSlots, keepLength, lengthLabel, momentOf } from '../store/meetingTime';
+import { DAY_SLOTS, defaultStart, endSlots, keepLength, lengthLabel, momentOf } from '../store/meetingTime';
 import { allPeople, companyIdOfPerson, companyLabels, companyRecords, memberLabels } from '../store/selectors';
 import { useStore } from '../store/store';
 import { instantToZoned, timeLabel, zonedToInstant } from '../store/time';
@@ -213,9 +213,9 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
   const errors: Partial<Record<'title' | 'time' | 'company' | 'deal' | 'location', string>> = {};
   if (!d.title.trim()) errors.title = 'Give the meeting a title.';
   else if (d.title.trim().length > 200) errors.title = 'The title can be at most 200 characters.';
-  if (d.end <= d.start) errors.time = 'The end must be after the start.';
+  if (d.end <= d.start) errors.time = 'End must be after Start.';
   if (client && !d.companyId) errors.company = 'Pick the client company.';
-  if (client && d.companyId && !d.dealId) errors.deal = deals.length ? 'Pick the opportunity this meeting is for.' : 'This company has no opportunities yet. Add one with New opportunity.';
+  if (client && d.companyId && !d.dealId) errors.deal = deals.length ? 'Pick the opportunity this meeting is for.' : 'Add an opportunity first.';
   if (d.location.length > 300) errors.location = 'The location can be at most 300 characters.';
   const shown = (k: keyof typeof errors) => (tried ? (errors[k] ?? null) : null);
   const invalid = Object.keys(errors).length > 0;
@@ -278,7 +278,6 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
       </Field>
       <div className="nm-kind">
         <Segmented label="With a client or internal" value={d.kind} options={KINDS} onChange={setKind} testId="new-meeting-kind" />
-        <span className="gs-sub">{client ? 'With people from a client company, for one of its opportunities.' : 'Your team only: no company, opportunity or contacts.'}</span>
       </div>
       {client && (
         <div className="td-dialog-row kn-row">
@@ -316,14 +315,17 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
           <Field label="Start" div>
             <TimePick label="Start" testId="meeting-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} typed={(t) => ({ time: t, at: momentOf(a.date, t, tz) })} onPick={(o) => setStart(o.at)} />
           </Field>
-          <Field label="End" error={shown('time')} div>
+          {/* Said at once, not only after Save: a typed slip must not pass unnoticed (review on #266). */}
+          <Field label="End" error={errors.time ?? null} div>
             <TimePick
               label="End"
               testId="meeting-end"
               value={b.time}
               invalid={!!errors.time}
               options={slots.map((x) => ({ time: x.time, at: x.at, hint: lengthLabel((x.at - d.start) / MINUTE) + (x.nextDay ? ', next day' : '') }))}
-              typed={(t) => ({ time: t, at: endAt(d.start, t, tz) })}
+              // A typed end is on the start's day: one before the start is refused, not read as the next day
+              // (review on #266). The list still offers the next day's times for a meeting past midnight.
+              typed={(t) => ({ time: t, at: momentOf(a.date, t, tz) })}
               onPick={(o) => patch({ end: o.at })}
             />
           </Field>
@@ -358,7 +360,7 @@ export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: Meet
       )}
       {warnNoClient && noClientOk && (
         <p className="gs-note nm-note nm-warn" data-testid="meeting-no-external">
-          A customer visit without anyone from {company?.name ?? 'the customer'}. Add someone from them, or save it like this.
+          Nobody from {company?.name ?? 'the customer'} is on this visit.
         </p>
       )}
       {failure && (

@@ -312,3 +312,35 @@ describe('invalid ranges (CD-507)', () => {
     assert.equal(valueText(fd('close'), { preset: 'custom', from: '2027-03-01' }, { today: '2026-11-11' }), 'From 1 Mar 2027');
   });
 });
+
+describe('a pinned chip with a starting value (Products\' Status, CD-539)', () => {
+  type P = { archived: boolean };
+  const status: FilterField<P> = {
+    id: 'status',
+    label: 'Status',
+    group: 'Product',
+    kind: 'list',
+    pinned: true,
+    single: true,
+    initial: { op: 'is', vals: ['active'] },
+    options: [
+      { id: 'active', name: 'Active' },
+      { id: 'archived', name: 'Archived' },
+      { id: 'all', name: 'All' },
+    ],
+    get: (p) => (p.archived ? ['archived', 'all'] : ['active', 'all']),
+  };
+  const rows: P[] = [{ archived: false }, { archived: true }, { archived: false }];
+  const pick = (v: string): FilterValue => ({ order: ['status'], f: { status: { op: 'is', vals: [v] } } });
+
+  it('starts at, and clears back to, its starting value', () => {
+    assert.deepEqual(clearAll([status]), { order: ['status'], f: { status: { op: 'is', vals: ['active'] } } });
+    assert.equal(canClear([status], clearAll([status])), false);
+    assert.equal(canClear([status], pick('all')), true);
+  });
+  it('shows active products, archived ones, or all', () => {
+    assert.equal(applyFilters(rows, [status], clearAll([status]), { today: '2026-12-05', fiscalMonth: 1 }).length, 2);
+    assert.equal(applyFilters(rows, [status], pick('archived'), { today: '2026-12-05', fiscalMonth: 1 }).length, 1);
+    assert.equal(applyFilters(rows, [status], pick('all'), { today: '2026-12-05', fiscalMonth: 1 }).length, 3);
+  });
+});

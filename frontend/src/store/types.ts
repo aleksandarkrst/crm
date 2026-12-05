@@ -103,6 +103,8 @@ export interface Lead {
   approval: { requestedAt: string | null; requestedBy: string | null; approvedAt: string | null; approvedBy: string | null; sentAt: string | null };
   /** ISO date-time the deal entered its current stage. */
   stageSince?: string;
+  /** When it was added (ISO), for the Opportunity page's "Created" (CD-536). */
+  createdAt?: string;
   score: number;
   stall: number; // days since last contact
   industry: string;
@@ -231,6 +233,10 @@ export interface CatalogItem {
   frequency: BillingFrequency;
   /** Recurring only: how many times it is billed; null renews until canceled. */
   cycles: number | null;
+  /** Archived (CD-539): left out of the catalog and the product pickers, kept on deals that have it. */
+  archived?: boolean;
+  /** ISO time it was added: the Products page lists in this order. */
+  createdAt?: string;
 }
 
 /** A product on a deal. Numbers stay as typed while the products dialog edits them. */
@@ -311,6 +317,9 @@ export interface LogEntry {
   actor: string | null;
   /** When, as an ISO time, for merging with other entries (CD-358); entries just made have none. */
   at?: string;
+  /** The entry's id and its writer's user id, once read from the API (the Notes tab edits a note, CD-558). */
+  id?: string;
+  actorId?: string | null;
 }
 
 export interface TeamMember {
@@ -455,6 +464,8 @@ export interface State {
   /** Tasks from the "New task" dialog (see LeadTask). */
   leadTasks: LeadTask[];
   log: Record<string, LogEntry[]>;
+  /** Opportunities whose whole timeline is loaded (`log` may hold only entries made here before that). */
+  logLoaded: Record<string, true>;
   /**
    * The version (updatedAt) of each deal, company and contact the screen shows, keyed
    * "deal:<id>" etc. Edits send it as If-Match, so the API can say when someone else changed the
@@ -502,9 +513,6 @@ export interface State {
   genLead: string | null;
   /** The document the generation dialog follows (CD-13); null until it is generated. */
   genDocId: string | null;
-  docOpen: boolean;
-  docLeadId: string | null;
-  showMerge: boolean;
   newLeadOpen: boolean;
   /** The New company dialog (CD-357). */
   newCompanyOpen: boolean;
@@ -543,6 +551,8 @@ export interface State {
   contactDealId: string;
   /** Company the New contact dialog adds to without linking a deal (a company page, CD-80). */
   contactCompanyId: string | null;
+  /** Opened from the Qualification tab's Sponsor or Power sponsor picker: the new contact becomes that sponsor of `contactDealId` (CD-557). */
+  contactSponsor?: 'sponsorContactId' | 'powerSponsorContactId';
   newContact: NewContactDraft;
   personaOpen: boolean;
   /** Funnel id the "New funnel" dialog copies, or 'blank'. */

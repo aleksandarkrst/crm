@@ -11,6 +11,8 @@ export interface RecordChanges {
   more: boolean;
   failed: boolean;
   loadMore: () => void;
+  /** Reads the same rows again (after a failed read). */
+  retry: () => void;
 }
 
 /**
@@ -66,5 +68,6 @@ export function useRecordChanges(entity: RecordEntity, id: string, rev: string):
     shown.current += 30;
     void load(shown.current);
   }, [load]);
-  return { entries, more, failed, loadMore };
+  const retry = useCallback(() => void load(shown.current), [load]);
+  return { entries, more, failed, loadMore, retry };
 }

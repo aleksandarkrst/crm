@@ -1,27 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/icons';
 import { canManageTemplates, DOC_TYPES, type DocTemplate, type DocType, docMoment, fileSize, type PlaceholderReference, type ScanResult, templateFileProblem } from '../store/documents';
 import { useStore } from '../store/store';
 import { mergeFieldReference, opportunityCopy } from '../store/wording';
-import { askGlassConfirm, Badge, Card, Modal, Row, RowMenu, Section, Table } from './settings/parts';
+import { askGlassConfirm, Badge, Card, Modal, Note, Row, RowMenu, Section, Table } from './settings/parts';
 
 const TONE: Record<string, 'violet' | 'blue' | 'green' | undefined> = { Proposal: 'violet', Quote: 'blue', Contract: 'green' };
 
 /**
- * CRM → Document templates (CD-13; the design's table since CD-524): the uploaded .docx templates
- * and the built-in proposal, each with a ⋯ menu; then the merge fields, with the starter template
- * to download and the full list behind "Show merge fields". Owners and admins upload and delete;
- * everyone can download. The design's "Used in" column isn't shown: the app doesn't track it.
+ * CRM → Document templates (CD-13; the design's table since CD-524): the uploaded .docx templates,
+ * each with a ⋯ menu; then the merge fields, the full list behind "Show merge fields". The starter
+ * template downloads from the empty state only (Aleksandar's check, CD-558). Owners and admins upload and delete; everyone can download.
+ * The design's "Used in" column isn't shown: the app doesn't track it. Only uploaded templates are
+ * listed, the ones Generate offers: the built-in "Proposal v4" preview is gone (CD-558, Aleksandar's
+ * check: it looked like a template Generate never offered). No templates yet: a short empty state.
  */
 export function TemplatesSection() {
-  const { s, session, flash, openDoc, loadTemplates, downloadTemplate, deleteTemplate, loadPlaceholders, downloadStarter } = useStore();
-  const lead = s.leads[0];
+  const { s, session, flash, loadTemplates, downloadTemplate, deleteTemplate, loadPlaceholders, downloadStarter } = useStore();
   const canManage = canManageTemplates(session.tenant.role);
   const [ref, setRef] = useState<PlaceholderReference | null>(null);
   const [showFields, setShowFields] = useState(false);
   // The template being uploaded or replaced ('new' for New template), in the glass modal below.
   const [upload, setUpload] = useState<DocTemplate | 'new' | null>(null);
   useEffect(() => {
-    void loadTemplates();
+    // Quiet: a failed load shows here with Try again, not as a toast.
+    void loadTemplates(true);
   }, [loadTemplates]);
   useEffect(() => {
     let live = true;
@@ -47,54 +50,80 @@ export function TemplatesSection() {
       }
       testId="templates"
     >
-      <Table cols={[{ label: 'Template' }, { label: 'Type' }, { label: '', align: 'end' }]} minWidth={480}>
-        {(s.templates || []).map((t) => {
-          const unknown = t.placeholders.filter((p) => !p.known);
-          return (
-            <tr key={t.id} data-template={t.name}>
-              <td>
-                <span className="gs-cell">
-                  <b style={{ overflowWrap: 'anywhere' }}>{t.name}</b>
-                  <span className="gs-sub">
-                    {[t.uploadedByName, docMoment(t.createdAt, s.workspace.timezone)].filter(Boolean).join(', ')}
-                    {unknown.length > 0 && <span style={{ color: 'var(--gs-danger-dark)' }}>. {unknown.length} merge fields not recognised: {unknown.map((p) => `{{${p.tag}}}`).join(', ')}</span>}
-                  </span>
-                </span>
-              </td>
-              <td>
-                <Badge tone={TONE[t.docType]}>{t.docType}</Badge>
-              </td>
-              <td className="end">
-                <RowMenu
-                  label={`Actions for ${t.name}`}
-                  testId="template-menu"
-                  items={[
-                    { label: 'Download', onClick: () => void downloadTemplate(t) },
-                    ...(canManage
-                      ? [
-                          { label: 'Upload new version', onClick: () => setUpload(t), testId: 'edit-template' },
-                          { label: 'Delete', onClick: () => void onDelete(t), danger: true },
-                        ]
-                      : []),
-                  ]}
-                />
-              </td>
-            </tr>
-          );
-        })}
-        <tr>
-          <td>
-            <span className="gs-cell">
-              <b>Proposal v4</b>
-              <span className="gs-sub">{lead ? 'Built in, a preview in the browser' : 'Built in, add an opportunity to preview it'}</span>
+      {s.templates === null && (
+        <Note testId="templates-loading">
+          {s.templatesError ? (
+            <span className="gs-error" role="alert">
+              {s.templatesError}{' '}
+              <button type="button" className="gs-btn small" onClick={() => void loadTemplates(true)}>
+                Try again
+              </button>
             </span>
-          </td>
-          <td>
-            <Badge tone="violet">Proposal</Badge>
-          </td>
-          <td className="end">{lead && <RowMenu label="Actions for Proposal v4" items={[{ label: 'Preview with an opportunity', onClick: () => openDoc(lead.id) }]} />}</td>
-        </tr>
-      </Table>
+          ) : (
+            'Loading templates…'
+          )}
+        </Note>
+      )}
+      {s.templates?.length === 0 && (
+        <Card testId="templates-empty">
+          <Row
+            icon={
+              <span className="op-doc-file add" aria-hidden="true">
+                <Icon name="template" size={18} />
+              </span>
+            }
+            label="No document templates yet"
+            desc={canManage ? 'A Word template with merge fields fills in from the opportunity.' : 'A Word template with merge fields fills in from the opportunity. Owners and admins add them.'}
+          >
+            <button type="button" className="gs-btn" onClick={() => void downloadStarter()}>
+              Download starter template
+            </button>
+            {canManage && (
+              <button type="button" className="gs-btn primary" data-testid="templates-empty-new" onClick={() => setUpload('new')}>
+                New template
+              </button>
+            )}
+          </Row>
+        </Card>
+      )}
+      {!!s.templates?.length && (
+        <Table cols={[{ label: 'Template' }, { label: 'Type' }, { label: '', align: 'end' }]} minWidth={480}>
+          {s.templates.map((t) => {
+            const unknown = t.placeholders.filter((p) => !p.known);
+            return (
+              <tr key={t.id} data-template={t.name}>
+                <td>
+                  <span className="gs-cell">
+                    <b style={{ overflowWrap: 'anywhere' }}>{t.name}</b>
+                    <span className="gs-sub">
+                      {[t.uploadedByName, docMoment(t.createdAt, s.workspace.timezone)].filter(Boolean).join(', ')}
+                      {unknown.length > 0 && <span style={{ color: 'var(--gs-danger-dark)' }}>. {unknown.length} merge fields not recognised: {unknown.map((p) => `{{${p.tag}}}`).join(', ')}</span>}
+                    </span>
+                  </span>
+                </td>
+                <td>
+                  <Badge tone={TONE[t.docType]}>{t.docType}</Badge>
+                </td>
+                <td className="end">
+                  <RowMenu
+                    label={`Actions for ${t.name}`}
+                    testId="template-menu"
+                    items={[
+                      { label: 'Download', onClick: () => void downloadTemplate(t) },
+                      ...(canManage
+                        ? [
+                            { label: 'Upload new version', onClick: () => setUpload(t), testId: 'edit-template' },
+                            { label: 'Delete', onClick: () => void onDelete(t), danger: true },
+                          ]
+                        : []),
+                    ]}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
       <Card>
         <Row
           label="Merge fields"
@@ -104,9 +133,6 @@ export function TemplatesSection() {
             </>
           }
         >
-          <button type="button" className="gs-btn" onClick={() => void downloadStarter()}>
-            Download starter template
-          </button>
           <button type="button" className="gs-btn" aria-expanded={showFields} onClick={() => setShowFields(!showFields)}>
             {showFields ? 'Hide merge fields' : 'Show merge fields'}
           </button>

@@ -7,6 +7,7 @@ import type { CustomFieldPatch } from '../lib/api';
 import { checkEmail, checkPhone } from '../lib/validate';
 import { Confirm, Dropdown, Modal, useEscape } from '../screens/settings/parts';
 import { canCreate, type ContactDraft, createdToast, type RequiredField, requiredHint } from '../store/contactList';
+import { sponsorCreatedToast } from '../store/opportunityTabs';
 import { BUYER_ROLES } from '../store/seed';
 import { companyLabels, companyRecords, customFieldsOf, leadById } from '../store/selectors';
 import { fold, foldIncludes } from '../store/search';
@@ -19,12 +20,15 @@ import { useStore } from '../store/store';
  * the company become an opportunity. Only the name and the company are needed to create it; after a
  * refused try every empty marked field says
  * so, and the toast says whether the contact is complete. Opened from an opportunity, its company is
- * fixed and the contact joins that opportunity. The owner starts as the company's owner and can be
+ * fixed and the contact joins that opportunity. From New opportunity it opens over that dialog, with
+ * its company fixed, and the new contact comes back there selected (CD-556). The owner starts as the company's owner and can be
  * changed (Aleksandar, 29 Nov); custom fields are as before.
  */
 export function NewContactDialog() {
-  const { s, set, session, createContact } = useStore();
+  const { s, set, session, createContact, patchLead } = useStore();
   const deal = leadById(s, s.contactDealId);
+  // Opened from a sponsor picker (CD-557): the new contact becomes that sponsor of the opportunity.
+  const sponsorKey = deal ? s.contactSponsor : undefined;
   const fixedCompanyId = s.contactCompanyId ?? deal?.companyId ?? null;
   const records = companyRecords(s);
   const labels = companyLabels(records);
@@ -69,7 +73,7 @@ export function NewContactDialog() {
     pickRef.current?.focus();
   });
 
-  const close = () => set({ contactOpen: false, contactCompanyId: null, contactDealId: '' });
+  const close = () => set({ contactOpen: false, contactCompanyId: null, contactDealId: '', contactSponsor: undefined });
   // Escape, the backdrop and × ask before dropping what was typed (CD-490); Cancel doesn't.
   const dismiss = () => {
     const typed = [name, jobTitle, buyerRole, email, phone, ownerPick ?? ''].some((v) => v.trim()) || (!fixedCompanyId && !!companyId) || Object.keys(custom).length > 0;
@@ -86,14 +90,18 @@ export function NewContactDialog() {
       return;
     }
     setBusy(true);
-    await createContact(
+    const id = await createContact(
       { name: name.trim(), role: jobTitle.trim(), email: emailCheck.value, phone: phoneCheck.value, linkedin: '', buyerRole, notes: '', ownerId },
       // From an opportunity the contact joins it; otherwise it is only at the company.
       deal && deal.companyId === companyId ? deal.id : undefined,
       customFieldsOf(s, 'contact').length ? fields.values : undefined,
       deal && deal.companyId === companyId ? undefined : companyId,
-      createdToast(draft),
+      sponsorKey ? sponsorCreatedToast(sponsorKey, createdToast(draft)) : createdToast(draft),
     );
+    // Its own toast already says so; the sponsor save stays quiet unless it fails.
+    if (id && deal && sponsorKey) patchLead(deal.id, { [sponsorKey]: id }, { quiet: true });
+    // From New opportunity (CD-556) the new contact goes back there, selected as the primary contact.
+    if (id && s.newLeadOpen) set({ newLeadContactId: id });
     setBusy(false);
   };
   const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && void create();
@@ -111,6 +119,8 @@ export function NewContactDialog() {
       }
       onClose={dismiss}
       wide
+      // From New opportunity (CD-556) it opens over that dialog and goes back to it.
+      stacked={s.newLeadOpen}
       testId="new-contact-dialog"
     >
       <div className="td-dialog-row kn-row">

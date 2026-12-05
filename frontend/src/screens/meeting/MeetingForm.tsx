@@ -48,7 +48,7 @@ export interface QuickDraft {
  *   the placeholder on the Calendar (`time`, `onDraft`).
  * - `page`: the New meeting page ("More options", /meetings/new): the title with close and Save,
  *   the date and time on one line, the type, then the details beside the guests.
- * - `inline`: the deal's Meeting tab, the page's layout inside the Composer.
+ * - `inline`: the deal's Meeting tab, the page's layout inside the opportunity page.
  * Rules: a deal of the company is required (CD-213); picking a deal invites its primary contact;
  * the end comes after the start (an error, nothing is lost); moving the start keeps the length;
  * a Customer visit without anyone from the customer warns once; other meetings of the people at

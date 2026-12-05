@@ -112,7 +112,8 @@ export function mapDbError(err: unknown): never {
       if (pg.constraint && RULES_WITH_MESSAGES.has(pg.constraint)) throw new ConflictException(pg.message);
       if (pg.constraint && pg.constraint in TIMESHEET_LOCKS) throw new HttpException(pg.message ?? 'Locked', TIMESHEET_LOCKS[pg.constraint]!);
       if (pg.constraint && TIMESHEET_RULES[pg.constraint]) throw new BadRequestException(TIMESHEET_RULES[pg.constraint]);
-      if (pg.constraint === 'meetings_deal_required') throw new BadRequestException('Pick an opportunity');
+      // meetings_deal_with_company (CD-540) replaced meetings_deal_required: a meeting with a company needs its opportunity.
+      if (pg.constraint === 'meetings_deal_with_company' || pg.constraint === 'meetings_deal_required') throw new BadRequestException('Pick an opportunity');
       if (pg.constraint && PROJECT_RULES[pg.constraint]) throw new BadRequestException(PROJECT_RULES[pg.constraint]);
       if (pg.constraint && PEOPLE_RULES[pg.constraint]) throw new BadRequestException(PEOPLE_RULES[pg.constraint]);
       throw err;

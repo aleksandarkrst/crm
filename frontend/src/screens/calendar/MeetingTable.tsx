@@ -41,7 +41,7 @@ export function MeetingTable({ meetings, sort, onSort, onOpen, more, onMore }: {
                     Start <span aria-hidden="true">{sort === 'asc' ? '↑' : '↓'}</span>
                   </button>
                 </th>
-                {['Meeting', 'Company', 'Organizer', 'Kind', 'Status', 'Internal minutes', 'External minutes'].map((h) => (
+                {['Meeting', 'Company', 'Organizer', 'Meeting type', 'Status', 'Internal minutes', 'External minutes'].map((h) => (
                   <th key={h}>{h}</th>
                 ))}
               </tr>

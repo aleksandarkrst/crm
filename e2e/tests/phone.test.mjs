@@ -84,9 +84,9 @@ describe('phones and tablets', () => {
 
   step("an opportunity's to-do can be ticked on a phone", async () => {
     await page.goto(`${BASE_URL}/deals/${deal.id}`, { waitUntil: 'networkidle0' });
-    const box = await page.waitForSelector('.lead-main button[title="Mark done"]');
-    // To-dos come before the deal's details on a phone.
-    const above = await page.evaluate(() => document.querySelector('.lead-main').getBoundingClientRect().top < document.querySelector('.lead-side').getBoundingClientRect().top);
+    const box = await page.waitForSelector('[data-testid=todo-current] [role=checkbox]');
+    // To-dos come before the deal's details (Summary, Contacts) on a phone.
+    const above = await page.evaluate(() => document.querySelector('.op-main').getBoundingClientRect().top < document.querySelector('.op-side').getBoundingClientRect().top);
     assert.ok(above, 'to-dos first');
     await box.tap();
     const done = await (async () => {

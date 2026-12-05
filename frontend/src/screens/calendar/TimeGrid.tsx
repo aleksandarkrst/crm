@@ -138,7 +138,13 @@ export function TimeGrid({
     const dy = e.clientY - d.y0;
     const dx = e.clientX - d.x0;
     const moved = d.moved || Math.abs(dy) > CLICK || Math.abs(dx) > CLICK;
-    const dMin = Math.round(dy / PX / SNAP) * SNAP;
+    let dMin = Math.round(dy / PX / SNAP) * SNAP;
+    if (d.mode === 'move') {
+      // A moved meeting starts within the day it was started on: the column under the pointer picks the
+      // day, so minutes past midnight must not move it a day more (Bugbot on #266). The draft block does the same.
+      const at = instantToZoned(d.seg.m.startsAt, tz).minutes;
+      dMin = Math.max(-at, Math.min(1440 - SNAP - at, dMin));
+    }
     const dDay = d.mode === 'move' ? Math.max(-d.day, Math.min(days.length - 1 - d.day, Math.round(dx / d.colWidth))) : 0;
     if (moved !== d.moved || dMin !== d.dMin || dDay !== d.dDay) update({ ...d, moved, dMin, dDay });
   };

@@ -4,7 +4,7 @@
  * its amount is the contract value without tax.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { call, createTenant, firstFunnel, type Json, ok, productLine, readyCompany, saveProducts, type Session, signIn } from './helpers';
+import { addMember, call, createTenant, firstFunnel, type Json, ok, productLine, readyCompany, saveProducts, type Session, signIn } from './helpers';
 
 let owner: Session;
 let member: Session;
@@ -46,13 +46,55 @@ describe('products', () => {
     }
   });
 
-  it('on a deal cannot be deleted from the catalog', async () => {
+  it('can be deleted only once archived, and only while no opportunity has them (CD-539)', async () => {
     const p = await product({ name: 'Retainer' });
     const deal = await newDeal('Retainer deal');
-    await saveProducts(owner, tenant, deal, [productLine(p.id)]);
-    expect((await call('DELETE', `/crm/products/${p.id}`, as())).status).toBe(409);
+    const other = await newDeal('Second retainer deal');
+    await saveProducts(owner, tenant, deal, [productLine(p.id), productLine(p.id)]);
+    await saveProducts(owner, tenant, other, [productLine(p.id)]);
+    // Not archived: refused, whatever its use.
+    const active = await call('DELETE', `/crm/products/${p.id}`, as());
+    expect(active.status).toBe(409);
+    expect(active.body.message).toBe('Archive Retainer before you delete it.');
+    await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: true } });
+    // Archived but on two opportunities (three lines): refused, and says on how many.
+    const used = await call('DELETE', `/crm/products/${p.id}`, as());
+    expect(used.status).toBe(409);
+    expect(used.body.message).toBe('Retainer is on 2 opportunities. Remove it from them first.');
     await saveProducts(owner, tenant, deal, []);
-    await ok('DELETE', `/crm/products/${p.id}`, as());
+    expect((await call('DELETE', `/crm/products/${p.id}`, as())).body.message).toBe('Retainer is on 1 opportunity. Remove it from that opportunity first.');
+    await saveProducts(owner, tenant, other, []);
+    await ok('DELETE', `/crm/products/${p.id}`, as(), 204);
+    expect((await ok<Json[]>('GET', '/crm/products?limit=200', as())).some((x) => x.id === p.id)).toBe(false);
+  });
+
+  it('can be archived by owners and admins, and stay on the deals that have them (CD-539)', async () => {
+    const p = await product({ name: 'Old licence', unitPrice: 250 });
+    expect(p.archivedAt).toBeNull();
+    const deal = await newDeal('Licence deal');
+    await saveProducts(owner, tenant, deal, [productLine(p.id, { unitPrice: 250 })]);
+
+    const seller = await signIn('products-archive-member');
+    await addMember(owner, tenant, seller, 'member');
+    expect((await call('PATCH', `/crm/products/${p.id}`, { token: seller.token, tenant, body: { archived: true } })).status).toBe(403);
+
+    const archived = await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: true } });
+    expect(archived.archivedAt).toEqual(expect.any(String));
+    // The list still has it (deals show its name); the app leaves it out of the catalog.
+    expect((await ok<Json[]>('GET', '/crm/products?limit=200', as())).find((x) => x.id === p.id)?.archivedAt).toEqual(archived.archivedAt);
+    const [line] = await linesOf(deal);
+    expect(line).toMatchObject({ productId: p.id, unitPrice: '250.00' });
+    expect(Number((await dealOf(deal)).amount)).toBe(250);
+
+    expect((await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: false } })).archivedAt).toBeNull();
+
+    // Admins may too, both ways; a member can't bring one back either.
+    const admin = await signIn('products-archive-admin');
+    await addMember(owner, tenant, admin, 'admin');
+    const byAdmin = { token: admin.token, tenant };
+    expect((await ok('PATCH', `/crm/products/${p.id}`, { ...byAdmin, body: { archived: true } })).archivedAt).toEqual(expect.any(String));
+    expect((await call('PATCH', `/crm/products/${p.id}`, { token: seller.token, tenant, body: { archived: false } })).status).toBe(403);
+    expect((await ok('PATCH', `/crm/products/${p.id}`, { ...byAdmin, body: { archived: false } })).archivedAt).toBeNull();
   });
 });
 

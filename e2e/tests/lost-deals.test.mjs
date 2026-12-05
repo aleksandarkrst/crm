@@ -2,7 +2,7 @@
 // again with the Lost pill, CD-535), the timeline says why, and it can be reopened.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, createReadyCompany, BASE_URL, click, clickButton, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser } from '../lib/harness.mjs';
+import { api, createReadyCompany, BASE_URL, chooseOption, click, clickButton, createDealInUi, eventually, newUserWithWorkspace, steps, text, useBrowser } from '../lib/harness.mjs';
 
 const boardCards = (page) => page.$$eval('[data-testid=pipeline-card]', (els) => els.map((el) => ({ text: el.innerText, lost: el.hasAttribute('data-lost') })));
 
@@ -26,14 +26,17 @@ describe('lost opportunities', () => {
 
   step('marks the opportunity as lost with a reason and a note', async () => {
     await page.click('[data-testid=mark-lost]');
-    await page.waitForSelector('.modal select');
-    // The reason is required.
-    await click(page, '.modal-actions .btn-primary');
+    await page.waitForSelector('[data-testid=mark-lost-dialog]');
+    // The reason is required (CD-536: the glass dialog, a red * on Reason).
+    await click(page, '[data-testid=lost-save]');
     await page.waitForFunction(() => document.body.innerText.includes('Pick the reason the opportunity was lost.'));
-    await setValue(page, '.modal select', 'Chose a competitor');
-    await page.type('.modal textarea', 'Picked a bigger agency');
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await chooseOption(page, '[data-testid=lost-reason]', 'Chose a competitor');
+    await page.type('[data-testid=lost-note]', 'Picked a bigger agency');
+    await click(page, '[data-testid=lost-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=mark-lost-dialog]'));
+    // The toast offers Undo.
+    const toast = await page.waitForSelector('.toast');
+    assert.match(await toast.evaluate((el) => el.textContent), /Marked as lost\.\s*Undo/);
 
     const deal = await eventually(async () => {
       const d = await api(page, '/crm/deals/' + dealId);
@@ -47,8 +50,9 @@ describe('lost opportunities', () => {
   step('the opportunity shows its lost state and the reason is on the timeline', async () => {
     await page.waitForSelector('[data-testid=lost-state]');
     const state = await page.$eval('[data-testid=lost-state]', (el) => el.innerText);
-    assert.match(state, /Lost · Chose a competitor/);
-    assert.match(state, /Picked a bigger agency/);
+    assert.match(state, /Lost today/);
+    assert.match(state, /Chose a competitor: Picked a bigger agency/);
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('Marked as lost: Chose a competitor'));
     assert.equal(await page.$('[data-testid=mark-lost]'), null, 'no "Lost" button on a lost opportunity');
     // Still there after a reload.
@@ -91,6 +95,7 @@ describe('lost opportunities', () => {
     });
     assert.ok(deal, 'the opportunity is open again in the API');
     assert.equal(deal.lostReason, null);
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('Reopened'));
 
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });

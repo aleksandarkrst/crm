@@ -296,6 +296,7 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
                                 value={st.dueDate ? { from: st.dueDate, to: st.dueDate } : null}
                                 onChange={(r) => setStep(st.id, { dueDate: r.from })}
                                 onClear={() => setStep(st.id, { dueDate: null })}
+                                clearLabel="No date"
                               />
                             </td>
                             <td className="mp-step-actions">

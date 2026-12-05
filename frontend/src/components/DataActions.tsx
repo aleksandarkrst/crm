@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { datedName, downloadText } from '../lib/csv';
 import { ImportDialog } from '../modals/ImportDialog';
+import { RowMenu } from '../screens/settings/parts';
 import { Popover } from './Popover';
 import { canImportExport, type ImportType } from '../store/importExport';
 import { useStore } from '../store/store';
@@ -27,6 +28,22 @@ export function DataActions({ type, exportCsv, count }: { type: ImportType | 'pr
     downloadText(datedName(type), exportCsv());
     flash(`Exported ${count.toLocaleString('en-US')} ${count === 1 ? 'row' : 'rows'} to CSV`);
   };
+  // The CRM lists are glass (v1.0.3, CD-539): the glass ⋯ menu; Projects keeps its own until its redesign.
+  if (type !== 'projects')
+    return (
+      <>
+        <RowMenu
+          label="Import and export"
+          buttonClass="gs-btn cl-more"
+          testId="data-menu"
+          items={[
+            { label: 'Export filter results', hint: `${count.toLocaleString('en-US')} ${count === 1 ? 'row' : 'rows'}`, onClick: doExport, testId: 'data-export' },
+            { label: 'Import data', onClick: () => setImporting(true), testId: 'data-import' },
+          ]}
+        />
+        {importing && <ImportDialog initialType={type} onClose={() => setImporting(false)} />}
+      </>
+    );
   return (
     <div className="new-menu">
       <button ref={ref} type="button" className="btn btn-secondary" data-testid="data-menu" aria-label="More actions" title="Import and export" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} style={{ padding: '9px 13px' }}>

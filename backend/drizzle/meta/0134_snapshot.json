@@ -1,6 +1,6 @@
 {
-  "id": "ae22f46d-def3-4ea9-95ee-4b15c31cfd87",
-  "prevId": "35ac0df2-94d4-48d9-ac28-1b3a9410fb03",
+  "id": "81dc20a6-b2fb-48a1-9e8c-532b68a0dd37",
+  "prevId": "e477857e-7e1e-4c17-b9f4-6593e976e250",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4313,12 +4313,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_by_user_id": {
           "name": "updated_by_user_id",
           "type": "uuid",
@@ -4421,10 +4415,6 @@
         "meeting_minutes_length_ck": {
           "name": "meeting_minutes_length_ck",
           "value": "coalesce(char_length(\"meeting_minutes\".\"summary\"), 0) <= 10000 and coalesce(char_length(\"meeting_minutes\".\"agreements\"), 0) <= 5000 and coalesce(char_length(\"meeting_minutes\".\"external_body\"), 0) <= 10000"
-        },
-        "meeting_minutes_language_ck": {
-          "name": "meeting_minutes_language_ck",
-          "value": "\"meeting_minutes\".\"language\" is null or \"meeting_minutes\".\"language\" in ('en', 'sr')"
         }
       },
       "isRLSEnabled": false
@@ -4737,12 +4727,6 @@
         "pdf_file_name": {
           "name": "pdf_file_name",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_bytes": {
-          "name": "pdf_bytes",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -5627,6 +5611,12 @@
         "billing_cycles": {
           "name": "billing_cycles",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

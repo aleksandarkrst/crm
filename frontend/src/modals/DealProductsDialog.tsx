@@ -1,23 +1,30 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { BillingFields } from '../components/BillingFields';
-import { Modal, ModalTitle, RemoveButton } from '../components/ui';
+import { DateRangePicker } from '../components/DateRangePicker';
+import { Icon } from '../components/icons';
+import { Confirm, Dropdown, Modal, RemoveX, Segmented } from '../screens/settings/parts';
 import { amountProblem, billingText, dealTotals, isRecurring, MAX_DEAL_VALUE, MAX_PRICE, quantityProblem, TAX_MODES } from '../store/dealMath';
+import { paths } from '../lib/paths';
 import { currencyOptions } from '../store/seed';
-import { closeIsoOf, curOf, currencySymbol, defaultStart, leadById, linesOf, moneyExact, num } from '../store/selectors';
+import { closeIsoOf, curOf, currencySymbol, defaultStart, leadById, linesOf, moneyExact, num, todayIso } from '../store/selectors';
 import { type DealProductsDraft, useStore } from '../store/store';
-import type { DealDiscount, DealLine, DiscountKind, Installment, TaxMode } from '../store/types';
+import { activeCatalog, pickableProducts } from '../store/productList';
+import type { DealDiscount, DealLine, DiscountKind, Installment } from '../store/types';
 
-const LINE_COLS = 'minmax(170px,2fr) 140px 110px 90px 130px 70px 110px 30px';
 let seq = 0;
 const newId = () => `new-${Date.now().toString(36)}-${++seq}`;
 
 /**
- * "Add products to deal" (CD-83): the deal's currency, whether prices include tax, its products
- * (each with its billing), discounts on the one-time products, and installments. Everything is
- * saved together; the deal value is the contract value without tax.
+ * "Add products to opportunity" (CD-83; the glass design, CD-557, Aleksandar's local check of 4 Dec):
+ * the opportunity's currency, whether prices include tax, its products (each with its billing),
+ * discounts on the one-time products, and installments. Everything is saved together; the opportunity
+ * value is the contract value without tax. Every control is glass: dropdowns, the calendar, segmented
+ * choices, no native selects or date inputs. Escape, the backdrop and × ask before dropping changes.
  */
 export function DealProductsDialog() {
   const { s, set, flash, saveDealProducts } = useStore();
+  const navigate = useNavigate();
   const lead = leadById(s, s.dealProductsId);
   const [draft, setDraft] = useState<DealProductsDraft | null>(() =>
     lead
@@ -30,16 +37,28 @@ export function DealProductsDialog() {
         }
       : null,
   );
+  // What it opened with, to tell whether closing drops anything.
+  const opened = useRef(JSON.stringify(draft));
   const [tab, setTab] = useState<'products' | 'installments'>(lead?.installments.length ? 'installments' : 'products');
   const [billingOpen, setBillingOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Asking before changes are dropped: on closing, or on the way to the Products page (then it goes there).
+  const [discarding, setDiscarding] = useState<false | 'close' | 'products'>(false);
   const close = () => set({ dealProductsId: null });
   if (!lead || !draft) return null;
+  const dirty = JSON.stringify(draft) !== opened.current;
+  const dismiss = () => (dirty ? setDiscarding('close') : close());
 
   const cur = { ...curOf(s, lead), currency: draft.currency };
   const sym = currencySymbol(cur);
   const fmt = (n: number) => moneyExact(n, cur);
+  const closeIso = closeIsoOf(lead);
+  const calendarMonth = (iso: string) => (iso || closeIso || todayIso(s.workspace.timezone)).slice(0, 7);
+  const kinds = [
+    { value: 'percent' as const, label: '%' },
+    { value: 'amount' as const, label: sym },
+  ];
   /** A line's out-of-range numbers (CD-479), shown under it and blocking Save. */
   const discountProblem = (value: unknown, kind: DiscountKind) => (kind === 'percent' ? amountProblem(value, 'Discount %', 100) : amountProblem(value, 'Discount', MAX_PRICE));
   const problemsOf = (l: DealLine) => ({
@@ -80,8 +99,9 @@ export function DealProductsDialog() {
     patchLine(id, { itemId, price: it.price, qty: it.qty, vat: it.vat, frequency: it.frequency, cycles: it.cycles, description: it.description });
   };
   const addLine = () => {
-    const it = s.catalog[0];
-    if (!it) return flash('Add a product to the catalog first');
+    // Archived products are not offered (CD-539).
+    const it = activeCatalog(s)[0];
+    if (!it) return setError('There are no products in the catalog yet. Add them on the Products page first.');
     patch((d) => ({
       ...d,
       lines: [
@@ -92,14 +112,15 @@ export function DealProductsDialog() {
   };
   const patchDiscount = (id: string, change: Partial<DealDiscount>) => patch((d) => ({ ...d, discounts: d.discounts.map((x) => (x.id === id ? { ...x, ...change } : x)) }));
   const patchInstallment = (id: string, change: Partial<Installment>) => patch((d) => ({ ...d, installments: d.installments.map((x) => (x.id === id ? { ...x, ...change } : x)) }));
+  // A line's picker offers the active catalog, plus its own product when that was archived since (CD-539).
+  const catalogFor = (id: string) => pickableProducts(s, id).map((c) => ({ value: c.id, label: c.name }));
 
   const submit = async () => {
     if (draft.lines.some((l) => !l.itemId)) return setError('Pick a product on every line.');
     const problem = [...lineErrors, ...discountErrors, ...installmentErrors, valueError].find(Boolean);
     if (problem) return setError(problem);
     if (draft.installments.length && recurring) return setError('Installments are for opportunities with one-time products only. Remove the recurring products or the installments.');
-    const minIso = closeIsoOf(lead);
-    if (minIso && (draft.lines.some((l) => l.start && l.start < minIso) || draft.installments.some((i) => i.date && i.date < minIso))) return setError('Billing dates must fall after the closing date.');
+    if (closeIso && (draft.lines.some((l) => l.start && l.start < closeIso) || draft.installments.some((i) => i.date && i.date < closeIso))) return setError('Billing dates must fall after the closing date.');
     setBusy(true);
     const ok = await saveDealProducts(lead.id, draft);
     setBusy(false);
@@ -109,217 +130,218 @@ export function DealProductsDialog() {
     }
   };
 
-  const tabBtn = (key: typeof tab, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === key}
-      className="composer-tab"
-      onClick={() => setTab(key)}
-      style={{ padding: '10px 2px', fontSize: 13.5, fontWeight: tab === key ? 600 : 500, color: tab === key ? 'var(--ink)' : 'var(--text-2)', borderBottom: `2px solid ${tab === key ? 'var(--brand)' : 'transparent'}`, marginBottom: -1 }}
-    >
-      {label}
-    </button>
+  /** The glass calendar for a billing date (dd.mm.yyyy); it can be cleared. */
+  const dateField = (label: string, value: string, onChange: (iso: string) => void, testId: string) => (
+    <DateRangePicker glass single label={label} value={value ? { from: value, to: value } : null} month={calendarMonth(value)} placeholder="Pick a date" onChange={(r) => onChange(r.from)} onClear={() => onChange('')} testId={testId} />
   );
 
   return (
-    <Modal maxWidth={1060} z={46} gap={16} onClose={close}>
-      <div>
-        <ModalTitle style={{ fontSize: 20 }}>Add products to opportunity · {lead.title || lead.company}</ModalTitle>
-      </div>
-      <div role="tablist" style={{ display: 'flex', gap: 22, borderBottom: '1px solid var(--divider)' }}>
-        {tabBtn('products', `Products (${draft.lines.length})`)}
-        {tabBtn('installments', `Installments (${draft.installments.length})`)}
-      </div>
+    <Modal title={`Add products to opportunity · ${lead.title || lead.company}`} onClose={dismiss} xl testId="deal-products-dialog">
+      <Segmented
+        label="Products or installments"
+        value={tab}
+        onChange={setTab}
+        testId="deal-products-tabs"
+        options={[
+          { value: 'products', label: `Products (${draft.lines.length})` },
+          { value: 'installments', label: `Installments (${draft.installments.length})` },
+        ]}
+      />
 
       {tab === 'products' ? (
         <>
-          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <label className="form-label" style={{ minWidth: 200 }}>
-              Opportunity currency
-              <select className="form-input" value={draft.currency} onChange={(e) => patch((d) => ({ ...d, currency: e.target.value }))}>
-                {currencyOptions(draft.currency).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-label" style={{ minWidth: 180 }}>
-              Amounts are
-              <select className="form-input" value={draft.taxMode} onChange={(e) => patch((d) => ({ ...d, taxMode: e.target.value as TaxMode }))}>
-                {TAX_MODES.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="pd-head">
+            <div className="gs-field pd-label">
+              <span>Opportunity currency</span>
+              <Dropdown label="Opportunity currency" value={draft.currency} options={currencyOptions(draft.currency)} onChange={(v) => patch((d) => ({ ...d, currency: v }))} width={200} testId="deal-currency" />
+            </div>
+            <div className="gs-field pd-label">
+              <span>Amounts are</span>
+              <Dropdown label="Amounts are" value={draft.taxMode} options={TAX_MODES} onChange={(v) => patch((d) => ({ ...d, taxMode: v }))} width={180} testId="deal-tax-mode" />
+            </div>
           </div>
 
-          <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
-            <div style={{ minWidth: 900 }}>
-              <div className="table-head" style={{ gridTemplateColumns: LINE_COLS }}>
-                {['Product', 'Billing start', 'Price', 'Quantity', 'Discount', 'Tax %', 'Amount', ''].map((h, i) => (
-                  <span key={i} className="th" style={i === 6 ? { textAlign: 'right' } : undefined}>
-                    {h}
-                  </span>
-                ))}
+          <div className="gs-card pd-card">
+            <div className="pd-scroll">
+              <div className="pd-grid pd-th" aria-hidden="true">
+                <span>Product</span>
+                <span>Billing start</span>
+                <span className="num">Price</span>
+                <span className="num">Quantity</span>
+                <span>Discount</span>
+                <span className="num">Tax %</span>
+                <span className="num">Amount</span>
+                <span />
               </div>
-              {draft.lines.length === 0 && <div className="empty-state">No products on this opportunity yet.</div>}
+              {draft.lines.length === 0 && (
+                <div className="gs-table-empty" data-testid="deal-lines-empty">
+                  {activeCatalog(s).length ? (
+                    'No products on this opportunity yet.'
+                  ) : (
+                    <>
+                      No products in the catalog yet.{' '}
+                      <Link
+                        to={paths.products}
+                        className="pd-link"
+                        onClick={(e) => {
+                          // Changed currency, tax, discounts or installments are not dropped without asking.
+                          if (dirty) {
+                            e.preventDefault();
+                            setDiscarding('products');
+                          } else close();
+                        }}
+                      >
+                        Add them on the Products page
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
               {draft.lines.map((l, i) => {
                 const it = s.catalog.find((c) => c.id === l.itemId);
                 const t = totals.lines[i]!;
                 const bad = lineProblems[i]!;
                 const lineError = lineErrors[i];
                 return (
-                  <div key={l.id} data-testid="deal-line" style={{ borderBottom: '1px solid var(--divider)', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: LINE_COLS, gap: 12, alignItems: 'center' }}>
-                      <select className="form-input" aria-label="Product" value={l.itemId} onChange={(e) => pickProduct(l.id, e.target.value)}>
-                        {!it && <option value={l.itemId}>Removed product</option>}
-                        {s.catalog.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input className="form-input" type="date" aria-label="Billing start date" min={closeIsoOf(lead) || undefined} value={l.start} onChange={(e) => patchLine(l.id, { start: e.target.value })} />
-                      <input className="form-input" inputMode="decimal" aria-label="Price" aria-invalid={!!bad.price || undefined} value={l.price} onChange={(e) => patchLine(l.id, { price: e.target.value })} />
-                      <input className="form-input" inputMode="decimal" aria-label="Quantity" aria-invalid={!!bad.qty || undefined} title={it?.unit || undefined} value={l.qty} onChange={(e) => patchLine(l.id, { qty: e.target.value })} />
-                      <span style={{ display: 'flex', gap: 4 }}>
-                        <input className="form-input" inputMode="decimal" aria-label="Discount" aria-invalid={!!bad.discount || undefined} value={l.discount} onChange={(e) => patchLine(l.id, { discount: e.target.value })} style={{ minWidth: 0, flex: 1 }} />
-                        <select className="form-input" aria-label="Discount type" value={l.discountKind} onChange={(e) => patchLine(l.id, { discountKind: e.target.value as DiscountKind })} style={{ padding: '6px 4px' }}>
-                          <option value="percent">%</option>
-                          <option value="amount">{sym}</option>
-                        </select>
+                  <div key={l.id} className="pd-line" data-testid="deal-line">
+                    <div className="pd-grid">
+                      <Dropdown label="Product" value={l.itemId} options={it ? catalogFor(l.itemId) : [{ value: l.itemId, label: 'Removed product' }, ...catalogFor(l.itemId)]} onChange={(v) => pickProduct(l.id, v)} width="100%" testId="line-product" />
+                      {dateField('Billing start date', l.start, (start) => patchLine(l.id, { start }), `line-start-${i}`)}
+                      <input className="gs-input s num" inputMode="decimal" aria-label="Price" aria-invalid={!!bad.price || undefined} value={l.price} onChange={(e) => patchLine(l.id, { price: e.target.value })} />
+                      <input className="gs-input s num" inputMode="decimal" aria-label="Quantity" aria-invalid={!!bad.qty || undefined} title={it?.unit || undefined} value={l.qty} onChange={(e) => patchLine(l.id, { qty: e.target.value })} />
+                      <span className="pd-disc">
+                        <input className="gs-input s num" inputMode="decimal" aria-label="Discount" aria-invalid={!!bad.discount || undefined} value={l.discount} onChange={(e) => patchLine(l.id, { discount: e.target.value })} />
+                        <Segmented label="Discount type" value={l.discountKind} options={kinds} onChange={(v) => patchLine(l.id, { discountKind: v })} />
                       </span>
-                      <input className="form-input" inputMode="decimal" aria-label="Tax %" aria-invalid={!!bad.vat || undefined} value={l.vat} disabled={draft.taxMode === 'none'} onChange={(e) => patchLine(l.id, { vat: e.target.value })} />
-                      <span data-testid="line-amount" style={{ fontSize: 13.5, fontWeight: 600, textAlign: 'right' }}>
+                      <input className="gs-input s num" inputMode="decimal" aria-label="Tax %" aria-invalid={!!bad.vat || undefined} value={l.vat} disabled={draft.taxMode === 'none'} onChange={(e) => patchLine(l.id, { vat: e.target.value })} />
+                      <span className="pd-amount" data-testid="line-amount">
                         {fmt(t.perCycle)}
                       </span>
-                      <RemoveButton title="Remove product" box={28} size={14} stroke={1.9} style={{ borderRadius: 7 }} onClick={() => patch((d) => ({ ...d, lines: d.lines.filter((x) => x.id !== l.id) }))} />
+                      <RemoveX label="Remove product" onClick={() => patch((d) => ({ ...d, lines: d.lines.filter((x) => x.id !== l.id) }))} />
                     </div>
                     {lineError && (
-                      <div role="alert" data-testid="line-error" style={{ fontSize: 12.5, color: 'var(--danger)' }}>
+                      <span className="gs-error" role="alert" data-testid="line-error">
                         {lineError}
-                      </div>
+                      </span>
                     )}
-                    <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, color: 'var(--text-2)' }}>
-                      <button type="button" className="btn-plain" data-testid="line-billing" style={{ fontSize: 12.5, padding: '5px 10px', borderRadius: 7 }} onClick={() => setBillingOpen(billingOpen === l.id ? null : l.id)}>
-                        {billingText(l.frequency, l.cycles)} ✎
+                    <div className="pd-meta">
+                      <button type="button" className="gs-btn small" data-testid="line-billing" aria-expanded={billingOpen === l.id} onClick={() => setBillingOpen(billingOpen === l.id ? null : l.id)}>
+                        {billingText(l.frequency, l.cycles)}
+                        <Icon name="pencil" size={12} />
                       </button>
-                      <input className="form-input" aria-label="Description" placeholder="Description" value={l.description} maxLength={2000} onChange={(e) => patchLine(l.id, { description: e.target.value })} style={{ flex: '1 1 240px', padding: '6px 9px', fontSize: 12.5 }} />
-                      <span>
-                        TCV <strong style={{ color: 'var(--ink)' }}>{fmt(t.tcv)}</strong>
+                      <input className="gs-input s pd-desc" aria-label="Description" placeholder="Description" value={l.description} maxLength={2000} onChange={(e) => patchLine(l.id, { description: e.target.value })} />
+                      <span className="gs-sub pd-tcv">
+                        TCV <b>{fmt(t.tcv)}</b>
                       </span>
                     </div>
                     {billingOpen === l.id && (
-                      <div className="hint-box" style={{ maxWidth: 360 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, color: 'var(--ink)' }}>Edit billing frequency</div>
-                        <BillingFields idPrefix={'line-' + l.id} frequency={l.frequency} cycles={l.cycles} onChange={(frequency, cycles) => patchLine(l.id, { frequency, cycles })} />
+                      <div className="pd-billbox" data-testid="line-billing-box">
+                        <BillingFields glass idPrefix={'line-' + l.id} frequency={l.frequency} cycles={l.cycles} onChange={(frequency, cycles) => patchLine(l.id, { frequency, cycles })} />
                       </div>
                     )}
                   </div>
                 );
               })}
-              <div style={{ padding: '10px 16px' }}>
-                <button type="button" className="btn-plain" data-testid="add-line" onClick={addLine}>
-                  + Product
-                </button>
-              </div>
+            </div>
+            <div className="pd-add">
+              <button type="button" className="gs-btn small" data-testid="add-line" onClick={addLine}>
+                <Icon name="plus" size={13} />
+                Add product
+              </button>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <div style={{ flex: '1 1 360px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div className="card-title">Additional discounts</div>
-              <div style={{ fontSize: 12, color: 'var(--text-2)' }}>Apply to one-time products only.</div>
+          <div className="pd-bottom">
+            <div className="pd-discounts">
+              <span className="gs-field">
+                <b>Additional discounts</b>
+                <span className="gs-sub">Apply to one-time products only.</span>
+              </span>
               {draft.discounts.map((x, i) => {
                 const discountError = discountErrors[i];
                 return (
-                  <div key={x.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div data-testid="deal-discount" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <input className="form-input" aria-label="Discount name" placeholder="e.g. Loyalty" value={x.label} maxLength={100} onChange={(e) => patchDiscount(x.id, { label: e.target.value })} style={{ flex: 2, minWidth: 0 }} />
-                      <input className="form-input" inputMode="decimal" aria-label="Discount value" aria-invalid={!!discountError || undefined} value={x.value} onChange={(e) => patchDiscount(x.id, { value: e.target.value })} style={{ flex: 1, minWidth: 0 }} />
-                      <select className="form-input" aria-label="Discount kind" value={x.kind} onChange={(e) => patchDiscount(x.id, { kind: e.target.value as DiscountKind })}>
-                        <option value="percent">%</option>
-                        <option value="amount">{sym}</option>
-                      </select>
-                      <RemoveButton title="Remove discount" box={28} size={14} stroke={1.9} style={{ borderRadius: 7 }} onClick={() => patch((d) => ({ ...d, discounts: d.discounts.filter((y) => y.id !== x.id) }))} />
+                  <div key={x.id} className="pd-drow-wrap">
+                    <div data-testid="deal-discount" className="pd-drow">
+                      <input className="gs-input s" aria-label="Discount name" placeholder="For example: Loyalty" value={x.label} maxLength={100} onChange={(e) => patchDiscount(x.id, { label: e.target.value })} />
+                      <input className="gs-input s num" inputMode="decimal" aria-label="Discount value" aria-invalid={!!discountError || undefined} value={x.value} onChange={(e) => patchDiscount(x.id, { value: e.target.value })} />
+                      <Segmented label="Discount kind" value={x.kind} options={kinds} onChange={(v) => patchDiscount(x.id, { kind: v })} />
+                      <RemoveX label="Remove discount" onClick={() => patch((d) => ({ ...d, discounts: d.discounts.filter((y) => y.id !== x.id) }))} />
                     </div>
                     {discountError && (
-                      <div role="alert" data-testid="discount-error" style={{ fontSize: 12.5, color: 'var(--danger)' }}>
+                      <span className="gs-error" role="alert" data-testid="discount-error">
                         {discountError}
-                      </div>
+                      </span>
                     )}
                   </div>
                 );
               })}
-              <div>
-                <button type="button" className="btn-plain" onClick={() => patch((d) => ({ ...d, discounts: [...d.discounts, { id: newId(), label: '', kind: 'percent', value: '' }] }))}>
-                  + Add discount
+              <span>
+                <button type="button" className="gs-btn small" data-testid="add-discount" onClick={() => patch((d) => ({ ...d, discounts: [...d.discounts, { id: newId(), label: '', kind: 'percent', value: '' }] }))}>
+                  <Icon name="plus" size={13} />
+                  Add discount
                 </button>
-              </div>
+              </span>
             </div>
             <DealSummary totals={totals} fmt={fmt} taxMode={draft.taxMode} error={valueError} />
           </div>
         </>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="pd-inst">
           {recurring ? (
-            <div className="hint-box" data-testid="installments-blocked">
+            <div className="pd-note" data-testid="installments-blocked">
               Installments are for opportunities with one-time products only. This opportunity has recurring products: they are billed on their own schedule.
             </div>
           ) : (
-            <div style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Split the one-time products into dated payments. With installments, the opportunity can't have recurring products.</div>
+            <span className="gs-sub">Split the one-time products into dated payments. With installments, the opportunity can't have recurring products.</span>
           )}
           {draft.installments.length > 0 && (
-            <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
-              <div style={{ minWidth: 560 }}>
-                <div className="table-head" style={{ gridTemplateColumns: 'minmax(0,2fr) 160px 150px 30px' }}>
-                  {['Description', 'Billing date', 'Amount', ''].map((h, i) => (
-                    <span key={i} className="th">
-                      {h}
-                    </span>
-                  ))}
+            <div className="gs-card pd-card">
+              <div className="pd-scroll">
+                <div className="pd-igrid pd-th" aria-hidden="true">
+                  <span>Description</span>
+                  <span>Billing date</span>
+                  <span className="num">Amount</span>
+                  <span />
                 </div>
                 {draft.installments.map((x, i) => (
-                  <div key={x.id} style={{ borderBottom: '1px solid var(--divider)' }}>
-                  <div data-testid="installment" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) 160px 150px 30px', gap: 12, alignItems: 'center', padding: '8px 16px' }}>
-                    <input className="form-input" aria-label="Installment description" placeholder={`Installment ${i + 1}`} value={x.description} maxLength={200} onChange={(e) => patchInstallment(x.id, { description: e.target.value })} />
-                    <input className="form-input" type="date" aria-label="Billing date" min={closeIsoOf(lead) || undefined} value={x.date} onChange={(e) => patchInstallment(x.id, { date: e.target.value })} />
-                    <input className="form-input" inputMode="decimal" aria-label="Installment amount" aria-invalid={!!installmentErrors[i] || undefined} value={x.amount} onChange={(e) => patchInstallment(x.id, { amount: e.target.value })} />
-                    <RemoveButton title="Remove installment" box={28} size={14} stroke={1.9} style={{ borderRadius: 7 }} onClick={() => patch((d) => ({ ...d, installments: d.installments.filter((y) => y.id !== x.id) }))} />
-                  </div>
-                  {installmentErrors[i] && (
-                    <div role="alert" data-testid="installment-error" style={{ fontSize: 12.5, color: 'var(--danger)', padding: '0 16px 8px' }}>
-                      {installmentErrors[i]}
+                  <div key={x.id} className="pd-line">
+                    <div data-testid="installment" className="pd-igrid">
+                      <input className="gs-input s" aria-label="Installment description" placeholder={`Installment ${i + 1}`} value={x.description} maxLength={200} onChange={(e) => patchInstallment(x.id, { description: e.target.value })} />
+                      {dateField('Billing date', x.date, (date) => patchInstallment(x.id, { date }), `installment-date-${i}`)}
+                      <input className="gs-input s num" inputMode="decimal" aria-label="Installment amount" aria-invalid={!!installmentErrors[i] || undefined} value={x.amount} onChange={(e) => patchInstallment(x.id, { amount: e.target.value })} />
+                      <RemoveX label="Remove installment" onClick={() => patch((d) => ({ ...d, installments: d.installments.filter((y) => y.id !== x.id) }))} />
                     </div>
-                  )}
+                    {installmentErrors[i] && (
+                      <span className="gs-error" role="alert" data-testid="installment-error">
+                        {installmentErrors[i]}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
           )}
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="pd-ifoot">
             <button
               type="button"
-              className="btn-plain"
+              className="gs-btn small"
+              data-testid="add-installment"
               disabled={recurring}
               onClick={() => {
                 const left = Math.max(0, Math.round((totals.oneTimeTotal - installmentSum) * 100) / 100);
                 patch((d) => ({ ...d, installments: [...d.installments, { id: newId(), description: '', date: d.installments.at(-1)?.date || defaultStart(lead), amount: left }] }));
               }}
             >
-              + Installment
+              <Icon name="plus" size={13} />
+              Add installment
             </button>
             {draft.installments.length > 0 && (
-              <div style={{ fontSize: 13, textAlign: 'right' }}>
-                Total installments <strong>{fmt(installmentSum)}</strong> of {fmt(totals.oneTimeTotal)}
+              <div className="pd-isum">
+                Total installments <b>{fmt(installmentSum)}</b> of {fmt(totals.oneTimeTotal)}
                 {mismatch && (
-                  <div data-testid="installments-mismatch" style={{ color: 'var(--warn)', fontSize: 12.5, marginTop: 4 }}>
+                  <span className="pd-warn" role="status" data-testid="installments-mismatch">
                     The installments add up to {fmt(installmentSum)}, but the one-time products come to {fmt(totals.oneTimeTotal)} with tax.
-                  </div>
+                  </span>
                 )}
               </div>
             )}
@@ -328,44 +350,55 @@ export function DealProductsDialog() {
       )}
 
       {error && (
-        <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>
+        <span className="gs-error" role="alert" data-testid="deal-products-error">
           {error}
-        </div>
+        </span>
       )}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" data-testid="deal-products-cancel" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submit()}>
-          {busy ? 'Saving…' : 'Save'}
+        <button type="button" className="gs-btn primary" data-testid="deal-products-save" disabled={busy} onClick={() => void submit()}>
+          {busy ? 'Saving' : 'Save'}
         </button>
       </div>
+      {discarding && (
+        <Confirm
+          title="Discard these changes?"
+          text="The products, discounts and installments you changed here are not saved."
+          confirmLabel="Discard"
+          onConfirm={() => {
+            close();
+            if (discarding === 'products') navigate(paths.products);
+          }}
+          onCancel={() => setDiscarding(false)}
+          testId="deal-products-discard"
+        />
+      )}
     </Modal>
   );
 }
 
-function DealSummary({ totals, fmt, taxMode, error }: { totals: ReturnType<typeof dealTotals>; fmt: (n: number) => string; taxMode: TaxMode; error: string }) {
+function DealSummary({ totals, fmt, taxMode, error }: { totals: ReturnType<typeof dealTotals>; fmt: (n: number) => string; taxMode: DealProductsDraft['taxMode']; error: string }) {
   const row = (label: string, value: string, strong = false, testId?: string) => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, fontSize: strong ? 14 : 13, fontWeight: strong ? 600 : 400 }}>
-      <span style={{ color: strong ? 'var(--ink)' : 'var(--text-2)' }}>{label}</span>
+    <span className={'pd-srow' + (strong ? ' strong' : '')}>
+      <span>{label}</span>
       <span data-testid={testId}>{value}</span>
-    </div>
+    </span>
   );
   return (
-    <div className="hint-box" style={{ flex: '0 1 320px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div className="card-title" style={{ color: 'var(--ink)' }}>
-        Summary
-      </div>
+    <div className="pd-summary" data-testid="deal-products-summary">
+      <b>Summary</b>
       {totals.discount > 0 && row('Discounts', '−' + fmt(totals.discount))}
       {row('Subtotal excluding tax', fmt(totals.subtotal), false, 'summary-subtotal')}
       {taxMode !== 'none' && row('Tax', fmt(totals.tax))}
       {row('Total with tax', fmt(totals.total), true, 'summary-total')}
       {error && (
-        <div role="alert" data-testid="summary-error" style={{ fontSize: 12.5, color: 'var(--danger)' }}>
+        <span className="gs-error" role="alert" data-testid="summary-error">
           {error}
-        </div>
+        </span>
       )}
-      {totals.mrr > 0 && <div style={{ fontSize: 12, color: 'var(--text-2)' }}>MRR {fmt(totals.mrr)} · ARR {fmt(totals.arr)} · ACV {fmt(totals.acv)}</div>}
+      {totals.mrr > 0 && <span className="gs-sub">MRR {fmt(totals.mrr)} · ARR {fmt(totals.arr)} · ACV {fmt(totals.acv)}</span>}
     </div>
   );
 }

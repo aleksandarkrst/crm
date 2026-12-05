@@ -6,7 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, chooseOption, click, createDealInUi, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, createDealInUi, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, confirmGlass } from '../lib/harness.mjs';
 
 const SWITCH = 'button[aria-label="Proposals in this funnel need approval before they are sent"]';
 
@@ -49,11 +49,19 @@ describe('proposal approval', () => {
 
   step('imports the proposal on the Documents tab, typed Proposal', async () => {
     dealId = await createDealInUi(page, { company: 'Vega Trans', contact: 'Marko Jović' });
-    await click(page, 'button.composer-tab::-p-text(Documents)');
-    // The next step sits where "Preview built-in proposal" is; nothing to request without a proposal.
+    await click(page, '[data-testid=tab-documents]');
+    // Nothing to request without a proposal.
     await page.waitForSelector('[data-testid=approval-status]');
     assert.equal(await page.$eval('[data-testid=approval-status]', (el) => el.textContent), 'Not requested');
     await page.waitForFunction(() => document.querySelector('[data-testid=approval-request]')?.disabled === true);
+    // No documents yet: the Add documents row is the empty state, one short line (Aleksandar's check, 4 Dec).
+    assert.equal(await page.$eval('[data-testid=deal-documents]', (el) => el.innerText.includes('No documents yet')), false);
+    assert.match(await page.$eval('.op-docs-add', (el) => el.innerText), /Start with the proposal\./);
+    // No templates in this workspace: Generate says so and offers Upload a template only, no More options (Aleksandar, 5 Dec).
+    await click(page, '[data-testid=docs-mode-generate]');
+    await page.waitForSelector('[data-testid=docs-no-templates] [data-testid=docs-upload-template]');
+    assert.match(await page.$eval('[data-testid=docs-no-templates]', (el) => el.innerText), /No document templates yet/);
+    assert.equal(await page.$('[data-testid=docs-no-templates] [data-testid=docs-more]'), null, 'no More options');
     const pdf = join(tmpdir(), `Ponuda-${Date.now()}.pdf`);
     await writeFile(pdf, '%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n');
     await click(page, '[data-testid=docs-mode-import]');
@@ -62,7 +70,8 @@ describe('proposal approval', () => {
     await page.waitForSelector('[data-testid=docs-import-file]');
     // Saving waits for a document type.
     assert.equal(await page.$eval('[data-testid=docs-import-save]', (el) => el.disabled), true);
-    await page.select('[data-testid=docs-import-file] select', 'Proposal');
+    // The document type is a glass dropdown (CD-558).
+    await chooseOption(page, '[data-testid=docs-import-file] [data-testid=docs-import-type]', 'Proposal');
     await click(page, '[data-testid=docs-import-save]');
     const docs = await eventually(async () => {
       const list = await api(page, `/crm/deal-documents?dealId=${dealId}`);
@@ -71,17 +80,18 @@ describe('proposal approval', () => {
     assert.equal(docs.docType, 'Proposal');
     assert.equal(docs.source, 'uploaded');
 
-    // Imported: no second proposal, so the choice and the built-in preview give way to "Add documents".
-    await page.waitForSelector('[data-testid=docs-add]');
-    assert.equal(await page.$('[data-testid=docs-mode-import]'), null);
-    assert.equal(await page.$('::-p-text(Preview built-in proposal)'), null);
-    // Add documents opens the same choice (CD-120): Import my own, for supporting documents.
-    await click(page, '[data-testid=docs-add]');
+    // Imported: no second proposal, so the row offers supporting documents, "Add documents" (CD-558).
+    await page.waitForFunction(() => document.querySelector('.op-docs-add')?.innerText.includes('Supporting documents'));
+    // Import again: supporting documents only (CD-120).
     await click(page, '[data-testid=docs-mode-import]');
     await (await page.waitForSelector('[data-testid=docs-import-input]')).uploadFile(pdf);
-    const types = await page.$$eval('[data-testid=docs-import-file] select option', (els) => els.map((o) => o.value));
+    await click(page, '[data-testid=docs-import-file] [data-testid=docs-import-type]');
+    const types = await page.$$eval('.gs-menu [role=option]', (els) => els.map((o) => o.textContent.trim()));
     assert.ok(types.includes('Price list') && !types.includes('Proposal'), 'supporting documents only');
-    await click(page, '[data-testid=docs-add]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
+    await click(page, '[data-testid=docs-mode-import]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=docs-import]'));
   });
 
   step("can't be sent before approval; requested (a task for the approver), then approved", async () => {
@@ -103,6 +113,26 @@ describe('proposal approval', () => {
     assert.equal((await api(page, `/crm/deals?approvalStatus=approved`)).some((r) => r.deal.id === dealId), true);
     assert.equal((await api(page, `/crm/deal-tasks?dealIds=${dealId}`)).find((t) => t.id === task.id)?.done, true, 'the task is ticked');
     await page.waitForSelector('[data-testid=approval-revoke]');
+  });
+
+  step('Revoke approval asks first; a new request can be declined, then approved again (CD-558)', async () => {
+    const status = (s) => page.waitForFunction((s) => document.querySelector('[data-testid=approval-status]')?.textContent === s, {}, s);
+    await waitForToastToClear(page);
+    await click(page, '[data-testid=approval-revoke]');
+    assert.match(await confirmGlass(page), /^Revoke the approval\?$/);
+    await status('Not requested');
+    await page.waitForFunction(() => document.querySelector('[data-testid=approval-request]')?.disabled === false);
+    await click(page, '[data-testid=approval-request]');
+    await status('Pending approval');
+    await click(page, '[data-testid=approval-decline]');
+    await status('Not requested');
+    const titles = (await api(page, `/crm/deals/${dealId}/activities`)).map((a) => a.title);
+    assert.ok(titles.includes('Proposal approval revoked') && titles.includes('Approval request declined'), titles.join(' | '));
+    await page.waitForFunction(() => document.querySelector('[data-testid=approval-request]')?.disabled === false);
+    await click(page, '[data-testid=approval-request]');
+    await status('Pending approval');
+    await click(page, '[data-testid=approval-approve]');
+    await status('Approved');
   });
 
   step('once approved, Send proposal marks it as sent', async () => {

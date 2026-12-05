@@ -9,14 +9,8 @@ describe('renaming a checklist item', () => {
   let page;
   let dealId;
 
-  /** The to-do row (the element holding its "Mark done" button) for a to-do label. */
-  const todoRow = (label) =>
-    page.evaluateHandle((label) => {
-      const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
-      let row = btn;
-      while (row && !row.querySelector('button[title="Mark done"]')) row = row.parentElement;
-      return row;
-    }, label);
+  /** A to-do's row on the opportunity's To-do tab (CD-536), by its label. */
+  const todoRow = (label) => page.evaluateHandle((label) => [...document.querySelectorAll('[data-testid=todo-row]')].find((r) => r.querySelector('[role=checkbox]')?.getAttribute('aria-label') === label), label);
 
   step('ticks a playbook to-do on a new opportunity', async () => {
     page = await browser.person('rhea');
@@ -24,7 +18,7 @@ describe('renaming a checklist item', () => {
     dealId = await createDealInUi(page, { company: 'Globex', contact: 'Hank Scorpio' });
     await waitForToastToClear(page);
     const row = await todoRow('Website + socials reviewed');
-    await (await row.$('button[title="Mark done"]')).click();
+    await (await row.$('[role=checkbox]')).click();
     const saved = await eventually(async () => (await api(page, '/crm/deal-tasks')).find((t) => t.dealId === dealId && t.label === 'Website + socials reviewed' && t.done));
     assert.ok(saved, 'tick saved');
     assert.ok(saved.checklistItemId, 'linked to the checklist item');
@@ -65,7 +59,7 @@ describe('renaming a checklist item', () => {
     await page.goto(BASE_URL + '/deals/' + dealId, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.body.innerText.includes('Socials checked'));
     const status = await (await todoRow('Socials checked')).evaluate((el) => el.innerText);
-    assert.match(status, /Done .* by Rhea/);
+    assert.match(status, /done .* by Rhea[\s\S]*Done/);
     const tasks = (await api(page, '/crm/deal-tasks')).filter((t) => t.dealId === dealId);
     assert.equal(tasks.length, 1);
     assert.equal(tasks[0].label, 'Socials checked');

@@ -138,10 +138,19 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await page.waitForSelector('[data-testid=meeting-end-error]');
     assert.equal(await page.$eval('[data-testid=meeting-end-error]', (el) => el.textContent), 'Type a time like 09:30.');
     assert.equal(await draftTime(), '11:15 to 13:15');
+    // A typed End before the Start isn't read as the next day (review on #266): it says so at once and Save waits.
+    await page.click('[data-testid=meeting-end]');
+    await page.keyboard.type('9');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('End must be after Start.'));
+    assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.dataset.value), '09:00');
+    await click(page, '[data-testid=meeting-save]');
+    assert.ok(await page.$(DIALOG), 'nothing saved: the sheet stays');
+    assert.deepEqual(await api(page, `/crm/meetings?dealId=${deal.id}`).then((r) => r.meetings.map((m) => m.title)), [], 'nothing saved');
     // A start picked in the sheet moves the block (the length kept).
     await click(page, '[data-testid=meeting-start]');
     await click(page, '[data-testid=meeting-start-list] [data-time="10:00"]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 12:00');
+    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 11:00'); // an end before the start isn't a length to keep: an hour
     await click(page, '[data-testid=meeting-end]');
     await click(page, '[data-testid=meeting-end-list] [data-time="11:30"]');
     await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 11:30');
@@ -199,6 +208,35 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await page.mouse.click(edge.x, edge.y);
     assert.equal(new URL(page.url()).pathname, '/calendar');
     assert.equal(await page.$(DIALOG), null, 'no dialog either');
+  });
+
+  step('a late meeting dragged to the next column and below midnight lands on that column’s day, at 23:45', async () => {
+    // Bugbot on #266: the column picks the day, so minutes past midnight must not move it a day more.
+    const day = DAY;
+    const startsAt = new Date(`${day}T21:30:00Z`).toISOString(); // 22:30 in Belgrade (winter)
+    const late = await api(page, '/crm/meetings', { method: 'POST', body: JSON.stringify({ title: `Late call ${RUN}`, type: 'phone', startsAt, endsAt: new Date(Date.parse(startsAt) + 3_600_000).toISOString(), companyId: alpha.id, dealId: deal.id }) });
+    await page.goto(`${BASE_URL}/calendar?date=${day}`, { waitUntil: 'networkidle0' });
+    const block = `.cal-block[data-meeting-id="${late.id}"]`;
+    await page.waitForSelector(block);
+    // The next column, or the one before when this is the last.
+    const target = await page.evaluate((day) => {
+      const cols = [...document.querySelectorAll('.cal-col')];
+      const i = cols.findIndex((c) => c.dataset.day === day);
+      const j = i + 1 < cols.length ? i + 1 : i - 1;
+      const a = cols[i].getBoundingClientRect();
+      const b = cols[j].getBoundingClientRect();
+      return { day: cols[j].dataset.day, dx: b.left - a.left };
+    }, day);
+    await drag(await centerOf(block), target.dx, 3 * HOUR);
+    const moved = await eventually(async () => {
+      const m = await api(page, `/crm/meetings/${late.id}`);
+      return m.startsAt !== late.startsAt && m;
+    });
+    assert.ok(moved, 'the new time was saved');
+    const on = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(moved.startsAt));
+    assert.equal(on, target.day, 'the column under the pointer');
+    assert.equal(hm(moved.startsAt), '23:45');
+    await api(page, `/crm/meetings/${late.id}`, { method: 'DELETE' });
   });
 
   step('Add people offers the meeting company’s contacts, "New contact at …" and, alone in the workspace, "Invite a colleague"', async () => {
@@ -275,6 +313,18 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await page.waitForSelector('[data-testid=edit-end-error]');
     assert.equal(await page.$eval('[data-testid=edit-end-error]', (el) => el.textContent), 'Type a time like 09:30.');
     assert.equal(await page.$eval('[data-testid=edit-end]', (el) => el.value), '18:00');
+    // A typed End before the Start isn't read as the next day (review on #266): it says so at once.
+    await page.click('[data-testid=edit-end]');
+    await page.keyboard.type('14');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=meeting-details-form] [data-testid=field-problem]')?.textContent === 'End must be after Start.');
+    assert.equal(await page.$eval('[data-testid=edit-end]', (el) => el.dataset.value), '14:00');
+    // Back to 18:00: the warning goes. (Tab first: a click selects the time only when it brings the focus.)
+    await page.keyboard.press('Tab');
+    await page.click('[data-testid=edit-end]');
+    await page.keyboard.type('18');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=meeting-details-form] [data-testid=field-problem]'));
     await click(page, '[data-testid=meeting-edit-save]');
     const saved = await eventually(async () => {
       const m = await api(page, `/crm/meetings/${meetingId}`);
