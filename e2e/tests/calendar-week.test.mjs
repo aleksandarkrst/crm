@@ -139,10 +139,19 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await page.waitForSelector('[data-testid=meeting-end-error]');
     assert.equal(await page.$eval('[data-testid=meeting-end-error]', (el) => el.textContent), 'Type a time like 09:30.');
     assert.equal(await draftTime(), '11:15 to 13:15');
+    // A typed End before the Start isn't read as the next day (review on #266): it says so at once and Save waits.
+    await page.click('[data-testid=meeting-end]');
+    await page.keyboard.type('9');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-meeting]')?.innerText.includes('End must be after Start.'));
+    assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.dataset.value), '09:00');
+    await click(page, '[data-testid=meeting-save]');
+    assert.ok(await page.$(DIALOG), 'nothing saved: the sheet stays');
+    assert.deepEqual(await api(page, `/crm/meetings?dealId=${deal.id}`).then((r) => r.meetings.map((m) => m.title)), [], 'nothing saved');
     // A start picked in the sheet moves the block (the length kept).
     await click(page, '[data-testid=meeting-start]');
     await click(page, '[data-testid=meeting-start-list] [data-time="10:00"]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 12:00');
+    await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 11:00'); // an end before the start isn't a length to keep: an hour
     await click(page, '[data-testid=meeting-end]');
     await click(page, '[data-testid=meeting-end-list] [data-time="11:30"]');
     await page.waitForFunction(() => document.querySelector('[data-testid=cal-draft-time]')?.textContent === '10:00 to 11:30');
