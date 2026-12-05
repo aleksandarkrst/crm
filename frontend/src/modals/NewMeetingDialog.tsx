@@ -1,0 +1,538 @@
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { DateRangePicker } from '../components/DateRangePicker';
+import { Icon } from '../components/icons';
+import { Popover } from '../components/Popover';
+import { Chevron } from '../components/ui';
+import type { MeetingType } from '../lib/api';
+import { Confirm, Dropdown, Modal, Segmented, useEscape } from '../screens/settings/parts';
+import { useCompanyContacts } from '../screens/meeting/Guests';
+import { hasEmail, MEETING_TYPES, type MeetingDialogSeed } from '../store/meetings';
+import { DAY_SLOTS, defaultStart, endSlots, keepLength, lengthLabel, momentOf } from '../store/meetingTime';
+import { fold, foldIncludes } from '../store/search';
+import { allPeople, companyIdOfPerson, companyLabels, companyRecords, initialsOf, memberLabels } from '../store/selectors';
+import { useStore } from '../store/store';
+import { instantToZoned, timeLabel, zonedToInstant } from '../store/time';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const hqOf = (hq: string | undefined) => (hq && hq !== '—' ? hq : '');
+type Kind = 'client' | 'internal';
+const KINDS = [
+  { value: 'client' as const, label: 'With a client', testId: 'new-meeting-kind-client' },
+  { value: 'internal' as const, label: 'Internal', testId: 'new-meeting-kind-internal' },
+];
+
+/**
+ * New meeting (CD-540, board C-Meetings): a glass dialog over the page it was opened from (the
+ * Calendar's New meeting or an empty slot, the create menu, a company's, contact's or
+ * opportunity's "New meeting", a `?new=1` link). Title, With a client or Internal, Company and
+ * Opportunity (a client meeting), Meeting type, Date, Start, End, Location and Participants.
+ *
+ * The rules of the New meeting page stay (CD-213, CD-221): a client meeting needs an opportunity of
+ * its company (its only open one is picked, and its primary contact invited); the title follows the
+ * company ("Meeting with …") and a visit's location its address until typed; moving the start keeps
+ * the length; the end comes after the start. An internal meeting is the team alone: no company,
+ * opportunity or contacts. Colleagues' other meetings at that time are shown (never blocking).
+ * Saving shows "Meeting created" and the meeting appears on the calendar; nothing navigates.
+ */
+export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; onClose: () => void }) {
+  const { s, set, session, meetings, flash } = useStore();
+  const tz = s.workspace.timezone;
+  const records = useMemo(() => companyRecords(s), [s]);
+  const companies = useMemo(() => {
+    const labels = companyLabels(records);
+    return records.map((c) => ({ id: c.id, label: labels.get(c.id) ?? c.name, pib: c.pib })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [records]);
+  const members = useMemo(() => [...memberLabels(s)].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)), [s]);
+  const memberName = (id: string) => members.find((m) => m.id === id)?.name ?? 'Former member';
+  const people = useMemo(() => allPeople(s).filter((p) => !!p.contactId), [s]);
+  const companyOfContact = (contactId: string) => {
+    const p = people.find((x) => x.contactId === contactId);
+    return p ? companyIdOfPerson(s, p) : null;
+  };
+  const onlyOpenDeal = (companyId: string) => {
+    const open = s.leads.filter((l) => l.companyId === companyId && l.outcome === 'open');
+    return open.length === 1 ? open[0]!.id : '';
+  };
+  const primaryContactOf = (dealId: string, companyId: string) => {
+    const id = s.leads.find((l) => l.id === dealId)?.contactId;
+    return id && companyOfContact(id) === companyId ? id : null;
+  };
+
+  // ------------------------------------------------------------ the draft, from the seed
+  const [init] = useState(() => {
+    const deal = seed.dealId ? s.leads.find((l) => l.id === seed.dealId) : undefined;
+    // A contact page's id can be its person id ("…:p"): the contact behind it.
+    const contactId = seed.contactId ? (people.find((p) => p.contactId === seed.contactId || p.id === seed.contactId)?.contactId ?? null) : null;
+    const contactCompany = contactId ? companyOfContact(contactId) : null;
+    const companyId = seed.companyId || deal?.companyId || contactCompany || '';
+    const dealId = deal && deal.companyId === companyId ? deal.id : companyId ? onlyOpenDeal(companyId) : '';
+    const external = new Set<string>(seed.externalContactIds ?? []);
+    if (!seed.externalContactIds) {
+      if (contactId && contactCompany === companyId) external.add(contactId);
+      const primary = dealId ? primaryContactOf(dealId, companyId) : null;
+      if (primary) external.add(primary);
+    }
+    let start = seed.start ? Date.parse(seed.start) : NaN;
+    if (!Number.isFinite(start)) {
+      const at = defaultStart(Date.now(), tz);
+      start = zonedToInstant(at.date, at.time, tz);
+    }
+    const end = seed.end ? Date.parse(seed.end) : NaN;
+    const type: MeetingType = seed.type ?? 'visit';
+    const co = records.find((c) => c.id === companyId);
+    const organizer = seed.organizerUserId || session.userId;
+    return {
+      title: seed.title?.trim() || (co ? `Meeting with ${co.name}` : ''),
+      titleTouched: !!seed.title?.trim(),
+      kind: 'client' as Kind,
+      type,
+      start,
+      end: Number.isFinite(end) && end > start ? end : start + HOUR,
+      location: seed.location ?? (type === 'visit' ? hqOf(co?.hq) : ''),
+      locationTouched: seed.location != null,
+      companyId,
+      dealId,
+      organizer,
+      internal: (seed.internalUserIds ?? []).filter((id) => id !== organizer),
+      external: [...external],
+    };
+  });
+  const [d, setD] = useState(init);
+  const patch = (p: Partial<typeof d>) => {
+    setD((x) => ({ ...x, ...p }));
+    setFailure('');
+  };
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const [discarding, setDiscarding] = useState(false);
+  const [overlaps, setOverlaps] = useState<string[]>([]);
+
+  const client = d.kind === 'client';
+  const company = records.find((c) => c.id === d.companyId);
+  const deals = s.leads.filter((l) => l.companyId === d.companyId).sort((x, y) => Number(y.outcome === 'open') - Number(x.outcome === 'open'));
+  const contacts = useCompanyContacts(client ? d.companyId : '');
+  const a = instantToZoned(d.start, tz);
+  const b = instantToZoned(d.end, tz);
+  const slots = useMemo(() => endSlots(d.start, tz), [d.start, tz]);
+
+  const setKind = (kind: Kind) => {
+    // The title follows the company only for a client meeting.
+    const title = d.titleTouched ? d.title : kind === 'client' && company ? `Meeting with ${company.name}` : '';
+    const type: MeetingType = kind === 'internal' && d.type === 'visit' ? 'office' : d.type;
+    patch({ kind, title, type, location: d.locationTouched ? d.location : kind === 'client' && type === 'visit' ? hqOf(company?.hq) : '' });
+  };
+  const setCompany = (companyId: string) => {
+    const co = records.find((c) => c.id === companyId);
+    const dealId = onlyOpenDeal(companyId);
+    const primary = dealId ? primaryContactOf(dealId, companyId) : null;
+    // The contacts are the company's people (CD-212): another company's go.
+    const external = d.external.filter((id) => companyOfContact(id) === companyId);
+    patch({
+      companyId,
+      dealId,
+      external: primary && !external.includes(primary) ? [...external, primary] : external,
+      title: d.titleTouched ? d.title : co ? `Meeting with ${co.name}` : '',
+      location: d.locationTouched || d.type !== 'visit' ? d.location : hqOf(co?.hq),
+    });
+  };
+  // Picking an opportunity invites its primary contact (CD-221).
+  const setDeal = (dealId: string) => {
+    const primary = primaryContactOf(dealId, d.companyId);
+    patch({ dealId, external: primary && !d.external.includes(primary) ? [...d.external, primary] : d.external });
+  };
+  const setType = (type: MeetingType) => patch({ type, location: d.locationTouched ? d.location : client && type === 'visit' ? hqOf(company?.hq) : '' });
+  // A new start keeps the length (B7).
+  const setStart = (at: number) => Number.isFinite(at) && patch({ start: at, end: keepLength(d.start, d.end, at) });
+
+  // "New opportunity" (CD-213): the New opportunity dialog for this company; the one made there is picked here.
+  const made = s.newLeadMade;
+  useEffect(() => {
+    if (!made) return;
+    if (made.companyId === d.companyId) setDeal(made.dealId);
+    set({ newLeadMade: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opportunity made
+  }, [made, d.companyId, set]);
+  const newDeal = () => set({ newLeadOpen: true, newLeadCompanyId: d.companyId, newLeadContactId: d.external[0] ?? null, newLeadForMeeting: true, newLeadMade: null });
+
+  // "Ana has another meeting at 10:00": the chosen colleagues' other meetings then (never blocks saving).
+  const team = [d.organizer, ...d.internal].filter(Boolean).join(',');
+  const startIso = new Date(d.start).toISOString();
+  const endIso = d.end > d.start ? new Date(d.end).toISOString() : '';
+  const findOverlaps = meetings.findOverlaps;
+  useEffect(() => {
+    if (!team || !endIso) return setOverlaps([]);
+    let alive = true;
+    const t = setTimeout(() => {
+      findOverlaps(team.split(','), startIso, endIso).then(
+        (rows) =>
+          alive &&
+          setOverlaps(rows.map(({ userId, meeting }) => `${userId === session.userId ? 'You have' : `${members.find((m) => m.id === userId)?.name ?? 'A colleague'} has`} another meeting at ${timeLabel(meeting.startsAt, tz)} (${meeting.title}).`)),
+        () => alive && setOverlaps([]),
+      );
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `findOverlaps` is rebuilt with the store; the inputs decide
+  }, [team, startIso, endIso, tz]);
+
+  // ------------------------------------------------------------ validation
+  const errors: Partial<Record<'title' | 'time' | 'company' | 'deal' | 'location', string>> = {};
+  if (!d.title.trim()) errors.title = 'Give the meeting a title.';
+  else if (d.title.trim().length > 200) errors.title = 'The title can be at most 200 characters.';
+  if (d.end <= d.start) errors.time = 'The end must be after the start.';
+  if (client && !d.companyId) errors.company = 'Pick the client company.';
+  if (client && d.companyId && !d.dealId) errors.deal = deals.length ? 'Pick the opportunity this meeting is for.' : 'This company has no opportunities yet. Add one with New opportunity.';
+  if (d.location.length > 300) errors.location = 'The location can be at most 300 characters.';
+  const shown = (k: keyof typeof errors) => (tried ? (errors[k] ?? null) : null);
+  const invalid = Object.keys(errors).length > 0;
+
+  const save = async () => {
+    setTried(true);
+    if (invalid || busy) return;
+    setBusy(true);
+    setFailure('');
+    try {
+      await meetings.create({
+        title: d.title.trim(),
+        type: d.type,
+        startsAt: new Date(d.start).toISOString(),
+        endsAt: new Date(d.end).toISOString(),
+        location: d.location.trim() || null,
+        companyId: client ? d.companyId : null,
+        dealId: client ? d.dealId : null,
+        organizerUserId: d.organizer,
+        internalUserIds: d.internal.filter((id) => id !== d.organizer),
+        externalContactIds: client ? d.external : [],
+      });
+      flash('Meeting created');
+      onClose();
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+  // Escape, the backdrop and × ask before dropping what was typed (CD-490); Cancel doesn't.
+  const dismiss = () => {
+    const typed = d.title !== init.title || d.location !== init.location || d.internal.length !== init.internal.length || d.external.length !== init.external.length || d.companyId !== init.companyId || d.kind !== init.kind;
+    if (typed) setDiscarding(true);
+    else onClose();
+  };
+
+  // ------------------------------------------------------------ participants
+  const rows: { key: string; name: string; sub: string; onRemove?: () => void }[] = [
+    { key: 'o:' + d.organizer, name: memberName(d.organizer), sub: d.organizer === session.userId ? 'Organizer, you' : 'Organizer' },
+    ...d.internal.map((id) => ({ key: 'u:' + id, name: memberName(id), sub: 'Your team', onRemove: () => patch({ internal: d.internal.filter((x) => x !== id) }) })),
+    ...(client
+      ? d.external.map((id) => {
+          const p = contacts.find((c) => c.contactId === id);
+          return { key: 'c:' + id, name: p?.name ?? 'Contact', sub: [company?.name, p?.role && p.role !== '—' ? p.role : null, hasEmail(p?.email) ? null : 'no email'].filter(Boolean).join(', '), onRemove: () => patch({ external: d.external.filter((x) => x !== id) }) };
+        })
+      : []),
+  ];
+  const addable = [
+    ...members.filter((m) => m.id !== d.organizer && !d.internal.includes(m.id)).map((m) => ({ key: 'u:' + m.id, name: m.name, sub: 'Your team', add: () => patch({ internal: [...d.internal, m.id] }) })),
+    ...(client ? contacts.filter((c) => !d.external.includes(c.contactId!)).map((c) => ({ key: 'c:' + c.contactId, name: c.name, sub: company?.name ?? 'Contact', add: () => patch({ external: [...d.external, c.contactId!] }) })) : []),
+  ];
+
+  const companyLabel = company ? (companies.find((c) => c.id === company.id)?.label ?? company.name) : companies.length ? 'Pick a company' : 'No companies yet';
+  return (
+    <Modal title="New meeting" onClose={dismiss} wide testId="new-meeting">
+      <Field label="Title" required error={shown('title')}>
+        <input className="gs-input" data-testid="meeting-title" autoFocus maxLength={220} placeholder="For example: Discovery call" value={d.title} aria-invalid={!!shown('title')} onChange={(e) => patch({ title: e.target.value, titleTouched: true })} onKeyDown={(e) => e.key === 'Enter' && void save()} />
+      </Field>
+      <div className="nm-kind">
+        <Segmented label="With a client or internal" value={d.kind} options={KINDS} onChange={setKind} testId="new-meeting-kind" />
+        <span className="gs-sub">{client ? 'With people from a client company, for one of its opportunities.' : 'Your team only: no company, opportunity or contacts.'}</span>
+      </div>
+      {client && (
+        <div className="td-dialog-row kn-row">
+          <Field label="Company" required error={shown('company')} div>
+            <CompanyPick value={d.companyId} label={companyLabel} placeholder={!company} companies={companies} onPick={setCompany} invalid={!!shown('company')} />
+          </Field>
+          <Field label="Opportunity" required error={shown('deal')} div>
+            {d.companyId && deals.length === 0 ? (
+              <span className="nm-none" data-testid="meeting-no-deals">
+                <span>No opportunities yet.</span>
+                <button type="button" className="cl-link" data-testid="meeting-new-deal" onClick={newDeal}>
+                  New opportunity
+                </button>
+              </span>
+            ) : (
+              <Dropdown
+                label="Opportunity"
+                value={d.dealId}
+                placeholder={d.companyId ? 'Pick an opportunity' : 'Pick a company first'}
+                disabled={!d.companyId}
+                width="100%"
+                testId="meeting-deal"
+                options={deals.map((l) => ({ value: l.id, label: (l.title || l.company) + (l.outcome === 'open' ? '' : l.outcome === 'won' ? ', won' : ', lost') }))}
+                onChange={setDeal}
+              />
+            )}
+          </Field>
+        </div>
+      )}
+      <div className="td-dialog-row kn-row nm-when">
+        <Field label="Date" div>
+          <DateRangePicker glass single label="Date" testId="meeting-date" month={a.date.slice(0, 7)} value={{ from: a.date, to: a.date }} onChange={(r) => setStart(momentOf(r.from, a.time, tz))} />
+        </Field>
+        <div className="nm-times">
+          <Field label="Start" div>
+            <TimePick label="Start" testId="meeting-start" value={a.time} options={DAY_SLOTS.map((t) => ({ time: t, at: momentOf(a.date, t, tz) }))} onPick={(o) => setStart(o.at)} />
+          </Field>
+          <Field label="End" error={shown('time')} div>
+            <TimePick
+              label="End"
+              testId="meeting-end"
+              value={b.time}
+              invalid={!!errors.time}
+              options={slots.map((x) => ({ time: x.time, at: x.at, hint: lengthLabel((x.at - d.start) / MINUTE) + (x.nextDay ? ', next day' : '') }))}
+              onPick={(o) => patch({ end: o.at })}
+            />
+          </Field>
+        </div>
+      </div>
+      <div className="td-dialog-row kn-row">
+        <Field label="Meeting type" div>
+          <Dropdown label="Meeting type" value={d.type} width="100%" testId="meeting-type" options={MEETING_TYPES.map((t) => ({ value: t.value, label: t.label }))} onChange={setType} />
+        </Field>
+        <Field label="Location" error={shown('location')}>
+          <input className="gs-input" data-testid="meeting-location" maxLength={320} placeholder={d.type === 'online' ? 'A meeting link' : d.type === 'phone' ? 'A phone number' : 'An address or a room'} value={d.location} onChange={(e) => patch({ location: e.target.value, locationTouched: true })} />
+        </Field>
+      </div>
+      <Field label="Participants" div>
+        <Participants rows={rows} addable={addable} client={client} companyName={company?.name ?? null} />
+      </Field>
+      {overlaps.length > 0 && (
+        <p className="gs-note nm-note" data-testid="meeting-overlap">
+          {overlaps.join(' ')}
+        </p>
+      )}
+      {failure && (
+        <span className="gs-error" role="alert" data-testid="meeting-failure">
+          Not saved: {failure}
+        </span>
+      )}
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="gs-btn primary" data-testid="meeting-save" disabled={busy} onClick={() => void save()}>
+          {busy ? 'Creating' : 'Create meeting'}
+        </button>
+      </div>
+      {discarding && <Confirm title="Discard this meeting?" text="What you entered here is not saved." confirmLabel="Discard" onConfirm={onClose} onCancel={() => setDiscarding(false)} testId="new-meeting-discard" />}
+    </Modal>
+  );
+}
+
+/** A labelled field with a red asterisk when required, and its hint under it. `div` for a control that is a button of its own. */
+function Field({ label, required, error, div, children }: { label: string; required?: boolean; error?: string | null; div?: boolean; children: ReactNode }) {
+  const body = (
+    <>
+      <span>
+        {label}
+        {required && (
+          <span className="gs-req" aria-hidden="true">
+            *
+          </span>
+        )}
+      </span>
+      {children}
+      {error && (
+        <span className="gs-error" role="alert" data-testid="field-error">
+          {error}
+        </span>
+      )}
+    </>
+  );
+  return div ? <div className={'gs-label' + (error ? ' kn-bad' : '')}>{body}</div> : <label className="gs-label">{body}</label>;
+}
+
+/** The company, searched by name or company ID (as New contact's). */
+function CompanyPick({ value, label, placeholder, companies, onPick, invalid }: { value: string; label: string; placeholder: boolean; companies: { id: string; label: string; pib: string }[]; onPick: (id: string) => void; invalid: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLButtonElement>(null);
+  const query = fold(q.trim());
+  const shown = query ? companies.filter((c) => foldIncludes(c.label, query) || c.pib.replace(/\s/g, '').includes(query.replace(/\s/g, ''))) : companies;
+  const close = () => {
+    setOpen(false);
+    setQ('');
+  };
+  // While the list is open it is the top of the glass Escape stack: Escape closes it, not the dialog.
+  useEscape(open, () => {
+    close();
+    ref.current?.focus();
+  });
+  return (
+    <div className="gs-dd" style={{ width: '100%' }}>
+      <button ref={ref} type="button" className="gs-ddb" style={{ width: '100%' }} data-testid="meeting-company" data-value={value} aria-haspopup="dialog" aria-expanded={open} aria-invalid={invalid} aria-label={`Company: ${placeholder ? 'not set' : label}`} onClick={() => (open ? close() : setOpen(true))}>
+        <span className={'v' + (placeholder ? ' gs-placeholder' : '')}>{label}</span>
+        <Chevron />
+      </button>
+      {open && (
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick the company" testId="meeting-company-pop">
+          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or company ID" aria-label="Search companies" data-testid="meeting-company-search" autoFocus />
+          <div className="nd-list">
+            {shown.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className={'gs-opt' + (o.id === value ? ' on' : '')}
+                value={o.id}
+                data-testid="meeting-company-option"
+                aria-current={o.id === value}
+                onClick={() => {
+                  onPick(o.id);
+                  close();
+                }}
+              >
+                <span>{o.label}</span>
+                <span className="ok">
+                  <Icon name="check" size={12} />
+                </span>
+              </button>
+            ))}
+            {!shown.length && <span className="nd-none">{query ? `No company matches “${q.trim()}”.` : 'No companies yet.'}</span>}
+          </div>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+interface TimeOpt {
+  time: string;
+  at: number;
+  hint?: string;
+}
+
+/** A 24-hour time picked from quarter hours in a glass list that opens at the current time (End shows each length). */
+function TimePick({ value, options, onPick, label, testId, invalid }: { value: string; options: TimeOpt[]; onPick: (o: TimeOpt) => void; label: string; testId: string; invalid?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useEscape(open, () => {
+    setOpen(false);
+    ref.current?.focus();
+  });
+  const at = Math.max(0, options.findIndex((o) => o.time >= value));
+  useEffect(() => {
+    if (!open) return;
+    // Wait for the popover to be placed, then scroll the current time to the middle.
+    const t = requestAnimationFrame(() => {
+      const el = list.current?.children[at] as HTMLElement | undefined;
+      if (el && list.current) list.current.scrollTop = el.offsetTop - list.current.clientHeight / 2 + el.offsetHeight / 2;
+    });
+    return () => cancelAnimationFrame(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
+  }, [open]);
+  return (
+    <div className="gs-dd" style={{ width: '100%' }}>
+      <button ref={ref} type="button" className="gs-ddb" style={{ width: '100%' }} data-testid={testId} data-value={value} aria-haspopup="listbox" aria-expanded={open} aria-invalid={invalid} aria-label={`${label}: ${value}`} onClick={() => setOpen(!open)}>
+        <span className="v nm-time">{value}</span>
+        <Chevron />
+      </button>
+      {open && (
+        <Popover anchor={ref} onClose={() => setOpen(false)} className="gs-tokens nd-pop nm-time-pop" label={label} testId={`${testId}-list`}>
+          <div ref={list} className="nd-list" role="listbox" aria-label={label}>
+            {options.map((o, i) => (
+              <button
+                key={i}
+                type="button"
+                role="option"
+                aria-selected={o.time === value}
+                className={'gs-opt' + (o.time === value ? ' on' : '')}
+                data-time={o.time}
+                onClick={() => {
+                  setOpen(false);
+                  onPick(o);
+                }}
+              >
+                <span>
+                  {o.time}
+                  {o.hint && <span className="nm-hint">{o.hint}</span>}
+                </span>
+                <span className="ok">
+                  <Icon name="check" size={12} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/** The people on the meeting: the organizer, the team and (with a client) the company's contacts; "Add people" searches them. */
+function Participants({ rows, addable, client, companyName }: { rows: { key: string; name: string; sub: string; onRemove?: () => void }[]; addable: { key: string; name: string; sub: string; add: () => void }[]; client: boolean; companyName: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLButtonElement>(null);
+  const query = fold(q.trim());
+  const shown = query ? addable.filter((p) => foldIncludes(p.name, query)) : addable;
+  const close = () => {
+    setOpen(false);
+    setQ('');
+  };
+  useEscape(open, () => {
+    close();
+    ref.current?.focus();
+  });
+  return (
+    <div className="nm-people" data-testid="meeting-participants">
+      {rows.map((r) => (
+        <span key={r.key} className="nm-person" data-testid="meeting-participant">
+          <span className="gs-face soft" aria-hidden="true">
+            {initialsOf(r.name)}
+          </span>
+          <span className="cl-text">
+            <b>{r.name}</b>
+            <span className="cl-sub">{r.sub}</span>
+          </span>
+          {r.onRemove && (
+            <button type="button" className="gs-x plain" aria-label={`Remove ${r.name}`} onClick={r.onRemove}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
+        </span>
+      ))}
+      <button ref={ref} type="button" className="gs-btn nm-add" data-testid="meeting-add-people" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        Add people
+      </button>
+      {open && (
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Add people" testId="meeting-people-pop">
+          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder={client ? 'Search your team and the client' : 'Search your team'} aria-label="Search people" data-testid="meeting-people-search" autoFocus />
+          <div className="nd-list">
+            {shown.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                className="gs-opt"
+                data-testid="meeting-people-option"
+                onClick={() => {
+                  p.add();
+                  close();
+                }}
+              >
+                <span className="cl-text">
+                  <b>{p.name}</b>
+                  <span className="cl-sub">{p.sub}</span>
+                </span>
+              </button>
+            ))}
+            {!shown.length && <span className="nd-none">{query ? `Nobody matches “${q.trim()}”.` : client && !companyName ? 'Pick the company to add its people.' : 'Everyone is already on it.'}</span>}
+          </div>
+        </Popover>
+      )}
+    </div>
+  );
+}

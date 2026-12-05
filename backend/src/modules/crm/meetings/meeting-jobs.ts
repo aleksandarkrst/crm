@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
-import { and, asc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { ENV, type Env } from '../../../infrastructure/config/config.module';
 import { type MailAttachment, Mailer } from '../../../infrastructure/mail/mailer';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
@@ -85,7 +85,7 @@ export class MeetingJobs implements OnApplicationBootstrap {
         .select({ reminder: meetingReminders, meeting: meetings, companyName: companies.name })
         .from(meetingReminders)
         .innerJoin(meetings, eq(meetings.id, meetingReminders.meetingId))
-        .innerJoin(companies, eq(companies.id, meetings.companyId))
+        .leftJoin(companies, eq(companies.id, meetings.companyId))
         .where(eq(meetingReminders.id, reminderId));
       if (!row) return null;
       const [onIt] = await tx
@@ -210,7 +210,7 @@ export class MeetingJobs implements OnApplicationBootstrap {
       const [row] = await tx
         .select({ meeting: meetings, companyName: companies.name, dealTitle: deals.title, organizerName: userNameOf(meetings.organizerUserId) })
         .from(meetings)
-        .innerJoin(companies, eq(companies.id, meetings.companyId))
+        .leftJoin(companies, eq(companies.id, meetings.companyId))
         .leftJoin(deals, eq(deals.id, meetings.dealId))
         .where(eq(meetings.id, meetingId));
       if (!row) return null;
@@ -283,12 +283,13 @@ export class MeetingJobs implements OnApplicationBootstrap {
         .where(and(eq(meetings.status, 'planned'), gt(meetings.startsAt, now)));
       await tx.delete(meetingParticipants).where(and(eq(meetingParticipants.userId, userId), inArray(meetingParticipants.meetingId, upcoming)));
       await tx.delete(meetingReminders).where(and(eq(meetingReminders.userId, userId), inArray(meetingReminders.meetingId, upcoming)));
-      // A meeting saved without a deal before CD-213 can't change (meetings_deal_required), so it
-      // keeps the former member as its organizer rather than failing this job.
+      // A meeting saved with a company but without a deal before CD-213 can't change
+      // (meetings_deal_with_company), so it keeps the former member as its organizer rather than
+      // failing this job. Internal meetings (CD-540) have neither and change.
       await tx
         .update(meetings)
         .set({ organizerUserId: null })
-        .where(and(eq(meetings.organizerUserId, userId), eq(meetings.status, 'planned'), gt(meetings.startsAt, now), isNotNull(meetings.dealId)));
+        .where(and(eq(meetings.organizerUserId, userId), eq(meetings.status, 'planned'), gt(meetings.startsAt, now), or(isNotNull(meetings.dealId), isNull(meetings.companyId))));
     });
   }
 }

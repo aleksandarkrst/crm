@@ -201,7 +201,7 @@ export function Today() {
                         <b className={'td-time' + (m.id === nextId ? ' next' : '')}>{instantToZoned(m.startsAt, tz).time}</b>
                         <span className="td-text">
                           <b className="td-meeting-title">
-                            {m.title}, {m.companyName}
+                            {m.companyName ? `${m.title}, ${m.companyName}` : m.title}
                           </b>
                           {sub && <span className="ov-sub">{sub}</span>}
                         </span>

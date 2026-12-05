@@ -290,7 +290,7 @@ export interface MinutesTemplateInput {
   language: CustomerEmailLanguage;
   timeZone: string;
   workspaceName: string;
-  meeting: { title: string; startsAt: Date; endsAt: Date; location: string | null; companyName: string };
+  meeting: { title: string; startsAt: Date; endsAt: Date; location: string | null; companyName: string | null };
   /** Names of the people on each side. */
   internalNames: string[];
   externalNames: string[];
@@ -306,7 +306,7 @@ export function minutesTemplate(input: MinutesTemplateInput): { subject: string;
   if (m.location?.trim()) lines.push(`${w.location}: ${m.location.trim()}`);
   const sides = [
     input.internalNames.length ? `- ${input.workspaceName}: ${input.internalNames.join(', ')}` : null,
-    input.externalNames.length ? `- ${m.companyName}: ${input.externalNames.join(', ')}` : null,
+    input.externalNames.length ? `- ${m.companyName ?? '-'}: ${input.externalNames.join(', ')}` : null,
   ].filter((s): s is string => !!s);
   if (sides.length) lines.push(`${w.participants}:`, ...sides);
   const agreements = input.agreements.trim();

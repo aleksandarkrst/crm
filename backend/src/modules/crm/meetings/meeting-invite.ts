@@ -130,7 +130,8 @@ export interface InviteMeeting {
   startsAt: Date;
   endsAt: Date;
   location: string | null;
-  companyName: string;
+  /** Null for an internal meeting (CD-540). */
+  companyName: string | null;
   dealTitle: string | null;
   /** null: the organizer left the workspace. */
   organizerName: string | null;
@@ -171,12 +172,13 @@ export function meetingInviteEmail(input: InviteEmailInput): MailMessage {
   const link = `${input.appUrl.replace(/\/+$/, '')}/meetings/${m.id}`;
   const { date, time } = meetingDateAndTime(m.startsAt, m.endsAt, timeZone);
   const subject = `${SUBJECT[kind]}: ${m.title}`;
+  const what = m.companyName ? `${m.title} with ${m.companyName}` : m.title;
   const intro =
     kind === 'added'
-      ? `${actorName} added you to ${m.title} with ${m.companyName} in ${workspaceName}.`
+      ? `${actorName} added you to ${what} in ${workspaceName}.`
       : kind === 'updated'
-        ? `${actorName} changed ${m.title} with ${m.companyName}. Here is the meeting as it is now.`
-        : `${actorName} cancelled ${m.title} with ${m.companyName}.`;
+        ? `${actorName} changed ${what}. Here is the meeting as it is now.`
+        : `${actorName} cancelled ${what}.`;
   // An address gets a Google Maps link under it (CD-377); a Teams or Zoom link is already one.
   const where = mapLink(m.location);
   const fact = (text: string) => ({ text, html: escapeHtml(text) });
@@ -185,7 +187,7 @@ export function meetingInviteEmail(input: InviteEmailInput): MailMessage {
     fact(`Time: ${time}`),
     m.location ? fact(`Location: ${m.location}`) : null,
     where?.kind === 'map' ? { text: `Map: ${where.url}`, html: `Map: <a href="${escapeHtml(where.url)}" style="color:#14503C">Open in Google Maps</a>` } : null,
-    fact(`Company: ${m.companyName}`),
+    m.companyName ? fact(`Company: ${m.companyName}`) : fact('Internal meeting'),
     m.dealTitle ? fact(`Opportunity: ${m.dealTitle}`) : null,
     fact(`Organizer: ${m.organizerName ?? 'left the workspace'}`),
   ].filter((f) => !!f);
@@ -193,7 +195,7 @@ export function meetingInviteEmail(input: InviteEmailInput): MailMessage {
   const greeting = input.recipientName ? `Hi ${input.recipientName.split(' ')[0]},` : 'Hi,';
   const footer = `You get this email because "Meeting invitations" is on in Profile settings → Notifications for ${workspaceName}.`;
 
-  const description = [`Company: ${m.companyName}`, m.dealTitle ? `Opportunity: ${m.dealTitle}` : null, `Open in Pultly: ${link}`].filter(Boolean).join('\n');
+  const description = [m.companyName ? `Company: ${m.companyName}` : 'Internal meeting', m.dealTitle ? `Opportunity: ${m.dealTitle}` : null, `Open in Pultly: ${link}`].filter(Boolean).join('\n');
   const method = kind === 'cancelled' ? 'CANCEL' : 'REQUEST';
   const ics = buildIcs({
     uid: meetingUid(m.id),

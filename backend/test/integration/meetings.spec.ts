@@ -199,6 +199,47 @@ describe('validation (AC 6)', () => {
   });
 });
 
+describe('internal meetings (CD-540)', () => {
+  const internal = (over: Record<string, unknown> = {}) => ({ ...body('', { companyId: null, dealId: null, type: 'office', title: 'Weekly sales sync' }), ...over });
+
+  it('saves a meeting of the team alone, without a company or opportunity, and lists it', async () => {
+    const m = await ok('POST', '/crm/meetings', { ...as(owner), body: internal({ internalUserIds: [ana.userId], startsAt: '2036-12-01T09:00:00.000Z', endsAt: '2036-12-01T10:00:00.000Z' }) });
+    expect(m).toMatchObject({ companyId: null, companyName: null, dealId: null, dealTitle: null, status: 'planned' });
+    expect(m.participants.map((p: Json) => p.userId)).toEqual([owner.userId, ana.userId]);
+    expect(titles(await list('from=2036-12-01T00:00:00.000Z&to=2036-12-02T00:00:00.000Z'))).toContain('Weekly sales sync');
+    expect(titles(await list(`from=2036-12-01T00:00:00.000Z&to=2036-12-02T00:00:00.000Z&userId=${ana.userId}`))).toContain('Weekly sales sync');
+    // Changed and cancelled like any meeting; nothing goes to a deal timeline.
+    expect((await ok('PATCH', `/crm/meetings/${m.id}`, { ...as(owner), body: { title: 'Pipeline review' } })).title).toBe('Pipeline review');
+    expect((await ok('POST', `/crm/meetings/${m.id}/cancel`, { ...as(owner), body: {} }, 200)).status).toBe('cancelled');
+  });
+
+  it('refuses an opportunity or contacts on an internal meeting, and a company without an opportunity', async () => {
+    const acme = await company('Internal Co');
+    const acmeDeal = await dealOf(acme.id);
+    const c = await contact('Ina Client', acme.id);
+    const refused = async (b: Record<string, unknown>) => {
+      const res = await call('POST', '/crm/meetings', { ...as(owner), body: b });
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      return JSON.stringify(res.body);
+    };
+    expect(await refused(internal({ dealId: acmeDeal.id }))).toMatch(/internal meeting has no opportunity/);
+    expect(await refused(internal({ externalContactIds: [c.id] }))).toMatch(/team only/);
+    expect(await refused(internal({ companyId: acme.id }))).toMatch(/Pick an opportunity/);
+  });
+
+  it('turns a client meeting internal (its opportunity and contacts go) and back', async () => {
+    const acme = await company('Switch Co');
+    const acmeDeal = await dealOf(acme.id);
+    const c = await contact('Sam Switch', acme.id);
+    const m = await create(owner, acme.id, { externalContactIds: [c.id] });
+    const made = await ok('PATCH', `/crm/meetings/${m.id}`, { ...as(owner), body: { companyId: null } });
+    expect(made).toMatchObject({ companyId: null, dealId: null });
+    expect(made.participants.filter((p: Json) => p.kind === 'external')).toEqual([]);
+    expect((await call('PATCH', `/crm/meetings/${m.id}`, { ...as(owner), body: { companyId: acme.id } })).status).toBe(400);
+    expect(await ok('PATCH', `/crm/meetings/${m.id}`, { ...as(owner), body: { companyId: acme.id, dealId: acmeDeal.id } })).toMatchObject({ companyId: acme.id, companyName: 'Switch Co', dealId: acmeDeal.id });
+  });
+});
+
 describe('listing and filters', () => {
   let co: Json;
   let co2: Json;

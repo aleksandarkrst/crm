@@ -64,7 +64,7 @@ export interface ReminderEmailInput {
   appUrl: string;
   reminder: Reminder;
   now?: Date;
-  meeting: { id: string; title: string; startsAt: Date; endsAt: Date; location: string | null; agenda: string | null; companyName: string };
+  meeting: { id: string; title: string; startsAt: Date; endsAt: Date; location: string | null; agenda: string | null; companyName: string | null };
 }
 
 /** The reminder email to its owner: the title, the time in the workspace time zone, the location, the agenda and a link. */
@@ -77,7 +77,7 @@ export function meetingReminderEmail(input: ReminderEmailInput): MailMessage {
   // The start in the subject, as Google Calendar does: a late send (the worker was down) never says "in 1 hour" wrongly.
   const subject = `Reminder: ${m.title} @ ${date}, ${start.time}`;
   const which = input.reminder.amount === 0 ? 'at the start' : `${reminderLabel(input.reminder)} before`;
-  const intro = `${m.title} with ${m.companyName} starts ${today ? 'today' : `on ${date}`} at ${start.time}. This is your reminder ${which}.`;
+  const intro = `${m.companyName ? `${m.title} with ${m.companyName}` : m.title} starts ${today ? 'today' : `on ${date}`} at ${start.time}. This is your reminder ${which}.`;
   const where = mapLink(m.location);
   const fact = (text: string) => ({ text, html: escapeHtml(text) });
   const facts = [
@@ -86,7 +86,7 @@ export function meetingReminderEmail(input: ReminderEmailInput): MailMessage {
     m.location ? fact(`Location: ${m.location}`) : null,
     where?.kind === 'map' ? { text: `Map: ${where.url}`, html: `Map: <a href="${escapeHtml(where.url)}" style="color:#14503C">Open in Google Maps</a>` } : null,
     where?.kind === 'join' ? { text: `Join: ${where.url}`, html: `Join: <a href="${escapeHtml(where.url)}" style="color:#14503C">${escapeHtml(where.url)}</a>` } : null,
-    fact(`Company: ${m.companyName}`),
+    m.companyName ? fact(`Company: ${m.companyName}`) : fact('Internal meeting'),
   ].filter((f) => !!f);
   const agenda = m.agenda?.trim() || null;
   const greeting = input.recipientName ? `Hi ${input.recipientName.split(' ')[0]},` : 'Hi,';

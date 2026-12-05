@@ -113,7 +113,8 @@ export async function loadVisits(tx: Tx, periods: readonly { start: string; end:
       status: meetings.status,
       startsAt: meetings.startsAt,
       endsAt: meetings.endsAt,
-      companyId: meetings.companyId,
+      // Not null: the inner join with companies leaves internal meetings (CD-540) out.
+      companyId: sql<string>`${meetings.companyId}`,
       companyName: companies.name,
       organizerUserId: meetings.organizerUserId,
       dealOwnerUserId: deals.ownerUserId,

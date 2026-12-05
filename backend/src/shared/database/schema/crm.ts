@@ -752,7 +752,8 @@ export const meetings = pgTable(
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
     location: text('location'),
     agenda: text('agenda'),
-    companyId: uuid('company_id').notNull(),
+    // Null for an internal meeting (CD-540): only the team, without a company, opportunity or contacts.
+    companyId: uuid('company_id'),
     dealId: uuid('deal_id'),
     organizerUserId: uuid('organizer_user_id').references(() => users.id, { onDelete: 'set null' }),
     status: text('status', { enum: MEETING_STATUSES }).notNull().default('planned'),

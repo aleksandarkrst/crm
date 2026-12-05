@@ -1,4 +1,5 @@
 import type { ApiMeeting, MeetingType } from '../../lib/api';
+export { KIND_LABEL, meetingKind, whereWho } from '../../store/meetingWeek';
 import { isNotClosed, STATUS_LABEL, TYPE_LABEL } from '../../store/meetings';
 import { timeLabel } from '../../store/time';
 
@@ -8,7 +9,7 @@ export const blockClass = (m: ApiMeeting, base: string) =>
 
 /** What a block says on hover and to screen readers. */
 export const blockTitle = (m: ApiMeeting, tz: string) =>
-  `${timeLabel(m.startsAt, tz)}–${timeLabel(m.endsAt, tz)} · ${m.title} · ${m.companyName} · ${TYPE_LABEL[m.type]} · ${isNotClosed(m) ? 'Not closed' : STATUS_LABEL[m.status]}`;
+  `${timeLabel(m.startsAt, tz)} to ${timeLabel(m.endsAt, tz)}, ${m.title}, ${m.companyName ?? 'Internal'}, ${TYPE_LABEL[m.type]}, ${isNotClosed(m) ? 'Not closed' : STATUS_LABEL[m.status]}`;
 
 /** Held gets a check mark; a planned meeting more than a day past its end says "Not closed". */
 export function StatusMark({ m }: { m: ApiMeeting }) {
@@ -38,3 +39,4 @@ export function TypeTag({ type }: { type: MeetingType }) {
     </span>
   );
 }
+

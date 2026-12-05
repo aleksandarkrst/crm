@@ -203,7 +203,7 @@ export function MeetingDetails({ m, editable }: { m: ApiMeeting; editable: boole
     return records.map((c) => ({ value: c.id, label: labels.get(c.id) ?? c.name })).sort((x, y) => x.label.localeCompare(y.label));
   }, [records]);
   const [movingTo, setMovingTo] = useState<string | null>(null);
-  const companyId = movingTo ?? m.companyId;
+  const companyId = movingTo ?? m.companyId ?? '';
   const deals = s.leads.filter((l) => l.companyId === companyId).sort((x, y) => Number(y.outcome === 'open') - Number(x.outcome === 'open'));
   const [savingDeal, setSavingDeal] = useState(false);
   const saveDeal = async (dealId: string, company = companyId) => {
@@ -229,7 +229,7 @@ export function MeetingDetails({ m, editable }: { m: ApiMeeting; editable: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per deal made
   }, [made, movingTo]);
   const deal = m.dealId ? s.leads.find((l) => l.id === m.dealId) : undefined;
-  const companyName = records.find((c) => c.id === companyId)?.name ?? m.companyName;
+  const companyName = records.find((c) => c.id === companyId)?.name ?? m.companyName ?? '';
 
   // Organizer: owners and admins pick another one (spec 5.3); they join as an internal participant.
   const members = useMemo(() => [...memberLabels(s)].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name)), [s]);
@@ -274,9 +274,11 @@ export function MeetingDetails({ m, editable }: { m: ApiMeeting; editable: boole
             </option>
           ))}
         </select>
-        <Link to={paths.company(m.companyId)} className="field-link">
-          Open
-        </Link>
+        {m.companyId && (
+          <Link to={paths.company(m.companyId)} className="field-link">
+            Open
+          </Link>
+        )}
       </IconRow>
       <IconRow icon="value" label="Opportunity">
         {movingTo && deals.length === 0 ? (
@@ -420,8 +422,8 @@ export function MeetingGuests({ m, editable }: { m: ApiMeeting; editable: boolea
       <GuestsField
         testId="meeting-field-guests"
         rows={rows}
-        companyId={m.companyId}
-        companyName={m.companyName}
+        companyId={m.companyId ?? ''}
+        companyName={m.companyName ?? ''}
         users={[...(m.organizerUserId ? [m.organizerUserId] : []), ...internalIds]}
         contacts={externalIds}
         editable={editable}

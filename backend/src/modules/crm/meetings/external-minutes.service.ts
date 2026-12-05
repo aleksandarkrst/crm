@@ -391,6 +391,7 @@ export class ExternalMinutesService {
   private async prepare(tx: Tx, ctx: TenantContext, meetingId: string, input: MinutesEmailRequest): Promise<Prepared> {
     const meeting = await this.meetings.lockForChange(tx, ctx, meetingId, 'edit');
     if (meeting.status !== 'held') throw new ConflictException('Minutes can only be sent for a held meeting. Mark it as held first.');
+    if (!meeting.companyId) throw new ConflictException('An internal meeting has no external minutes: nobody from a client takes part.');
 
     const external = await tx
       .select({ contactId: meetingParticipants.contactId, name: contacts.fullName, email: contacts.email })
@@ -471,7 +472,7 @@ export class ExternalMinutesService {
         startsAt: new Date(meeting.startsAt),
         endsAt: new Date(meeting.endsAt),
         location: meeting.location,
-        companyName: meeting.companyName,
+        companyName: meeting.companyName ?? '',
         organizerName: meeting.organizerName,
         internalNames: meeting.participants.filter((p) => p.kind === 'internal').map((p) => p.name),
         externalNames: meeting.participants.filter((p) => p.kind === 'external').map((p) => p.name),
