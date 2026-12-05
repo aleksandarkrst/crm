@@ -34,7 +34,9 @@ export function useEscape(active: boolean, onEscape: () => void) {
     const token = {};
     escapeStack.push(token);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || escapeStack[escapeStack.length - 1] !== token) return;
+      // Handled already by something above it (a Popover such as the calendar marks its Escape, CD-490):
+      // by now that one may have closed and left the stack, so this overlay would wrongly be on top (CD-557).
+      if (e.key !== 'Escape' || e.defaultPrevented || escapeStack[escapeStack.length - 1] !== token) return;
       e.preventDefault();
       latest.current();
     };
@@ -436,9 +438,9 @@ export function RemoveX({ label, onClick, disabled, title, testId }: { label: st
 }
 
 /** A checkbox button ("All to-dos done"). */
-export function CheckButton({ on, label, onChange, disabled, title }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean; title?: string }) {
+export function CheckButton({ on, label, onChange, disabled, title, ariaLabel }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean; title?: string; ariaLabel?: string }) {
   return (
-    <button type="button" className={'gs-check' + (on ? ' on' : '')} aria-pressed={on} disabled={disabled} title={title} onClick={() => onChange(!on)}>
+    <button type="button" className={'gs-check' + (on ? ' on' : '')} aria-pressed={on} aria-label={ariaLabel} disabled={disabled} title={title} onClick={() => onChange(!on)}>
       <span className="box">
         <Icon name="check" size={12} />
       </span>
@@ -684,16 +686,28 @@ function useOverlay(onClose: () => void) {
 }
 
 /**
+ * The z-indexes of a sheet's scrim and wrap (CD-556): one level above every glass sheet already open,
+ * so a sheet over a stacked sheet (New contact over New company over New opportunity) still dims
+ * all of them. `min` is the level its class asks for (1 for stacked sheets and confirms, which
+ * also sit over the drawer). Capped so menus (`.gs-float`, 60) stay above every sheet.
+ */
+function useSheetLevel(min: number) {
+  const [level] = useState(() => Math.min(4, Math.max(min, document.querySelectorAll('.gs-dialog-wrap').length)));
+  return { scrim: { zIndex: 50 + 2 * level }, wrap: { zIndex: 51 + 2 * level } };
+}
+
+/**
  * A centred glass sheet with a title, a line and its content (portalled to body). `stacked` opens
  * it over another sheet (CD-533): its scrim then dims the sheet below.
  */
-export function Modal({ title, desc, onClose, children, wide, stacked, testId }: { title: string; desc?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; stacked?: boolean; testId?: string }) {
+export function Modal({ title, desc, onClose, children, wide, xl, stacked, testId }: { title: string; desc?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; /** About 1040 px, for a table (the opportunity's Add products, CD-557). */ xl?: boolean; stacked?: boolean; testId?: string }) {
   const box = useOverlay(onClose);
+  const z = useSheetLevel(stacked ? 1 : 0);
   return createPortal(
     <div className="gs-tokens">
-      <div className={'gs-scrim' + (stacked ? ' stacked' : '')} onClick={onClose} />
-      <div className={'gs-dialog-wrap' + (stacked ? ' stacked' : '')}>
-        <div ref={box} className={'gs-sheet gs-glass' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
+      <div className={'gs-scrim' + (stacked ? ' stacked' : '')} style={z.scrim} onClick={onClose} />
+      <div className={'gs-dialog-wrap' + (stacked ? ' stacked' : '')} style={z.wrap}>
+        <div ref={box} className={'gs-sheet gs-glass' + (wide ? ' wide' : '') + (xl ? ' xl' : '')} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
           <h2>{title}</h2>
           {desc && <p className="gs-sub" style={{ margin: 0 }}>{desc}</p>}
           {children}
@@ -749,10 +763,11 @@ export function Confirm({
   testId?: string;
 }) {
   const box = useOverlay(onCancel);
+  const z = useSheetLevel(1);
   return createPortal(
     <div className="gs-tokens">
-      <div className="gs-scrim confirm" onClick={onCancel} />
-      <div className="gs-dialog-wrap confirm">
+      <div className="gs-scrim confirm" style={z.scrim} onClick={onCancel} />
+      <div className="gs-dialog-wrap confirm" style={z.wrap}>
         <div ref={box} className="gs-sheet gs-glass confirm" role="alertdialog" aria-modal="true" aria-label={title} data-testid={testId}>
           <span className="gs-danger-tile" aria-hidden="true">
             <Icon name={icon} size={18} />

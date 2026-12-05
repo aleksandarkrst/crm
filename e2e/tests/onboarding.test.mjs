@@ -29,7 +29,6 @@ describe('first-run onboarding', () => {
 
   step('each main screen has an empty state with the action that fills it', async () => {
     const screens = [
-      ['/pipeline', 'No opportunities yet', 'New opportunity'],
       ['/products', 'No products or services yet', 'New product'],
       ['/today', 'Nothing to do yet', 'New opportunity'],
       ['/overview', 'Nothing to measure yet', 'New opportunity'],
@@ -41,7 +40,9 @@ describe('first-run onboarding', () => {
       const hasAction = await page.$$eval('[data-testid=empty-state] button', (bs, action) => bs.some((b) => b.textContent.trim() === action), action);
       assert.ok(hasAction, `${path}: ${action}`);
     }
-    // Contacts and Companies have the glass list's own empty line and button (CD-537, CD-533).
+    // The Pipeline, Contacts and Companies have the glass list's own empty line and button (CD-535, CD-537, CD-533).
+    await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
+    assert.match(await page.$eval('[data-testid=pipeline-empty]', (el) => el.innerText), /No opportunities yet\. Add the first one\.\s+New opportunity/);
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     assert.match(await page.$eval('[data-testid=contacts-empty]', (el) => el.innerText), /No contacts yet\. Add the first one\.\s+New contact/);
     await page.goto(BASE_URL + '/companies', { waitUntil: 'networkidle0' });
@@ -58,7 +59,7 @@ describe('first-run onboarding', () => {
     await click(page, '[data-testid=getting-started] [data-testid=load-sample-data]');
     await page.waitForSelector('[data-testid=remove-sample-data]', { timeout: 15_000 });
     await page.waitForFunction(() => document.body.innerText.includes('Kestrel Logistics'));
-    assert.equal(await page.$('[data-testid=empty-state]'), null, 'the pipeline is no longer empty');
+    assert.equal(await page.$('[data-testid=pipeline-empty]'), null, 'the pipeline is no longer empty');
     // Sample records don't tick the checklist: it is about the workspace's own setup.
     assert.deepEqual(await stepsDone(), nothingDone);
     const deals = await api(page, '/crm/deals');

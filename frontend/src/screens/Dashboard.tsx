@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { EmptyState } from '../components/EmptyState';
 import { FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
-import { Popover } from '../components/Popover';
+import { PipelineChip } from '../components/PipelineChip';
 import { VisitProgressCard } from '../components/VisitProgressCard';
 import { VISIT_PLANS_ENABLED } from '../lib/features';
 import { paths } from '../lib/paths';
@@ -156,7 +156,7 @@ export function Dashboard() {
     <Screen title="Overview">
       <div className="ov" data-testid="overview">
         <div className="ov-fbar">
-          <PipelineChip value={pipeline} onPick={pickPipeline} />
+          <PipelineChip value={pipeline} options={funnelOptions(s).map((o) => ({ id: o.value, name: o.label }))} onPick={pickPipeline} allLabel="All pipelines" />
           {/* No "N open opportunities in view" line next to the filters (Aleksandar, CD-538): the Open pipeline card counts them. */}
           <FilterRow fields={fields} value={filters} onChange={setFilters} people={filterPeople(s, me)} me={me} forceClear={pipeline !== null} />
         </div>
@@ -329,57 +329,6 @@ export function Dashboard() {
       )}
       {openDue !== null && <DuePanel bands={dueBands} index={openDue} leads={wonLeads} onClose={closeDue} onPick={setOpenDue} />}
     </Screen>
-  );
-}
-
-/** The Pipeline chip (CD-531): All pipelines, or one; one value, so radio rows. */
-function PipelineChip({ value, onPick }: { value: SegKey | null; onPick: (id: SegKey | null) => void }) {
-  const { s } = useStore();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLButtonElement>(null);
-  const options: { id: SegKey | null; name: string }[] = [{ id: null, name: 'All pipelines' }, ...funnelOptions(s).map((o) => ({ id: o.value, name: o.label }))];
-  return (
-    <>
-      <button ref={ref} type="button" className={'fr-chip' + (value ? ' on' : '')} data-testid="filter-chip-pipeline" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="fr-chip-label">Pipeline</span>
-        <span className="fr-chip-val">{value ? s.funnels[value]?.label : 'All pipelines'}</span>
-        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M2.5 4.5 6 8l3.5-3.5" />
-        </svg>
-      </button>
-      {open && (
-        <Popover anchor={ref} onClose={() => setOpen(false)} label="Pipeline" className="fr-pop" testId="filter-pop-pipeline" keepOnScroll>
-          <div className="fr-list">
-            {options.map((o) => {
-              const on = o.id === value;
-              return (
-                <button
-                  key={o.id ?? 'all'}
-                  type="button"
-                  className="fr-opt"
-                  data-testid="filter-option"
-                  data-value={o.id ?? ''}
-                  aria-pressed={on}
-                  onClick={() => {
-                    onPick(o.id);
-                    setOpen(false);
-                  }}
-                >
-                  <span className={'fr-box radio' + (on ? ' on' : '')}>
-                    {on && (
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="m5 12.5 4.5 4.5L19 7.5" />
-                      </svg>
-                    )}
-                  </span>
-                  <span className="fr-opt-text">{o.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Popover>
-      )}
-    </>
   );
 }
 

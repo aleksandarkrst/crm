@@ -258,6 +258,13 @@ the Overview audience filter).
   more stages is refused while a stage in between has a gate on ("Move it through X first"). The frontend
   mirrors the same rules (`advanceBlockers`, `wonBlocker` in `selectors.ts`) to say why instead of
   moving and snapping back.
+- A **pending proposal approval** (requested, not yet approved) stops every forward move too, from any
+  stage, with the blocker "Proposal approval is pending" (`approvalBlocker`, Aleksandar 29 Nov,
+  CD-535); Not required, Not requested and Approved don't block.
+- **Undo** (the Pipeline's "Moved to [stage]." toast, CD-535) is a move back to where the deal's last
+  move took it from, by the same person within a minute (`isUndo`, read from `deal_stage_history`):
+  it passes the gate, so undoing a move back always works. Undo out of Won puts the old closing date
+  back; the project the win created stays (Aleksandar, 29 Nov).
 - **`deal_stage_states`** (tenant, deal, stage; RLS like every tenant table) holds per-deal, per-stage
   state: "Documentation complete, ready to send" with who and when.
   `PUT /api/crm/deals/:id/stages/:stageId/docs-complete` `{ complete }` sets or clears it and logs
@@ -336,15 +343,29 @@ the Overview audience filter).
   (by default it is "Open, Won", CD-366). Overview leaves lost deals out of open and weighted
   pipeline, stalled deals, the funnel, payments due and bonuses.
 
-### Pipeline views (CD-274)
+### Pipeline views (CD-274, glass redesign CD-535)
 
-- The Pipeline bar starts with a **Kanban / Table** toggle, the **funnel select** with a pencil that
-  opens Settings → Funnel builder (which edits the selected funnel), then the filter row (see below),
-  the meta line, "⋯" (import and export) and **New opportunity**.
-- **Table** shows the same deals as the board, with the same filters: one band per stage that has
-  deals (stage name, open value, count), with the columns Deal (company and title), Contact, Stage,
-  Value, Fit, Last contact, Owner and Next step. A row opens the deal; no rows show "No deals
-  match these filters."
+- One top row (`screens/Pipeline.tsx`, board C-Pipeline): the **Pipeline** chip (one funnel, required;
+  `s.segment`) with a pencil for owners and admins that opens Settings → CRM, the filter row with
+  **Salesperson** (me by default) and **Closing date** pinned, then the **Open / Won / Lost** pills
+  (Open and Won on). On the right the **Kanban / Table** switch, **New opportunity** and "⋯" (import
+  and export). No summary line and no count (CD-530 rule). The top bar search narrows both views by
+  opportunity, company or contact name.
+- The pills are saved as the Status filter value (`store/pipeline.ts` `pillsOf` / `statusOfPills`:
+  the "Open" group, Won, Lost), so Overview's links ("Won" opens the Won pill only) and older saved
+  values still read; the Status field is not a chip.
+- **Kanban**: one glass column per stage (dot, name, count; the stage owner and their average days in
+  the stage from the stage history, `conversionMetrics`; the column's value, Lost left out). Cards:
+  company with a red "N days late" tag, name, the next open to-do (the open task due first, else the
+  stage's first open playbook to-do), tags (N to-dos, Qualified, Approved, Pending approval), owner,
+  value and closing date. A drag uses `movePlanFor` (`selectors.ts`, `planMove` in
+  `store/pipeline.ts`): back always; forward through the gate of the stage it leaves, refused with
+  "Can't move [name] to [stage]: [what blocks]."; Won with a value of 0 asks first; a move says
+  "Moved to [stage]." with Undo (see the advance gate above).
+- **Table** shows the same deals with the same filters, flat: Opportunity (company under it), Stage
+  (late tag), Owner, Value, Closing date, Approval, Qualified. Value high to low by default; every
+  header sorts (`compareRows`). A row opens the opportunity; no rows show "No opportunities match
+  these filters." with Clear filters.
 - The chosen view is a per-browser convenience (`localStorage` `crm.pipelineView.<userId>.<tenantId>`,
   in try/catch; without storage it starts on Kanban).
 
@@ -361,9 +382,9 @@ the Overview audience filter).
 - What each page offers is in `store/filterFields.ts`: every system field of the page's records and
   of the records they belong to (a deal's company and primary contact, a meeting's company), plus
   every custom field (CD-15) by its type, so a new custom field needs no code.
-- The funnel is not a chip (owner's call, 24 Oct). Pipeline: the select next to the view toggle is
-  `s.segment` (the funnel the rest of the app opens); Status ("Open, Won" by default) replaces the
-  old "lost" view (Won and Lost are values next to the open stages) and picks the columns. Overview:
+- The funnel is not a filter-row chip. Pipeline: the Pipeline chip before the row is `s.segment`
+  (the funnel the rest of the app opens); Status ("Open, Won" by default) shows as the Open / Won /
+  Lost pills (CD-535), and every stage of the funnel is a column. Overview:
   the **Pipeline** chip (all pipelines or one, CD-531), kept with the page's filters, so Clear filters resets
   it; on all funnels Status lists every funnel's stages.
 - The value is a per-browser convenience like the Pipeline view: `localStorage`
@@ -2742,18 +2763,35 @@ is per opportunity, so it counts for every contact on it), "-" when there is non
   blockers. The CSV import makes the same rule a row error: no company, a company the file would
   create (a lead), a lead, or an incomplete Not interested company (only those the file names are
   read).
-- The New opportunity dialog (a glass sheet since CD-534: the kit of `screens/settings/parts.tsx`,
-  with the sale type and the target customer type as cards) lists every company with its status
-  (none when it isn't loaded); blocked ones are marked "Not eligible". One passed in (from its
-  contact's page) shows what it misses, with a form for just those fields (the
-  identity fields, the company owner when it has none, and a role in the decision for the contact closest to counting
-  ("Not involved" isn't offered there), or a new contact; CD-534): "Save and continue", and
-  once it is an opportunity the dialog goes on. "Open the company instead" leaves for its page (not
-  from a meeting form). "+ New company" closes it and opens the New company dialog. A company
-  page's "+ Opportunity" is disabled while it is blocked. Sample companies always get a PIB
-  (`freePib`: the next free valid one when theirs is taken), so none is a lead the form can't
-  complete; one still missing its PIB (from before CD-357) gets no form, only "Open the company
-  instead".
+- The New opportunity dialog (a glass sheet since CD-534; redesigned in CD-556, board C-Pipeline;
+  `modals/Modals.tsx` `NewDealModal`, rules in `store/newDeal.ts`) starts with no company. Its
+  searchable list shows every company with its status (none when it isn't loaded); a blocked one is
+  dimmed, can't be picked and says what it misses ("Missing: …"). One passed in (from its contact's
+  page) that is blocked says why ("… is still a lead. Missing: …. Only an opportunity or a client can
+  enter the Pipeline.") with "Complete the company", which leaves for its page. Only from a meeting
+  form (leaving would drop the meeting) does it show a form for just the missing fields (the
+  identity fields, the company owner when it has none, and a role in the decision for the contact
+  closest to counting, "Not involved" not offered, or a new contact; CD-534): "Save and continue",
+  and once it is an opportunity the dialog goes on. "New company" at the foot of the list opens the
+  New company dialog over this one (`stacked`); `createCompany` then puts the new company in
+  `newLeadCompanyId` instead of opening its page, and the dialog selects it. Opened from here, New
+  company asks for all seven checks of `opportunityReadiness` (also street, city, postal code, the
+  company owner, you to begin with, and a contact with a role in the decision: a new one needs a role
+  other than "Not involved", an existing one without a role gets one there), so the company is an
+  opportunity once created and Create works right away (Aleksandar, 5 Dec). The selected company shows no status tag (only the list does). The opportunity name
+  (optional: empty, it is the company's name) goes to `POST /crm/deals` as `title`; there is no value
+  field: the value comes from the opportunity's products (Aleksandar, CD-556 local check). The
+  primary contact is picked from the company's contacts (`companyContactsToPick`; the passed-in one,
+  else the first), never typed: "New contact" at the foot of that list opens the New contact dialog
+  over this one with the company fixed, and the new contact comes back selected (`newLeadContactId`).
+  The inline completion's owner and role, and custom fields in glass dialogs (a list, a date, a
+  yes/no), are glass controls, not native ones. Each funnel is a card with its stage count (before
+  Won), its note, a bar of its stages in the Pipeline's shades and "first to last". The sale type
+  has no default (Aleksandar, 29 Nov) and is required. "Create opportunity" opens the new
+  opportunity with the toast "Opportunity created in [funnel] · [first stage]." A company page's
+  "+ Opportunity" is disabled while it is blocked. Sample companies always get a PIB (`freePib`:
+  the next free valid one when theirs is taken), so none is a lead the form can't complete; one
+  still missing its PIB (from before CD-357) gets no form.
 - `deals.sale_type` (`capital` | `transactional`, null on older ones) is required in the dialog,
   editable in the opportunity's Summary, offered under + Filter on Pipeline and Overview, and
   `GET /api/crm/deals?saleType=` filters by it.
@@ -3011,17 +3049,67 @@ their own email reminders: a number of minutes, hours or days before the start, 
   (a typed number after a pause). Rows stay where they are on screen when one changes; the API lists
   them earliest first, which is the order after a reload.
 
-## Deal page (CD-83)
+## Deal page (CD-83, glass redesign CD-536)
 
-- The header shows the funnel and stage ("SMB → Proposal"), the deal name (editable), the owner,
-  **Won** (moves the deal to the funnel's won stage) and **Lost**, a menu with **Delete deal**
-  (owners and admins), and the stage bar: stages as chevrons, the current one with its days in
-  the stage; clicking a stage moves the deal there. The screen title is "Deal", not the name.
-- On the side: **Summary** (icons instead of labels, the deal value first with a "+ Products" or
-  "N products" link and ACV, ARR and MRR), **Company**, **Products** (each product with its
-  quantity, amount and billing, the installments when there are any, and a pencil to open the
-  products dialog), **Discovery** and **Fit score**. The activity composer no longer has a
-  Products tab.
+The Opportunity page (`/deals/:id`, `screens/lead/LeadScreen.tsx`, board C-Opportunity). Its texts
+and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend/test/opportunity-page.test.ts`).
+
+- **Header:** breadcrumb Pipeline / company / opportunity; the name as the title (an input that saves
+  as you type and can't be cleared, CD-477); the meta line (company link, its status tag, "funnel,
+  value", Qualified). **Mark as lost** opens the glass dialog in `modals/Modals.tsx` (a reason from
+  `LOST_REASONS`, required, and a note); its toast "Marked as lost." has Undo, which reopens it.
+  **Mark as won** goes through `movePlanFor` like a Pipeline drop: refused with what blocks, or the
+  "Mark … as won?" sheet at a value of 0. Closed, the buttons give way to "Won today" / "Lost on 3 Nov"
+  (`closedText`), the project action (Create or Open project) once won, and **Reopen** for everyone:
+  a lost one reopens where it was lost (`reopenLead`), a won one moves back to the last stage before
+  Won and its project stays. ⋯ has Delete opportunity (owners and admins) with the glass confirm.
+- **Stage bar card:** chevrons (past light green, current green, Won lime once won). A later stage
+  runs `movePlanFor`; a refusal says `Can't move forward: …` with `moveBlockers` (the route to Won,
+  no skipping a gated stage, then the gate of the stage it leaves, CD-363 and CD-535). An earlier
+  stage moves back with Undo. Under it: "[owner] owns [stage]", target and days in the stage, the
+  late tag, Remind the owner, and the amber **Locked** line with the blockers for the next stage.
+- **Tabs** (`RecordTabs`, counts on To-do, Products, Documents and Meetings; `?tab=docs` opens
+  Documents). **To-do** (`screens/lead/TodoTab.tsx`): the current stage's card (playbook to-dos with a
+  round tick and their details: script, outcome, what happened, Skip with reason; off-playbook ones
+  named in place; tasks from "New task"; the "Documentation complete" gate row; an add row that
+  creates a named off-playbook to-do), then "Left open in earlier stages" (ticked one by one; Dismiss
+  all and Complete all are a follow-up). **Meetings** lists the opportunity's meetings (`MeetingRow`)
+  with Schedule a meeting (the New meeting page with it picked). **Qualification**
+  (`screens/lead/Discovery.tsx`, CD-557): one card of rows, the name and hint on the left and the
+  control on the right: the Qualified switch (who and when, or what it is for), Sponsor and Power
+  sponsor (glass pickers of the company's contacts, `sponsorContacts` in `store/opportunityTabs.ts`:
+  searchable, "-" clears one, "No contacts at <company> yet." instead of an empty list, and New
+  contact at the bottom, which opens the shared New contact dialog with `contactSponsor` set: the
+  contact joins the opportunity and becomes that sponsor, "Contact created and set as Sponsor."), Pain and Solution, "To be
+  qualified" as pills and Other. Each saves as it is typed or picked and says so ("Pain saved.",
+  `QUALIFICATION_SAVED` in `store/opportunityTabs.ts`); the switch says "Marked Qualified. Added to
+  the activity." **Products** (`screens/lead/DealProducts.tsx`, CD-557): the products table (Product,
+  Qty, Price, Discount, Amount excl. VAT, Billing, ×) with Qty and Price edited in place (saved on
+  Enter or blur; text is refused with the board's "Quantity must be a number." / "Price must be a
+  number, for example 1800 or 1800.50.", so is a total the opportunity can't hold, each cell keeps
+  its own message, and Escape puts the saved value back), × removes a line with Undo, "Add product"
+  opens the products dialog (`modals/DealProductsDialog.tsx`, glass since CD-557: the wide glass
+  `Modal`, glass dropdowns for currency, tax mode and product, the glass calendar for billing dates,
+  segmented %/currency and billing cycles, `BillingFields glass`; no native selects or date inputs;
+  closing with changes asks first; an empty catalog says so and links to Products), then the installments
+  (with a warning when an edit made them stop adding up) and the totals. A line's amount is before
+  the discount on the whole opportunity; with one, "Products excl. VAT" and "Opportunity discount"
+  come first. Then Amount excl. VAT, a VAT row per rate (`vatRows`: tax is set per line; none with
+  No tax) and Total contract value (incl. VAT). The API only takes the whole
+  set of lines (`PUT /crm/deals/:id/products`), so `editDealLines` in the store builds it from what
+  is saved now with the one change, and queues the saves per opportunity (`lineSaveQueue` in
+  `store/opportunityTabs.ts`): a queued edit starts from the lines the previous queued save returned,
+  since the store's snapshot only catches up on the next render. That copy lives only while saves are
+  queued, so a dialog save or a refresh with someone else's change is never overwritten by an older
+  one. The API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
+  (the composer's Note and Email) and Activity (`History`) keep their earlier cards until CD-558
+  rebuilds them.
+- **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
+  Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
+  Projects, Created from the record history, custom fields), Contacts (title and role, the
+  Sponsor or Power sponsor tag from Qualification, Add from the contact directory or New contact, ×
+  to take one off) and Company (the company linked to its page with its status tag, Change to move
+  the opportunity to another company, and its Industry, HQ and Team size, saved on the company).
 
 ## Meetings: screens (CD-130)
 
@@ -3073,8 +3161,8 @@ their own email reminders: a number of minutes, hours or days before the start, 
   the prefill (`paths.newMeeting`: `companyId`, `dealId`, `contactId`, `type`, `organizer`,
   `start`, `end`, `title`); guests, location and agenda from the popover come in the history state
   (`meetingSeedOf`). Close and Save go back where it was opened from (opened from a link, Save
-  opens the meeting). The deal Composer's Meeting tab is the same form (`inline` shape, "Schedule
-  meeting"). `screens/meeting/MeetingForm.tsx` holds the rules for all three shapes: defaults per
+  opens the meeting). The `inline` shape ("Schedule meeting") was the deal Composer's Meeting tab;
+  since CD-536 the Opportunity page's Schedule a meeting opens this page instead. `screens/meeting/MeetingForm.tsx` holds the rules for all three shapes: defaults per
   spec 4.2 (title "Meeting with <company>", Customer visit, an hour, the company's HQ for a visit,
   the company's only open deal, organizer = you, the contact it was opened from); **picking a
   deal invites its primary contact** (also when the only open deal is picked for you); the

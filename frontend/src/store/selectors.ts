@@ -5,6 +5,7 @@ import { billingDates, type DealTotals, dealTotals, num } from './dealMath';
 import { readiness, type ReadinessResult, STATUS_RANK } from './companyBoard';
 import { primaryPerson, uniquePeople } from './companyPeople';
 import { dealsWithUpcomingMeeting } from './meetings';
+import { type MovePlan, planMove } from './pipeline';
 import type { CatalogItem, CompanyStatus, CustomFieldDef, DealLine, Lead, LeadTask, LogEntry, Person, SegKey, Stage, State, TaskState } from './types';
 
 /** The one amount parser, kept with the deal math (it keeps the minus sign). */
@@ -423,7 +424,13 @@ export const stageDone = (s: State, lead: Lead, stageId: string): boolean =>
 // The same rules as the API's deals/stage-gate.ts, so the Advance and Won buttons show what the
 // server would answer; the server decides (a refused move comes back as a 409 with these reasons).
 
-/** Why the deal can't move forward out of its current stage: open to-dos, documentation. */
+/** What a pending proposal approval says when it stops a forward move (APPROVAL_PENDING in stage-gate.ts). */
+export const APPROVAL_PENDING = 'Proposal approval is pending';
+
+/**
+ * Why the deal can't move forward out of its current stage: open to-dos, documentation, and a
+ * proposal approval that is pending, from any stage (Aleksandar, 29 Nov, CD-535).
+ */
 export function advanceBlockers(s: State, lead: Lead): string[] {
   const stage = stageOf(s, lead);
   const out: string[] = [];
@@ -432,6 +439,7 @@ export function advanceBlockers(s: State, lead: Lead): string[] {
     if (open) out.push(`${open} ${open === 1 ? 'to-do' : 'to-dos'} open in ${stage.name}`);
   }
   if (stage.gateDocs && !lead.docsComplete[stage.id]) out.push(`Documentation isn't marked complete in ${stage.name}`);
+  if (approvalStatusOf(s, lead) === 'pending') out.push(APPROVAL_PENDING);
   return out;
 }
 
@@ -450,6 +458,34 @@ export function skipBlocker(s: State, lead: Lead, to: Stage): string | null {
   const between = stages.slice(stages.findIndex((st) => st.id === lead.stage) + 1, stages.indexOf(to)).filter((st) => !st.won);
   const gated = between.find((st) => st.gateTodos || st.gateDocs);
   return gated ? `Move it through ${gated.name} first` : null;
+}
+
+/**
+ * What moving the deal to `stageId` does (CD-535, store/pipeline.ts planMove): the gate of the stage it
+ * leaves on a forward move (with the route to Won and no skipping a gated stage), and the question
+ * before Won with no value. The Pipeline drag, the Opportunity page's Advance and the store use it.
+ */
+export function movePlanFor(s: State, lead: Lead, stageId: string): MovePlan {
+  const stages = stagesFor(s, lead.segment);
+  const to = stages.find((st) => st.id === stageId);
+  if (!to) return { kind: 'stay' };
+  return planMove({
+    name: opportunityName(lead),
+    from: lead.stage,
+    to,
+    stages,
+    lost: lead.outcome === 'lost',
+    value: valueNum(lead.value),
+    zero: money(0, curOf(s, lead)),
+    blockers: () => moveBlockers(s, lead, to),
+  });
+}
+
+/** What holds the deal back from moving forward to `to`: the route (Won, no skipping a gated stage), then the gate of the stage it leaves. */
+export function moveBlockers(s: State, lead: Lead, to: Stage): string[] {
+  const out = advanceBlockers(s, lead);
+  const route = to.won ? wonBlocker(s, lead) : skipBlocker(s, lead, to);
+  return route ? [route, ...out] : out;
 }
 
 /** Who answers for the deal's current stage: the stage owner, else the deal's owner (user id). */

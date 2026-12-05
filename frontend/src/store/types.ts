@@ -103,6 +103,8 @@ export interface Lead {
   approval: { requestedAt: string | null; requestedBy: string | null; approvedAt: string | null; approvedBy: string | null; sentAt: string | null };
   /** ISO date-time the deal entered its current stage. */
   stageSince?: string;
+  /** When it was added (ISO), for the Opportunity page's "Created" (CD-536). */
+  createdAt?: string;
   score: number;
   stall: number; // days since last contact
   industry: string;
@@ -492,6 +494,8 @@ export interface State {
   toastAction?: { label: string; run: () => void };
   /** Document templates (CD-13); null until loaded (see loadTemplates). */
   templates: DocTemplate[] | null;
+  /** Why the templates didn't load, when the generation dialog says so itself (behind a move's Undo toast, CD-535). */
+  templatesError: string | null;
   /** Generated documents per deal id, loaded when a deal opens (see ensureDocs). */
   dealDocs: Record<string, DealDoc[]>;
 
@@ -541,6 +545,8 @@ export interface State {
   contactDealId: string;
   /** Company the New contact dialog adds to without linking a deal (a company page, CD-80). */
   contactCompanyId: string | null;
+  /** Opened from the Qualification tab's Sponsor or Power sponsor picker: the new contact becomes that sponsor of `contactDealId` (CD-557). */
+  contactSponsor?: 'sponsorContactId' | 'powerSponsorContactId';
   newContact: NewContactDraft;
   personaOpen: boolean;
   /** Funnel id the "New funnel" dialog copies, or 'blank'. */

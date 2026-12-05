@@ -89,15 +89,18 @@ describe('document templates and generated documents', () => {
   step('generates a proposal on an opportunity and lists it when the worker is done', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     await createDealInUi(page, { company, contact: 'Petra Proposal' });
-    await click(page, 'button.composer-tab::-p-text(Documents)');
+    // The opportunity's Documents tab (CD-536).
+    await click(page, '[data-testid=tab-documents]');
     await page.waitForSelector('select[aria-label="Document template"]');
     await clickButton(page, 'Generate document');
     const doc = await page.waitForSelector(`[data-doc="E2E proposal — ${company}"]`);
     await page.waitForFunction((el) => el.innerText.toLowerCase().includes('ready') && el.innerText.includes('Download .docx'), { timeout: 15_000 }, doc);
     const meta = await doc.evaluate((el) => el.innerText);
     assert.match(meta, /E2E proposal · Dora Documents/);
-    // The worker writes a timeline entry.
+    // The worker writes a timeline entry (the Activity tab).
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('Document generated'), { timeout: 10_000 });
+    await click(page, '[data-testid=tab-documents]');
   });
 
   step('downloads the generated document with the opportunity filled in', async () => {

@@ -3,10 +3,11 @@
  * stage history rows (CD-61) they write.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { call, createTenant, type Funnel, ok, readyCompany, type Session, signIn } from './helpers';
+import { addMember, call, createTenant, type Funnel, ok, readyCompany, type Session, signIn } from './helpers';
 
 let owner: Session;
 let other: Session;
+let member: Session;
 let tenant: string;
 let otherTenant: string;
 let smb: Funnel;
@@ -22,8 +23,9 @@ const history = async (dealId: string) =>
 const activityTitles = async (dealId: string) => (await ok<{ title: string; detail: string | null }[]>('GET', `/crm/deals/${dealId}/activities`, as())).map((a) => a.title);
 
 beforeAll(async () => {
-  [owner, other] = await Promise.all([signIn('lost-owner'), signIn('lost-other')]);
+  [owner, other, member] = await Promise.all([signIn('lost-owner'), signIn('lost-other'), signIn('lost-member')]);
   [tenant, otherTenant] = await Promise.all([createTenant(owner, 'Lost deals'), createTenant(other, 'Lost other')]);
+  await addMember(owner, tenant, member, 'member');
   const funnels = await ok<Funnel[]>('GET', '/crm/funnels', as());
   smb = funnels.find((f) => f.key === 'smb')!;
   companyId = (await readyCompany(owner, tenant)).id;
@@ -132,6 +134,13 @@ describe('reopening a lost deal', () => {
     // Open again: it moves normally, and can be lost again.
     await ok('POST', `/crm/deals/${deal.id}/move`, { ...as(), body: { stageId: smb.stages[2]!.id } }, 200);
     expect((await ok('POST', `/crm/deals/${deal.id}/lost`, { ...as(), body: { reason: 'Timing' } }, 200)).lostNote).toBeNull();
+  });
+
+  it('a member can reopen, not only owners and admins (Aleksandar, 29 Nov, CD-535)', async () => {
+    const deal = await newDeal('Member reopens');
+    await ok('POST', `/crm/deals/${deal.id}/lost`, { ...as(), body: { reason: 'Timing' } }, 200);
+    const reopened = await ok('POST', `/crm/deals/${deal.id}/reopen`, { token: member.token, tenant }, 200);
+    expect(reopened.outcome).toBe('open');
   });
 
   it('refuses a deal that is not lost', async () => {
