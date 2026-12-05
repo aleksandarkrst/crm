@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnchoredSheet } from '../components/AnchoredSheet';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { CompanyPick, Participants, TimePick } from '../components/MeetingPickers';
 import type { MeetingType } from '../lib/api';
@@ -16,6 +17,16 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const hqOf = (hq: string | undefined) => (hq && hq !== '—' ? hq : '');
 type Kind = 'client' | 'internal';
+/**
+ * A meeting being made on the Calendar's week (CD-540): the draft block's times, and what the sheet
+ * has so far (shown on the block). The block and the sheet's Date, Start and End are one.
+ */
+export interface MeetingDraft {
+  start: number;
+  end: number;
+  title: string;
+  kind: Kind;
+}
 const KINDS = [
   { value: 'client' as const, label: 'With a client', testId: 'new-meeting-kind-client' },
   { value: 'internal' as const, label: 'Internal', testId: 'new-meeting-kind-internal' },
@@ -33,8 +44,13 @@ const KINDS = [
  * the length; the end comes after the start. An internal meeting is the team alone: no company,
  * opportunity or contacts. Colleagues' other meetings at that time are shown (never blocking).
  * Saving shows "Meeting created" and the meeting appears on the calendar; nothing navigates.
+ *
+ * From an empty slot of the week (`draft`, as in Google Calendar): the same form in a sheet next to
+ * the draft block on the grid instead of over the page. The block's times are the meeting's:
+ * dragging it changes them here, and a date or time picked here moves it (`onDraft`), which also
+ * gets the title and kind to show on the block.
  */
-export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; onClose: () => void }) {
+export function NewMeetingDialog({ seed, onClose, draft, onDraft }: { seed: MeetingDialogSeed; onClose: () => void; draft?: MeetingDraft; onDraft?: (d: Partial<MeetingDraft>) => void }) {
   const { s, set, session, meetings, flash, createContact } = useStore();
   const navigate = useNavigate();
   const tz = s.workspace.timezone;
@@ -98,9 +114,14 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
       external: [...external],
     };
   });
-  const [d, setD] = useState(init);
+  const [own, setD] = useState(init);
+  // Beside the draft block, the block owns the times: dragging it and picking a time here change
+  // the same draft, so the two can't drift apart.
+  const d = draft ? { ...own, start: draft.start, end: draft.end } : own;
   const patch = (p: Partial<typeof d>) => {
-    setD((x) => ({ ...x, ...p }));
+    const { start, end, ...rest } = p;
+    if (draft && (start !== undefined || end !== undefined)) onDraft?.({ start: start ?? d.start, end: end ?? d.end });
+    setD((x) => ({ ...x, ...(draft ? rest : p) }));
     setFailure('');
   };
   const [tried, setTried] = useState(false);
@@ -118,6 +139,13 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
   const a = instantToZoned(d.start, tz);
   const b = instantToZoned(d.end, tz);
   const slots = useMemo(() => endSlots(d.start, tz), [d.start, tz]);
+
+  // The title and kind show on the draft block as they change.
+  const sync = useRef(onDraft);
+  sync.current = onDraft;
+  useEffect(() => {
+    sync.current?.({ title: own.title, kind: own.kind });
+  }, [own.title, own.kind]);
 
   const setKind = (kind: Kind) => {
     // The title follows the company only for a client meeting.
@@ -243,8 +271,8 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
   ];
 
   const companyLabel = company ? (companies.find((c) => c.id === company.id)?.label ?? company.name) : companies.length ? 'Pick a company' : 'No companies yet';
-  return (
-    <Modal title="New meeting" onClose={dismiss} wide testId="new-meeting">
+  const body = (
+    <>
       <Field label="Title" required error={shown('title')}>
         <input className="gs-input" data-testid="meeting-title" autoFocus maxLength={220} placeholder="For example: Discovery call" value={d.title} aria-invalid={!!shown('title')} onChange={(e) => patch({ title: e.target.value, titleTouched: true })} onKeyDown={(e) => e.key === 'Enter' && void save()} />
       </Field>
@@ -347,6 +375,15 @@ export function NewMeetingDialog({ seed, onClose }: { seed: MeetingDialogSeed; o
         </button>
       </div>
       {discarding && <Confirm title="Discard this meeting?" text="What you entered here is not saved." confirmLabel="Discard" onConfirm={onClose} onCancel={() => setDiscarding(false)} testId="new-meeting-discard" />}
+    </>
+  );
+  return draft ? (
+    <AnchoredSheet title="New meeting" anchor="[data-testid=cal-draft]" onClose={dismiss} testId="new-meeting">
+      {body}
+    </AnchoredSheet>
+  ) : (
+    <Modal title="New meeting" onClose={dismiss} wide testId="new-meeting">
+      {body}
     </Modal>
   );
 }

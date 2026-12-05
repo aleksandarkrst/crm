@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { closedASheet } from '../components/AnchoredSheet';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
 import { XIcon } from '../components/ui';
 import type { ApiMeeting, MeetingQuery, MeetingStatus } from '../lib/api';
 import { paths } from '../lib/paths';
+import { type MeetingDraft, NewMeetingDialog } from '../modals/NewMeetingDialog';
+import type { MeetingDialogSeed } from '../store/meetings';
 import { filterPeople, meetingFields } from '../store/filterFields';
 import { applyFilters, type FieldFilter, type FilterValue } from '../store/filters';
 import { DEFAULT_STATUSES, isMeetingStatus, isMeetingType, MEETING_STATUSES, MEETING_TYPES } from '../store/meetings';
 import { allPeople } from '../store/selectors';
 import { useStore } from '../store/store';
 import { usePageFilters } from '../store/usePageFilters';
-import { addDays, dateLabel, datesBetween, datesRange, daysBetween, isIsoDate, monthRange, todayIn, weekRange, weekStart } from '../store/time';
+import { addDays, dateLabel, datesBetween, datesRange, daysBetween, instantToZoned, isIsoDate, monthRange, todayIn, weekRange, weekStart } from '../store/time';
 import { useMeetingList } from '../store/useMeetings';
 import { workDays } from '../store/meetingWeek';
 import { MAX_LINK_IDS } from '../store/visitPlans';
@@ -86,6 +89,11 @@ function weekLabel(first: string, last: string): string {
  * The week and the filters live together: moving between weeks keeps the filters, which are
  * remembered per person as on the other pages. Times are in the workspace time zone. On phones the
  * week is a list of days.
+ *
+ * A click or drag on an empty slot of the week draws a draft block there and opens the New meeting
+ * sheet next to it (as Google Calendar, and the calendar before the redesign, CD-212): the block can
+ * be moved and resized, and the sheet's times follow. New meeting in the toolbar, and a slot on a
+ * phone, open the dialog over the page.
  *
  * The Table view (CD-130/211) stays for links: a record's "Show all", a report's or a visit plan's
  * numbers (`view=table`, `ids=`). It has a date range and "Back to the week".
@@ -201,7 +209,15 @@ export function Calendar() {
   // The rest of the row (several people, Type, is not, the other fields) filters what came back.
   const fiscalMonth = s.workspace.fiscalMonth;
   const shown = useMemo(() => (noStatus ? [] : idList ? rows : applyFilters(rows, fields, filters, { today, fiscalMonth })), [noStatus, idList, rows, fields, filters, today, fiscalMonth]);
-  const days = useMemo(() => (view === 'week' ? workDays(week, shown, tz) : []), [view, week, shown, tz]);
+  // The meeting being made on the week (its block and the sheet next to it), and its seed.
+  const [draft, setDraft] = useState<(MeetingDraft & { key: number; seed: MeetingDialogSeed }) | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  // A weekend day shows while the draft is on it.
+  const days = useMemo(
+    () => (view === 'week' ? workDays(week, draft ? [...shown, { startsAt: new Date(draft.start).toISOString(), endsAt: new Date(draft.end).toISOString() }] : shown, tz) : []),
+    [view, week, shown, tz, draft],
+  );
 
   // ------------------------------------------------------------ navigation
   const thisWeek = weekStart(date) === weekStart(today);
@@ -225,6 +241,22 @@ export function Calendar() {
     [company, deal, contact, typeOne, user, me],
   );
   const create = useCallback((start: string, end?: string) => openDialog({ ...seed, start, end: end ?? null }), [openDialog, seed]);
+  const startDraft = useCallback(
+    (start: string, end: string) => setDraft({ key: Date.now(), seed: { ...seed, start, end }, start: Date.parse(start), end: Date.parse(end), title: '', kind: 'client' }),
+    [seed],
+  );
+  const moveDraft = useCallback((start: number, end: number) => setDraft((x) => (x && (x.start !== start || x.end !== end) ? { ...x, start, end } : x)), []);
+  // The sheet's changes: its times (the draft owns them), and the title and kind the block shows.
+  const syncDraft = useCallback((p: Partial<MeetingDraft>) => setDraft((x) => (x && (Object.keys(p) as (keyof MeetingDraft)[]).some((k) => x[k] !== p[k]) ? { ...x, ...p } : x)), []);
+  const closeDraft = useCallback(() => setDraft(null), []);
+  // A press on the grid while the sheet is open (it closed the sheet, or asks first) only does that.
+  const draftBusy = useCallback((e: Event) => !!draftRef.current || closedASheet(e), []);
+  // A date picked in the sheet outside this week: the week follows it.
+  const draftDate = draft ? instantToZoned(draft.start, tz).date : null;
+  useEffect(() => {
+    if (draftDate && view === 'week' && weekStart(draftDate) !== weekStart(date)) update({ date: draftDate === today ? null : draftDate });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the draft's date changes
+  }, [draftDate]);
   const canEdit = actions.canEdit;
   const canDrag = useCallback((m: ApiMeeting) => !phone && m.status === 'planned' && canEdit(m), [phone, canEdit]);
   const reschedule = actions.reschedule;
@@ -355,8 +387,21 @@ export function Calendar() {
         ) : phone ? (
           <DayList days={days} meetings={shown} tz={tz} onOpen={open} onCreate={create} empty={!loading && !shown.length ? 'No meetings this week.' : null} />
         ) : (
-          <TimeGrid days={days} meetings={shown} tz={tz} onOpen={open} onCreate={create} canDrag={canDrag} onReschedule={onReschedule} empty={!loading && !error && !shown.length ? 'No meetings this week.' : null} />
+          <TimeGrid
+            days={days}
+            meetings={shown}
+            tz={tz}
+            onOpen={open}
+            onCreate={startDraft}
+            canDrag={canDrag}
+            onReschedule={onReschedule}
+            empty={!loading && !error && !shown.length && !draft ? 'No meetings this week.' : null}
+            draft={draft}
+            onDraftMove={moveDraft}
+            busy={draftBusy}
+          />
         )}
+        {draft && !phone && view === 'week' && <NewMeetingDialog key={draft.key} seed={draft.seed} draft={draft} onDraft={syncDraft} onClose={closeDraft} />}
       </div>
     </Screen>
   );

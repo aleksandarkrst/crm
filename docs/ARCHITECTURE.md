@@ -3072,8 +3072,14 @@ their own email reminders: a number of minutes, hours or days before the start, 
   Filter" adds Meeting type, Status and the rest; cancelled meetings stay off unless Status asks;
   remembered per person as `meetings-week`), the legend and New meeting. The week lives in the URL
   (`date`); moving between weeks keeps the filters. Pressing an empty slot and dragging draws a
-  placeholder in 15-minute steps (a click makes an hour from the half hour) and opens the **New
-  meeting dialog** at that time. Planned meetings the user may edit can be dragged to another time
+  draft block in 15-minute steps (a click makes an hour from the half hour), and the New meeting
+  form opens **beside it** in a glass sheet (`components/AnchoredSheet.tsx`, nothing dimmed, as in
+  Google Calendar and the pre-redesign calendar of CD-212; Aleksandar, 5 Dec). The draft owns the
+  times: dragging the block or its lower edge changes the sheet's Date, Start and End, and a time or
+  date picked in the sheet moves the block (a date in another week moves the week); the block shows
+  the title and the kind's colour. Escape or a press outside closes it (asking first when something
+  was typed); that press does nothing else. New meeting in the toolbar, and a slot on a phone, open
+  the dialog over the page. Planned meetings the user may edit can be dragged to another time
   or day and resized by their lower edge (15-minute steps, saved with If-Match; put back with the
   reason when refused; a click on the edge does nothing); a click on a block opens the meeting. On
   phones the week is a list of days (`calendar/DayList.tsx`) and dragging is off. Day and Month
