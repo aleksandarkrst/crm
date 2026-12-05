@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ApiMeeting } from '../lib/api';
 import { paths } from '../lib/paths';
@@ -49,10 +49,24 @@ export function RecordKpis({ kpis, testId, className = '' }: { kpis: Kpi[]; test
   );
 }
 
-/** The tab bar; a list tab shows its count ("50+" while more pages wait). */
+/**
+ * The tab bar; a list tab shows its count ("50+" while more pages wait). Where the bar scrolls sideways (the
+ * Opportunity page, CD-536), the selected tab is scrolled into it, on opening and on every change; only the bar
+ * scrolls, never the page.
+ */
 export function RecordTabs<T extends string>({ label, tabs, tab, counts, onTab }: { label: string; tabs: readonly { key: T; label: string }[]; tab: T; counts: Partial<Record<T, string>>; onTab: (t: T) => void }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    const on = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!el || !on) return;
+    const b = el.getBoundingClientRect();
+    const r = on.getBoundingClientRect();
+    if (r.left < b.left) el.scrollLeft -= b.left - r.left;
+    else if (r.right > b.right) el.scrollLeft += r.right - b.right;
+  }, [tab]);
   return (
-    <div className="gs-seg cp-tabs" role="tablist" aria-label={label}>
+    <div ref={bar} className="gs-seg cp-tabs" role="tablist" aria-label={label}>
       {tabs.map((t) => (
         <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} data-testid={`tab-${t.key}`} onClick={() => onTab(t.key)}>
           {t.label}
