@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RichText } from '../../components/RichText';
 import type { ApiMeeting, ApiMinutesSend } from '../../lib/api';
-import { sendLines } from '../../store/meetingPage';
+import { DELIVERY_TAG, sendLines } from '../../store/meetingPage';
 import { initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { instantToZoned, todayIn } from '../../store/time';
@@ -10,8 +10,9 @@ import { instantToZoned, todayIn } from '../../store/time';
  * Send history (CD-541, board C-Meeting-Sent): every time the minutes went out, newest first: when,
  * the version, Latest, who sent it in which language to how many people, the PDF it attached with
  * its size and "Download PDF", the people it went to, and "Show the email" with the exact subject
- * and body. The SMTP tool reports only that the emails went out, so there is no per-person
- * delivery status and no Retry here.
+ * and body. Each person's delivery (Queued, Sent, Failed with the reason the mail server gave) and,
+ * when someone wasn't reached, "Not delivered" and Retry failed (review on #267: a failed send must
+ * stay visible).
  */
 export function SendHistory({ meeting: m }: { meeting: ApiMeeting }) {
   const { s, meetings } = useStore();
@@ -21,6 +22,14 @@ export function SendHistory({ meeting: m }: { meeting: ApiMeeting }) {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState<string | null>(null);
+  const reload = () => void actions.current.loadSends(m.id).then(setSends, () => undefined);
+  const retry = async (sendId: string) => {
+    setRetrying(sendId);
+    await actions.current.retrySend(m.id, sendId);
+    setRetrying(null);
+    reload();
+  };
   const actions = useRef(meetings);
   actions.current = meetings;
   // Read again when a send's delivery changed (sendsUpdatedAt) or a new one went out.
@@ -74,6 +83,11 @@ export function SendHistory({ meeting: m }: { meeting: ApiMeeting }) {
                   <b data-testid="send-when">{line.title}</b>
                   <span className="gs-badge">{line.version}</span>
                   {line.latest && <span className="gs-badge green">Latest</span>}
+                  {x.status === 'failed' && (
+                    <span className="gs-badge red" data-testid="send-not-delivered">
+                      Not delivered
+                    </span>
+                  )}
                 </span>
                 <span className="cp-sub" data-testid="send-by">
                   {line.by}
@@ -102,12 +116,17 @@ export function SendHistory({ meeting: m }: { meeting: ApiMeeting }) {
                   {pdfBusy === x.id ? 'Downloading' : 'Download PDF'}
                 </button>
               )}
+              {x.status === 'failed' && meetings.canEdit(m) && (
+                <button type="button" className="gs-btn small" data-testid="send-retry" disabled={retrying === x.id} onClick={() => void retry(x.id)}>
+                  {retrying === x.id ? 'Retrying' : 'Retry failed'}
+                </button>
+              )}
             </div>
             <div className="mp-recipients">
               {x.recipients.map((r) => {
                 const at = r.sentAt ? instantToZoned(r.sentAt, tz) : null;
                 return (
-                  <div key={r.id} className="mp-recipient" data-testid="send-recipient">
+                  <div key={r.id} className="mp-recipient" data-testid="send-recipient" data-status={r.status}>
                     <span className="gs-face soft cp-face-sm" aria-hidden="true">
                       {initialsOf(r.name)}
                     </span>
@@ -117,8 +136,16 @@ export function SendHistory({ meeting: m }: { meeting: ApiMeeting }) {
                         {r.name}
                       </span>
                       <span className="cp-sub">{r.email}</span>
+                      {r.error && (
+                        <span className="cp-sub mp-recipient-error" data-testid="send-recipient-error">
+                          {r.error}
+                        </span>
+                      )}
                     </span>
                     {at && <span className="cp-sub cp-nw">{at.date === today ? `today ${at.time}` : `${at.date.slice(8)}.${at.date.slice(5, 7)}. ${at.time}`}</span>}
+                    <span className={'gs-badge ' + DELIVERY_TAG[r.status].tone} data-testid="send-recipient-status">
+                      {DELIVERY_TAG[r.status].text}
+                    </span>
                   </div>
                 );
               })}

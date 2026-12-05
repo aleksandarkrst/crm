@@ -42,6 +42,10 @@ export function MeetingAside({ m, editable }: { m: ApiMeeting; editable: boolean
   const shown = useRef({ internal, external });
   shown.current = { internal, external };
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  // After a save fails ("It was reset to the saved value", and the meeting is read again), the changes
+  // queued behind it were built on that list: they are dropped, so none can be saved and then be
+  // overwritten by that read (Bugbot on #267). The next change starts from the list as it is.
+  const failed = useRef(false);
   const change = (kind: 'internal' | 'external', next: (ids: string[]) => string[]) => {
     const base = inFlight.current ? wanted.current : shown.current;
     const ids = next(base[kind]);
@@ -49,10 +53,17 @@ export function MeetingAside({ m, editable }: { m: ApiMeeting; editable: boolean
     inFlight.current++;
     setSaving(true);
     chain.current = chain.current
-      .then(() => meetings.saveField(m.id, kind === 'internal' ? { internalUserIds: ids } : { externalContactIds: ids }, 'the participants'))
-      .catch(() => undefined)
+      .then(async () => {
+        if (failed.current) return;
+        if (!(await meetings.saveField(m.id, kind === 'internal' ? { internalUserIds: ids } : { externalContactIds: ids }, 'the participants'))) failed.current = true;
+      })
+      .catch(() => {
+        failed.current = true;
+      })
       .finally(() => {
-        if (--inFlight.current === 0) setSaving(false);
+        if (--inFlight.current > 0) return;
+        failed.current = false;
+        setSaving(false);
       });
   };
 

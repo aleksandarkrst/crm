@@ -158,4 +158,47 @@ describe('external minutes by email', () => {
     assert.ok(sentEmail.includes(SUBJECT), 'the exact subject');
     assert.ok(sentEmail.includes('We start the pilot in November'), 'the exact body');
   });
+
+  step('a send that fails for someone says so, never "Minutes sent to …", with Retry failed on both tabs', async () => {
+    // The dev mailer refuses addresses at the reserved .invalid domain.
+    const company = (await api(page, `/crm/meetings/${meeting.id}`)).companyId;
+    const bo = await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ fullName: 'Bo Bounce', companyId: company, email: `bo-${RUN}@customer.invalid` }) });
+    const current = await api(page, `/crm/meetings/${meeting.id}`);
+    const externals = current.participants.filter((p) => p.kind === 'external').map((p) => p.contactId);
+    await api(page, `/crm/meetings/${meeting.id}`, { method: 'PATCH', body: JSON.stringify({ externalContactIds: [...externals, bo.id] }) });
+    const subject = `Second send ${RUN}`;
+    await api(page, `/crm/meetings/${meeting.id}/minutes/send`, { method: 'POST', body: JSON.stringify({ subject, body: BODY, toContactIds: [jovan.id, bo.id], ccUserIds: [] }) });
+    assert.ok(await eventually(async () => (await api(page, `/crm/meetings/${meeting.id}`)).externalDelivery === 'failed', { timeout: 20_000 }), 'Bo was refused');
+
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=external-last-send][data-status=failed]', { timeout: 10_000 });
+    const line = await page.$eval('[data-testid=external-last-send]', (el) => el.innerText);
+    assert.match(line, /^Not delivered to Bo Bounce \(.+\)\. Sent to Jovan Customer on /);
+    assert.ok(await page.$('[data-testid=external-retry]'), 'Retry failed on External minutes');
+
+    await click(page, '[data-testid=tab-sends]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=send-card]').length === 2, { timeout: 10_000 });
+    const first = await page.$('[data-testid=send-card]');
+    assert.ok(await first.$('[data-testid=send-not-delivered]'), 'the newest send says Not delivered');
+    const people = await first.$$eval('[data-testid=send-recipient]', (els) => els.map((el) => [el.querySelector('.mp-recipient-name').innerText.trim(), el.dataset.status, el.querySelector('[data-testid=send-recipient-status]').innerText]));
+    assert.deepEqual(people.sort(), [
+      ['Bo Bounce', 'failed', 'Failed'],
+      ['Jovan Customer', 'sent', 'Sent'],
+    ]);
+    assert.match(await first.$eval('[data-testid=send-recipient-error]', (el) => el.innerText), /refused/);
+    await click(page, '[data-testid=send-card] [data-testid=send-retry]');
+    await page.waitForFunction(() => document.querySelector('.toast')?.innerText.includes('Sending again to the recipients that failed'), { timeout: 10_000 });
+    // The older send went out to everyone: no tag, no Retry.
+    const older = (await page.$$('[data-testid=send-card]'))[1];
+    assert.equal(await older.$('[data-testid=send-not-delivered]'), null);
+    assert.equal(await older.$('[data-testid=send-retry]'), null);
+  });
+
+  step('made internal after the minutes went out, it keeps Send history but has no External minutes', async () => {
+    await api(page, `/crm/meetings/${meeting.id}`, { method: 'PATCH', body: JSON.stringify({ companyId: null }) });
+    await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=sends`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=tab-sends][aria-selected=true]', { timeout: 10_000 });
+    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.dataset.testid)), ['tab-details', 'tab-internal', 'tab-sends', 'tab-history']);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=send-card]').length === 2, { timeout: 10_000 });
+  });
 });

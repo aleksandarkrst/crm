@@ -85,5 +85,27 @@ export function pdfFileName(title: string, startsAt: string, tz: string): string
   return `${['Minutes', safe, instantToZoned(startsAt, tz).date].filter(Boolean).join(' ')}.pdf`;
 }
 
+/** A recipient's delivery as a tag (CD-541 review on #267: failed sends stay visible). */
+export const DELIVERY_TAG = { queued: { text: 'Queued', tone: 'amber' }, sent: { text: 'Sent', tone: 'green' }, failed: { text: 'Failed', tone: 'red' } } as const;
+
+const names = (list: { name: string }[]) => list.map((r) => r.name).join(', ');
+
+/**
+ * The line about the last send on External minutes: who it went to, or, when it failed, who it
+ * didn't reach and why ("Not delivered to Jovan (refused). Sent to Mila on 5 Dec, 10:42."), or
+ * that it is still going out. Never "Minutes sent to …" for a send that failed.
+ */
+export function deliveryLine(send: Pick<ApiMinutesSend, 'status' | 'recipients'>, sentOn: string): { tone: 'sent' | 'queued' | 'failed'; text: string } {
+  const to = send.recipients.filter((r) => r.kind === 'to');
+  const failed = send.recipients.filter((r) => r.status === 'failed');
+  if (failed.length) {
+    const sent = to.filter((r) => r.status === 'sent');
+    const notDelivered = failed.map((r) => `${r.kind === 'cc' ? 'Cc ' : ''}${r.name}${r.error ? ` (${r.error})` : ''}`).join(', ');
+    return { tone: 'failed', text: `Not delivered to ${notDelivered}.` + (sent.length ? ` Sent to ${names(sent)} on ${sentOn}.` : '') };
+  }
+  if (send.status === 'queued') return { tone: 'queued', text: `Sending the minutes to ${names(to)}.` };
+  return { tone: 'sent', text: `Minutes sent to ${names(to)} on ${sentOn}.` };
+}
+
 /** The toast after a send (board C-Meeting): "Minutes sent to 2 people, with the PDF." */
 export const sentToast = (people: number) => `Minutes sent to ${people} ${people === 1 ? 'person' : 'people'}, with the PDF.`;

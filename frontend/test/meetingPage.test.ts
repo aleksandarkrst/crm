@@ -1,7 +1,7 @@
 // Unit tests of the meeting page's text (CD-541, boards C-Meeting and C-Meeting-Sent): `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { meetingHead, meetingTagOf, pdfFileName, sendLines, sentToast, sizeText, typeText, whenText } from '../src/store/meetingPage.ts';
+import { deliveryLine, meetingHead, meetingTagOf, pdfFileName, sendLines, sentToast, sizeText, typeText, whenText } from '../src/store/meetingPage.ts';
 
 const TZ = 'Europe/Belgrade';
 const DAY = 86_400_000;
@@ -63,5 +63,22 @@ describe('the minutes', () => {
     assert.equal(today.latest, true);
     assert.match(today.by, /Srpski/);
     assert.equal(today.file, 'Minutes Discovery call 2026-10-28.pdf');
+  });
+});
+
+describe('the last send on External minutes (review on #267: failed sends stay visible)', () => {
+  const r = (name: string, kind: 'to' | 'cc', status: 'queued' | 'sent' | 'failed', error: string | null = null) => ({ id: name, kind, contactId: null, userId: null, name, email: `${name}@x.test`, status, error, sentAt: null });
+  it('says who got it when it went out', () => {
+    assert.deepEqual(deliveryLine({ status: 'sent', recipients: [r('Mila', 'to', 'sent'), r('Vuk', 'cc', 'sent')] }, '5 Dec, 10:42'), { tone: 'sent', text: 'Minutes sent to Mila on 5 Dec, 10:42.' });
+  });
+  it('never says "sent" for a failed send: who it did not reach and why, then who got it', () => {
+    assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Mila', 'to', 'sent'), r('Jovan', 'to', 'failed', 'refused')] }, '5 Dec, 10:42'), {
+      tone: 'failed',
+      text: 'Not delivered to Jovan (refused). Sent to Mila on 5 Dec, 10:42.',
+    });
+    assert.deepEqual(deliveryLine({ status: 'failed', recipients: [r('Jovan', 'to', 'failed'), r('Vuk', 'cc', 'failed', 'mailbox full')] }, 'x'), { tone: 'failed', text: 'Not delivered to Jovan, Cc Vuk (mailbox full).' });
+  });
+  it('says it is still going out while queued', () => {
+    assert.deepEqual(deliveryLine({ status: 'queued', recipients: [r('Mila', 'to', 'queued')] }, 'x'), { tone: 'queued', text: 'Sending the minutes to Mila.' });
   });
 });

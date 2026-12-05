@@ -3201,20 +3201,17 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   list first; with something typed, closing asks. `/meetings/new` (old links) opens the dialog over
   the Calendar. The Opportunity page's Schedule a meeting (CD-536) opens this
   dialog with the opportunity picked.
-- **Dates and times** (CD-221, `screens/meeting/WhenFields.tsx`): meetings never use the browser's
-  date and time inputs (12-hour on some systems). `DateField` shows the app's date style ("Tue 6
-  Oct 2026", `dateLabel`), takes typed dates ("6.10.2026", "6 Oct", ISO) and has a month picker;
-  `TimeField` is 24-hour, with a quarter-hour list (the end's list shows the length and "next
-  day") and typed times ("930", "9:30", "21.15"). A whole value typed or set (ISO date, "HH:MM")
-  is taken at once; anything else when the field is left. `data-value` holds the ISO date.
-- **Guests** (`screens/meeting/Guests.tsx`, `GuestsField`): one "Add guests" search over the
-  workspace's members (internal participants) and the meeting company's contacts (external ones;
-  before a company is picked it says to pick one, and changing the company drops contacts of the
-  old one), contacts without an email marked "No email"; "+ Add new contact" (CD-131) opens a small
-  form (name from the search, email, job title) that creates a contact of the meeting's company
-  with the store's `createContact` and adds them. While the workspace has one member it offers
-  **Invite a colleague** (owners and admins), which opens Settings → Team with the Invite dialog
-  (`/settings/team?invite=1`).
+- **Dates, times and people** (`components/MeetingPickers.tsx`, shared by the New meeting dialog
+  and the meeting page's Edit and Participants): meetings never use the browser's date and time
+  inputs (12-hour on some systems). The date is the glass `DateRangePicker` (dd.mm.yyyy).
+  `TimePick` is 24-hour, typed ("09:30", "9.30", "930") or picked from a quarter-hour list (the
+  end's shows each length and "next day"); a typed End is on the start's day, and one before the
+  Start says "End must be after Start." at once. `CompanyPick` searches companies by name or
+  company ID. `Participants` is Add people over the workspace's members and the meeting company's
+  contacts (`useCompanyContacts` in `screens/meeting/Guests.tsx`), "New contact at …" with a small
+  form that creates a contact of the company (the store's `createContact`) and adds them, and,
+  while the workspace has one member, **Invite a colleague** (Settings → Team with the Invite
+  dialog, `/settings/team?invite=1`).
 - **Meeting page** (`/meetings/:id`, `screens/Meeting.tsx`, glass since CD-541, boards C-Meeting and
   C-Meeting-Sent): the breadcrumb, the title with the status tag (Held, Planned, Not closed,
   Cancelled; `meetingTagOf` in `store/meetingPage.ts`), the meta line ("Wed 28 Oct, 10:00 to 11:00,
@@ -3246,11 +3243,13 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   nobody changed since the template is filled in again), To and Cc chips, subject, body, the next
   steps the email adds, the PDF's name, Download PDF and Send minutes (a glass preview of the exact
   email, then "Minutes sent to N people, with the PDF." and the Send history tab). An internal
-  meeting has no external minutes. **Send history** (`meeting/SendHistory.tsx`): one card per
-  send, newest first: when, Version N, Latest, "By [who], [language], to N people", the PDF's name
-  and size (`meeting_minutes_sends.pdf_bytes`), Download PDF, the people it went to and "Show the
-  email" with the exact subject and body. The SMTP tool reports only that the emails went out, so
-  the page shows no per-person delivery or Retry (the API keeps both).
+  meeting has no External minutes tab, and has a Send history tab only when minutes went out before
+  it was made internal (`externalDelivery` isn't `not_sent`). **Send history** (`meeting/SendHistory.tsx`): one card per
+  send, newest first: when, Version N, Latest, "Not delivered" when someone wasn't reached, "By
+  [who], [language], to N people", the PDF's name and size (`meeting_minutes_sends.pdf_bytes`),
+  Download PDF, **Retry failed** (people who may change the meeting), the people it went to, each
+  with its delivery tag (Queued, Sent, Failed with the mail server's reason) and "Show the email"
+  with the exact subject and body.
 - **Elsewhere**: a Meetings card on company, contact (as external participant) and deal pages
   (`components/MeetingsCard.tsx`: next three, "Show all" → Table filtered to the record from
   2000-01-01 to five years ahead, "+ Meeting" prefilled; on a company "Visits this month" and
@@ -3397,20 +3396,28 @@ Service `meetings/external-minutes.service.ts`, email builder `meetings/minutes-
 - **The email** (`minutesEmail`, pure and unit-tested): the workspace name, a heading, the minutes
   rendered from the Markdown subset (every piece escaped, then bold, bullets and http(s) links;
   a plain-text version too), "Sent by <sender>, <workspace>.", a reply hint and a footer. The fixed
-  text is in `tenants.customer_email_language` (CD-208): English, or Serbian Latin ("Zapisnik sa
+  text (and the PDF) is in the meeting's minutes language (`meeting_minutes.language`, CD-541), else
+  `tenants.customer_email_language` (CD-208): English, or Serbian Latin ("Zapisnik sa
   sastanka", "Poslao/la: …", "Odgovorite na ovu poruku …"). Its input has no field for the internal
   minutes; the integration test writes a marker into the internal minutes and checks that it is in
   no part of the preview, the email or the send log.
 - **Screen** (`screens/meeting/ExternalMinutes.tsx`, store `meetings.loadExternal / saveExternal /
-  copyInternal / previewMinutes / sendMinutes / loadSends / retrySend`): subject and body (the
-  internal minutes' editor with its toolbar), autosave with "Saved", then **Next steps** as the
-  email will add them (read-only, from `nextStepsText`) with a hint that they are added when sent, and "Copy from internal minutes" (asks before replacing text). Once held: To (the external participants with an email ticked;
-  "No email" and deleted ones disabled) and Cc (the internal participants, "+ Copy another member").
-  **Send…** opens the preview (from, reply-to, to, cc, subject, and the HTML in a sandboxed
-  iframe); **Send** there sends. Under the editor: "Minutes sent to <names> on <date>", "Changed
-  since last send" while the text differs from the last send, each recipient's status with the
-  error, and **Retry failed**. The meeting page hides Undo held and Delete once sent; the History
-  tab lists every send (time, sender, recipients with status, subject, the exact text).
+  copyInternal / previewMinutes / sendMinutes / loadSends / retrySend`; glass since CD-541): the
+  English or Srpski switch (the meeting's minutes language; a text nobody changed since the template
+  follows it, and text written below the template's lines keeps its place while those lines switch),
+  To and Cc as recipient lists, subject, the body (the rich-text editor) with "Copy from internal
+  minutes" on its label line (asks with the glass confirm before replacing text), autosave with
+  "Saved", then **Next steps** as the email will add them (read-only, from `nextStepsText`). **To**
+  starts with the external participants who have an email and **Cc** starts empty; every chip gets
+  the email, its × takes the person off, and "+ Add" puts back a client participant (To; those
+  without an email or deleted are listed with ", no email" / ", deleted" and can't be picked) or a
+  member on the meeting (Cc). Only the listed chips are sent; an empty To keeps Send off with a
+  reason. **Send minutes** opens the glass preview (from, reply-to, to, cc, subject, and the HTML in
+  a sandboxed iframe); **Send minutes** there sends. Under the editor, the last send
+  (`deliveryLine` in `store/meetingPage.ts`): "Minutes sent to <names> on <date>", or, when someone
+  wasn't reached, "Not delivered to <name> (<reason>)." with who did get it and **Retry failed**,
+  or "Sending the minutes to …" while queued; "Changed since last send" while the text differs from
+  the last send. The meeting page hides Undo held once sent; the Send history tab lists every send.
 
 ## People: employees and org structure (milestone 13)
 
