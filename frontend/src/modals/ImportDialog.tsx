@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
-import { Modal, ModalHeader } from '../components/ui';
+import { useState } from 'react';
 import { ApiError } from '../lib/api';
 import { downloadText } from '../lib/csv';
+import { Confirm, Dropdown, Modal } from '../screens/settings/parts';
 import {
   currentFunnelId,
   type DuplicateMode,
@@ -17,7 +17,6 @@ import {
 } from '../store/importExport';
 import { useStore } from '../store/store';
 import { importTemplateLink } from '../store/wording';
-import { askConfirm } from '../components/ConfirmDialog';
 
 const TYPES: { key: ImportType; label: string; sub: string }[] = [
   { key: 'companies', label: 'Companies', sub: 'Duplicates are matched by name' },
@@ -28,11 +27,11 @@ const TYPES: { key: ImportType; label: string; sub: string }[] = [
 const STEPS = ['File', 'Columns', 'Preview', 'Done'] as const;
 type Step = (typeof STEPS)[number];
 
-const STATUS: Record<RowStatus, { label: string; cls: string }> = {
-  create: { label: 'New', cls: 'badge badge-brand' },
-  update: { label: 'Update', cls: 'badge badge-warn' },
-  skip: { label: 'Skip', cls: 'badge badge-neutral' },
-  invalid: { label: 'Error', cls: 'badge badge-danger' },
+const STATUS: Record<RowStatus, { label: string; tone: string }> = {
+  create: { label: 'New', tone: 'green' },
+  update: { label: 'Update', tone: 'amber' },
+  skip: { label: 'Skip', tone: '' },
+  invalid: { label: 'Error', tone: 'red' },
 };
 
 const DUPLICATE_LABEL: Record<ImportType, string> = {
@@ -49,12 +48,15 @@ const errText = (err: unknown) => {
   return issue?.message ? `${msg}: ${issue.path ? issue.path + ' ' : ''}${issue.message}` : msg;
 };
 const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const badge = (tone: string) => 'gs-badge' + (tone ? ' ' + tone : '');
 
 /**
  * CSV import (CD-64): pick the type and a file, map columns to fields (guessed from the headers),
  * preview the rows with their errors and duplicates, import, then a summary with the failed rows
  * as a download. The server parses and validates; this dialog only shows what it says. (The
- * employee import of CD-141 was removed by CD-226: people join by invitation.)
+ * employee import of CD-141 was removed by CD-226: people join by invitation.) In the glass design
+ * since CD-539 (opened from Products, Companies, Contacts and the Pipeline): glass dropdowns for the
+ * funnel and the columns, a glass file button, and the glass confirm before discarding.
  */
 export function ImportDialog({ initialType, onClose }: { initialType: ImportType; onClose: () => void }) {
   const { s, reload } = useStore();
@@ -70,6 +72,7 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [discarding, setDiscarding] = useState(false);
 
   const request = (over: { mapping?: Mapping; duplicates?: DuplicateMode; csv?: string } = {}) => ({
     csv: over.csv ?? csv,
@@ -131,17 +134,10 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
   };
 
   // After the file was read, its columns are mapped: ask before throwing that away (CD-224).
-  // Once imported (Done) there is nothing to discard; a held Escape asks only once.
-  const asking = useRef(false);
-  const cancel = async () => {
-    if (step !== 'File' && step !== 'Done') {
-      if (asking.current) return;
-      asking.current = true;
-      const ok = await askConfirm({ title: 'Discard this import?', message: 'The file and the column mapping are not kept.', confirmLabel: 'Discard', danger: true });
-      asking.current = false;
-      if (!ok) return;
-    }
-    onClose();
+  // Once imported (Done) there is nothing to discard.
+  const cancel = () => {
+    if (step !== 'File' && step !== 'Done') setDiscarding(true);
+    else onClose();
   };
 
   const fields = preview?.fields ?? [];
@@ -150,13 +146,13 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
   const shownFields = fields.filter((f) => isMapped(f.key)).slice(0, 4);
   const title = `Import ${TYPES.find((t) => t.key === type)!.label.toLowerCase()}`;
   const sub = 'Upload a CSV (UTF-8, comma or semicolon separated, with a header row). Nothing is saved until you import.';
+  const columnOptions = preview ? [{ value: '', label: "Don't import" }, ...preview.headers.map((h, i) => ({ value: String(i), label: h || `Column ${i + 1}` }))] : [];
 
   return (
-    <Modal maxWidth={760} gap={18} askDiscard={false} onClose={() => void cancel()}>
-      <ModalHeader title={title} sub={sub} />
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }} aria-label="Import steps">
+    <Modal title={title} desc={sub} onClose={cancel} xl={step === 'Preview'} wide={step !== 'Preview'} testId="import-dialog">
+      <div className="im-steps" aria-label="Import steps">
         {STEPS.map((x, i) => (
-          <span key={x} className={x === step ? 'badge badge-brand' : 'badge badge-neutral'}>
+          <span key={x} className={badge(x === step ? 'green' : '')} aria-current={x === step ? 'step' : undefined}>
             {i + 1}. {x}
           </span>
         ))}
@@ -164,139 +160,147 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
 
       {step === 'File' && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 9 }}>
+          <div className="im-types" role="radiogroup" aria-label="What to import">
             {TYPES.map((t) => (
-              <button key={t.key} type="button" className={t.key === type ? 'choice on' : 'choice'} onClick={() => setType(t.key)}>
-                <span style={{ fontSize: 13.5, fontWeight: 600 }}>{t.label}</span>
-                <span style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.4 }}>{t.sub}</span>
+              <button key={t.key} type="button" role="radio" aria-checked={t.key === type} className={'im-type' + (t.key === type ? ' on' : '')} onClick={() => setType(t.key)}>
+                <b>{t.label}</b>
+                <span>{t.sub}</span>
               </button>
             ))}
           </div>
           {type === 'deals' && (
-            <label className="form-label" style={{ maxWidth: 360 }}>
-              Funnel
-              <select className="form-input" value={funnelId} onChange={(e) => setFunnelId(e.target.value)}>
-                {funnels.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="gs-label">
+              <span>Funnel</span>
+              <Dropdown label="Funnel" value={funnelId} options={funnels.map((f) => ({ value: f.id, label: f.label }))} onChange={setFunnelId} width="100%" testId="import-funnel" />
+            </div>
           )}
-          <label className="form-label">
-            CSV file
-            <input className="form-input" type="file" accept=".csv,text/csv,text/plain" disabled={busy} onChange={(e) => pickFile(e.target.files?.[0])} />
-          </label>
-          <div className="hint-box">
-            Up to 5,000 rows and 2 MB per file.{' '}
-            {type === 'deals' ? 'Rows without a funnel or stage go to the funnel above, in its first stage; companies are matched by name and created if new. ' : ''}
+          <div className="gs-label">
+            <span>CSV file</span>
+            <span className="im-file">
+              <label className={'gs-btn' + (busy ? ' off' : '')}>
+                <input className="im-file-input" type="file" accept=".csv,text/csv,text/plain" disabled={busy} data-testid="import-file" onChange={(e) => pickFile(e.target.files?.[0])} />
+                Choose a file
+              </label>
+              <span className="gs-sub">{busy ? 'Reading…' : fileName || 'No file chosen'}</span>
+            </span>
+          </div>
+          <p className="gs-sub im-hint">
+            Up to 5,000 rows and 2 MB per file. {type === 'deals' ? 'Rows without a funnel or stage go to the funnel above, in its first stage; companies are matched by name and created if new. ' : ''}
             Not sure about the columns?{' '}
-            <button type="button" className="btn-plain" style={{ padding: '3px 8px', fontSize: 12 }} onClick={() => void downloadTemplate()}>
+            <button type="button" className="cl-link" onClick={() => void downloadTemplate()}>
               {importTemplateLink(type)}
             </button>
-          </div>
+          </p>
         </>
       )}
 
       {step === 'Columns' && preview && (
         <>
-          <div style={{ fontSize: 13, color: 'var(--text-2)' }}>
+          <p className="gs-sub im-hint">
             {fileName} · {plural(preview.counts.rows, 'row')} · {preview.delimiter === ';' ? 'semicolon' : 'comma'} separated. We matched the columns we recognised; check them below.
-          </div>
-          <div className="import-fields">
+          </p>
+          <div className="im-fields">
             {fields.map((f) => (
-              <label key={f.key} className="form-label" title={f.hint}>
-                {f.label}
-                {f.required ? (f.alternative ? ` * (or ${fields.find((x) => x.key === f.alternative)?.label ?? f.alternative})` : ' *') : ''}
-                <select
-                  className="form-input"
-                  data-field={f.key}
-                  value={mapping[f.key] ?? ''}
-                  onChange={(e) => setMapping((m) => ({ ...m, [f.key]: e.target.value === '' ? null : Number(e.target.value) }))}
-                >
-                  <option value="">— Don't import —</option>
-                  {preview.headers.map((h, i) => (
-                    <option key={i} value={i}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-                {f.hint && <span style={{ fontSize: 11, fontWeight: 400, letterSpacing: 0, textTransform: 'none', color: 'var(--muted)' }}>{f.hint}</span>}
-              </label>
+              <div key={f.key} className="gs-label" title={f.hint}>
+                <span>
+                  {f.label}
+                  {f.required && (
+                    <>
+                      <span className="gs-req" aria-hidden="true">
+                        *
+                      </span>
+                      {f.alternative && <span className="im-or"> or {fields.find((x) => x.key === f.alternative)?.label ?? f.alternative}</span>}
+                    </>
+                  )}
+                </span>
+                <Dropdown
+                  label={f.label}
+                  value={mapping[f.key] == null ? '' : String(mapping[f.key])}
+                  options={columnOptions}
+                  onChange={(v) => setMapping((m) => ({ ...m, [f.key]: v === '' ? null : Number(v) }))}
+                  width="100%"
+                  testId={`import-field-${f.key}`}
+                />
+                {f.hint && <span className="im-field-hint">{f.hint}</span>}
+              </div>
             ))}
           </div>
-          {missing.length > 0 && <div className="hint-box">Choose a column for {missing.join(' and ')}.</div>}
+          {missing.length > 0 && <p className="gs-error im-hint">Choose a column for {missing.join(' and ')}.</p>}
         </>
       )}
 
       {step === 'Preview' && preview && (
         <>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} data-testid="import-counts">
-            <span className="badge badge-neutral">{plural(preview.counts.rows, 'row')}</span>
-            <span className="badge badge-brand">{preview.counts.create} new</span>
-            {preview.counts.update > 0 && <span className="badge badge-warn">{preview.counts.update} to update</span>}
-            {preview.counts.skip > 0 && <span className="badge badge-neutral">{preview.counts.skip} to skip</span>}
-            {preview.counts.invalid > 0 && <span className="badge badge-danger">{plural(preview.counts.invalid, 'row')} with errors</span>}
-            {!!preview.counts.newCompanies && <span className="badge badge-neutral">{plural(preview.counts.newCompanies, 'new company', 'new companies')}</span>}
-            {!!preview.counts.newContacts && <span className="badge badge-neutral">{plural(preview.counts.newContacts, 'new contact')}</span>}
+          <div className="im-counts" data-testid="import-counts">
+            <span className={badge('')}>{plural(preview.counts.rows, 'row')}</span>
+            <span className={badge('green')}>{preview.counts.create} new</span>
+            {preview.counts.update > 0 && <span className={badge('amber')}>{preview.counts.update} to update</span>}
+            {preview.counts.skip > 0 && <span className={badge('')}>{preview.counts.skip} to skip</span>}
+            {preview.counts.invalid > 0 && <span className={badge('red')}>{plural(preview.counts.invalid, 'row')} with errors</span>}
+            {!!preview.counts.newCompanies && <span className={badge('')}>{plural(preview.counts.newCompanies, 'new company', 'new companies')}</span>}
+            {!!preview.counts.newContacts && <span className={badge('')}>{plural(preview.counts.newContacts, 'new contact')}</span>}
           </div>
           {/* Only when some row matches an existing record (CD-224): otherwise there is nothing to skip or update. */}
           {type !== 'deals' && preview.counts.update + preview.counts.skip > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }} data-testid="import-duplicates">
-              <span className="caps">{DUPLICATE_LABEL[type]}</span>
-              {(['skip', 'update'] as DuplicateMode[]).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={d === duplicates ? 'choice-pill on' : 'choice-pill'}
-                  disabled={busy}
-                  onClick={() => {
-                    setDuplicates(d);
-                    void showPreview({ duplicates: d });
-                  }}
-                >
-                  {d === 'skip' ? 'Skip it' : 'Update it'}
-                </button>
-              ))}
+            <div className="im-dupes" data-testid="import-duplicates">
+              <span className="gs-sub">{DUPLICATE_LABEL[type]}</span>
+              <span className="gs-seg" role="group" aria-label={DUPLICATE_LABEL[type]}>
+                {(['skip', 'update'] as DuplicateMode[]).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    className={d === duplicates ? 'on' : ''}
+                    aria-pressed={d === duplicates}
+                    disabled={busy}
+                    onClick={() => {
+                      setDuplicates(d);
+                      void showPreview({ duplicates: d });
+                    }}
+                  >
+                    {d === 'skip' ? 'Skip it' : 'Update it'}
+                  </button>
+                ))}
+              </span>
             </div>
           )}
           {preview.warnings.map((w) => (
-            <div key={w} className="hint-box">
+            <p key={w} className="gs-sub im-hint">
               {w}
-            </div>
+            </p>
           ))}
-          <div className="card" style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 620 }}>
-              <div className="table-head" style={{ gridTemplateColumns: `50px 70px repeat(${shownFields.length}, 1fr) 1.6fr` }}>
-                <span className="th">Line</span>
-                <span className="th">Status</span>
-                {shownFields.map((f) => (
-                  <span key={f.key} className="th">
-                    {f.label}
-                  </span>
-                ))}
-                <span className="th">Notes</span>
-              </div>
-              {preview.rows.map((r) => (
-                <div key={r.line} className="table-row" data-status={r.status} style={{ gridTemplateColumns: `50px 70px repeat(${shownFields.length}, 1fr) 1.6fr`, padding: '9px 16px', fontSize: 12.5 }}>
-                  <span style={{ color: 'var(--muted)' }}>{r.line}</span>
-                  <span className={STATUS[r.status].cls} style={{ justifySelf: 'start' }}>
-                    {STATUS[r.status].label}
-                  </span>
+          <div className="im-table-wrap">
+            <table className="cl-table im-table">
+              <thead>
+                <tr>
+                  <th>Line</th>
+                  <th>Status</th>
                   {shownFields.map((f) => (
-                    <span key={f.key} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {r.values[f.key]}
-                    </span>
+                    <th key={f.key}>{f.label}</th>
                   ))}
-                  <span style={{ lineHeight: 1.4, color: r.status === 'invalid' ? 'var(--danger)' : 'var(--text-2)' }}>{[...r.messages, ...r.notes].join(' · ')}</span>
-                </div>
-              ))}
-            </div>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map((r) => (
+                  <tr key={r.line} data-status={r.status}>
+                    <td className="im-line">{r.line}</td>
+                    <td>
+                      <span className={badge(STATUS[r.status].tone)}>{STATUS[r.status].label}</span>
+                    </td>
+                    {shownFields.map((f) => (
+                      <td key={f.key} className="im-cell">
+                        {r.values[f.key]}
+                      </td>
+                    ))}
+                    <td className={'im-notes' + (r.status === 'invalid' ? ' bad' : '')}>{[...r.messages, ...r.notes].join(' · ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          {preview.counts.rows > preview.rows.length && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Showing the first {preview.rows.length} rows; the counts cover all {preview.counts.rows.toLocaleString('en-US')}.</div>}
+          {preview.counts.rows > preview.rows.length && <p className="gs-sub im-hint">Showing the first {preview.rows.length} rows; the counts cover all {preview.counts.rows.toLocaleString('en-US')}.</p>}
           {preview.problems.some((p) => !preview.rows.some((r) => r.line === p.line)) && (
-            <div className="hint-box">
+            <p className="gs-error im-hint">
               Other rows with errors:{' '}
               {preview.problems
                 .filter((p) => !preview.rows.some((r) => r.line === p.line))
@@ -304,15 +308,15 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
                 .map((p) => `line ${p.line}: ${p.messages.join('; ')}`)
                 .join(' · ')}
               {preview.counts.invalid > 10 ? ' …' : ''}
-            </div>
+            </p>
           )}
-          {preview.counts.invalid > 0 && <div style={{ fontSize: 12.5, color: 'var(--text-2)' }}>Rows with errors are left out; you can download them after the import.</div>}
+          {preview.counts.invalid > 0 && <p className="gs-sub im-hint">Rows with errors are left out; you can download them after the import.</p>}
         </>
       )}
 
       {step === 'Done' && result && (
         <>
-          <div className="import-summary" data-testid="import-summary">
+          <div className="im-summary" data-testid="import-summary">
             {(
               [
                 ['Created', result.created],
@@ -321,72 +325,67 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
                 ['Failed', result.failed],
               ] as const
             ).map(([label, n]) => (
-              <div key={label} className="card card-pad" style={{ padding: 14 }}>
-                <div className="caps">{label}</div>
-                <div style={{ fontSize: 24, fontWeight: 600, marginTop: 4, color: label === 'Failed' && n > 0 ? 'var(--danger)' : 'var(--ink)' }}>{n.toLocaleString('en-US')}</div>
+              <div key={label} className="im-sum">
+                <span className="im-sum-label">{label}</span>
+                <span className={'im-sum-n' + (label === 'Failed' && n > 0 ? ' bad' : '')}>{n.toLocaleString('en-US')}</span>
               </div>
             ))}
           </div>
           {(!!result.newCompanies || !!result.newContacts) && (
-            <div style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+            <p className="gs-sub im-hint">
               Also created {[result.newCompanies ? plural(result.newCompanies, 'company', 'companies') : '', result.newContacts ? plural(result.newContacts, 'contact') : ''].filter(Boolean).join(' and ')} for the rows.
-            </div>
+            </p>
           )}
           {result.failed > 0 && (
-            <div className="hint-box" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <p className="gs-sub im-hint im-failed">
               <span>
                 {plural(result.failed, 'row')} failed, e.g. line {result.failures[0]!.line}: {result.failures[0]!.reason}
               </span>
-              <button type="button" className="btn-plain" onClick={() => downloadText(`pultly-${type}-import-failed.csv`, failuresCsv(result))}>
+              <button type="button" className="cl-link" onClick={() => downloadText(`pultly-${type}-import-failed.csv`, failuresCsv(result))}>
                 Download failed rows
               </button>
-            </div>
+            </p>
           )}
         </>
       )}
 
       {error && (
-        <div className="hint-box" role="alert" style={{ color: 'var(--danger)', background: 'var(--danger-soft)' }}>
+        <p className="gs-error im-hint" role="alert">
           {error}
-        </div>
+        </p>
       )}
 
-      <div className="modal-actions">
+      <div className="gs-sheet-actions">
         {step === 'Done' ? (
           <>
-            <button type="button" className="btn btn-secondary" onClick={restart}>
+            <button type="button" className="gs-btn" onClick={restart}>
               Import another file
             </button>
-            <button type="button" className="btn btn-primary" onClick={onClose}>
+            <button type="button" className="gs-btn primary" onClick={onClose}>
               Done
             </button>
           </>
         ) : (
           <>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              data-testid="import-cancel"
-              onClick={() => void cancel()}
-            >
+            <button type="button" className="gs-btn" data-testid="import-cancel" onClick={cancel}>
               Cancel
             </button>
             {step === 'Columns' && (
               <>
-                <button type="button" className="btn btn-secondary" onClick={restart}>
+                <button type="button" className="gs-btn" onClick={restart}>
                   Back
                 </button>
-                <button type="button" className="btn btn-primary" disabled={busy || missing.length > 0} onClick={() => void showPreview()}>
+                <button type="button" className="gs-btn primary" disabled={busy || missing.length > 0} onClick={() => void showPreview()}>
                   {busy ? 'Checking…' : 'Preview'}
                 </button>
               </>
             )}
             {step === 'Preview' && preview && (
               <>
-                <button type="button" className="btn btn-secondary" onClick={() => setStep('Columns')}>
+                <button type="button" className="gs-btn" onClick={() => setStep('Columns')}>
                   Back
                 </button>
-                <button type="button" className="btn btn-primary" disabled={busy || preview.counts.create + preview.counts.update === 0} onClick={() => void commit()}>
+                <button type="button" className="gs-btn primary" disabled={busy || preview.counts.create + preview.counts.update === 0} onClick={() => void commit()}>
                   {busy ? 'Importing…' : `Import ${plural(preview.counts.create + preview.counts.update, 'row')}`}
                 </button>
               </>
@@ -394,6 +393,7 @@ export function ImportDialog({ initialType, onClose }: { initialType: ImportType
           </>
         )}
       </div>
+      {discarding && <Confirm title="Discard this import?" text="The file and the column mapping are not kept." confirmLabel="Discard" onConfirm={onClose} onCancel={() => setDiscarding(false)} testId="import-discard" />}
     </Modal>
   );
 }

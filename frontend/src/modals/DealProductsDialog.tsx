@@ -5,6 +5,7 @@ import { amountProblem, billingText, dealTotals, isRecurring, MAX_DEAL_VALUE, MA
 import { currencyOptions } from '../store/seed';
 import { closeIsoOf, curOf, currencySymbol, defaultStart, leadById, linesOf, moneyExact, num } from '../store/selectors';
 import { type DealProductsDraft, useStore } from '../store/store';
+import { activeCatalog, pickableProducts } from '../store/productList';
 import type { DealDiscount, DealLine, DiscountKind, Installment, TaxMode } from '../store/types';
 
 const LINE_COLS = 'minmax(170px,2fr) 140px 110px 90px 130px 70px 110px 30px';
@@ -80,7 +81,8 @@ export function DealProductsDialog() {
     patchLine(id, { itemId, price: it.price, qty: it.qty, vat: it.vat, frequency: it.frequency, cycles: it.cycles, description: it.description });
   };
   const addLine = () => {
-    const it = s.catalog[0];
+    // Archived products are not offered (CD-539).
+    const it = activeCatalog(s)[0];
     if (!it) return flash('Add a product to the catalog first');
     patch((d) => ({
       ...d,
@@ -177,7 +179,7 @@ export function DealProductsDialog() {
                     <div style={{ display: 'grid', gridTemplateColumns: LINE_COLS, gap: 12, alignItems: 'center' }}>
                       <select className="form-input" aria-label="Product" value={l.itemId} onChange={(e) => pickProduct(l.id, e.target.value)}>
                         {!it && <option value={l.itemId}>Removed product</option>}
-                        {s.catalog.map((c) => (
+                        {pickableProducts(s, l.itemId).map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.name}
                           </option>

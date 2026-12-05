@@ -2096,9 +2096,19 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           return false;
         }
       },
-      removeProduct: (id: string) => {
-        set((x) => ({ catalog: x.catalog.filter((k) => k.id !== id) }));
-        void save(() => crmApi.deleteProduct(id), undefined, 'removing the product');
+      /**
+       * Archives a product (CD-539, owners and admins): it stays in the store, marked, so the
+       * opportunities that have it still show its name; the catalog and the pickers leave it out.
+       */
+      archiveProduct: async (id: string): Promise<boolean> => {
+        try {
+          const p = mapProduct(await crmApi.updateProduct(id, { archived: true }));
+          set((x) => ({ catalog: x.catalog.map((c) => (c.id === id ? p : c)) }));
+          return true;
+        } catch (err) {
+          flash('Not archived: ' + errText(err));
+          return false;
+        }
       },
       openProduct: (id: string | null) => set({ productOpen: true, productEditId: id }),
 

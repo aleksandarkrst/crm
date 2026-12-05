@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, ilike, inArray, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditService } from '../../../shared/audit/audit.service';
-import type { TenantContext } from '../../../shared/authorization';
+import { hasRole, type TenantContext } from '../../../shared/authorization';
 import { DatabaseService } from '../../../shared/database/database.service';
 import { mapDbError } from '../../../shared/database/errors';
 import { BILLING_FREQUENCIES, products } from '../../../shared/database/schema';
@@ -29,7 +29,8 @@ const ProductFields = z.object({
   billingCycles: z.number().int().min(1).max(1000).nullable(),
 });
 export const CreateProduct = ProductFields.partial().required({ name: true });
-export const UpdateProduct = nonEmptyPatch(ProductFields.partial());
+/** `archived` (CD-539) hides the product from the catalog and Add product; deals that have it keep it. */
+export const UpdateProduct = nonEmptyPatch(ProductFields.extend({ archived: z.boolean() }).partial());
 export const ProductsQuery = ListQuery.extend({ billingFrequency: z.enum(BILLING_FREQUENCIES).optional() });
 export type CreateProduct = z.infer<typeof CreateProduct>;
 export type UpdateProduct = z.infer<typeof UpdateProduct>;
@@ -38,6 +39,9 @@ export type ProductsQuery = z.infer<typeof ProductsQuery>;
 /** A one-time product has no billing cycles. */
 const normalize = <T extends { billingFrequency?: string; billingCycles?: number | null }>(input: T): T =>
   input.billingFrequency === 'one_time' ? { ...input, billingCycles: null } : input;
+
+/** The columns an update sets: `archived` becomes archived_at (now, or null to bring it back). */
+const updateValues = ({ archived, ...rest }: UpdateProduct) => ({ ...normalize(rest), ...(archived === undefined ? {} : { archivedAt: archived ? new Date() : null }) });
 
 /**
  * The catalog of products and services that deals are priced from (CD-83). Products have no
@@ -70,13 +74,20 @@ export class ProductsService {
       .catch(mapDbError);
   }
 
-  /** Deals keep the prices they were given: changing a product doesn't change existing deal lines. */
+  /**
+   * Deals keep the prices they were given: changing a product doesn't change existing deal lines.
+   * Archiving (CD-539) only sets archived_at: the list still returns the product, so deals that have it
+   * show its name; the app leaves it out of the catalog and the product pickers.
+   */
   update(ctx: TenantContext, id: string, input: UpdateProduct) {
+    // There is no way back in the app, so archiving is for owners and admins, as deleting is.
+    if (input.archived !== undefined && !hasRole(ctx.role, 'admin')) throw new ForbiddenException('Only owners and admins can archive a product.');
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
-        const [row] = await tx.update(products).set(normalize(input)).where(eq(products.id, id)).returning();
+        const [row] = await tx.update(products).set(updateValues(input)).where(eq(products.id, id)).returning();
         if (!row) throw new NotFoundException('Product not found');
-        await this.audit.record(tx, ctx, { action: 'product.updated', entityType: 'product', entityId: id, data: input });
+        const action = input.archived === true ? 'product.archived' : input.archived === false ? 'product.unarchived' : 'product.updated';
+        await this.audit.record(tx, ctx, { action, entityType: 'product', entityId: id, data: input });
         return row;
       })
       .catch(mapDbError);

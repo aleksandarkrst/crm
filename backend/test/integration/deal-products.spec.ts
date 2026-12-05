@@ -4,7 +4,7 @@
  * its amount is the contract value without tax.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { call, createTenant, firstFunnel, type Json, ok, productLine, readyCompany, saveProducts, type Session, signIn } from './helpers';
+import { addMember, call, createTenant, firstFunnel, type Json, ok, productLine, readyCompany, saveProducts, type Session, signIn } from './helpers';
 
 let owner: Session;
 let member: Session;
@@ -53,6 +53,27 @@ describe('products', () => {
     expect((await call('DELETE', `/crm/products/${p.id}`, as())).status).toBe(409);
     await saveProducts(owner, tenant, deal, []);
     await ok('DELETE', `/crm/products/${p.id}`, as());
+  });
+
+  it('can be archived by owners and admins, and stay on the deals that have them (CD-539)', async () => {
+    const p = await product({ name: 'Old licence', unitPrice: 250 });
+    expect(p.archivedAt).toBeNull();
+    const deal = await newDeal('Licence deal');
+    await saveProducts(owner, tenant, deal, [productLine(p.id, { unitPrice: 250 })]);
+
+    const seller = await signIn('products-archive-member');
+    await addMember(owner, tenant, seller, 'member');
+    expect((await call('PATCH', `/crm/products/${p.id}`, { token: seller.token, tenant, body: { archived: true } })).status).toBe(403);
+
+    const archived = await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: true } });
+    expect(archived.archivedAt).toEqual(expect.any(String));
+    // The list still has it (deals show its name); the app leaves it out of the catalog.
+    expect((await ok<Json[]>('GET', '/crm/products?limit=200', as())).find((x) => x.id === p.id)?.archivedAt).toEqual(archived.archivedAt);
+    const [line] = await linesOf(deal);
+    expect(line).toMatchObject({ productId: p.id, unitPrice: '250.00' });
+    expect(Number((await dealOf(deal)).amount)).toBe(250);
+
+    expect((await ok('PATCH', `/crm/products/${p.id}`, { ...as(), body: { archived: false } })).archivedAt).toBeNull();
   });
 });
 
