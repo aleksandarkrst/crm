@@ -2764,18 +2764,35 @@ is per opportunity, so it counts for every contact on it), "-" when there is non
   blockers. The CSV import makes the same rule a row error: no company, a company the file would
   create (a lead), a lead, or an incomplete Not interested company (only those the file names are
   read).
-- The New opportunity dialog (a glass sheet since CD-534: the kit of `screens/settings/parts.tsx`,
-  with the sale type and the target customer type as cards) lists every company with its status
-  (none when it isn't loaded); blocked ones are marked "Not eligible". One passed in (from its
-  contact's page) shows what it misses, with a form for just those fields (the
-  identity fields, the company owner when it has none, and a role in the decision for the contact closest to counting
-  ("Not involved" isn't offered there), or a new contact; CD-534): "Save and continue", and
-  once it is an opportunity the dialog goes on. "Open the company instead" leaves for its page (not
-  from a meeting form). "+ New company" closes it and opens the New company dialog. A company
-  page's "+ Opportunity" is disabled while it is blocked. Sample companies always get a PIB
-  (`freePib`: the next free valid one when theirs is taken), so none is a lead the form can't
-  complete; one still missing its PIB (from before CD-357) gets no form, only "Open the company
-  instead".
+- The New opportunity dialog (a glass sheet since CD-534; redesigned in CD-556, board C-Pipeline;
+  `modals/Modals.tsx` `NewDealModal`, rules in `store/newDeal.ts`) starts with no company. Its
+  searchable list shows every company with its status (none when it isn't loaded); a blocked one is
+  dimmed, can't be picked and says what it misses ("Missing: …"). One passed in (from its contact's
+  page) that is blocked says why ("… is still a lead. Missing: …. Only an opportunity or a client can
+  enter the Pipeline.") with "Complete the company", which leaves for its page. Only from a meeting
+  form (leaving would drop the meeting) does it show a form for just the missing fields (the
+  identity fields, the company owner when it has none, and a role in the decision for the contact
+  closest to counting, "Not involved" not offered, or a new contact; CD-534): "Save and continue",
+  and once it is an opportunity the dialog goes on. "New company" at the foot of the list opens the
+  New company dialog over this one (`stacked`); `createCompany` then puts the new company in
+  `newLeadCompanyId` instead of opening its page, and the dialog selects it. Opened from here, New
+  company asks for all seven checks of `opportunityReadiness` (also street, city, postal code, the
+  company owner, you to begin with, and a contact with a role in the decision: a new one needs a role
+  other than "Not involved", an existing one without a role gets one there), so the company is an
+  opportunity once created and Create works right away (Aleksandar, 5 Dec). The selected company shows no status tag (only the list does). The opportunity name
+  (optional: empty, it is the company's name) goes to `POST /crm/deals` as `title`; there is no value
+  field: the value comes from the opportunity's products (Aleksandar, CD-556 local check). The
+  primary contact is picked from the company's contacts (`companyContactsToPick`; the passed-in one,
+  else the first), never typed: "New contact" at the foot of that list opens the New contact dialog
+  over this one with the company fixed, and the new contact comes back selected (`newLeadContactId`).
+  The inline completion's owner and role, and custom fields in glass dialogs (a list, a date, a
+  yes/no), are glass controls, not native ones. Each funnel is a card with its stage count (before
+  Won), its note, a bar of its stages in the Pipeline's shades and "first to last". The sale type
+  has no default (Aleksandar, 29 Nov) and is required. "Create opportunity" opens the new
+  opportunity with the toast "Opportunity created in [funnel] · [first stage]." A company page's
+  "+ Opportunity" is disabled while it is blocked. Sample companies always get a PIB (`freePib`:
+  the next free valid one when theirs is taken), so none is a lead the form can't complete; one
+  still missing its PIB (from before CD-357) gets no form.
 - `deals.sale_type` (`capital` | `transactional`, null on older ones) is required in the dialog,
   editable in the opportunity's Summary, offered under + Filter on Pipeline and Overview, and
   `GET /api/crm/deals?saleType=` filters by it.

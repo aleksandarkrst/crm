@@ -1522,7 +1522,9 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 .gs-dialog-wrap.confirm { z-index: 53; padding-top: 120px; }
 .gs-scrim.stacked { z-index: 52; }
 .gs-dialog-wrap.stacked { z-index: 53; padding-top: 120px; }
-.gs-float { position: fixed; top: auto; right: auto; z-index: 56; }
+/* A sheet over another (New company or New contact over New opportunity, CD-556): near opaque, so the sheet below does not read through. */
+.gs-dialog-wrap.stacked .gs-sheet { background: var(--gs-glass-strong); }
+.gs-float { position: fixed; top: auto; right: auto; z-index: 60; }
 .gs-drawer-scrim { position: fixed; inset: 0; z-index: 50; background: var(--gs-scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: gsFade 0.2s ease-out; }
 .gs-drawer { position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 51; width: min(760px, calc(100% - 24px)); border-radius: 24px; background: rgba(246, 248, 247, 0.97); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(13, 36, 28, 0.22); animation: gsSlide 0.28s var(--gs-ease); font-family: var(--gs-font); color: var(--gs-ink); }
 .gs-drawer-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--gs-divider); }
@@ -2571,7 +2573,10 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-locked svg { flex: none; }
 .op-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 18px; align-items: start; }
 .op-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.op-main .cp-tabs { align-self: flex-start; }
+.op-main .cp-tabs { align-self: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.op-main .cp-tabs button { flex: none; }
+/* Inside the scrolling bar: the 3 px padding would clip a ring drawn outside the tab (as on the stage bar). */
+.op-main .cp-tabs button:focus-visible { outline-offset: -2px; }
 .op-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .op-todo { display: flex; flex-direction: column; gap: 14px; }
 .op-todo-head { align-items: flex-end; }
@@ -2580,6 +2585,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-todo-title h2 .gs-badge { vertical-align: 2px; margin-left: 4px; }
 .op-todo-text { font-size: 14.5px; color: var(--gs-ink); overflow-wrap: anywhere; }
 .op-todo-text.done { text-decoration: line-through; color: var(--gs-muted); }
+/* A narrow row puts its tag and buttons under the title, on the right, rather than squeeze the title (staging QA, 5 Dec). */
+.op-todo .cp-task { flex-wrap: wrap; }
+.op-todo .cp-task > .gs-badge { margin-left: auto; }
 .op-todo-name { width: 100%; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: var(--gs-ink); }
 .op-todo-name.done { text-decoration: line-through; color: var(--gs-muted); }
 .op-todo-name:focus { outline: 2px solid var(--gs-green); outline-offset: 2px; border-radius: 4px; }
@@ -2711,7 +2719,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-contact { flex-wrap: nowrap; gap: 10px; }
 .gs a.op-contact-link, .op-contact-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--gs-ink); }
 .op-contact-link b { font-size: 13.5px; }
-@media (max-width: 960px) {
+/* One column up to 1180 px (staging QA, 5 Dec): beside the 340 px side column the main column got 298 px at 1024 px and a
+   To-do title 33 px. A narrower side column squeezes the Summary card's fields, so the main column gets the width. */
+@media (max-width: 1180px) {
   .op-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
@@ -2804,10 +2814,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
 .nd-list .gs-opt { flex: none; max-width: none; }
 .nd-none { padding: 10px 8px; font-size: 13px; color: var(--gs-text-2); }
-.nd-link { align-self: flex-start; font-size: 12.5px; }
-.nd-sub { display: flex; flex-direction: column; gap: 6px; }
-.nd-warn { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--gs-amber-card); box-shadow: inset 0 0 0 1px var(--gs-amber-line); font-size: 13.5px; line-height: 19px; color: var(--gs-ink); }
-.nd-warn > b { color: var(--gs-amber-ink); }
+.nd-warn { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--gs-amber-card); box-shadow: inset 0 0 0 1px var(--gs-amber-line); font-size: 13.5px; line-height: 19px; color: var(--gs-ink); }
+.nd-warn > svg { flex: none; color: var(--gs-amber-ink); }
+.nd-warn b { color: var(--gs-amber-ink); }
 .nd-warn > span { color: var(--gs-text-2); }
 .nd-complete { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
 .nd-person { font-size: 13px; font-weight: 600; color: var(--gs-ink); }
@@ -2815,7 +2824,6 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-choice { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; text-align: left; color: var(--gs-ink); cursor: pointer; }
 .nd-choice:hover { background: var(--white); }
 .nd-choice.on { background: var(--gs-green-soft); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
-.nd-choice > b { font-size: 13.5px; font-weight: 600; }
 .nd-choice > span { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
 /* The opportunity's Add products dialog in glass (CD-557): currency and tax, the product lines, discounts, summary, installments. */
 .gs-sheet > .gs-seg { align-self: flex-start; }
@@ -2865,3 +2873,15 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
   .pd-summary { flex: 1 1 100%; }
   .pd-isum { align-items: flex-start; text-align: left; }
 }
+/* The New opportunity dialog in the redesign (CD-556, board C-Pipeline). */
+.nd-list .gs-opt.nd-off { opacity: 0.62; cursor: default; }
+.nd-list .gs-opt.nd-off:hover { background: transparent; }
+.nd-new { flex: none; max-width: none; gap: 6px; justify-content: flex-start; border-top: 1px solid var(--gs-divider-2); border-radius: 0 0 9px 9px; color: var(--gs-green); font-weight: 600; }
+.nd-funnel { gap: 8px; }
+.nd-fhead { display: flex; align-items: baseline; gap: 6px; }
+.nd-fhead > b { font-size: 14px; font-weight: 600; color: var(--gs-ink); }
+.nd-fhead > span { flex: none; font-size: 11.5px; white-space: nowrap; }
+.nd-fbar { display: flex; align-items: center; gap: 3px; }
+.nd-fbar > i { flex: 1; height: 5px; border-radius: 999px; }
+.nd-funnel > .nd-fend { font-size: 11px; }
+.nd-seg { align-self: flex-start; }

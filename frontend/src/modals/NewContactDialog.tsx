@@ -20,7 +20,8 @@ import { useStore } from '../store/store';
  * the company become an opportunity. Only the name and the company are needed to create it; after a
  * refused try every empty marked field says
  * so, and the toast says whether the contact is complete. Opened from an opportunity, its company is
- * fixed and the contact joins that opportunity. The owner starts as the company's owner and can be
+ * fixed and the contact joins that opportunity. From New opportunity it opens over that dialog, with
+ * its company fixed, and the new contact comes back there selected (CD-556). The owner starts as the company's owner and can be
  * changed (Aleksandar, 29 Nov); custom fields are as before.
  */
 export function NewContactDialog() {
@@ -99,6 +100,8 @@ export function NewContactDialog() {
     );
     // Its own toast already says so; the sponsor save stays quiet unless it fails.
     if (id && deal && sponsorKey) patchLead(deal.id, { [sponsorKey]: id }, { quiet: true });
+    // From New opportunity (CD-556) the new contact goes back there, selected as the primary contact.
+    if (id && s.newLeadOpen) set({ newLeadContactId: id });
     setBusy(false);
   };
   const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && void create();
@@ -116,6 +119,8 @@ export function NewContactDialog() {
       }
       onClose={dismiss}
       wide
+      // From New opportunity (CD-556) it opens over that dialog and goes back to it.
+      stacked={s.newLeadOpen}
       testId="new-contact-dialog"
     >
       <div className="td-dialog-row kn-row">

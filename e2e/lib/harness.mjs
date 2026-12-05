@@ -330,7 +330,7 @@ export async function createDealInUi(page, { company, contact, saleType = 'capit
   await createNew(page, 'deal');
   await pickDealCompany(page, companyId);
   await click(page, `[data-testid=new-deal-sale-${saleType}]`);
-  await clickButton(page, 'Create & start funnel');
+  await clickButton(page, 'Create opportunity');
   await page.waitForFunction(() => location.pathname.startsWith('/deals/'));
   return page.url().split('/deals/')[1];
 }
