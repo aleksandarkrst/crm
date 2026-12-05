@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CustomFieldRows } from '../../components/CustomFields';
 import { PROJECT_TAG } from '../../components/GlassRecord';
@@ -7,11 +7,13 @@ import { Popover } from '../../components/Popover';
 import { DateRangePicker } from '../../components/DateRangePicker';
 import { paths } from '../../lib/paths';
 import type { ApiProject } from '../../lib/projectsApi';
+import { STATUS_TAG_TONE, statusTagText } from '../../store/companyPage';
 import { longDate } from '../../store/companyTabs';
+import { companyLine } from '../../store/contactPage';
 import { contactLine, sponsorTag } from '../../store/opportunityPage';
 import { fold, foldIncludes } from '../../store/search';
-import { SALE_TYPES, SOURCES } from '../../store/seed';
-import { allPeople, closeIsoOf, companyOfPerson, contactsForLead, EMPTY, funnelOptions, initialsOf, memberLabels, memberName, todayIso } from '../../store/selectors';
+import { INDUSTRIES, SALE_TYPES, SOURCES, TEAM_SIZES } from '../../store/seed';
+import { allPeople, closeIsoOf, companyLabels, companyOfPerson, companyRecords, contactsForLead, EMPTY, funnelOptions, initialsOf, memberLabels, memberName, todayIso } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import type { Lead } from '../../store/types';
 import { Dropdown, type Opt, RemoveX, useEscape } from '../settings/parts';
@@ -38,7 +40,7 @@ const face = (name: string) => (
 
 /**
  * The Opportunity page's right column (CD-536): Summary (owner, company owner, value, sale type, closing
- * date, funnel, source, projects, created, custom fields) and Contacts. Everything saves as it is picked.
+ * date, funnel, source, projects, created, custom fields), Contacts and Company. Everything saves as it is picked.
  */
 export function OpportunitySide({ lead, value, projects, created }: { lead: Lead; value: string; projects: ApiProject[] | null; created: { at: string; by: string | null } | null }) {
   const store = useStore();
@@ -121,6 +123,7 @@ export function OpportunitySide({ lead, value, projects, created }: { lead: Lead
       </div>
 
       <ContactsCard lead={lead} />
+      <CompanyCard lead={lead} />
     </aside>
   );
 }
@@ -223,6 +226,142 @@ function AddContact({ lead, assigned }: { lead: Lead; assigned: Set<string> }) {
             <Icon name="plus" size={13} />
             New contact
           </button>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/** A known value: the company record says "—" for one it doesn't have. */
+const known = (v: string | undefined): string => (v && v !== '—' ? v : '');
+const withCurrent = (list: readonly string[], cur: string): Opt[] => [{ value: '', label: 'Not set' }, ...[...new Set([...list, ...(cur ? [cur] : [])])].map((v) => ({ value: v, label: v }))];
+
+/**
+ * The opportunity's company, below Contacts (Aleksandar, 5 Dec; the old page's Company section, CD-83):
+ * which company it is, linked to its page with its status, Change to pick another, and its industry,
+ * HQ and team size, which save on the company.
+ */
+function CompanyCard({ lead }: { lead: Lead }) {
+  const store = useStore();
+  const { s } = store;
+  const rec = companyRecords(s).find((r) => r.id === lead.companyId);
+  const extra = s.extraCompanies.find((c) => c.id === lead.companyId);
+  const industry = known(rec?.industry ?? lead.industry);
+  const size = known(rec?.size ?? lead.size);
+  const line = companyLine(industry, extra?.city || rec?.hq);
+  const status = extra?.status ?? 'lead';
+  return (
+    <div className="gs-glass cp-card" data-testid="opportunity-company">
+      <div className="cp-card-head">
+        <h2>Company</h2>
+        <ChangeCompany lead={lead} label={rec ? 'Change' : 'Pick a company'} />
+      </div>
+      {rec ? (
+        <>
+          <Link to={paths.company(rec.id)} className="cp-row cp-mrow" data-testid="opportunity-company-row">
+            <span className="cl-tile" aria-hidden="true">
+              {initialsOf(rec.name)}
+            </span>
+            <span className="cp-contact-text">
+              <b>{rec.name}</b>
+              {line && <span className="cp-sub">{line}</span>}
+            </span>
+            <span className={'gs-badge ' + STATUS_TAG_TONE[status]} data-testid="opportunity-company-status">
+              {statusTagText(status, !!extra?.statusManual)}
+            </span>
+          </Link>
+          <SideRow label="Industry">
+            <Dropdown label="Industry" value={industry} placeholder="Not set" options={withCurrent(INDUSTRIES, industry)} onChange={(v) => store.patchLead(lead.id, { industry: v })} width="100%" testId="opportunity-company-industry" />
+          </SideRow>
+          <SideRow label="HQ">
+            <HqInput value={known(rec.hq)} onSave={(v) => store.patchLead(lead.id, { hq: v })} />
+          </SideRow>
+          <SideRow label="Team size">
+            <Dropdown label="Team size" value={size} placeholder="Not set" options={withCurrent(TEAM_SIZES, size)} onChange={(v) => store.patchLead(lead.id, { size: v })} width="100%" testId="opportunity-company-size" />
+          </SideRow>
+        </>
+      ) : (
+        <div className="cp-empty">No company yet.</div>
+      )}
+    </div>
+  );
+}
+
+/** HQ, saved as it is typed; what's being typed isn't replaced by the saved value coming back. */
+function HqInput({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
+  return (
+    <input
+      className="gs-input s"
+      aria-label="HQ"
+      placeholder="City or region"
+      data-testid="opportunity-company-hq"
+      value={draft}
+      onFocus={() => (focused.current = true)}
+      onBlur={() => (focused.current = false)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onSave(e.target.value);
+      }}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  );
+}
+
+/** "Change": the companies, searchable by name or company ID; a pick moves the opportunity to that company. */
+function ChangeCompany({ lead, label }: { lead: Lead; label: string }) {
+  const store = useStore();
+  const { s } = store;
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef<HTMLButtonElement>(null);
+  const records = companyRecords(s);
+  const labels = companyLabels(records);
+  const companies = records.map((c) => ({ id: c.id, label: labels.get(c.id) ?? c.name, pib: c.pib })).sort((a, b) => a.label.localeCompare(b.label));
+  const query = fold(q.trim());
+  const shown = query ? companies.filter((c) => foldIncludes(c.label, query) || c.pib.replace(/\s/g, '').includes(query.replace(/\s/g, ''))) : companies;
+  const close = () => {
+    setOpen(false);
+    setQ('');
+  };
+  useEscape(open, () => {
+    close();
+    ref.current?.focus();
+  });
+  return (
+    <>
+      <button ref={ref} type="button" className="cp-link" aria-haspopup="dialog" aria-expanded={open} data-testid="opportunity-company-change" onClick={() => (open ? close() : setOpen(true))}>
+        {label}
+      </button>
+      {open && (
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick the company" testId="opportunity-company-pop">
+          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or company ID" aria-label="Search companies" data-testid="opportunity-company-search" autoFocus />
+          <div className="nd-list">
+            {shown.length === 0 && <div className="cp-empty">No company matches.</div>}
+            {shown.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className={'gs-opt' + (o.id === lead.companyId ? ' on' : '')}
+                data-testid="opportunity-company-option"
+                aria-current={o.id === lead.companyId}
+                onClick={() => {
+                  close();
+                  ref.current?.focus();
+                  if (o.id !== lead.companyId) store.patchLead(lead.id, { companyId: o.id });
+                }}
+              >
+                <span>{o.label}</span>
+                <span className="ok">
+                  <Icon name="check" size={12} />
+                </span>
+              </button>
+            ))}
+          </div>
         </Popover>
       )}
     </>

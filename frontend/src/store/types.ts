@@ -492,6 +492,8 @@ export interface State {
   toastAction?: { label: string; run: () => void };
   /** Document templates (CD-13); null until loaded (see loadTemplates). */
   templates: DocTemplate[] | null;
+  /** Why the templates didn't load, when the generation dialog says so itself (behind a move's Undo toast, CD-535). */
+  templatesError: string | null;
   /** Generated documents per deal id, loaded when a deal opens (see ensureDocs). */
   dealDocs: Record<string, DealDoc[]>;
 

@@ -3086,8 +3086,10 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   rebuilds them.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
   Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
-  Projects, Created from the record history, custom fields) and Contacts (title and role, the
-  Sponsor or Power sponsor tag from Qualification, Add from the contact directory, × to take one off).
+  Projects, Created from the record history, custom fields), Contacts (title and role, the
+  Sponsor or Power sponsor tag from Qualification, Add from the contact directory or New contact, ×
+  to take one off) and Company (the company linked to its page with its status tag, Change to move
+  the opportunity to another company, and its Industry, HQ and Team size, saved on the company).
 
 ## Meetings: screens (CD-130)
 
