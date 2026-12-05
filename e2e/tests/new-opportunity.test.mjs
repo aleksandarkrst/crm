@@ -225,10 +225,13 @@ describe('new opportunity', () => {
     assert.equal(await page.$eval('[data-testid=new-deal-create]', (el) => el.disabled), false);
     await click(page, '[data-testid=new-deal-sale-capital]');
     await click(page, '[data-testid=new-deal-create]');
-    // It stays on the meeting, which picks the new opportunity.
+    // It stays on the meeting, which picks the new opportunity. The Opportunity field is a glass
+    // dropdown since CD-540: its value is in data-value, as meetings.test.mjs reads it.
     const made = await eventually(async () => (await api(page, '/crm/deals')).find((r) => r.deal.companyId === id)?.deal);
     assert.ok(made, 'the opportunity was created');
-    await page.waitForFunction((dealId) => document.querySelector('[data-testid=meeting-deal]')?.value === dealId, { timeout: 10_000 }, made.id);
+    await page.waitForFunction((dealId) => document.querySelector('[data-testid=meeting-deal]')?.dataset.value === dealId, { timeout: 10_000 }, made.id);
+    assert.equal(await page.$('[data-testid=meeting-no-deals]'), null, 'no "No opportunities yet" any more');
+    assert.match(await page.$eval('[data-testid=meeting-deal]', (el) => el.innerText), /Orion Tech/, 'the field names the new opportunity');
   });
 
   it('throws no uncaught errors in the page', () => {
