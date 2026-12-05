@@ -477,12 +477,15 @@ export function movePlanFor(s: State, lead: Lead, stageId: string): MovePlan {
     lost: lead.outcome === 'lost',
     value: valueNum(lead.value),
     zero: money(0, curOf(s, lead)),
-    blockers: () => {
-      const out = advanceBlockers(s, lead);
-      const route = to.won ? wonBlocker(s, lead) : skipBlocker(s, lead, to);
-      return route ? [route, ...out] : out;
-    },
+    blockers: () => moveBlockers(s, lead, to),
   });
+}
+
+/** What holds the deal back from moving forward to `to`: the route (Won, no skipping a gated stage), then the gate of the stage it leaves. */
+export function moveBlockers(s: State, lead: Lead, to: Stage): string[] {
+  const out = advanceBlockers(s, lead);
+  const route = to.won ? wonBlocker(s, lead) : skipBlocker(s, lead, to);
+  return route ? [route, ...out] : out;
 }
 
 /** Who answers for the deal's current stage: the stage owner, else the deal's owner (user id). */

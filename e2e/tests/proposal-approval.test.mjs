@@ -49,7 +49,7 @@ describe('proposal approval', () => {
 
   step('imports the proposal on the Documents tab, typed Proposal', async () => {
     dealId = await createDealInUi(page, { company: 'Vega Trans', contact: 'Marko Jović' });
-    await click(page, 'button.composer-tab::-p-text(Documents)');
+    await click(page, '[data-testid=tab-documents]');
     // The next step sits where "Preview built-in proposal" is; nothing to request without a proposal.
     await page.waitForSelector('[data-testid=approval-status]');
     assert.equal(await page.$eval('[data-testid=approval-status]', (el) => el.textContent), 'Not requested');

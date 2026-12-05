@@ -92,10 +92,8 @@ describe('owners by id', () => {
     const deals = await api(page, '/crm/deals');
     const bravo = deals.find((d) => d.deal.title === 'Bravo Owned');
     await page.goto(BASE_URL + '/deals/' + bravo.deal.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => {
-      const select = document.querySelector('select[aria-label=Owner]');
-      return select && select.options[select.selectedIndex]?.textContent === 'Sam Seller (former member)';
-    });
+    // Summary's Opportunity owner (CD-536): a glass dropdown showing the former member.
+    await page.waitForFunction(() => document.querySelector('[data-testid=deal-owner]')?.textContent.includes('Sam Seller (former member)'));
   });
 
   it('throws no uncaught errors in the pages', () => {

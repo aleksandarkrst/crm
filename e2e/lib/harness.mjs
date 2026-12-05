@@ -358,14 +358,33 @@ export async function createReadyCompany(page, name, contact = 'Petar Nikolić',
 }
 
 /**
- * Sets the deal's closing date on the lead screen. Empty, the field is a ghost button ("Add closed
- * date", CD-318) that turns into the date input when clicked; with a value it is the input itself.
+ * Sets the opportunity's closing date in its Summary. Since CD-536 (Aleksandar, 4 Dec) it is the glass
+ * calendar (`deal-close-date`): open it, go to the month, pick the day. A page that still has a date
+ * input gets the value typed in.
  */
 export async function setClosingDate(page, isoDate) {
-  const input = 'input[type=date][aria-label="Closing date"]';
-  if (!(await page.$(input))) await click(page, 'button.ghost-date-empty[aria-label="Closing date"]');
-  await page.waitForSelector(input);
-  await setValue(page, input, isoDate);
+  await page.waitForSelector('[data-testid=deal-close-date-open], input[type=date][aria-label="Closing date"]');
+  if (!(await page.$('[data-testid=deal-close-date-open]'))) {
+    await setValue(page, 'input[type=date][aria-label="Closing date"]', isoDate);
+    return;
+  }
+  await pickGlassDate(page, 'deal-close-date', isoDate);
+}
+
+/** Picks a day in a glass calendar (DateRangePicker `glass single`) by its testId: opens it, goes to the month, clicks the day. */
+export async function pickGlassDate(page, testId, isoDate) {
+  await click(page, `[data-testid=${testId}-open]`);
+  const calendar = `[data-testid=${testId}-calendar]`;
+  await page.waitForSelector(calendar);
+  const target = isoDate.slice(0, 7);
+  for (let i = 0; i < 60; i++) {
+    // The month shown: its days are the buttons not marked "other".
+    const shown = await page.$eval(`${calendar} .drp-day:not(.other)`, (el) => el.dataset.date.slice(0, 7));
+    if (shown === target) break;
+    await click(page, `${calendar} button[aria-label="${shown < target ? 'Next month' : 'Previous month'}"]`);
+  }
+  await click(page, `${calendar} .drp-day:not(.other)[data-date="${isoDate}"]`);
+  await page.waitForFunction((sel) => !document.querySelector(sel), {}, calendar);
 }
 
 /** A valid PIB (CD-357) for a test company: random first eight digits, the ISO 7064 MOD 11,10 check digit. */

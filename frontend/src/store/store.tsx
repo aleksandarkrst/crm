@@ -1020,16 +1020,29 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       flash('Marked done · added to the activity timeline');
     };
 
-    const addTodo = (leadId: string, stageId: string) => {
+    /**
+     * An off-playbook to-do on a stage: blank to be named in place, or with its name (the Opportunity
+     * page's add row, CD-536). Resolves whether it was saved; a refusal is already said by `save`.
+     */
+    const addTodo = async (leadId: string, stageId: string, label = ''): Promise<boolean> => {
       const key = leadId + '::' + stageId;
       const position = (cur().extraTodos[key] || []).length;
-      void save(async () => {
-        const row = await crmApi.createTask(leadId, { stageId, label: '', position });
-        set((x) => ({
-          extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), ''] },
-          extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
-        }));
-      });
+      const name = label.trim();
+      let saved = false;
+      await save(
+        async () => {
+          const row = await crmApi.createTask(leadId, { stageId, label: name, position });
+          saved = true;
+          set((x) => ({
+            extraTodos: { ...x.extraTodos, [key]: [...(x.extraTodos[key] || []), name] },
+            extraTodoIds: { ...x.extraTodoIds, [key]: [...(x.extraTodoIds[key] || []), row.id] },
+          }));
+        },
+        // A named one logged "To-do added" (CD-477).
+        name ? () => refreshLog(leadId) : undefined,
+        'the to-do',
+      );
+      return saved;
     };
     const renameExtra = (leadId: string, stageId: string, extraIdx: number, val: string) => {
       const key = leadId + '::' + stageId;

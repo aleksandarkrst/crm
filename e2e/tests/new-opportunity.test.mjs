@@ -106,8 +106,9 @@ describe('new opportunity', () => {
     assert.equal(deal.primaryContactId, contactId);
     assert.ok(!Number(deal.amount), 'no value until products are added');
     // The opportunity screen is lazily loaded (CD-24).
-    const saleType = await page.waitForSelector('select[aria-label="Sale type"]');
-    assert.equal(await saleType.evaluate((el) => el.value), 'transactional');
+    // Summary's Sale type (CD-536): two choices, Transactional picked.
+    await page.waitForSelector('[data-testid=sale-type-transactional][aria-checked=true]');
+    assert.equal(await page.$eval('[data-testid=sale-type-capital]', (el) => el.getAttribute('aria-checked')), 'false');
   });
 
   step("New contact from the contact list opens over the dialog and comes back selected", async () => {

@@ -612,6 +612,12 @@ function QuickTodoModal() {
   );
 }
 
+/**
+ * New task and Edit task (CD-28; the glass design since CD-536, Aleksandar's rule of 4 Dec: every
+ * dialog on a redesigned page is glass too). A task outside the playbook still belongs to an
+ * opportunity and one of its funnel's stages; its channel, due date (the glass calendar), owner and
+ * notes. The title and the opportunity carry the red asterisk.
+ */
 function TaskModal() {
   const { s, set, flash, addLeadTask, updateLeadTask, session } = useStore();
   const editing = s.leadTasks.find((t) => t.id === s.taskEditId);
@@ -654,77 +660,72 @@ function TaskModal() {
       flash('Task added to ' + lead.company + ' · shows in Today');
     }
   };
+  // A former member who still owns the task stays listed, marked as such.
+  const owners = [
+    ...(members.some((m) => m.id === ownerId) ? [] : [{ value: ownerId, label: ownerId ? (editing?.ownerName ?? 'Former member') + ' (former member)' : 'No owner' }]),
+    ...members.map((m) => ({ value: m.id, label: m.name })),
+  ];
+  const req = (
+    <span className="gs-req" aria-hidden="true">
+      *
+    </span>
+  );
 
   return (
-    <Modal maxWidth={580} onClose={close}>
-      <ModalHeader title={editing ? 'Edit task' : 'New task'} sub="Tasks outside the playbook still belong to a company and a stage, so the timeline stays complete." />
-      <label className="form-label">
-        Task title
-        <input className="form-input" placeholder="e.g. Send revised scope to procurement" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+    <GlassModal title={editing ? 'Edit task' : 'New task'} desc="It shows in Today and on the opportunity's timeline, and doesn't block moving the stage on." onClose={close} wide testId="task-dialog">
+      <label className="gs-label">
+        <span>Task title{req}</span>
+        <input className="gs-input" placeholder="e.g. Send revised scope to procurement" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} data-testid="task-title" />
       </label>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <label className="form-label">
-          Company
-          <select className="form-input" value={leadId} disabled={!!editing} onChange={(e) => pickLead(e.target.value)}>
-            {!lead && <option value="">No opportunities yet</option>}
-            {s.leads.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.company} · {stageOf(s, l).name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="form-label">
-          Funnel stage
-          <select className="form-input" value={stageId} disabled={!!editing} onChange={(e) => setStageId(e.target.value)}>
-            {(lead ? stagesFor(s, lead.segment) : []).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="form-label">
-          Channel
-          <select className="form-input" value={channel} onChange={(e) => setChannel(e.target.value as ChannelCode)}>
-            {TASK_CHANNELS.map((c) => (
-              <option key={c} value={c}>
-                {CHANNEL_LABELS[c]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="form-label">
-          Due date
-          <input type="date" className="form-input" style={{ padding: '9px 10px' }} value={due} onChange={(e) => setDue(e.target.value)} />
-        </label>
-        <label className="form-label" style={{ gridColumn: 'span 2' }}>
-          Owner
-          <select className="form-input" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
-            {!members.some((m) => m.id === ownerId) && <option value={ownerId}>{ownerId ? (editing?.ownerName ?? 'Former member') + ' (former member)' : 'No owner'}</option>}
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="td-dialog-row">
+        <div className="gs-label">
+          <span>Opportunity{req}</span>
+          <Dropdown
+            label="Opportunity"
+            value={leadId}
+            placeholder="No opportunities yet"
+            options={s.leads.map((l) => ({ value: l.id, label: `${l.company} · ${stageOf(s, l).name}` }))}
+            onChange={pickLead}
+            disabled={!!editing}
+            width="100%"
+            testId="task-opportunity"
+          />
+        </div>
+        <div className="gs-label">
+          <span>Funnel stage</span>
+          <Dropdown label="Funnel stage" value={stageId} options={(lead ? stagesFor(s, lead.segment) : []).map((x) => ({ value: x.id, label: x.name }))} onChange={setStageId} disabled={!!editing} width="100%" testId="task-stage" />
+        </div>
+        <div className="gs-label">
+          <span>Channel</span>
+          <Dropdown label="Channel" value={channel} options={TASK_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))} onChange={setChannel} width="100%" testId="task-channel" />
+        </div>
+        <div className="gs-label">
+          <span>Due date</span>
+          <DateRangePicker glass single label="Due date" value={due ? { from: due, to: due } : null} month={(due || todayIso(s.workspace.timezone)).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setDue(r.from)} onClear={() => setDue('')} testId="task-due" />
+        </div>
       </div>
-      <label className="form-label">
-        Notes
-        <textarea className="form-input" rows={3} placeholder="Context the next person needs" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="gs-label">
+        <span>Owner</span>
+        <Dropdown label="Owner" value={ownerId} options={owners} onChange={setOwnerId} width="100%" testId="task-owner" />
+      </div>
+      <label className="gs-label">
+        <span>Notes</span>
+        <textarea className="gs-input op-task-note" rows={3} placeholder="Context the next person needs" value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <div className="hint-box">Off-playbook task on {lead ? lead.company : 'an opportunity'}. It appears in Today and on the opportunity timeline, and does not block stage advance.</div>
-      {error && <div style={{ fontSize: 12.5, color: 'var(--danger)' }}>{error}</div>}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      {error && (
+        <span className="gs-error" role="alert">
+          {error}
+        </span>
+      )}
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submit()}>
+        <button type="button" className="gs-btn primary" disabled={busy} onClick={() => void submit()} data-testid="task-save">
           {editing ? 'Save task' : busy ? 'Adding…' : 'Add task'}
         </button>
       </div>
-    </Modal>
+    </GlassModal>
   );
 }
 
@@ -897,9 +898,12 @@ function DrillModal() {
   );
 }
 
-/** "Mark as lost": a reason from the pick list and an optional note (CD-60). */
+/**
+ * "Mark as lost" (CD-60, glass in CD-536): a reason from the pick list, required, and an optional note.
+ * The toast offers Undo, which reopens it where it was.
+ */
 function MarkLostModal() {
-  const { s, set, flash, markLost } = useStore();
+  const { s, set, flash, markLost, reopenLead } = useStore();
   const lead = leadById(s, s.lostLeadId);
   const [reason, setReason] = useState<LostReason | ''>('');
   const [note, setNote] = useState('');
@@ -913,40 +917,49 @@ function MarkLostModal() {
     setBusy(true);
     const ok = await markLost(lead.id, reason, note);
     setBusy(false);
-    if (ok) {
-      close();
-      flash((lead.title || lead.company) + ' marked as lost · hidden from the pipeline board');
-    }
+    if (!ok) return;
+    close();
+    flash('Marked as lost.', 4000, false, { label: 'Undo', run: () => reopenLead(lead.id) });
   };
   return (
-    <Modal maxWidth={500} onBackdrop={close}>
-      <ModalHeader title="Mark as lost" sub={`${lead.title || lead.company} leaves the pipeline board and stops counting towards open pipeline. You can reopen it later.`} />
-      <label className="form-label">
-        Reason
-        <select className="form-input" value={reason} autoFocus onChange={(e) => setReason(e.target.value as LostReason)}>
-          <option value="" disabled>
-            Pick a reason
-          </option>
-          {LOST_REASONS.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
+    <GlassModal title={`Mark ${opportunityName(lead)} as lost?`} desc="It leaves the Pipeline board and stops counting towards open pipeline. You can reopen it later." onClose={close} testId="mark-lost-dialog">
+      <div className="gs-label">
+        <span>
+          Reason
+          <span className="gs-req" aria-hidden="true">
+            *
+          </span>
+        </span>
+        <Dropdown
+          label="Reason"
+          value={reason}
+          placeholder="Pick a reason"
+          options={LOST_REASONS.map((r) => ({ value: r, label: r }))}
+          onChange={(r) => {
+            setReason(r as LostReason);
+            setError('');
+          }}
+          width="100%"
+          testId="lost-reason"
+        />
+        {error && (
+          <span className="gs-error" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+      <label className="gs-label">
+        <span>Note</span>
+        <textarea className="gs-input" rows={3} maxLength={1000} placeholder="For example: went with a cheaper studio, revisit in Q3" value={note} onChange={(e) => setNote(e.target.value)} data-testid="lost-note" />
       </label>
-      <label className="form-label">
-        Note (optional)
-        <textarea className="form-input" rows={3} maxLength={1000} placeholder="e.g. Went with a cheaper studio, revisit in Q3" value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      {error && <div style={{ fontSize: 12.5, color: 'var(--danger)' }}>{error}</div>}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={close}>
           Cancel
         </button>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submit()}>
-          {busy ? 'Saving…' : 'Mark as lost'}
+        <button type="button" className="gs-btn primary" disabled={busy} data-testid="lost-save" onClick={() => void submit()}>
+          {busy ? 'Saving' : 'Mark as lost'}
         </button>
       </div>
-    </Modal>
+    </GlassModal>
   );
 }
