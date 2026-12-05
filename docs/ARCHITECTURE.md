@@ -2906,7 +2906,7 @@ ones (CD-540): title, type (`visit` Customer visit, `online`, `office` Meeting a
 `phone`), `starts_at` / `ends_at` (instants; `ends_at > starts_at` is a check), location, agenda,
 the company and a deal of that company (CD-213, spec 4.2; both null on an **internal meeting**:
 the team alone, no contacts, no timeline entries, no external minutes; `meetings_deal_with_company`
-in `drizzle/0133_internal_meetings.sql`, NOT VALID like the CD-213 check it replaces), the organizer and the status (`planned`,
+in `drizzle/0134_internal_meetings.sql`, NOT VALID like the CD-213 check it replaces), the organizer and the status (`planned`,
 `held`, `cancelled`, with `held_at`, `cancelled_at` and `cancel_reason`). `meeting_participants` has one row per member
 (`internal`, `user_id`) or contact (`external`, `contact_id`), with the person's name (and the
 contact's email) saved on the row. RLS, the foreign keys that null one column, the triggers and
