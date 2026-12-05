@@ -123,6 +123,12 @@ describe('a client participant owns a next step (CD-541)', () => {
     expect(refused.status).toBe(400);
     expect(refused.body.message).toMatch(/client owner must take part/);
     expect((await save(ana, m.id, { nextSteps: [step({ ownerContactId: milan.id, ownerUserId: ana.userId })] })).status).toBe(400);
+    // A contact of another workspace is refused the same way: row-level security hides it from the participant check.
+    const theirTenant = await createTenant(outsider, 'Client owner other');
+    const stranger = await ok('POST', '/crm/contacts', { token: outsider.token, tenant: theirTenant, body: { fullName: 'Other Workspace Contact' } });
+    const foreign = await save(ana, m.id, { nextSteps: [step({ ownerContactId: stranger.id })] });
+    expect(foreign.status, JSON.stringify(foreign.body)).toBe(400);
+    expect(foreign.body.message).toMatch(/client owner must take part/);
     // The external minutes name the client owner; the task goes to the person who saves it.
     await ok('POST', `/crm/meetings/${m.id}/held`, as(owner), 200);
     const ext = await ok('GET', `/crm/meetings/${m.id}/minutes/external`, as(ana));

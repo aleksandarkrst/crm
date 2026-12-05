@@ -418,8 +418,8 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
 /** Someone who gets the email, in To or Cc: their name, and an × that takes them off while the minutes can be sent. */
 function Recipient({ name, email, field, testId, onRemove }: { name: string; email: string; field: 'To' | 'Cc'; testId: string; onRemove?: () => void }) {
   return (
-    <span className={'mp-chip mp-rcpt' + (onRemove ? '' : ' fixed')} title={email} data-testid={testId}>
-      {name}
+    <span className={'mp-chip mp-rcpt' + (onRemove ? '' : ' fixed')} title={`${name} <${email}>`} data-testid={testId}>
+      <span className="mp-rcpt-name">{name}</span>
       {onRemove && (
         <button type="button" aria-label={`Remove ${name} from ${field}`} data-testid={`${testId}-remove`} onClick={onRemove}>
           <XIcon size={12} />

@@ -1305,6 +1305,8 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
   --gs-font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, Inter, 'Segoe UI', system-ui, sans-serif;
   /* A module tile under the pointer on Home (CD-288 spec: white .7 with a soft shadow). */
   --gs-tile-hover: rgba(255, 255, 255, 0.7);
+  /* The green buttons' drop shadow (primary buttons, the next steps' tick) and a light green wash (the next steps box on the meeting page, CD-541). */
+  --gs-green-shadow: 0 4px 12px rgba(20, 80, 60, 0.25); --gs-green-wash: rgba(231, 242, 238, 0.7);
   --gs-tile-hover-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(13, 36, 28, 0.08);
 }
 .gs {
@@ -1381,7 +1383,7 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 .gs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ov-fill); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; font-weight: 600; color: var(--gs-ink); cursor: pointer; white-space: nowrap; transition: transform 0.1s ease-out, background 0.15s ease; }
 .gs-btn:hover { background: var(--white); }
 .gs-btn:active { transform: scale(0.97); }
-.gs-btn.primary { background: var(--gs-green); color: var(--white); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 12px rgba(20, 80, 60, 0.25); }
+.gs-btn.primary { background: var(--gs-green); color: var(--white); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--gs-green-shadow); }
 .gs-btn.primary:hover { background: var(--gs-green-500); }
 .gs-btn.red { background: var(--gs-danger); color: var(--white); box-shadow: 0 4px 12px rgba(215, 0, 21, 0.22); }
 .gs-btn.red:hover { background: var(--gs-danger-dark); }
@@ -2958,7 +2960,9 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 /* One focus ring around the whole editor, toolbar and text (Aleksandar, 5 Dec): drawn outside, so the sticky toolbar can't cover it; the text inside draws none. */
 .mp-rich:focus-within { outline: 2px solid var(--gs-green); outline-offset: 0; }
 .gs .mp-rich .mp-text:focus, .gs .mp-rich .mp-text:focus-visible { outline: none; }
-.mp-toolbar { position: sticky; top: 74px; z-index: 2; display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--gs-divider); background: var(--white); border-radius: 12px 12px 0 0; }
+.mp-toolbar { position: sticky; top: var(--screen-header-h, 0px); z-index: 2; display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--gs-divider); background: var(--white); border-radius: 12px 12px 0 0; }
+/* Under 900 px the glass top bar scrolls away (position: static), so the toolbar sticks to the very top. */
+@media (max-width: 899px) { .mp-toolbar { top: 0; } }
 .mp-tbb { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: var(--gs-ink); cursor: pointer; }
 .mp-tbb:hover { background: var(--gs-chip); }
 .mp-text { display: block; width: 100%; box-sizing: border-box; min-height: 96px; padding: 12px 14px; border: 0; border-radius: 0 0 12px 12px; background: transparent; font: inherit; font-size: 14px; line-height: 21px; color: var(--gs-ink); resize: vertical; outline: none; overflow-wrap: anywhere; }
@@ -2981,7 +2985,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-step-actions { width: 1%; white-space: nowrap; text-align: right; }
 .mp-step-actions > * { vertical-align: middle; }
 .mp-step-actions .gs-x { margin-left: 4px; }
-.mp-tick { width: 30px; height: 30px; border: 0; border-radius: 999px; padding: 0; background: var(--gs-green); color: var(--white); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 12px rgba(20, 80, 60, 0.25); }
+.mp-tick { width: 30px; height: 30px; border: 0; border-radius: 999px; padding: 0; background: var(--gs-green); color: var(--white); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: var(--gs-green-shadow); }
 .mp-tick:hover { background: var(--gs-green-500); }
 .mp-tick:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
 .mp-add-row { min-height: 52px; }
@@ -2991,13 +2995,15 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-chips { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .mp-chip { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; color: var(--gs-text-2); cursor: pointer; white-space: nowrap; }
 /* To and Cc are recipient lists (Aleksandar, 5 Dec): every chip gets the email, × takes it off, "+ Add" puts someone on. */
-.mp-chip.mp-rcpt { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 0 4px 0 12px; box-sizing: border-box; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-ink); font-weight: 500; cursor: default; overflow: hidden; text-overflow: ellipsis; }
+.mp-chip.mp-rcpt { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 0 4px 0 12px; box-sizing: border-box; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-ink); font-weight: 500; cursor: default; min-width: 0; }
+/* A long name is cut with …, so the × stays visible at 360 px. */
+.mp-rcpt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-chip.mp-rcpt.fixed { padding-right: 12px; }
 .mp-rcpt button { flex: none; width: 22px; height: 22px; border: 0; border-radius: 999px; background: transparent; color: var(--gs-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
 .mp-rcpt button:hover { background: var(--gs-chip); color: var(--gs-ink); }
 .mp-chip.mp-add { color: var(--gs-green); font-weight: 600; }
 .mp-chip.mp-add:hover, .mp-chip.mp-add[aria-expanded='true'] { background: var(--white); }
-.mp-steps-box { padding: 12px 14px; border-radius: 12px; background: rgba(231, 242, 238, 0.7); font-size: 13.5px; line-height: 20px; }
+.mp-steps-box { padding: 12px 14px; border-radius: 12px; background: var(--gs-green-wash); font-size: 13.5px; line-height: 20px; }
 .mp-steps-box ol { margin: 6px 0 0; padding-left: 20px; }
 .mp-none { margin: 4px 0 0; }
 .mp-last-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -3015,7 +3021,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .mp-pdf { flex: none; width: 36px; height: 44px; box-sizing: border-box; padding-bottom: 6px; border-radius: 8px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); display: flex; align-items: flex-end; justify-content: center; font-size: 9px; font-weight: 700; color: var(--gs-danger-dark); }
 .mp-send-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mp-send-title b { font-size: 14.5px; }
-.mp-recipients { margin: 0 18px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+.mp-recipients { margin: 0 18px 10px; border-radius: 12px; background: var(--gs-tile-hover); box-shadow: inset 0 0 0 1px var(--gs-divider); }
 .mp-recipient { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; }
 .mp-recipient + .mp-recipient { border-top: 1px solid var(--gs-divider); }
 .mp-recipient-name { font-size: 13.5px; font-weight: 500; }
