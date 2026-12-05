@@ -85,12 +85,40 @@ describe('external minutes by email', () => {
   });
 
   step('the preview shows the exact email; only people with an email can be picked', async () => {
-    // To: the client's people as chips, on at first; one without an email can't be picked (CD-541).
-    const people = await page.$$eval('[data-testid=external-to]', (els) => els.map((el) => [el.innerText.trim(), el.getAttribute('aria-pressed'), el.disabled]));
-    assert.deepEqual(people, [
-      ['Jovan Customer', 'true', false],
-      ['Nora Nomail, no email', 'false', true],
+    // To and Cc are recipient lists (CD-541): every chip gets the email, × takes it off, "+ Add" puts someone on.
+    const chips = (id) => page.$$eval(`[data-testid=${id}]`, (els) => els.map((el) => el.innerText.trim()));
+    const options = (id) => page.$$eval(`[data-testid=${id}]`, (els) => els.map((el) => [el.innerText.trim().split('\n')[0], el.disabled]));
+    assert.deepEqual(await chips('external-to'), ['Jovan Customer'], 'To starts with the client people who have an email');
+    assert.deepEqual(await chips('external-cc'), [], 'Cc starts empty');
+
+    // × on Jovan: To is empty, so Send waits and says why.
+    await click(page, '[data-testid=external-to-remove]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=external-to]'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=external-send-hint]')?.textContent === 'Add at least one person to To.');
+    assert.equal(await page.$eval('[data-testid=external-send]', (el) => el.disabled), true, 'no sending with an empty To');
+
+    // + Add in To: Jovan comes back; Nora has no email, so she says why and can't be picked.
+    await click(page, '[data-testid=external-to-add]');
+    await page.waitForSelector('[data-testid=external-to-option]');
+    assert.deepEqual(await options('external-to-option'), [
+      ['Jovan Customer', false],
+      ['Nora Nomail, no email', true],
     ]);
+    await click(page, '[data-testid=external-to-option]:not([disabled])');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=external-to]').length === 1);
+    assert.deepEqual(await chips('external-to'), ['Jovan Customer'], 'added back');
+    assert.equal(await page.$('[data-testid=external-send-hint]'), null, 'Send is ready again');
+
+    // + Add in Cc offers the team on the meeting; × takes them off again.
+    await click(page, '[data-testid=external-cc-add]');
+    await page.waitForSelector('[data-testid=external-cc-option]');
+    assert.deepEqual(await options('external-cc-option'), [['Erin Sender', false]]);
+    await click(page, '[data-testid=external-cc-option]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=external-cc]').length === 1);
+    assert.deepEqual(await chips('external-cc'), ['Erin Sender']);
+    await click(page, '[data-testid=external-cc-remove]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=external-cc]'));
+
     await click(page, '[data-testid=external-send]');
     await page.waitForSelector('[data-testid=preview-head]', { timeout: 10_000 });
     assert.equal(await page.$eval('[data-testid=preview-to]', (el) => el.textContent), `Jovan Customer <${CUSTOMER}>`);

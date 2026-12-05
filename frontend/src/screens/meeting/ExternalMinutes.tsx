@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiCustomerEmailLanguage, ApiExternalMinutes, ApiMeeting, ApiMinutesEmail, MinutesEmailInput } from '../../lib/api';
 import { dmy, pdfFileName } from '../../store/meetingPage';
-import { Modal, Segmented } from '../settings/parts';
+import { XIcon } from '../../components/ui';
+import { type MenuItem, Modal, RowMenu, Segmented } from '../settings/parts';
 import { hasEmail } from '../../store/meetings';
 import { useStore } from '../../store/store';
 import { dateLabel, instantToZoned } from '../../store/time';
@@ -32,8 +33,8 @@ export const sentLabel = (at: string, tz: string) => {
  * agreements); after that only "Copy from internal minutes" copies anything. The internal minutes'
  * next steps, with owner and due date, are shown under the text and added after it when it is
  * sent, as they are then (CD-374). It saves itself like the internal minutes. Once the meeting is held, the people who
- * may change it send it by email: tick the customer's people (those with an email), add members
- * as CC, preview the exact email, send. Below: who it was last sent to, each recipient's delivery
+ * may change it send it by email: To lists the customer's people (those with an email), Cc the members
+ * added; × takes someone off and "+ Add" puts them on. Preview the exact email, send. Below: who it was last sent to, each recipient's delivery
  * and Retry for the failed ones, and "Changed since last send".
  */
 export function ExternalMinutes({ meeting, onSent }: { meeting: ApiMeeting; onSent?: () => void }) {
@@ -176,20 +177,33 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
     change('body', text.slice(0, BODY_MAX));
   };
 
-  // To: the client's people with an email, all on at first; Cc: the team on the meeting, off at first.
+  // Recipient lists, like an email's address fields (Aleksandar, 5 Dec): only the people listed get the email.
+  // To starts with the client's people who have an email; Cc starts empty. × takes someone off, "+ Add" puts them on.
   const external = m.participants.filter((p) => p.kind === 'external');
   const reachable = external.filter((p) => p.contactId && !p.deleted && hasEmail(p.email));
   const [to, setTo] = useState<Set<string>>(() => new Set(reachable.map((p) => p.contactId!)));
   const [cc, setCc] = useState<string[]>([]);
   const members = useMemo(() => s.team.filter((t) => t.status === 'Active'), [s.team]);
   const team = m.participants.flatMap((p) => (p.kind === 'internal' && p.userId && !p.deleted ? [members.find((x) => x.id === p.userId)].filter((x): x is (typeof members)[number] => !!x) : []));
-  const toggle = <T,>(set: Set<T>, v: T) => {
-    const next = new Set(set);
-    if (next.has(v)) next.delete(v);
-    else next.add(v);
-    return next;
-  };
-  const request = (): MinutesEmailInput => ({ subject: draftRef.current.subject, body: draftRef.current.body, toContactIds: reachable.filter((p) => to.has(p.contactId!)).map((p) => p.contactId!), ccUserIds: cc });
+  const toList = reachable.filter((p) => to.has(p.contactId!));
+  const ccList = team.filter((x) => cc.includes(x.id));
+  const setOnTo = (contactId: string, on: boolean) =>
+    setTo((x) => {
+      const next = new Set(x);
+      if (on) next.add(contactId);
+      else next.delete(contactId);
+      return next;
+    });
+  // "+ Add" in To: the client's people not listed; those without an email or deleted say why and can't be picked.
+  const toChoices: MenuItem[] = external
+    .filter((p) => !toList.includes(p))
+    .map((p) => {
+      const ok = reachable.includes(p);
+      return { label: ok ? p.name : `${p.name}${p.deleted ? ', deleted' : ', no email'}`, hint: ok ? p.email! : undefined, disabled: !ok, testId: 'external-to-option', onClick: () => setOnTo(p.contactId!, true) };
+    });
+  // "+ Add" in Cc: the team on the meeting not listed yet.
+  const ccChoices: MenuItem[] = team.filter((x) => !cc.includes(x.id)).map((x) => ({ label: x.name, hint: x.email, testId: 'external-cc-option', onClick: () => setCc((c) => [...c, x.id]) }));
+  const request = (): MinutesEmailInput => ({ subject: draftRef.current.subject, body: draftRef.current.body, toContactIds: toList.map((p) => p.contactId!), ccUserIds: ccList.map((x) => x.id) });
 
   // English or Srpski (CD-541): the email's fixed text and the PDF. A text nobody changed since the
   // template follows the language; the edits waiting to be saved go first.
@@ -242,8 +256,7 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
   // The server compares the saved text with the last send, next steps included (CD-374); an edit not saved yet counts as a change.
   const changed = !!last && (draft.subject === stored.subject && draft.body === stored.body ? stored.changedSinceLastSend : true);
   const stateText = state === 'saving' ? 'Saving' : state === 'saved' ? 'Saved' : state === 'error' ? 'Not saved' : '';
-  const chosen = request().toContactIds.length;
-  const sendBlocked = !canSend ? (allowed ? 'Mark the meeting as held to send the minutes.' : null) : !chosen ? 'Pick at least one person in To.' : !draft.subject.trim() || !draft.body.trim() ? 'Write a subject and the minutes first.' : null;
+  const sendBlocked = !canSend ? (allowed ? 'Mark the meeting as held to send the minutes.' : null) : !toList.length ? 'Add at least one person to To.' : !draft.subject.trim() || !draft.body.trim() ? 'Write a subject and the minutes first.' : null;
 
   if (!m.companyId)
     return (
@@ -291,39 +304,20 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
         <span className="cp-label narrow">To</span>
         <span className="mp-chips">
           {external.length === 0 && <span className="cp-sub">Add the client's people to the meeting to send them the minutes.</span>}
-          {external.map((p) => {
-            const ok = !!p.contactId && !p.deleted && hasEmail(p.email);
-            const on = ok && to.has(p.contactId!);
-            return (
-              <button
-                key={p.id}
-                type="button"
-                className={'mp-chip' + (on ? ' on' : '')}
-                aria-pressed={on}
-                disabled={!ok || !canSend}
-                title={ok ? p.email! : p.deleted ? 'Deleted contact' : 'No email address'}
-                data-testid="external-to"
-                onClick={() => setTo((x) => toggle(x, p.contactId!))}
-              >
-                {p.name}
-                {!ok && <span className="cp-sub">{p.deleted ? ', deleted' : ', no email'}</span>}
-              </button>
-            );
-          })}
+          {toList.map((p) => (
+            <Recipient key={p.id} name={p.name} email={p.email!} field="To" testId="external-to" onRemove={canSend ? () => setOnTo(p.contactId!, false) : undefined} />
+          ))}
+          {canSend && <RowMenu label="Add a person to To" items={toChoices} testId="external-to-add" buttonClass="mp-chip mp-add" trigger="+ Add" align="start" />}
         </span>
       </div>
       {canSend && team.length > 0 && (
-        <div className="cp-row">
+        <div className="cp-row" data-testid="external-cc-row">
           <span className="cp-label narrow">Cc</span>
           <span className="mp-chips">
-            {team.map((x) => {
-              const on = cc.includes(x.id);
-              return (
-                <button key={x.id} type="button" className={'mp-chip' + (on ? ' on' : '')} aria-pressed={on} title={x.email} data-testid="external-cc" onClick={() => setCc((c) => (on ? c.filter((y) => y !== x.id) : [...c, x.id]))}>
-                  {x.name}
-                </button>
-              );
-            })}
+            {ccList.map((x) => (
+              <Recipient key={x.id} name={x.name} email={x.email} field="Cc" testId="external-cc" onRemove={() => setCc((c) => c.filter((y) => y !== x.id))} />
+            ))}
+            <RowMenu label="Add a person to Cc" items={ccChoices} testId="external-cc-add" buttonClass="mp-chip mp-add" trigger="+ Add" align="start" />
           </span>
         </div>
       )}
@@ -418,6 +412,20 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
         />
       )}
     </section>
+  );
+}
+
+/** Someone who gets the email, in To or Cc: their name, and an × that takes them off while the minutes can be sent. */
+function Recipient({ name, email, field, testId, onRemove }: { name: string; email: string; field: 'To' | 'Cc'; testId: string; onRemove?: () => void }) {
+  return (
+    <span className={'mp-chip mp-rcpt' + (onRemove ? '' : ' fixed')} title={email} data-testid={testId}>
+      {name}
+      {onRemove && (
+        <button type="button" aria-label={`Remove ${name} from ${field}`} data-testid={`${testId}-remove`} onClick={onRemove}>
+          <XIcon size={12} />
+        </button>
+      )}
+    </span>
   );
 }
 

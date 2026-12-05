@@ -2747,10 +2747,15 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 /* External minutes. */
 .mp-external .cp-card-head .gs-seg { flex: none; }
 .mp-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--gs-amber-ink); }
-.mp-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-chips { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .mp-chip { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; color: var(--gs-text-2); cursor: pointer; white-space: nowrap; }
-.mp-chip.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-ink); font-weight: 500; }
-.mp-chip:disabled { cursor: default; opacity: 0.6; }
+/* To and Cc are recipient lists (Aleksandar, 5 Dec): every chip gets the email, × takes it off, "+ Add" puts someone on. */
+.mp-chip.mp-rcpt { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 0 4px 0 12px; box-sizing: border-box; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-ink); font-weight: 500; cursor: default; overflow: hidden; text-overflow: ellipsis; }
+.mp-chip.mp-rcpt.fixed { padding-right: 12px; }
+.mp-rcpt button { flex: none; width: 22px; height: 22px; border: 0; border-radius: 999px; background: transparent; color: var(--gs-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.mp-rcpt button:hover { background: var(--gs-chip); color: var(--gs-ink); }
+.mp-chip.mp-add { color: var(--gs-green); font-weight: 600; }
+.mp-chip.mp-add:hover, .mp-chip.mp-add[aria-expanded='true'] { background: var(--white); }
 .mp-steps-box { padding: 12px 14px; border-radius: 12px; background: rgba(231, 242, 238, 0.7); font-size: 13.5px; line-height: 20px; }
 .mp-steps-box ol { margin: 6px 0 0; padding-left: 20px; }
 .mp-none { margin: 4px 0 0; }
