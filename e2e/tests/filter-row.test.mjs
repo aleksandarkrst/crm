@@ -179,14 +179,14 @@ describe('filter row', () => {
     const rows = '[data-testid=product-row]';
     await waitRows(page, 2, rows);
     // Billing and Price are pinned (CD-539, board C-Products), and Status (Active until changed).
-    assert.deepEqual(await chips(page), ['frequency', 'price', 'status']);
+    assert.deepEqual(await chips(page), ['frequency', 'unitPrice', 'status']);
     await pickOption(page, 'frequency', 'annually');
     await closePopover(page);
-    await setRange(page, 'price', { min: '1000' });
+    await setRange(page, 'unitPrice', { min: '1000' });
     await closePopover(page);
     await waitRows(page, 1, rows);
     assert.match((await rowsText(page, rows))[0], /Annual licence/);
-    await setRange(page, 'price', { max: '1000' });
+    await setRange(page, 'unitPrice', { max: '1000' });
     await closePopover(page);
     assert.match(await page.waitForSelector('[data-testid=products-no-match]').then((el) => el.evaluate((x) => x.innerText)), /No products match these filters/);
     // The empty card's own Clear filters.

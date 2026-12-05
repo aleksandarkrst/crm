@@ -3,7 +3,7 @@
 // workspace's main currency is picked when it is created.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, createDealInUi, eventually, newUserWithWorkspace, setValue, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, createDealInUi, eventually, newUserWithWorkspace, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 describe('opportunity currency', () => {
   const browser = useBrowser();
@@ -36,13 +36,13 @@ describe('opportunity currency', () => {
   step('the products dialog sets the opportunity currency to USD and adds the product', async () => {
     await page.goto(`${BASE_URL}/deals/${dealId}`, { waitUntil: 'networkidle0' });
     await click(page, '[data-testid=open-products]');
-    await page.waitForSelector('.modal');
-    await setValue(page, '.modal select', 'USD'); // the first select is the deal currency
+    await page.waitForSelector('[data-testid=deal-products-dialog]');
+    await chooseOption(page, '[data-testid=deal-currency]', 'USD'); // the glass dropdown (CD-557)
     await click(page, '[data-testid=add-line]');
     await page.waitForSelector('[data-testid=deal-line]');
     await page.waitForFunction(() => document.querySelector('[data-testid=summary-subtotal]')?.textContent.includes('US$1,000.00'));
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await click(page, '[data-testid=deal-products-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=deal-products-dialog]'));
     const deal = await eventually(async () => {
       const d = await api(page, '/crm/deals/' + dealId);
       return d.currency === 'USD' && Number(d.amount) === 1000 && d;
@@ -55,9 +55,9 @@ describe('opportunity currency', () => {
     await waitForToastToClear(page);
     await click(page, '[data-testid=open-products]');
     await page.waitForSelector('[data-testid=deal-line]');
-    await setValue(page, '.modal select', 'RSD');
-    await click(page, '.modal-actions .btn-primary');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await chooseOption(page, '[data-testid=deal-currency]', 'RSD');
+    await click(page, '[data-testid=deal-products-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=deal-products-dialog]'));
     const deal = await eventually(async () => {
       const d = await api(page, '/crm/deals/' + dealId);
       return d.currency === 'RSD' && d;

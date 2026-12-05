@@ -3079,9 +3079,36 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   named in place; tasks from "New task"; the "Documentation complete" gate row; an add row that
   creates a named off-playbook to-do), then "Left open in earlier stages" (ticked one by one; Dismiss
   all and Complete all are a follow-up). **Meetings** lists the opportunity's meetings (`MeetingRow`)
-  with Schedule a meeting (the New meeting page with it picked). Qualification (`Discovery`), Products
-  (`DealProducts`), Documents (`DealDocuments`), Notes (the composer's Note and Email) and Activity
-  (`History`) keep their earlier cards until CD-536b and CD-536c rebuild them.
+  with Schedule a meeting (the New meeting page with it picked). **Qualification**
+  (`screens/lead/Discovery.tsx`, CD-557): one card of rows, the name and hint on the left and the
+  control on the right: the Qualified switch (who and when, or what it is for), Sponsor and Power
+  sponsor (glass pickers of the company's contacts, `sponsorContacts` in `store/opportunityTabs.ts`:
+  searchable, "-" clears one, "No contacts at <company> yet." instead of an empty list, and New
+  contact at the bottom, which opens the shared New contact dialog with `contactSponsor` set: the
+  contact joins the opportunity and becomes that sponsor, "Contact created and set as Sponsor."), Pain and Solution, "To be
+  qualified" as pills and Other. Each saves as it is typed or picked and says so ("Pain saved.",
+  `QUALIFICATION_SAVED` in `store/opportunityTabs.ts`); the switch says "Marked Qualified. Added to
+  the activity." **Products** (`screens/lead/DealProducts.tsx`, CD-557): the products table (Product,
+  Qty, Price, Discount, Amount excl. VAT, Billing, ×) with Qty and Price edited in place (saved on
+  Enter or blur; text is refused with the board's "Quantity must be a number." / "Price must be a
+  number, for example 1800 or 1800.50.", so is a total the opportunity can't hold, each cell keeps
+  its own message, and Escape puts the saved value back), × removes a line with Undo, "Add product"
+  opens the products dialog (`modals/DealProductsDialog.tsx`, glass since CD-557: the wide glass
+  `Modal`, glass dropdowns for currency, tax mode and product, the glass calendar for billing dates,
+  segmented %/currency and billing cycles, `BillingFields glass`; no native selects or date inputs;
+  closing with changes asks first; an empty catalog says so and links to Products), then the installments
+  (with a warning when an edit made them stop adding up) and the totals. A line's amount is before
+  the discount on the whole opportunity; with one, "Products excl. VAT" and "Opportunity discount"
+  come first. Then Amount excl. VAT, a VAT row per rate (`vatRows`: tax is set per line; none with
+  No tax) and Total contract value (incl. VAT). The API only takes the whole
+  set of lines (`PUT /crm/deals/:id/products`), so `editDealLines` in the store builds it from what
+  is saved now with the one change, and queues the saves per opportunity (`lineSaveQueue` in
+  `store/opportunityTabs.ts`): a queued edit starts from the lines the previous queued save returned,
+  since the store's snapshot only catches up on the next render. That copy lives only while saves are
+  queued, so a dialog save or a refresh with someone else's change is never overwritten by an older
+  one. The API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
+  (the composer's Note and Email) and Activity (`History`) keep their earlier cards until CD-558
+  rebuilds them.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
   Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
   Projects, Created from the record history, custom fields), Contacts (title and role, the

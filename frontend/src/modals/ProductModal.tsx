@@ -34,8 +34,8 @@ export function ProductModal() {
   const [archiving, setArchiving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const close = () => set({ productOpen: false, productEditId: null });
+  const changed = (Object.keys(start) as (keyof ProductDraft)[]).some((k) => String(start[k] ?? '') !== String(p[k] ?? ''));
   const dismiss = () => {
-    const changed = (Object.keys(start) as (keyof ProductDraft)[]).some((k) => String(start[k] ?? '') !== String(p[k] ?? ''));
     if (changed) setDiscarding(true);
     else close();
   };
@@ -64,10 +64,10 @@ export function ProductModal() {
     setBusy(true);
     const ok = await setProductArchived(editing.id, archived);
     setBusy(false);
-    if (ok) {
-      close();
-      flash(archived ? 'Product archived.' : 'Product is back in the catalog.');
-    }
+    if (!ok) return;
+    // Archiving sends only that; with unsaved edits the dialog stays open so they can still be saved.
+    if (!changed) close();
+    flash(archived ? 'Product archived.' : 'Product is back in the catalog.');
   };
   // An archived product can be deleted only while no opportunity has it (Aleksandar, CD-539 local check).
   const blocker = editing?.archived ? deleteBlocker(editing.name, opportunitiesWith(s.dealLines, editing.id)) : '';

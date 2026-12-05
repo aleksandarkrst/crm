@@ -34,7 +34,9 @@ export function useEscape(active: boolean, onEscape: () => void) {
     const token = {};
     escapeStack.push(token);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || escapeStack[escapeStack.length - 1] !== token) return;
+      // Handled already by something above it (a Popover such as the calendar marks its Escape, CD-490):
+      // by now that one may have closed and left the stack, so this overlay would wrongly be on top (CD-557).
+      if (e.key !== 'Escape' || e.defaultPrevented || escapeStack[escapeStack.length - 1] !== token) return;
       e.preventDefault();
       latest.current();
     };

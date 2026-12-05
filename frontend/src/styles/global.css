@@ -2125,7 +2125,6 @@ a.task-card-project:hover { color: var(--brand); }
   .popover.fr-pop { top: auto !important; bottom: 0; left: 0 !important; right: 0; width: auto; max-width: none; max-height: 80vh; overflow-y: auto; border-radius: 14px 14px 0 0; padding: 10px 10px 18px; }
 }
 /* The Qualification card's "To be qualified" steps (CD-362). */
-.qual-steps-pop { width: 260px; max-width: calc(100vw - 24px); background: var(--white); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 
 /* ---------------------------------------------------------------- CRM glass shell (CD-530, built with CD-531) */
 /*
@@ -2610,6 +2609,42 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .op-outcomes { display: flex; flex-wrap: wrap; gap: 6px; }
 .op-pill { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-chip); font: inherit; font-size: 12.5px; font-weight: 500; color: var(--gs-ink); cursor: pointer; }
 .op-pill.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
+/* The Qualification tab (CD-557, board C-Opportunity): a label and hint on the left, the control on the right. */
+.op-qrow { flex-wrap: wrap; gap: 8px 16px; }
+.op-qrow.on { background: var(--gs-check-bg); }
+.op-qlabel { flex: 0 0 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.op-qrow.top .op-qlabel { padding-top: 8px; }
+.op-qrow:first-child .op-qlabel, .op-qrow.narrow .op-qlabel { flex: 1 1 200px; }
+.op-qrow.narrow .op-qval { flex: 0 1 250px; }
+.op-qlabel b { font-size: 14px; font-weight: 600; }
+.op-qval { flex: 1 1 260px; min-width: 0; display: flex; }
+.op-qval > * { flex: 1; min-width: 0; }
+.op-qval > .op-outcomes { flex: 1 1 auto; }
+.op-qtext { height: auto; min-height: 60px; padding: 9px 12px; resize: vertical; font-size: 13.5px; line-height: 19px; }
+/* The Products tab (CD-557): the products table with Qty and Price edited in place, then the totals. */
+.op-ptable td { vertical-align: middle; }
+.op-pname { display: flex; flex-direction: column; gap: 1px; min-width: 140px; }
+.op-pname b { font-size: 13.5px; font-weight: 600; }
+.op-pcell { width: 90px; text-align: right; }
+.op-pcell.qty { width: 56px; }
+.op-pinst-warn { grid-column: 1 / -1; }
+.op-pamount { font-weight: 600; }
+.op-pfoot { gap: 10px 14px; }
+.op-pinst { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 18px; border-top: 1px solid var(--gs-divider); font-size: 13px; }
+.op-pinst b { text-align: right; font-weight: 600; }
+.op-ptotals { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 12px 18px 16px; border-top: 1px solid var(--gs-divider); font-size: 13.5px; }
+.op-ptotals > span { display: flex; gap: 24px; }
+.op-ptotals > span > :last-child { min-width: 110px; text-align: right; }
+.op-ptotals .cp-sub { font-size: 13.5px; }
+.op-ptotals > .op-ptcv { padding-top: 6px; border-top: 1px solid var(--gs-divider); }
+.op-ptcv b:last-child { font-size: 15px; }
+@media (max-width: 700px) {
+  .op-qlabel { flex: 1 1 100%; }
+  .op-qrow.narrow .op-qval { flex: 1 1 100%; }
+  .op-qrow:first-child .op-qlabel { flex: 1 1 0; }
+  .op-ptotals { align-items: stretch; }
+  .op-ptotals > span { justify-content: space-between; }
+}
 .op-srow { flex-wrap: nowrap; min-height: 46px; gap: 12px; }
 .op-slabel { flex: 0 0 116px; font-size: 12.5px; color: var(--gs-text-2); }
 .op-sval { flex: 1; min-width: 0; display: flex; justify-content: flex-end; font-size: 13.5px; text-align: right; }
@@ -2785,6 +2820,54 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nd-choice:hover { background: var(--white); }
 .nd-choice.on { background: var(--gs-green-soft); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 .nd-choice > span { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
+/* The opportunity's Add products dialog in glass (CD-557): currency and tax, the product lines, discounts, summary, installments. */
+.gs-sheet > .gs-seg { align-self: flex-start; }
+.pd-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.pd-label > span:first-child { font-size: 12.5px; font-weight: 600; color: var(--gs-text-2); }
+.pd-card { overflow: hidden; }
+.pd-scroll { overflow-x: auto; }
+.pd-grid { display: grid; grid-template-columns: minmax(170px, 2fr) 140px 100px 84px 150px 70px 110px 28px; gap: 10px; align-items: center; min-width: 920px; }
+.pd-igrid { display: grid; grid-template-columns: minmax(180px, 2fr) 160px 150px 28px; gap: 10px; align-items: center; min-width: 560px; }
+.pd-th { min-width: max-content; padding: 10px 16px; font-size: 12px; font-weight: 600; color: var(--gs-text-2); border-bottom: 1px solid var(--gs-divider); }
+.pd-th .num, .pd-line .num { text-align: right; }
+.pd-line { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--gs-divider-2); min-width: max-content; }
+.pd-th + .pd-line { border-top: 0; }
+.pd-disc { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.pd-disc .gs-input { min-width: 0; flex: 1; }
+.pd-disc .gs-seg button, .pd-drow .gs-seg button { padding: 0 9px; }
+.pd-amount { font-size: 13.5px; font-weight: 600; text-align: right; white-space: nowrap; }
+.pd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pd-desc { flex: 1 1 240px; width: auto; }
+.pd-tcv { font-size: 12.5px; white-space: nowrap; }
+.pd-tcv b { color: var(--gs-ink); font-weight: 600; }
+.pd-billbox { max-width: 380px; padding: 12px 14px; border-radius: 14px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.pd-billing { display: flex; flex-direction: column; gap: 12px; }
+.pd-cycles { width: 90px; margin-top: 4px; }
+.pd-add { padding: 10px 16px; border-top: 1px solid var(--gs-divider-2); }
+.pd-bottom { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.pd-discounts { flex: 1 1 340px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.pd-discounts .gs-sub { font-size: 12.5px; }
+.pd-drow-wrap { display: flex; flex-direction: column; gap: 4px; }
+.pd-drow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto 28px; gap: 8px; align-items: center; }
+.pd-summary { flex: 0 1 320px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: var(--gs-tile-hover); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; }
+.pd-summary > b { font-size: 14px; font-weight: 600; }
+.pd-srow { display: flex; justify-content: space-between; gap: 16px; color: var(--gs-text-2); }
+.pd-srow > span:last-child { color: var(--gs-ink); white-space: nowrap; }
+.pd-srow.strong { font-size: 14px; font-weight: 600; color: var(--gs-ink); padding-top: 6px; border-top: 1px solid var(--gs-divider); }
+.pd-summary > .gs-sub { font-size: 12px; }
+.pd-inst { display: flex; flex-direction: column; gap: 12px; }
+.pd-inst > .gs-sub { font-size: 13px; }
+.pd-note { padding: 12px 14px; border-radius: 14px; background: var(--gs-chip); font-size: 13px; line-height: 18px; }
+.pd-ifoot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.pd-isum { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; text-align: right; }
+.pd-warn { max-width: 420px; font-size: 12.5px; line-height: 17px; font-weight: 500; color: var(--gs-amber); }
+.pd-link { color: var(--gs-green); font-weight: 600; }
+@media (max-width: 640px) {
+  .gs-sheet.xl { padding: 18px 14px; }
+  .pd-drow { grid-template-columns: minmax(0, 1fr) 80px auto 28px; }
+  .pd-summary { flex: 1 1 100%; }
+  .pd-isum { align-items: flex-start; text-align: left; }
+}
 /* The New opportunity dialog in the redesign (CD-556, board C-Pipeline). */
 .nd-list .gs-opt.nd-off { opacity: 0.62; cursor: default; }
 .nd-list .gs-opt.nd-off:hover { background: transparent; }
