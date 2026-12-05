@@ -108,6 +108,21 @@ describe('won opportunity → project', () => {
     await page.waitForSelector('[data-testid=deal-projects]');
   });
 
+  step("a colleague's change to the company right after Reopen does not put Won back on the page", async () => {
+    // The promote's e2e (5 Dec) caught the page back on "Won today" after Reopen while the API had it
+    // open: a live hint that re-reads only other lists (here the company, as a worker job's status
+    // change does) rebuilt the opportunity from the last load's deal row, from before the Reopen.
+    // api() sends no X-Client-Id, so the page takes this edit as a colleague's.
+    const deal = await api(page, '/crm/deals/' + dealId);
+    await api(page, '/crm/companies/' + deal.companyId, { method: 'PATCH', body: JSON.stringify({ hq: 'Subotica' }) });
+    await page.waitForFunction(() => document.querySelector('[data-testid=opportunity-company-hq]')?.value === 'Subotica');
+    assert.ok(await page.$('[data-testid=mark-won]'), 'still open after the refresh');
+    assert.equal(await page.$('[data-testid=won-state]'), null, 'no Won tag');
+    const current = await page.$eval('[data-testid=stage-bar] [aria-current=step]', (el) => el.textContent);
+    const [funnel] = await api(page, '/crm/funnels');
+    assert.equal(current, funnel.stages.find((st) => st.id === deal.stageId).name, 'the stage bar shows the stage it was reopened in');
+  });
+
   step('Mark as won at a value of 0 asks first: Cancel keeps it open, Mark as won wins it', async () => {
     const [funnel] = await api(page, '/crm/funnels');
     const lastWorking = funnel.stages.filter((st) => !st.isWon).sort((a, b) => a.position - b.position).at(-1);

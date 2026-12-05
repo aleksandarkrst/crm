@@ -7,7 +7,7 @@ import { employeeCardActions } from './employeeCard';
 import { connectLive, type LiveEvent } from './live';
 import { meetingActions, meetingKey, newMeetingRuntime, upcomingQuery } from './meetings';
 import { newPeopleRuntime, PEOPLE_HINTS, peopleActions } from './people';
-import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
+import { approvalOf, type Changed, loadWorkspace, mapActivity, mapBonusRules, mapCustomField, mapLeadTask, mapLine, mapProduct, mapStageChange, mapTeam, type Part, rememberCompanyRows, rememberDealRows, rememberProfile, rememberWorkspace, type WorkspaceData } from './remote';
 import { AUTO_GENERATE_DOCS, CHANNELS, initialState, SYSTEM_CHANNEL } from './seed';
 import { movedText } from './pipeline';
 import { lineSaveQueue, QUALIFICATION_SAVED, qualifiedToast } from './opportunityTabs';
@@ -316,6 +316,19 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
   const actions = useMemo(() => {
     const cur = () => ref.current;
     const mapLead = (id: string, fn: (l: Lead) => Lead) => set((x) => ({ leads: x.leads.map((l) => (l.id === id ? fn(l) : l)) }));
+    /** An opportunity write whose answer stays in the last load, so a refresh of other lists keeps it (rememberDealRows). */
+    const kept = async (write: Promise<ApiDeal>): Promise<ApiDeal> => {
+      const deal = await write;
+      rememberDealRows([deal]);
+      return deal;
+    };
+    /** The opportunity writes of this store: every one goes through `kept`. */
+    const dealApi = {
+      updateDeal: (...a: Parameters<typeof crmApi.updateDeal>) => kept(crmApi.updateDeal(...a)),
+      moveDeal: (...a: Parameters<typeof crmApi.moveDeal>) => kept(crmApi.moveDeal(...a)),
+      markLost: (...a: Parameters<typeof crmApi.markLost>) => kept(crmApi.markLost(...a)),
+      reopenDeal: (...a: Parameters<typeof crmApi.reopenDeal>) => kept(crmApi.reopenDeal(...a)),
+    };
     /** Re-reads the getting-started checklist (owners and admins) after a change no live hint covers, e.g. templates. */
     const refreshChecklist = () => {
       if (!cur().onboarding) return;
@@ -783,9 +796,9 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       const restore = opts.restoreClose;
       const saved = save(
         async () => {
-          const moved = await crmApi.moveDeal(leadId, stageId);
+          const moved = await dealApi.moveDeal(leadId, stageId);
           // Undo out of Won: the closing date it had before the win, based on the version the move left.
-          if (restore !== undefined && (moved.closeDate ?? '') !== restore) await crmApi.updateDeal(leadId, { closeDate: restore || null }, moved.updatedAt);
+          if (restore !== undefined && (moved.closeDate ?? '') !== restore) await dealApi.updateDeal(leadId, { closeDate: restore || null }, moved.updatedAt);
         },
         // After an Undo the workspace is read again: the entry time the API restored, as the card shows it.
         () => (opts.undoing ? Promise.all([refreshLog(leadId), reload()]) : refreshLog(leadId)),
@@ -1056,7 +1069,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       // Only a contact of the same company replaces them; a contact without a company has no colleagues.
       const promoted = affected.length && oldCompanyId ? allPeople(x).find((y) => y.contactId && y.contactId !== contactId && companyIdOfPerson(x, y) === oldCompanyId) : undefined;
       await crmApi.updateContact(contactId, { companyId }, ver('contact', contactId));
-      for (const l of affected) await crmApi.updateDeal(l.id, { primaryContactId: promoted?.contactId ?? null });
+      for (const l of affected) await dealApi.updateDeal(l.id, { primaryContactId: promoted?.contactId ?? null });
     };
 
     /**
@@ -1384,7 +1397,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     /** Marks a deal lost with a reason (and an optional note); resolves false (after saying why) when it wasn't saved. */
     const markLost = async (leadId: string, reason: LostReason, note: string): Promise<boolean> => {
       try {
-        const deal = await crmApi.markLost(leadId, reason, note.trim() || null);
+        const deal = await dealApi.markLost(leadId, reason, note.trim() || null);
         mapLead(leadId, (l) => ({ ...l, ...outcomeOf(deal) }));
         // The backend logged "Marked as lost: <reason>" on the timeline.
         void refreshLog(leadId).catch(() => undefined);
@@ -1399,7 +1412,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       mapLead(leadId, (l) => ({ ...l, outcome: 'open', lostReason: undefined, lostNote: undefined, lostAt: undefined }));
       void save(
         async () => {
-          const deal = await crmApi.reopenDeal(leadId);
+          const deal = await dealApi.reopenDeal(leadId);
           mapLead(leadId, (l) => ({ ...l, ...outcomeOf(deal) }));
         },
         () => refreshLog(leadId),
@@ -1615,40 +1628,40 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       if (hq !== undefined && companyId) setCompanyField(companyId, 'hq', hq);
       if (size !== undefined && companyId) setCompanyField(companyId, 'size', size);
       const { title, closeDate, source, ownerId } = dealPatch;
-      if (title !== undefined && title.trim()) saveLater('title:' + id, () => crmApi.updateDeal(id, { title: title.trim() }, ver('deal', id)), 'the opportunity title');
-      if (closeDate !== undefined) saveLater('close:' + id, () => crmApi.updateDeal(id, { closeDate: closeDate || null }, ver('deal', id)), 'the closing date');
-      if (source !== undefined) saveLater('source:' + id, () => crmApi.updateDeal(id, { source }, ver('deal', id)), 'the opportunity source');
-      if (dealPatch.saleType !== undefined) void save(() => crmApi.updateDeal(id, { saleType: dealPatch.saleType || null }, ver('deal', id)), undefined, 'the sale type');
+      if (title !== undefined && title.trim()) saveLater('title:' + id, () => dealApi.updateDeal(id, { title: title.trim() }, ver('deal', id)), 'the opportunity title');
+      if (closeDate !== undefined) saveLater('close:' + id, () => dealApi.updateDeal(id, { closeDate: closeDate || null }, ver('deal', id)), 'the closing date');
+      if (source !== undefined) saveLater('source:' + id, () => dealApi.updateDeal(id, { source }, ver('deal', id)), 'the opportunity source');
+      if (dealPatch.saleType !== undefined) void save(() => dealApi.updateDeal(id, { saleType: dealPatch.saleType || null }, ver('deal', id)), undefined, 'the sale type');
       // Discovery notes (merged into the proposal). Empty text clears the field.
       for (const key of DISCOVERY_FIELDS) {
         const v = dealPatch[key];
-        if (v !== undefined) saveLater(`${key}:${id}`, () => crmApi.updateDeal(id, { [key]: key === 'discoveryDate' ? v || null : v }, ver('deal', id)), 'the discovery notes');
+        if (v !== undefined) saveLater(`${key}:${id}`, () => dealApi.updateDeal(id, { [key]: key === 'discoveryDate' ? v || null : v }, ver('deal', id)), 'the discovery notes');
       }
       // Qualification (CD-362): text as you type; sponsors and the steps to be qualified at once.
       for (const key of QUALIFICATION_TEXT) {
         const v = dealPatch[key];
         // Each field says so once saved (CD-557, "fields save as you type, with their toasts").
-        if (v !== undefined) saveLater(`${key}:${id}`, () => crmApi.updateDeal(id, { [key]: v }, ver('deal', id)), 'the qualification', () => flash(QUALIFICATION_SAVED[key]));
+        if (v !== undefined) saveLater(`${key}:${id}`, () => dealApi.updateDeal(id, { [key]: v }, ver('deal', id)), 'the qualification', () => flash(QUALIFICATION_SAVED[key]));
       }
       for (const key of ['sponsorContactId', 'powerSponsorContactId'] as const) {
         const v = dealPatch[key];
-        if (v !== undefined && v !== lead[key]) void save(() => crmApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), opts?.quiet ? undefined : () => flash(QUALIFICATION_SAVED[key]), key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
+        if (v !== undefined && v !== lead[key]) void save(() => dealApi.updateDeal(id, { [key]: v || null }, ver('deal', id)), opts?.quiet ? undefined : () => flash(QUALIFICATION_SAVED[key]), key === 'sponsorContactId' ? 'the sponsor' : 'the power sponsor');
       }
       const steps = dealPatch.qualificationSteps;
-      if (steps !== undefined) void save(() => crmApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), () => flash(QUALIFICATION_SAVED.qualificationSteps), 'the steps to be qualified');
+      if (steps !== undefined) void save(() => dealApi.updateDeal(id, { qualificationSteps: steps }, ver('deal', id)), () => flash(QUALIFICATION_SAVED.qualificationSteps), 'the steps to be qualified');
       if (dealPatch.companyId !== undefined && dealPatch.companyId !== companyId) {
         const target = dealPatch.companyId;
         const rec = target ? companyRecords(cur()).find((c) => c.id === target) : undefined;
         if (target && !rec) return;
         dealPatch.company = rec?.name ?? 'No company';
-        void save(() => crmApi.updateDeal(id, { companyId: target }, ver('deal', id)), reload, 'the company of this opportunity');
+        void save(() => dealApi.updateDeal(id, { companyId: target }, ver('deal', id)), reload, 'the company of this opportunity');
       }
       if (ownerId !== undefined && ownerId !== lead.ownerId) {
         dealPatch.owner = cur().team.find((m) => m.status === 'Active' && m.id === ownerId)?.name;
         const name = memberName(cur(), ownerId);
         // Said once it is saved, and the Activity reread for the server's "Owner: …" entry (CD-477).
         void save(
-          () => crmApi.updateDeal(id, { ownerUserId: ownerId }, ver('deal', id)),
+          () => dealApi.updateDeal(id, { ownerUserId: ownerId }, ver('deal', id)),
           () => {
             flash(`Owner: ${name}`);
             return refreshLog(id);
@@ -1663,7 +1676,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
     /** Settles after the save and its refresh, or after the rollback when it failed. */
     const setQualified = (id: string, on: boolean): Promise<void> => {
       mapLead(id, (l) => ({ ...l, qualifiedAt: on ? new Date().toISOString() : undefined, qualifiedBy: on ? session.userId : undefined }));
-      return save(() => crmApi.updateDeal(id, { qualified: on }, ver('deal', id)), () => Promise.all([reload(), refreshLog(id)]).then(() => flash(qualifiedToast(on))), 'Qualified');
+      return save(() => dealApi.updateDeal(id, { qualified: on }, ver('deal', id)), () => Promise.all([reload(), refreshLog(id)]).then(() => flash(qualifiedToast(on))), 'Qualified');
     };
 
     // ------------------------------------------------------------ deleting (owners and admins)
@@ -1763,7 +1776,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       cancelSaves(contactId);
       try {
         for (const l of company.leads) {
-          if (l.contactId === contactId) await crmApi.updateDeal(l.id, { primaryContactId: null }, ver('deal', l.id));
+          if (l.contactId === contactId) await dealApi.updateDeal(l.id, { primaryContactId: null }, ver('deal', l.id));
           else if ((x.links[l.id] ?? []).includes(p.id)) await crmApi.unlinkContact(l.id, contactId);
         }
         if (companyIdOfPerson(x, p) === companyId) await crmApi.updateContact(contactId, { companyId: null }, ver('contact', contactId));
@@ -1860,7 +1873,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           return;
         }
         mapLead(id, (l) => ({ ...l, segment: seg, stage: stagesFor(cur(), seg)[0]!.id }));
-        void save(() => crmApi.updateDeal(id, { funnelId }, ver('deal', id)), () => refreshLog(id), 'the funnel');
+        void save(() => dealApi.updateDeal(id, { funnelId }, ver('deal', id)), () => refreshLog(id), 'the funnel');
         flash('Funnel reassigned · lead moved to the first stage');
       },
       openLead: (id: string) => navigate(paths.lead(id)),
@@ -2280,7 +2293,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           return { customValues: { ...x.customValues, [entity]: { ...x.customValues[entity], [recordId]: values } } };
         });
         const body = { customFields: { [field.id]: customValueForApi(field.type, value) } };
-        const write = entity === 'deal' ? () => crmApi.updateDeal(recordId, body) : entity === 'company' ? () => crmApi.updateCompany(recordId, body) : () => crmApi.updateContact(recordId, body);
+        const write = entity === 'deal' ? () => dealApi.updateDeal(recordId, body) : entity === 'company' ? () => crmApi.updateCompany(recordId, body) : () => crmApi.updateContact(recordId, body);
         saveLater(`custom:${recordId}:${field.id}`, write, field.label);
       },
       createCustomField: async (draft: { entity: CustomFieldEntity; label: string; type: CustomFieldType; required: boolean; options: string[] }): Promise<boolean> => {
