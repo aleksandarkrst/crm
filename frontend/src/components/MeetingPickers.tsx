@@ -140,6 +140,9 @@ export function TimePick({ value, options, onPick, label, testId, invalid, typed
           maxLength={8}
           placeholder="HH:MM"
           value={shown}
+          // The time is selected on entering the field, so typing replaces it.
+          onFocus={(e) => e.target.select()}
+          onMouseUp={(e) => e.preventDefault()}
           onClick={() => setOpen(true)}
           onChange={(e) => {
             const raw = e.target.value;

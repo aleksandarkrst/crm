@@ -241,7 +241,7 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await click(page, '[data-testid=meeting-edit]');
     assert.equal(await page.$('[data-testid=meeting-details-form] input[type=time], [data-testid=meeting-details-form] input[type=date], [data-testid=meeting-details-form] select'), null, 'no native controls');
     // A time can be typed (Aleksandar, 5 Dec): "14.30" and Enter is 14:30, the length kept.
-    await page.click('[data-testid=edit-start]', { clickCount: 3 });
+    await page.click('[data-testid=edit-start]'); // one click selects the time: typing replaces it
     await page.keyboard.type('14.30');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('[data-testid=edit-start]')?.dataset.value === '14:30');
@@ -257,7 +257,7 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     assert.match(first, /^15:15\s*15 min/);
     await page.keyboard.press('Escape');
     // Something that isn't a time goes back to the time before, and says how to type one.
-    await page.click('[data-testid=edit-end]', { clickCount: 3 });
+    await page.click('[data-testid=edit-end]');
     await page.keyboard.type('25:00');
     await page.keyboard.press('Tab');
     await page.waitForSelector('[data-testid=edit-end-error]');

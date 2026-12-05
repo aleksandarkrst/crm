@@ -3097,7 +3097,7 @@ their own email reminders: a number of minutes, hours or days before the start, 
   (`meetings.openDialog(seed)`, rendered by `modals/MeetingDialog.tsx`; a seed with an `id` opens
   that meeting instead) is a glass dialog over the page it was opened from: Title, **With a client
   or Internal**, Company (searchable) and Opportunity (with "New opportunity" when the company has
-  none; a client meeting only), Date (glass calendar, dd.mm.yyyy), Start and End (quarter-hour glass
+  none; a client meeting only), Date (glass calendar, dd.mm.yyyy), Start and End (typed, as 09:30, 9.30 or 930, or picked from quarter-hour glass
   lists; the end's shows each length), Meeting type, Location and Participants (the organizer, Add
   people over the team and the company's contacts, "New contact at …" with a small form, "Invite a
   colleague" while alone in the workspace). Rules as before (spec 4.2, CD-213, CD-221): title
