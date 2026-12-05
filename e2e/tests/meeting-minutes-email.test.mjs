@@ -73,6 +73,15 @@ describe('external minutes by email', () => {
     }).catch(() => null);
     assert.ok(stored, `the text was saved (stored: ${JSON.stringify({ subject: last?.subject, body: last?.body })})`);
     assert.equal(await page.$eval('[data-testid=external-subject]', (el) => el.value), SUBJECT, 'the editor keeps the text');
+
+    // Copy from internal minutes sits on the field's label line and asks with the glass confirm before replacing the text.
+    assert.ok(await page.$('.mp-field-head [data-testid=external-copy-internal]'), 'on the label line');
+    await click(page, '[data-testid=external-copy-internal]');
+    await page.waitForSelector('[data-testid=external-replace-confirm]');
+    assert.equal(await page.$('[data-testid=confirm-dialog]'), null, 'not the old confirm');
+    await click(page, '[data-testid=external-replace-confirm] [data-testid=gs-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=external-replace-confirm]'));
+    assert.equal((await api(page, `/crm/meetings/${meeting.id}/minutes/external`)).body, BODY, 'Cancel keeps the text');
   });
 
   step('the preview shows the exact email; only people with an email can be picked', async () => {

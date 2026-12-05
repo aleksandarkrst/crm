@@ -1,5 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { askConfirm } from '../../components/ConfirmDialog';
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Popover } from '../../components/Popover';
 import { RichText } from '../../components/RichText';
 import { DateRangePicker } from '../../components/DateRangePicker';
@@ -10,6 +9,7 @@ import type { ApiInternalMinutes, ApiMeeting, ApiMeetingNextStep, InternalMinute
 import { initialsOf, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { todayIn } from '../../store/time';
+import { useGlassAsk } from './useGlassAsk';
 
 /** Limits of the minutes (spec 6.1; the API checks them too). */
 const SUMMARY_MAX = 10_000;
@@ -76,6 +76,7 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
   const [draft, setDraft] = useState<Draft>(() => toDraft(stored));
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [busyStep, setBusyStep] = useState<string | null>(null);
+  const [ask, asking] = useGlassAsk();
   const [focusStep, setFocusStep] = useState<string | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -177,7 +178,7 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
   const createTask = async (stepId: string) => {
     // A due date in the past makes the task overdue at once: ask first (CD-222; the API allows it).
     const due = draftRef.current.nextSteps.find((x) => x.id === stepId)?.dueDate;
-    if (due && due < todayIn(s.workspace.timezone) && !(await askConfirm({ title: 'This date is in the past', message: 'The task will be overdue as soon as it is saved.', confirmLabel: 'Save anyway' }))) return;
+    if (due && due < todayIn(s.workspace.timezone) && !(await ask({ title: 'This date is in the past', text: 'The task will be overdue as soon as it is saved.', confirmLabel: 'Save anyway', icon: 'clock', testId: 'step-past-confirm' }))) return;
     setBusyStep(stepId);
     await flush();
     const res = await actions.current.createStepTask(m.id, stepId);
@@ -339,6 +340,7 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
           </div>
         )}
       </section>
+      {asking}
     </div>
   );
 }
@@ -433,6 +435,7 @@ export function RichField({
   placeholder,
   onChange,
   onBlur,
+  action,
 }: {
   label: string;
   testId: string;
@@ -442,6 +445,8 @@ export function RichField({
   placeholder: string;
   onChange: (v: string) => void;
   onBlur: () => void;
+  /** An action on the label's line, by the field it acts on ("Copy from internal minutes"). */
+  action?: ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
@@ -546,7 +551,10 @@ export function RichField({
 
   return (
     <div className="mp-field">
-      <span className="mp-field-label">{label}</span>
+      <span className="mp-field-head">
+        <span className="mp-field-label">{label}</span>
+        {action}
+      </span>
       <div className="mp-rich">
         {editable && (
           <span className="mp-toolbar" role="toolbar" aria-label={`Format ${label.toLowerCase()}`}>

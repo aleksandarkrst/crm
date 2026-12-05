@@ -6,7 +6,7 @@ import { hasEmail } from '../../store/meetings';
 import { useStore } from '../../store/store';
 import { dateLabel, instantToZoned } from '../../store/time';
 import { RichField } from './InternalMinutes';
-import { askConfirm } from '../../components/ConfirmDialog';
+import { useGlassAsk } from './useGlassAsk';
 
 /** Limits of the external minutes (spec 7.1; the API checks them too). */
 const BODY_MAX = 10_000;
@@ -153,6 +153,7 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
   };
 
   const [copying, setCopying] = useState(false);
+  const [ask, asking] = useGlassAsk();
   const [updating, setUpdating] = useState(false);
   /** "Update from meeting": after the edits waiting to be saved, so they are part of the text it updates. */
   const updateFromMeeting = async () => {
@@ -171,7 +172,7 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
     const text = await actions.current.copyInternal(m.id);
     setCopying(false);
     if (text === null) return;
-    if (draftRef.current.body.trim() && !(await askConfirm({ title: 'Replace the text for the customer with the internal minutes?', message: 'Your current text will be lost.', confirmLabel: 'Replace', danger: true }))) return;
+    if (draftRef.current.body.trim() && !(await ask({ title: 'Replace the text for the client?', text: 'The internal minutes take its place. What is there now is lost.', confirmLabel: 'Replace', testId: 'external-replace-confirm' }))) return;
     change('body', text.slice(0, BODY_MAX));
   };
 
@@ -326,15 +327,6 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
           </span>
         </div>
       )}
-      {editable && (
-        // A real secondary button above the text it fills (Aleksandar, 5 Dec).
-        <div className="cp-row mp-copy-row">
-          <span className="cp-label narrow" aria-hidden="true" />
-          <button type="button" className="gs-btn small" data-testid="external-copy-internal" disabled={copying} onClick={() => void copy()}>
-            {copying ? 'Copying' : 'Copy from internal minutes'}
-          </button>
-        </div>
-      )}
       <div className="cp-row">
         <span className="cp-label narrow">Subject</span>
         <span className="cp-control">
@@ -346,7 +338,24 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
         </span>
       </div>
       <div className="mp-fields">
-        <RichField label="Minutes for the client" testId="external-body" value={draft.body} max={BODY_MAX} editable={editable} placeholder="What you want the client to read" onChange={(v) => change('body', v)} onBlur={() => void flush()} />
+        <RichField
+          label="Minutes for the client"
+          testId="external-body"
+          value={draft.body}
+          max={BODY_MAX}
+          editable={editable}
+          placeholder="What you want the client to read"
+          onChange={(v) => change('body', v)}
+          onBlur={() => void flush()}
+          // On the label's line, right by the text it fills (Aleksandar, 5 Dec).
+          action={
+            editable && (
+              <button type="button" className="cl-link mp-copy" data-testid="external-copy-internal" disabled={copying} onClick={() => void copy()}>
+                {copying ? 'Copying' : 'Copy from internal minutes'}
+              </button>
+            )
+          }
+        />
         <div className="mp-steps-box" data-testid="external-next-steps">
           <b>Next steps</b> <span className="cp-sub">are added when the minutes are sent, from the internal minutes as they are then:</span>
           {stored.nextSteps.length ? (
@@ -394,6 +403,7 @@ function ExternalEditor({ m, stored, onStored, onSent }: { m: ApiMeeting; stored
         </p>
       )}
 
+      {asking}
       {preview && (
         <PreviewDialog
           m={m}

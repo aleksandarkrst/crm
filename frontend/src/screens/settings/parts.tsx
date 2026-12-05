@@ -742,8 +742,8 @@ export function Confirm({
   onConfirm: () => void;
   onCancel: () => void;
   move?: { label: string; options: Opt[]; value: string; onPick: (v: string) => void };
-  /** The tile: a bin for deletes, a lock for switching something off (its data is kept). */
-  icon?: 'trash' | 'lock';
+  /** The tile: a bin for deletes, a lock for switching something off (its data is kept), a clock for a date in the past. */
+  icon?: 'trash' | 'lock' | 'clock';
   /** The action can't run yet (the text says why): the red button is off. */
   blocked?: boolean;
   testId?: string;
