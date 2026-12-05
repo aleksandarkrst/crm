@@ -310,7 +310,7 @@ the Overview audience filter).
   "Proposal approval revoked", "Proposal sent", "… reset") and an audit row.
 - The daily digest lists "Proposals waiting for your approval" to the funnel's approver.
 - In the app there is no separate approval card: the proposal's next step sits at the bottom of
-  the Documents tab and in the built-in proposal's header (`screens/lead/ProposalActions.tsx`):
+  the Documents tab (`screens/lead/ProposalActions.tsx`):
   Request approval → Approval pending (disabled) for the requester and other members; Approve and
   Decline for the approver, owners and admins; once approved Revoke approval and Send proposal;
   Send proposal straight away in a funnel without approval. A badge keeps the status, and a line
@@ -560,8 +560,10 @@ fields; anyone in the workspace generates a document on a deal from one and down
   the backup container archives it next to each database dump (see
   [DEPLOYMENT.md](DEPLOYMENT.md#5-backups)).
 - **UI**: Settings → Document templates lists the uploaded templates (fields, uploader, Download,
-  Edit, Delete for owners/admins), keeps the built-in "Proposal v4" browser preview, and has the
-  merge field reference with **Download starter template**. **New template** (owners/admins) takes the
+  Edit, Delete for owners/admins), only the uploaded ones that Generate offers (the built-in
+  "Proposal v4" browser preview was removed in CD-558); with none it shows a short empty state with
+  **New template** and **Download starter template** (the only place it downloads), then the merge field
+  reference. **New template** (owners/admins) takes the
   type, name and file, scans it and shows the fields before **Save template**. **Edit** (CD-487)
   opens the same dialog prefilled and replaces the .docx in place (`PUT /api/crm/document-templates/:id`).
   On a deal, the
@@ -585,9 +587,8 @@ second one a 409 ("delete it first"), uploaded or generated (`currentProposal`: 
 doesn't count). The Generate dialog leaves out Proposal templates then, and entering a Proposal
 stage doesn't open it. Once a Proposal is generated (or being generated) or
 imported, the tab drops the "Generate automatically / Import my own" choice; "Add documents" opens
-it again for supporting documents: templates other than proposals, and every upload type but Proposal. "Preview built-in proposal" is commented out on the Documents
-tab and in the Generate dialog (owner, 25 Oct); the built-in view still opens from Settings → Document
-templates. While a document is generated its row (and the Generate
+it again for supporting documents: templates other than proposals, and every upload type but Proposal. The built-in proposal view is gone (CD-558): only uploaded templates
+are listed and generated. While a document is generated its row (and the Generate
 dialog) shows a progress bar with a percentage: the worker reports only queued → running → ready,
 so `store/docProgress.ts` estimates it from the time since it was queued and stays below 100 %
 until it is ready.
@@ -3101,9 +3102,29 @@ and small rules are pure in `store/opportunityPage.ts` (unit-tested in `frontend
   `store/opportunityTabs.ts`): a queued edit starts from the lines the previous queued save returned,
   since the store's snapshot only catches up on the next render. That copy lives only while saves are
   queued, so a dialog save or a refresh with someone else's change is never overwritten by an older
-  one. The API recalculates the value, which the Summary shows. Documents (`DealDocuments`), Notes
-  (the composer's Note and Email) and Activity (`History`) keep their earlier cards until CD-558
-  rebuilds them.
+  one. The API recalculates the value, which the Summary shows. **Documents**
+  (`screens/lead/DealDocuments.tsx`, CD-558): one card: a row per document (its file type, name,
+  "Generated from [template]" or "Imported", who and when, its type as a tag, its state only while
+  generating or failed, Download, × for its maker, owners and admins,
+  after a confirm), then "Add documents" with a Generate / Import switch (before there is a
+  proposal its hint says to start with it; after, supporting documents only), then the Proposal row
+  (`ProposalActions`): its approval status, what happens next, and Request approval,
+  Approve / Decline, Revoke approval (after a glass confirm) and Send proposal. Today's Review link
+  (`?tab=docs`) opens this tab. **Notes** (`screens/lead/NotesTab.tsx`, CD-558): a field "Write a
+  note for the team" with Save note (off while it is empty), then the notes, newest first, each
+  with who and when; its writer, owners and admins change it in place or delete it after a confirm.
+  `PATCH` / `DELETE /crm/deals/:id/activities/:activityId` (`ActivitiesService.updateNote` /
+  `removeNote`) take notes only: channel NT and the title "Note" (`isNote` on the page); the
+  system's own entries on the note channel (Marked as lost, Reopened, Document generated, …) are a
+  400. Only the writer or an admin (403 otherwise); another workspace's note is a 404; someone
+  else's note changed or deleted leaves an audit row (`deal_note.updated` / `deal_note.deleted`). The Composer is gone: the board's Notes tab
+  is notes only. **Activity** (`screens/lead/History.tsx`, rows from `store/dealHistory.ts`,
+  CD-558): one timeline of the opportunity's activity and its field changes (the page's
+  `useRecordChanges('deal')`), newest first, each "who what" with when, as the Company page's
+  History merges them. Field changes the timeline already says in its own words (the creation, a
+  stage move, Marked as lost, Marked Qualified) and those that aren't a sentence (discounts, installments) are
+  left out. The deals history trigger records every qualification column (migration 0116); the
+  sale type (0125) isn't in it, so its changes don't show.
 - **Right column** (`screens/lead/OpportunitySide.tsx`): Summary (Opportunity owner, Company owner,
   Value with the Products dialog link, Sale type with no default, Closing date, Funnel, Source,
   Projects, Created from the record history, custom fields), Contacts (title and role, the

@@ -7,10 +7,11 @@ import { paths } from '../../lib/paths';
 import type { ApiProject } from '../../lib/projectsApi';
 import { STATUS_TAG_TONE, statusTagText } from '../../store/companyPage';
 import { meetingLine } from '../../store/contactPage';
+import { isNote } from '../../store/dealHistory';
 import { chevronTone, closedText, daysSince, forwardBlockedText, lockedText, OPPORTUNITY_TABS, type OpportunityTab, stageTimeText, tabFromLink } from '../../store/opportunityPage';
 import { lateLabel } from '../../store/pipeline';
 import { useDealProjects } from '../../store/projects';
-import { curOf, EMPTY, initialsOf, isoInZone, isoLabel, leadById, linesOf, memberName, money, moneyExact, moveBlockers, movePlanFor, opportunityName, stageOf, stageOwnerId, stagesFor, stageTargetDays, todayIso, totalsOf, valueNum } from '../../store/selectors';
+import { curOf, EMPTY, initialsOf, isoInZone, isoLabel, leadById, linesOf, memberName, money, moneyExact, moveBlockers, movePlanFor, opportunityName, stageOf, stageOwnerId, stagesFor, stageTargetDays, timelineFor, todayIso, totalsOf, valueNum } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { useTerms } from '../../store/terms';
 import { instantToZoned } from '../../store/time';
@@ -18,11 +19,11 @@ import type { Lead, Stage } from '../../store/types';
 import { useMeetingList } from '../../store/useMeetings';
 import { useRecordChanges } from '../../store/useRecordChanges';
 import { Confirm, Modal, RowMenu } from '../settings/parts';
-import { Composer } from './Composer';
 import { DealDocuments } from './DealDocuments';
 import { DealProducts } from './DealProducts';
 import { Discovery } from './Discovery';
 import { History } from './History';
+import { NotesTab } from './NotesTab';
 import { OpportunitySide } from './OpportunitySide';
 import { TodoTab, todosOf } from './TodoTab';
 
@@ -92,6 +93,8 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
     products: String(lines.length),
     ...(docs ? { documents: String(docs.length) } : {}),
     meetings: meetings.length + (moreMeetings ? '+' : ''),
+    // The board counts the notes (CD-558), once the timeline is loaded, as Documents waits for its list.
+    ...(s.logLoaded[lead.id] ? { notes: String(timelineFor(s, lead.id).filter(isNote).length) } : {}),
   };
 
   /** A stage of the bar, or Mark as won: refused with what blocks, asked first (Won at no value), or moved with Undo. */
@@ -230,12 +233,12 @@ function Opportunity({ lead, projects }: { lead: Lead; projects: ApiProject[] | 
             )}
             {tab === 'notes' && (
               <div role="tabpanel" data-testid="panel-notes">
-                <Composer lead={lead} only={['note', 'email']} />
+                <NotesTab lead={lead} />
               </div>
             )}
             {tab === 'activity' && (
               <div role="tabpanel" data-testid="panel-activity">
-                <History lead={lead} />
+                <History lead={lead} changes={changes} />
               </div>
             )}
           </section>

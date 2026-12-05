@@ -83,12 +83,12 @@ describe('pipeline journey', () => {
     assert.ok(deal, 'closeDate saved');
   });
 
-  step('logs a note from the composer', async () => {
+  step('logs a note on the Notes tab', async () => {
     await waitForToastToClear(page);
-    // The composer is on the Notes tab (CD-536).
+    // The Notes tab (CD-558): Save note is off while the note is empty.
     await click(page, '[data-testid=tab-notes]');
-    await clickButton(page, 'Note');
     const textarea = await page.waitForSelector('textarea[placeholder^="Write a note"]');
+    assert.equal(await page.$eval('[data-testid=note-save]', (el) => el.disabled), true);
     await textarea.type('Called, interested in a Q1 start.');
     await clickButton(page, 'Save note');
     const note = await eventually(async () =>

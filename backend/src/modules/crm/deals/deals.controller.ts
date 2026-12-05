@@ -3,7 +3,7 @@ import { RequireTenant, Tenant, type TenantContext } from '../../../shared/autho
 import { UuidParam } from '../../../shared/validation/common';
 import { ZodPipe } from '../../../shared/validation/zod-validation.pipe';
 import { parseVersion } from '../history/record-history.service';
-import { ActivitiesService, CreateActivity } from './activities.service';
+import { ActivitiesService, CreateActivity, UpdateNote } from './activities.service';
 import { CreateDeal, DealsQuery, DealsService, MarkLost, MoveDeal, UpdateDeal } from './deals.service';
 import { ProposalApprovalService } from './proposal-approval.service';
 
@@ -115,6 +115,18 @@ export class DealsController {
   @Post(':id/activities')
   logActivity(@Tenant() ctx: TenantContext, @Param('id', Id) id: string, @Body(new ZodPipe(CreateActivity)) body: CreateActivity) {
     return this.activities.create(ctx, id, body);
+  }
+
+  /** A note on the Notes tab (CD-558): its writer, owners and admins change or delete it; other entries are refused. */
+  @Patch(':id/activities/:activityId')
+  updateNote(@Tenant() ctx: TenantContext, @Param('id', Id) id: string, @Param('activityId', Id) activityId: string, @Body(new ZodPipe(UpdateNote)) body: UpdateNote) {
+    return this.activities.updateNote(ctx, id, activityId, body);
+  }
+
+  @Delete(':id/activities/:activityId')
+  @HttpCode(204)
+  removeNote(@Tenant() ctx: TenantContext, @Param('id', Id) id: string, @Param('activityId', Id) activityId: string) {
+    return this.activities.removeNote(ctx, id, activityId);
   }
 
   @Delete(':id')

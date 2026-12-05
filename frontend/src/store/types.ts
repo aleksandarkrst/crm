@@ -313,6 +313,9 @@ export interface LogEntry {
   actor: string | null;
   /** When, as an ISO time, for merging with other entries (CD-358); entries just made have none. */
   at?: string;
+  /** The entry's id and its writer's user id, once read from the API (the Notes tab edits a note, CD-558). */
+  id?: string;
+  actorId?: string | null;
 }
 
 export interface TeamMember {
@@ -457,6 +460,8 @@ export interface State {
   /** Tasks from the "New task" dialog (see LeadTask). */
   leadTasks: LeadTask[];
   log: Record<string, LogEntry[]>;
+  /** Opportunities whose whole timeline is loaded (`log` may hold only entries made here before that). */
+  logLoaded: Record<string, true>;
   /**
    * The version (updatedAt) of each deal, company and contact the screen shows, keyed
    * "deal:<id>" etc. Edits send it as If-Match, so the API can say when someone else changed the
@@ -504,9 +509,6 @@ export interface State {
   genLead: string | null;
   /** The document the generation dialog follows (CD-13); null until it is generated. */
   genDocId: string | null;
-  docOpen: boolean;
-  docLeadId: string | null;
-  showMerge: boolean;
   newLeadOpen: boolean;
   /** The New company dialog (CD-357). */
   newCompanyOpen: boolean;

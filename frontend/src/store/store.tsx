@@ -277,6 +277,7 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
   /** The Products tab's line edits, saved one after another per opportunity (CD-557). */
   const lineQueue = useRef(lineSaveQueue<DealLine>());
   const writeSeq = useRef(0);
+  const logGen = useRef(new Map<string, { gen: number; writing: number }>());
   const idleWaiters = useRef<(() => void)[]>([]);
   const reloading = useRef<Promise<void> | null>(null);
   const logRequested = useRef(new Set<string>());
@@ -437,9 +438,23 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       };
       saveTimers.current.set(key, { timer: setTimeout(run, 600), run });
     };
+    /**
+     * Per opportunity: a counter that each timeline read and each note write moves, and the note writes
+     * still running. A read that another read or a note write overtook, or that comes back while a note
+     * write runs, is dropped, so an older answer never wipes a note just added, changed or deleted
+     * (Bugbot on #263); the write's own read follows.
+     */
+    const logState = (leadId: string) => {
+      let st = logGen.current.get(leadId);
+      if (!st) logGen.current.set(leadId, (st = { gen: 0, writing: 0 }));
+      return st;
+    };
     const refreshLog = async (leadId: string) => {
+      const st = logState(leadId);
+      const gen = ++st.gen;
       const rows = await crmApi.activities(leadId);
-      set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) } }));
+      if (st.gen !== gen || st.writing) return;
+      set((x) => ({ log: { ...x.log, [leadId]: rows.map((a) => mapActivity(a, x.workspace.timezone)) }, logLoaded: { ...x.logLoaded, [leadId]: true } }));
     };
     /** The version this tab shows of a record: its edits say they are based on it (If-Match, CD-20). */
     const ver = (kind: HistoryEntity, id: string): string | undefined => cur().versions[`${kind}:${id}`];
@@ -879,6 +894,71 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       const before = linesOf(cur(), leadById(cur(), leadId)).find((l) => l.id === lineId);
       if (!before || !(await editDealLines(leadId, (lines) => lines.filter((l) => l.id !== lineId)))) return;
       flash(name + ' removed.', UNDO_TOAST_MS, false, { label: 'Undo', run: () => void editDealLines(leadId, (lines) => [...lines, { ...before, id: 'new-undo-' + lineId }]) });
+    };
+
+    // ------------------------------------------------------------ notes (CD-558)
+    /**
+     * The Notes tab's writes. Each shows its result at once (the API's answer has the note's id),
+     * then reads the timeline again; a failed write says so and changes nothing here (the tab keeps
+     * what was typed). Each resolves whether it was saved.
+     */
+    const noteWrite = async (leadId: string, write: () => Promise<void>, failed: string): Promise<boolean> => {
+      const st = logState(leadId);
+      st.gen++;
+      st.writing++;
+      inFlight.current++;
+      writeSeq.current++;
+      try {
+        await write();
+      } catch (err) {
+        flash(`${failed} (${errText(err)}).`, 7000);
+        return false;
+      } finally {
+        st.writing--;
+        inFlight.current--;
+        notifyIfIdle();
+        // Read the timeline again whether or not the write went through: a read it dropped (even the
+        // first load) is replaced by this one (Bugbot on #263).
+        void refreshLog(leadId).catch(() => undefined);
+      }
+      return true;
+    };
+    const addNote = async (leadId: string, text: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
+        async () => {
+          const row = await crmApi.logActivity(leadId, { channel: 'NT', title: 'Note', detail: text.trim() });
+          const entry = mapActivity({ ...row, actor: row.actor ?? { userId: session.userId, name: session.userName } }, cur().workspace.timezone);
+          set((x) => ({ log: { ...x.log, [leadId]: [entry, ...(x.log[leadId] || [])] } }));
+        },
+        'Note not saved',
+      );
+      if (ok) flash('Note saved.');
+      return ok;
+    };
+    const editNote = async (leadId: string, id: string, text: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
+        async () => {
+          await crmApi.updateNote(leadId, id, text.trim());
+          set((x) => ({ log: { ...x.log, [leadId]: (x.log[leadId] || []).map((e) => (e.id === id ? { ...e, detail: text.trim() } : e)) } }));
+        },
+        'Note not changed',
+      );
+      if (ok) flash('Note changed.');
+      return ok;
+    };
+    const deleteNote = async (leadId: string, id: string): Promise<boolean> => {
+      const ok = await noteWrite(
+        leadId,
+        async () => {
+          await crmApi.deleteNote(leadId, id);
+          set((x) => ({ log: { ...x.log, [leadId]: (x.log[leadId] || []).filter((e) => e.id !== id) } }));
+        },
+        'Note not deleted',
+      );
+      if (ok) flash('Note deleted.');
+      return ok;
     };
 
     // ------------------------------------------------------------ people
@@ -1845,12 +1925,14 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           flash('Could not delete the template: ' + errText(err), 7000);
         }
       },
-      openDoc: (leadId: string) => set({ docOpen: true, docLeadId: leadId }),
       markProposalSent,
       proposalApproval,
       uploadDocs,
       saveDealProducts,
       setDealLine,
+      addNote,
+      editNote,
+      deleteNote,
       removeDealLine,
       openDealProducts: (leadId: string) => set({ dealProductsId: leadId }),
       linkPerson,
