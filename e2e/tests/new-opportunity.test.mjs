@@ -76,8 +76,9 @@ describe('new opportunity', () => {
     const dealId = page.url().split('/deals/')[1];
     assert.equal((await api(page, `/crm/deals/${dealId}`)).saleType, 'transactional');
     // The opportunity screen is lazily loaded (CD-24).
-    const saleType = await page.waitForSelector('select[aria-label="Sale type"]');
-    assert.equal(await saleType.evaluate((el) => el.value), 'transactional');
+    // Summary's Sale type (CD-536): two choices, Transactional picked.
+    await page.waitForSelector('[data-testid=sale-type-transactional][aria-checked=true]');
+    assert.equal(await page.$eval('[data-testid=sale-type-capital]', (el) => el.getAttribute('aria-checked')), 'false');
   });
 
   step("fills in a lead's missing MB and the contact's role in the decision right in the dialog, then creates the opportunity", async () => {

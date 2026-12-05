@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   api,
   BASE_URL,
+  click,
   clickButton,
   createDealInUi,
   email,
@@ -54,6 +55,8 @@ describe('pipeline journey', () => {
   step('creates an opportunity with a new company and contact', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     dealId = await createDealInUi(page, { company: 'Northwind d.o.o.', contact: 'Ana Marković' });
+    // The timeline is the Activity tab (CD-536).
+    await click(page, '[data-testid=tab-activity]');
     await page.waitForFunction(() => document.body.innerText.includes('Opportunity created'));
     const body = await text(page);
     assert.ok(body.includes('Northwind d.o.o.') && body.includes('Ana Marković'), 'lead screen shows company and contact');
@@ -80,6 +83,8 @@ describe('pipeline journey', () => {
 
   step('logs a note from the composer', async () => {
     await waitForToastToClear(page);
+    // The composer is on the Notes tab (CD-536).
+    await click(page, '[data-testid=tab-notes]');
     await clickButton(page, 'Note');
     const textarea = await page.waitForSelector('textarea[placeholder^="Write a note"]');
     await textarea.type('Called, interested in a Q1 start.');
