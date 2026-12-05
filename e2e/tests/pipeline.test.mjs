@@ -54,7 +54,10 @@ describe('pipeline journey', () => {
   step('creates an opportunity with a new company and contact', async () => {
     await page.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     dealId = await createDealInUi(page, { company: 'Northwind d.o.o.', contact: 'Ana Marković' });
+    // The toast says "Opportunity created in …" at once (CD-556); the opportunity page is lazily loaded,
+    // so wait for the page itself.
     await page.waitForFunction(() => document.body.innerText.includes('Opportunity created'));
+    await page.waitForFunction(() => document.body.innerText.includes('Northwind d.o.o.') && document.body.innerText.includes('Ana Marković'));
     const body = await text(page);
     assert.ok(body.includes('Northwind d.o.o.') && body.includes('Ana Marković'), 'lead screen shows company and contact');
 

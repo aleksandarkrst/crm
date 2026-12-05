@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { ApiOwnership } from '../lib/api';
 import { paths } from '../lib/paths';
-import { checkActivityCode, mbProblem, pibProblem } from '../lib/serbianIds';
+import { checkActivityCode, checkPostalCode, mbProblem, pibProblem } from '../lib/serbianIds';
 import { checkEmail, checkPhone } from '../lib/validate';
 import { Confirm, Dropdown, Modal } from '../screens/settings/parts';
 import { countsInDecision, NOT_INVOLVED } from '../store/companyBoard';
@@ -66,7 +66,10 @@ export function NewCompanyDialog() {
   const movesFrom = pickedPerson?.company;
   const streetError = forOpportunity ? required(street.trim(), 'The street') : null;
   const cityError = forOpportunity ? required(city.trim(), 'The city') : null;
-  const postalError = forOpportunity ? required(postalCode.trim(), 'The postal code') : null;
+  // Five digits, as the server wants (CD-478); checked once five characters are in, and on Create.
+  const cleanPostal = postalCode.replace(/\s/g, '');
+  const postal = checkPostalCode(postalCode);
+  const postalError = forOpportunity ? (required(cleanPostal, 'The postal code') ?? (cleanPostal && (touched || cleanPostal.length >= 5) && !postal.ok ? postal.error : null)) : null;
   const ownerError = forOpportunity && touched && !ownerId ? 'Pick the company owner.' : null;
   // A contact already in the workspace without a role in the decision gets one here.
   const needsRole = forOpportunity && !!pickedPerson && !countsInDecision(pickedPerson.buyerRole);
@@ -97,11 +100,11 @@ export function NewCompanyDialog() {
     setTouched(true);
     setFailed(null);
     const invalid = !name.trim() || !cleanPib || pibProblem(cleanPib) || !cleanMb || mbProblem(cleanMb) || !code || !codeCheck.ok;
-    const incomplete = forOpportunity && (!street.trim() || !city.trim() || !postalCode.trim() || !ownerId || !contact || (needsRole && !role));
+    const incomplete = forOpportunity && (!street.trim() || !city.trim() || !cleanPostal || !postal.ok || !ownerId || !contact || (needsRole && !role));
     if (busy || invalid || incomplete || taken) return;
     setBusy(true);
     const picked = contact === NEW_CONTACT ? (draft ?? undefined) : contact ? { id: contact, ...(needsRole ? { buyerRole: role } : {}) } : undefined;
-    const address = forOpportunity ? { address: street.trim(), city: city.trim(), postalCode: postalCode.trim() } : {};
+    const address = forOpportunity ? { address: street.trim(), city: city.trim(), postalCode: cleanPostal } : {};
     const result = await createCompany(
       { name: name.trim(), pib: cleanPib, mb: cleanMb, activityCode: code, industry: industry || null, ownershipType: ownership || null, ownerUserId: forOpportunity ? ownerId : session.userId, ...address },
       picked,
@@ -172,10 +175,10 @@ export function NewCompanyDialog() {
           </Field>
           <div className="td-dialog-row">
             <Field label="City" required error={cityError}>
-              <input className="gs-input" data-testid="new-company-city" aria-required="true" placeholder="City" value={city} maxLength={120} aria-invalid={!!cityError} onChange={(e) => setCity(e.target.value)} onKeyDown={onEnter} />
+              <input className="gs-input" data-testid="new-company-city" aria-required="true" placeholder="City" value={city} maxLength={100} aria-invalid={!!cityError} onChange={(e) => setCity(e.target.value)} onKeyDown={onEnter} />
             </Field>
             <Field label="Postal code" required error={postalError}>
-              <input className="gs-input" data-testid="new-company-postal-code" aria-required="true" inputMode="numeric" placeholder="e.g. 21000" value={postalCode} maxLength={20} aria-invalid={!!postalError} onChange={(e) => setPostalCode(e.target.value)} onKeyDown={onEnter} />
+              <input className="gs-input" data-testid="new-company-postal-code" aria-required="true" inputMode="numeric" placeholder="e.g. 21000" value={postalCode} maxLength={12} aria-invalid={!!postalError} onChange={(e) => setPostalCode(e.target.value)} onKeyDown={onEnter} />
             </Field>
           </div>
         </>

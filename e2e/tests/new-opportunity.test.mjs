@@ -148,13 +148,14 @@ describe('new opportunity', () => {
     await setValue(page, '[data-testid=new-company-pib]', testPib());
     await setValue(page, '[data-testid=new-company-mb]', READY_IDENTITY.mb);
     await setValue(page, '[data-testid=new-company-activity-code]', READY_IDENTITY.activityCode);
-    assert.match(await page.$eval('[data-testid=new-company-owner]', (el) => el.textContent), /(me)/);
+    assert.match(await page.$eval('[data-testid=new-company-owner]', (el) => el.textContent), /\(me\)/);
     await click(page, '[data-testid=new-company-create]');
     await page.waitForFunction(() => ['The street is required.', 'The city is required.', 'The postal code is required.', 'Add a contact with a role in the decision.'].every((t) => document.querySelector('[data-testid=new-company-dialog]')?.innerText.includes(t)));
     assert.ok(await page.$('[data-testid=new-company-dialog]'), 'not created while something is missing');
     await setValue(page, '[data-testid=new-company-street]', READY_IDENTITY.address);
     await setValue(page, '[data-testid=new-company-city]', READY_IDENTITY.city);
-    await setValue(page, '[data-testid=new-company-postal-code]', READY_IDENTITY.postalCode);
+    // Four digits: not a postal code (the server wants five, CD-478).
+    await setValue(page, '[data-testid=new-company-postal-code]', '2100');
     // The new contact needs a role in the decision here, and Not involved isn't offered.
     await chooseOption(page, '[data-testid=new-company-contact]', '+ New contact');
     await page.waitForSelector('[data-testid=new-company-contact-sheet]');
@@ -170,9 +171,15 @@ describe('new opportunity', () => {
     await click(page, '[data-testid=new-contact-add]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-company-contact-sheet]'));
     await click(page, '[data-testid=new-company-create]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-company-dialog]')?.innerText.includes('The postal code is 5 digits, e.g. 21000.'));
+    assert.ok(!(await api(page, '/crm/companies')).some((c) => c.name === name), 'not created with a 4-digit postal code');
+    // Five digits; a space is dropped ("21 000" is 21000).
+    await setValue(page, '[data-testid=new-company-postal-code]', '21 000');
+    await click(page, '[data-testid=new-company-create]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=new-company-dialog]'));
     const made = await eventually(async () => (await api(page, '/crm/companies')).find((c) => c.name === name));
     assert.equal(made.status, 'opportunity', 'an opportunity as soon as it is created');
+    assert.equal(made.postalCode, '21000');
     await page.waitForFunction(() => /created as an opportunity/.test(document.querySelector('.toast')?.textContent ?? ''));
     // Back in New opportunity: selected, no lead warning, its new contact picked, and Create works.
     await page.waitForFunction((id) => document.querySelector('[data-testid=new-deal-company]')?.value === id, {}, made.id);
