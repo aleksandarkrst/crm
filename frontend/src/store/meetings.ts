@@ -41,6 +41,7 @@ import {
 import { mapLink } from '../lib/maps';
 import { download } from './documents';
 import type { NewMeetingParams } from '../lib/paths';
+import { sentToast } from './meetingPage';
 import type { LiveEvent } from './live';
 import type { State } from './types';
 
@@ -496,7 +497,9 @@ export function meetingActions(ctx: Ctx) {
       const res = await crmApi.meetings.stepTask(id, stepId);
       minutesLoaded(id, res.minutes);
       ctx.tasksChanged(res.task.dealId);
-      flash('Task saved on the opportunity and on Today');
+      // Board C-Meeting: "Saved as a task on [opportunity]. It shows on Today."
+      const deal = cur().meetings[id]?.dealTitle;
+      flash(deal ? `Saved as a task on ${deal}. It shows on Today.` : 'Saved as a task. It shows on Today.');
       return res;
     } catch (err) {
       flash('Task not created: ' + ctx.errText(err), 7000);
@@ -559,7 +562,7 @@ export function meetingActions(ctx: Ctx) {
     const m = cur().meetings[id];
     if (m?.dealId) ctx.dealChanged(m.dealId);
     void fetchOne(id).catch(() => undefined);
-    flash(`Minutes sent to ${sent.recipients.filter((r) => r.kind === 'to').map((r) => r.name).join(', ')}`);
+    flash(sentToast(sent.recipients.filter((r) => r.kind === 'to').length));
     return sent;
   };
   /** Every send, newest first; throws when they can't be read. */

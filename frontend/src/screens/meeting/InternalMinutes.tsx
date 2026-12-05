@@ -2,9 +2,12 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { askConfirm } from '../../components/ConfirmDialog';
 import { Popover } from '../../components/Popover';
 import { RichText } from '../../components/RichText';
-import { CheckIcon, RemoveButton } from '../../components/ui';
+import { DateRangePicker } from '../../components/DateRangePicker';
+import { CheckIcon, XIcon } from '../../components/ui';
+import { dmy } from '../../store/meetingPage';
+import { Dropdown } from '../settings/parts';
 import type { ApiInternalMinutes, ApiMeeting, ApiMeetingNextStep, InternalMinutesInput } from '../../lib/api';
-import { memberName } from '../../store/selectors';
+import { initialsOf, memberName } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { todayIn } from '../../store/time';
 
@@ -23,7 +26,6 @@ interface Draft {
   nextSteps: ApiMeetingNextStep[];
 }
 const toDraft = (m: ApiInternalMinutes): Draft => ({ summary: m.summary, agreements: m.agreements, nextSteps: m.nextSteps });
-const dateText = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * The internal minutes of a meeting (CD-132): summary, agreements and next steps, for the team
@@ -57,9 +59,11 @@ export function InternalMinutes({ meeting }: { meeting: ApiMeeting }) {
 
   if (!stored) {
     return (
-      <div className="meeting-muted" data-testid="internal-minutes-loading">
-        {failed ? "Couldn't load the minutes. They will load when the connection is back." : 'Loading the minutes…'}
-      </div>
+      <section className="gs-glass cp-card">
+        <p className="cp-empty mp-first" data-testid="internal-minutes-loading">
+          {failed ? "Couldn't load the minutes. They will load when the connection is back." : 'Loading the minutes'}
+        </p>
+      </section>
     );
   }
   return <MinutesEditor key={meeting.id} m={meeting} stored={stored} />;
@@ -117,7 +121,7 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
     if (parts.includes('nextSteps'))
       input.nextSteps = d.nextSteps
         .filter((st) => st.text.trim() || st.taskId)
-        .map(({ id, text, ownerUserId, dueDate }) => ({ id, text: text.trim() ? text : (server.current.nextSteps.find((x) => x.id === id)?.text ?? text), ownerUserId, dueDate }));
+        .map(({ id, text, ownerUserId, ownerContactId, dueDate }) => ({ id, text: text.trim() ? text : (server.current.nextSteps.find((x) => x.id === id)?.text ?? text), ownerUserId, ownerContactId: ownerContactId ?? null, dueDate }));
     inFlight.current++;
     setState('saving');
     chain.current = chain.current.then(async () => {
@@ -185,132 +189,170 @@ function MinutesEditor({ m, stored }: { m: ApiMeeting; stored: ApiInternalMinute
   };
 
   const members = s.team.filter((t) => t.status === 'Active');
-  // While editable, a last column for the save-as-task check (with an opportunity) and the remove button.
-  const cols = ['minmax(160px, 2.4fr)', 'minmax(120px, 1.1fr)', '150px', ...(editable ? ['auto'] : [])].join(' ');
-  const stateText = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Not saved' : '';
+  // Owners (CD-541): the team, then the meeting's client participants.
+  const clients = m.participants.filter((p) => p.kind === 'external' && p.contactId);
+  const face = (name: string) => (
+    <span className="gs-face soft cp-face-sm" aria-hidden="true">
+      {initialsOf(name)}
+    </span>
+  );
+  const ownerOptions = (st: ApiMeetingNextStep) => {
+    const opts = [
+      { value: '', label: 'No owner' },
+      ...members.map((x) => ({ value: 'u:' + x.id, label: x.name, icon: face(x.name) })),
+      ...clients.map((p) => ({ value: 'c:' + p.contactId, label: `${p.name}${m.companyName ? `, ${m.companyName}` : ''}`, icon: face(p.name) })),
+    ];
+    // An owner who left (or was taken off the meeting) still shows.
+    if (st.ownerUserId && !opts.some((o) => o.value === 'u:' + st.ownerUserId)) opts.push({ value: 'u:' + st.ownerUserId, label: memberName(s, st.ownerUserId), icon: face(memberName(s, st.ownerUserId)) });
+    if (st.ownerContactId && !opts.some((o) => o.value === 'c:' + st.ownerContactId)) opts.push({ value: 'c:' + st.ownerContactId, label: 'Former participant', icon: face('?') });
+    return opts;
+  };
+  const ownerValue = (st: ApiMeetingNextStep) => (st.ownerUserId ? 'u:' + st.ownerUserId : st.ownerContactId ? 'c:' + st.ownerContactId : '');
+  const ownerName = (st: ApiMeetingNextStep) => ownerOptions(st).find((o) => o.value === ownerValue(st))?.label ?? 'No owner';
+  const setOwner = (id: string, v: string) => setStep(id, { ownerUserId: v.startsWith('u:') ? v.slice(2) : null, ownerContactId: v.startsWith('c:') ? v.slice(2) : null });
+  const stateText = state === 'saving' ? 'Saving' : state === 'saved' ? 'Saved' : state === 'error' ? 'Not saved' : '';
+  const month = todayIn(s.workspace.timezone).slice(0, 7);
 
   return (
-    <div className="minutes" data-testid="internal-minutes" data-meeting={m.id} data-editable={editable ? 'true' : 'false'}>
-      <div className="minutes-head">
-        <span className="meeting-muted">For your team only: never sent to the customer.</span>
-        <span className={'minutes-state' + (state === 'error' ? ' is-error' : '')} data-testid="minutes-save-state" aria-live="polite">
-          {stateText}
-        </span>
-      </div>
-      {m.status === 'cancelled' && <div className="minutes-note">This meeting is cancelled, so its minutes are read-only. Restore it to change them.</div>}
-      {!allowed && <div className="minutes-note">Only the organizer, the internal participants, owners and admins can write the minutes.</div>}
+    <div className="cp-dcol mp-minutes" data-testid="internal-minutes" data-meeting={m.id} data-editable={editable ? 'true' : 'false'}>
+      <section className="gs-glass cp-card">
+        <div className="cp-card-head">
+          <h2 className="cp-grow">Internal minutes</h2>
+          <span className={'cp-sub mp-state' + (state === 'error' ? ' bad' : '')} data-testid="minutes-save-state" aria-live="polite">
+            {stateText}
+          </span>
+          <span className="cp-sub">Only your team sees these</span>
+        </div>
+        {m.status === 'cancelled' && <p className="cp-empty">This meeting is cancelled, so its minutes are read-only. Restore it to change them.</p>}
+        {!allowed && <p className="cp-empty">Only the organizer, the team on the meeting, owners and admins write the minutes.</p>}
+        <div className="mp-fields">
+          <RichField label="Summary" testId="minutes-summary" value={draft.summary} max={SUMMARY_MAX} editable={editable} placeholder="What was discussed" onChange={(v) => change('summary', { summary: v })} onBlur={() => void flush()} />
+          <RichField
+            label="Agreements and decisions"
+            testId="minutes-agreements"
+            value={draft.agreements}
+            max={AGREEMENTS_MAX}
+            editable={editable}
+            placeholder="What was agreed or decided"
+            onChange={(v) => change('agreements', { agreements: v })}
+            onBlur={() => void flush()}
+          />
+        </div>
+        {stored.updatedByName && stored.updatedAt && <p className="cp-empty mp-last">Last changed by {stored.updatedByName}.</p>}
+      </section>
 
-      <RichField label="Summary" testId="minutes-summary" value={draft.summary} max={SUMMARY_MAX} editable={editable} placeholder="What was discussed" onChange={(v) => change('summary', { summary: v })} onBlur={() => void flush()} />
-      <RichField
-        label="Agreements and decisions"
-        testId="minutes-agreements"
-        value={draft.agreements}
-        max={AGREEMENTS_MAX}
-        editable={editable}
-        placeholder="What was agreed or decided"
-        onChange={(v) => change('agreements', { agreements: v })}
-        onBlur={() => void flush()}
-      />
-
-      <div className="minutes-field">
-        <div className="form-label">Next steps</div>
-        {draft.nextSteps.length === 0 && !editable && <div className="meeting-muted">No next steps.</div>}
+      <section className="gs-glass cp-card" data-testid="minutes-next-steps">
+        <div className="cp-card-head">
+          <h2 className="cp-grow">Next steps</h2>
+          {m.dealId && editable && <span className="cp-sub">The green tick saves a step as a task on the opportunity</span>}
+        </div>
+        {draft.nextSteps.length === 0 && !editable && <p className="cp-empty">No next steps.</p>}
         {draft.nextSteps.length > 0 && (
-          <div className="card minutes-steps" data-testid="minutes-steps">
-            <div className="table-head minutes-steps-head" style={{ gridTemplateColumns: cols }}>
-              {['Next step', 'Owner', 'Due date', ...(editable ? [''] : [])].map((h, i) => (
-                <span key={i} className="th">
-                  {h}
-                </span>
-              ))}
-            </div>
-            {draft.nextSteps.map((st) => {
-              const ownerKnown = !st.ownerUserId || members.some((x) => x.id === st.ownerUserId);
-              const needsText = editable && !!st.taskId && !st.text.trim();
-              return (
-                <Fragment key={st.id}>
-                <div className="table-row minutes-step" data-testid="minutes-step" style={{ gridTemplateColumns: cols }}>
-                  {editable ? (
-                    <>
-                      <input
-                        className="form-input minutes-step-text"
-                        data-testid="step-text"
-                        value={st.text}
-                        maxLength={STEP_MAX}
-                        placeholder="What happens next"
-                        aria-label="Next step"
-                        aria-invalid={needsText || undefined}
-                        autoFocus={focusStep === st.id}
-                        onChange={(e) => setStep(st.id, { text: e.target.value })}
-                        onBlur={() => void flush()}
-                      />
-                      <select className="form-input" data-testid="step-owner" aria-label="Owner" value={st.ownerUserId ?? ''} onChange={(e) => setStep(st.id, { ownerUserId: e.target.value || null })}>
-                        <option value="">No owner</option>
-                        {!ownerKnown && <option value={st.ownerUserId!}>{memberName(s, st.ownerUserId)}</option>}
-                        {members.map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {x.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input className="form-input" type="date" data-testid="step-due" aria-label="Due date" value={st.dueDate ?? ''} onChange={(e) => setStep(st.id, { dueDate: e.target.value || null })} />
-                      <span className="minutes-step-actions">
-                        {m.dealId && <StepTask st={st} busy={busyStep === st.id} onSave={() => void createTask(st.id)} />}
-                        <RemoveButton title="Remove the next step" onClick={() => change('nextSteps', { nextSteps: draftRef.current.nextSteps.filter((x) => x.id !== st.id) })} />
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="minutes-step-read">{st.text || <span className="meeting-muted">(empty)</span>}</span>
-                      <span className="minutes-step-cell" data-label="Owner">
-                        {st.ownerUserId ? memberName(s, st.ownerUserId) : <span className="meeting-muted">No owner</span>}
-                      </span>
-                      <span className="minutes-step-cell" data-label="Due date">
-                        {st.dueDate ? dateText(st.dueDate) : <span className="meeting-muted">No date</span>}
-                      </span>
-                    </>
-                  )}
-                </div>
-                {needsText && (
-                  <div className="subform-hint minutes-step-error" role="alert" data-testid="step-error">
-                    A next step needs text. Its task keeps the saved text until you type one.
-                  </div>
-                )}
-                </Fragment>
-              );
-            })}
+          <div className="cl-scroll">
+            <table className="cl-table mp-steps" data-testid="minutes-steps">
+              <thead>
+                <tr>
+                  <th>Next step</th>
+                  <th>Owner</th>
+                  <th>Due date</th>
+                  {editable && <th aria-label="Actions" />}
+                </tr>
+              </thead>
+              <tbody>
+                {draft.nextSteps.map((st) => {
+                  const needsText = editable && !!st.taskId && !st.text.trim();
+                  return (
+                    <Fragment key={st.id}>
+                      <tr className="mp-step" data-testid="minutes-step">
+                        {editable ? (
+                          <>
+                            <td>
+                              <input
+                                className="gs-input s mp-step-text"
+                                data-testid="step-text"
+                                value={st.text}
+                                maxLength={STEP_MAX}
+                                placeholder="What happens next"
+                                aria-label="Next step"
+                                aria-invalid={needsText || undefined}
+                                autoFocus={focusStep === st.id}
+                                onChange={(e) => setStep(st.id, { text: e.target.value })}
+                                onBlur={() => void flush()}
+                              />
+                            </td>
+                            <td className="mp-owner">
+                              <Dropdown label="Owner" value={ownerValue(st)} options={ownerOptions(st)} width="100%" testId="step-owner" onChange={(v) => setOwner(st.id, v)} />
+                            </td>
+                            <td className="mp-due">
+                              <span className="mp-due-cell">
+                                <DateRangePicker glass single label="Due date" placeholder="No date" testId="step-due" month={st.dueDate?.slice(0, 7) ?? month} value={st.dueDate ? { from: st.dueDate, to: st.dueDate } : null} onChange={(r) => setStep(st.id, { dueDate: r.from })} />
+                                {st.dueDate && (
+                                  <button type="button" className="gs-x plain" aria-label="Clear the due date" data-testid="step-due-clear" onClick={() => setStep(st.id, { dueDate: null })}>
+                                    <XIcon size={11} />
+                                  </button>
+                                )}
+                              </span>
+                            </td>
+                            <td className="mp-step-actions">
+                              {m.dealId && <StepTask st={st} busy={busyStep === st.id} onSave={() => void createTask(st.id)} />}
+                              <button type="button" className="gs-x" aria-label="Remove the next step" data-testid="step-remove" onClick={() => change('nextSteps', { nextSteps: draftRef.current.nextSteps.filter((x) => x.id !== st.id) })}>
+                                <XIcon size={12} />
+                              </button>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td>{st.text || <span className="cp-sub">(empty)</span>}</td>
+                            <td className="cp-nw">{ownerName(st)}</td>
+                            <td className="cp-nw">{st.dueDate ? dmy(st.dueDate) : <span className="cp-sub">No date</span>}</td>
+                          </>
+                        )}
+                      </tr>
+                      {needsText && (
+                        <tr>
+                          <td colSpan={4}>
+                            <span className="gs-error" role="alert" data-testid="step-error">
+                              A next step needs text. Its task keeps the saved text until you type one.
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
         {editable && draft.nextSteps.length < STEPS_MAX && (
-          <button type="button" className="btn-plain minutes-add" data-testid="minutes-add-step" onClick={addStep}>
-            + Add next step
-          </button>
+          <div className="cp-row mp-add-row">
+            <button type="button" className="gs-btn small" data-testid="minutes-add-step" onClick={addStep}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Next step
+            </button>
+          </div>
         )}
-      </div>
-
-      {stored.updatedByName && stored.updatedAt && <div className="meeting-muted">Last changed by {stored.updatedByName}.</div>}
+      </section>
     </div>
   );
 }
 
 /**
- * Saving a next step as a task (the meeting has an opportunity): a check next to the remove
- * button puts it on the opportunity, and so on Today, without leaving the meeting. Once saved,
- * the check is gone.
+ * Saving a next step as a task (the meeting has an opportunity): the round green tick puts it on
+ * the opportunity, and so on Today, without leaving the meeting. Once saved it is a "Task saved" tag.
  */
 function StepTask({ st, busy, onSave }: { st: ApiMeetingNextStep; busy: boolean; onSave: () => void }) {
-  if (st.taskId) return null;
+  if (st.taskId)
+    return (
+      <span className="gs-badge green cp-nw" data-testid="step-task-saved">
+        Task saved
+      </span>
+    );
   const text = !!st.text.trim();
   return (
-    <button
-      type="button"
-      className="icon-btn icon-btn-ok"
-      data-testid="step-create-task"
-      aria-label="Save as a task"
-      title={text ? 'Save as a task on the opportunity and on Today' : 'Write the step first'}
-      disabled={busy || !text}
-      onClick={onSave}
-    >
+    <button type="button" className="mp-tick" data-testid="step-create-task" aria-label="Save as a task" title={text ? 'Save as a task on the opportunity and on Today' : 'Write the step first'} disabled={busy || !text} onClick={onSave}>
       <CheckIcon />
     </button>
   );
@@ -488,97 +530,97 @@ export function RichField({
   // they bring the textarea back first, so the format lands at the end of the text.
   const keep = (e: React.MouseEvent) => {
     e.preventDefault();
-    if (!writing) open((e.currentTarget as HTMLElement).closest('.minutes-field')?.querySelector<HTMLElement>('.minutes-view') ?? undefined);
+    if (!writing) open((e.currentTarget as HTMLElement).closest('.mp-field')?.querySelector<HTMLElement>('.mp-view') ?? undefined);
   };
   const tools: [string, React.ReactNode, string, (v: string, a: number, b: number) => Edit | null][] = [
     ['Bold (Ctrl+B)', <b key="b">B</b>, 'bold', bold],
     ['Italic (Ctrl+I)', <i key="i">I</i>, 'italic', italic],
     ['Underline (Ctrl+U)', <u key="u">U</u>, 'underline', underline],
-    ['Bullet list', '• List', 'bullets', bullets],
+    ['Bullet list', '•', 'bullets', bullets],
     ['Link', 'Link', 'link', askLink],
   ];
 
   return (
-    <div className="minutes-field">
-      <div className="minutes-field-head">
-        <span className="form-label">{label}</span>
+    <div className="mp-field">
+      <span className="mp-field-label">{label}</span>
+      <div className="mp-rich">
         {editable && (
-          <span className="minutes-toolbar" role="toolbar" aria-label={`Format ${label.toLowerCase()}`}>
+          <span className="mp-toolbar" role="toolbar" aria-label={`Format ${label.toLowerCase()}`}>
             {tools.map(([title, face, id, make]) => (
-              <button key={id} ref={id === 'link' ? linkBtn : undefined} type="button" title={title} aria-label={title.replace(/ \(.*\)$/, '')} data-testid={`${testId}-${id}`} onMouseDown={keep} onClick={() => apply(make)}>
+              <button key={id} ref={id === 'link' ? linkBtn : undefined} type="button" className="mp-tbb" title={title} aria-label={title.replace(/ (.*)$/, '')} data-testid={`${testId}-${id}`} onMouseDown={keep} onClick={() => apply(make)}>
                 {face}
               </button>
             ))}
           </span>
         )}
         {linkAt && (
-          <Popover anchor={linkBtn} onClose={cancelLink} className="fr-pop" label="Link address" testId={`${testId}-link-pop`}>
+          <Popover anchor={linkBtn} onClose={cancelLink} className="gs-tokens nd-pop" label="Link address" testId={`${testId}-link-pop`}>
             <form
-              style={{ display: 'flex', gap: 8, padding: 4 }}
+              className="mp-link-form"
               onSubmit={(e) => {
                 e.preventDefault();
                 insertLink(String(new FormData(e.currentTarget).get('url') ?? ''));
               }}
             >
-              <input name="url" className="form-input" aria-label="Link address" defaultValue="https://" autoFocus style={{ flex: 1, minWidth: 0 }} />
-              <button type="submit" className="btn btn-primary">
+              <input name="url" className="gs-input s" aria-label="Link address" defaultValue="https://" autoFocus />
+              <button type="submit" className="gs-btn small primary">
                 Insert
               </button>
             </form>
           </Popover>
         )}
-      </div>
-      {writing ? (
-        <>
-          <textarea
-            ref={ref}
-            className="form-input minutes-text"
-            data-testid={testId}
-            rows={value.split('\n').length > 4 ? 8 : 4}
+        {writing ? (
+          <>
+            <textarea
+              ref={ref}
+              className="mp-text"
+              data-testid={testId}
+              rows={value.split('\n').length > 4 ? 8 : 4}
+              style={height ? { minHeight: height } : undefined}
+              maxLength={max}
+              placeholder={placeholder}
+              value={value}
+              onFocus={() => setFocused(true)}
+              onKeyDown={keys}
+              onBlur={(e) => {
+                setHeight(e.currentTarget.offsetHeight);
+                setFocused(false);
+                onBlur();
+              }}
+              onChange={(e) => onChange(e.target.value)}
+            />
+            {value.length > max * 0.9 && (
+              <span className="cp-sub mp-count">
+                {value.length} / {max}
+              </span>
+            )}
+          </>
+        ) : editable ? (
+          <div
+            className="mp-text mp-view"
+            data-testid={testId + '-view'}
+            role="textbox"
+            aria-label={label}
+            tabIndex={0}
             style={height ? { minHeight: height } : undefined}
-            maxLength={max}
-            placeholder={placeholder}
-            value={value}
-            onFocus={() => setFocused(true)}
-            onKeyDown={keys}
-            onBlur={(e) => {
-              setHeight(e.currentTarget.offsetHeight);
-              setFocused(false);
-              onBlur();
+            // A link in it opens as a link; anywhere else the click (or Tab) starts editing.
+            onMouseDown={(e) => {
+              if ((e.target as HTMLElement).closest('a')) e.preventDefault();
             }}
-            onChange={(e) => onChange(e.target.value)}
-          />
-          {value.length > max * 0.9 && (
-            <span className="meeting-muted">
-              {value.length} / {max}
-            </span>
-          )}
-        </>
-      ) : editable ? (
-        <div
-          className="form-input minutes-text minutes-view"
-          data-testid={testId + '-view'}
-          role="textbox"
-          aria-label={label}
-          tabIndex={0}
-          style={height ? { minHeight: height } : undefined}
-          // A link in it opens as a link; anywhere else the click (or Tab) starts editing.
-          onMouseDown={(e) => {
-            if ((e.target as HTMLElement).closest('a')) e.preventDefault();
-          }}
-          onFocus={(e) => open(e.currentTarget)}
-        >
-          <RichText text={value} />
-        </div>
-      ) : value.trim() ? (
-        <div className="minutes-preview" data-testid={testId + '-view'}>
-          <RichText text={value} />
-        </div>
-      ) : (
-        <div className="meeting-muted" data-testid={testId + '-view'}>
-          Nothing written yet.
-        </div>
-      )}
+            onFocus={(e) => open(e.currentTarget)}
+          >
+            <RichText text={value} />
+          </div>
+        ) : value.trim() ? (
+          <div className="mp-text mp-read" data-testid={testId + '-view'}>
+            <RichText text={value} />
+          </div>
+        ) : (
+          <div className="mp-text mp-read cp-sub" data-testid={testId + '-view'}>
+            Nothing written yet.
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -2661,3 +2661,113 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .nm-pop-add { color: var(--gs-green); font-weight: 600; }
 .nm-new-contact { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--gs-divider); padding: 8px 2px 2px; }
 .nm-new-actions { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* ---------------------------------------------------------------- Meeting page (CD-541, boards C-Meeting, C-Meeting-Sent) */
+.mp-wait { margin: 8px 4px; }
+.mp-missing { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px; font-size: 14px; }
+.mp-missing p { margin: 0; flex: 1; }
+.mp-meta { font-size: 14px; }
+.mp-meta .cp-link { font-size: 14px; }
+.mp-when { font-size: 14px; }
+.mp-banner { margin: 0; }
+/* The main column and a 300 px column on the right (participants, reminders); stacked under 900 px. */
+.mp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.mp-main > [role=tabpanel] { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-main > [role=tabpanel][hidden] { display: none; }
+@media (max-width: 900px) { .mp-grid { grid-template-columns: minmax(0, 1fr); } }
+.mp-inline { font-size: 14px; }
+.mp-agenda { white-space: pre-wrap; }
+.mp-first { border-top: 0; }
+.mp-last { padding-top: 8px; }
+.mp-state { white-space: nowrap; }
+.mp-state.bad { color: var(--gs-danger); }
+/* Details: Edit turns the rows into inputs. */
+.mp-form .cp-control { flex-basis: 280px; }
+.mp-when-edit { display: grid; grid-template-columns: minmax(140px, 1.3fr) minmax(90px, 1fr) minmax(90px, 1fr); gap: 8px; }
+.mp-type-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-form-error { margin: 0 18px 8px; }
+.mp-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--gs-divider); }
+/* Participants: one row each (avatar, name, role), Add people under them. */
+.mp-people { padding: 4px 12px 14px; }
+.mp-people .nm-people { flex-direction: column; align-items: stretch; gap: 2px; }
+.mp-people .nm-person { width: 100%; box-sizing: border-box; padding: 8px 6px; border-radius: 12px; background: none; box-shadow: none; }
+.mp-people .nm-person .cl-text { flex: 1; }
+.mp-people .nm-person .gs-x { margin-right: 0; opacity: 0; }
+.mp-people .nm-person:hover .gs-x, .mp-people .nm-person .gs-x:focus-visible { opacity: 1; }
+.mp-people .nm-add { align-self: flex-start; margin: 6px 6px 0; }
+.mp-reminders .cp-row { border-top: 0; flex-wrap: nowrap; }
+/* The rich text fields: a white box, the toolbar on top (B, I, U, list, link), the text under it. */
+.mp-fields { display: flex; flex-direction: column; gap: 12px; padding: 4px 18px 16px; }
+.mp-field { display: flex; flex-direction: column; gap: 6px; }
+.mp-field-label { font-size: 12.5px; font-weight: 500; color: var(--gs-text-2); }
+.mp-rich { border-radius: 12px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.mp-rich:focus-within { box-shadow: inset 0 0 0 1.5px var(--gs-green-500); }
+.mp-toolbar { position: sticky; top: 74px; z-index: 2; display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--gs-divider); background: var(--white); border-radius: 12px 12px 0 0; }
+.mp-tbb { min-width: 30px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; color: var(--gs-ink); cursor: pointer; }
+.mp-tbb:hover { background: var(--gs-chip); }
+.mp-text { display: block; width: 100%; box-sizing: border-box; min-height: 96px; padding: 12px 14px; border: 0; border-radius: 0 0 12px 12px; background: transparent; font: inherit; font-size: 14px; line-height: 21px; color: var(--gs-ink); resize: vertical; outline: none; overflow-wrap: anywhere; }
+.mp-view { cursor: text; }
+.mp-read { min-height: 0; }
+.mp-text p { margin: 0 0 8px; }
+.mp-text ul, .mp-text ol { margin: 0; padding-left: 18px; }
+.mp-count { padding: 0 14px 8px; }
+.mp-link-form { display: flex; gap: 8px; padding: 4px; }
+.mp-link-form .gs-input { flex: 1; min-width: 0; }
+/* Next steps: step, owner, due date (dd.mm.yyyy), then the round green tick or "Task saved", and x. */
+.mp-steps { min-width: 680px; }
+.mp-steps td { vertical-align: middle; }
+.mp-steps th:first-child, .mp-steps td:first-child { min-width: 220px; }
+.mp-step-text { width: 100%; }
+.mp-owner { width: 210px; }
+.mp-due { width: 150px; }
+.mp-due-cell { display: flex; align-items: center; gap: 2px; }
+.mp-due-cell .drp { flex: 1; min-width: 0; }
+.mp-step-actions { width: 1%; white-space: nowrap; text-align: right; }
+.mp-step-actions > * { vertical-align: middle; }
+.mp-step-actions .gs-x { margin-left: 4px; }
+.mp-tick { width: 30px; height: 30px; border: 0; border-radius: 999px; padding: 0; background: var(--gs-green); color: var(--white); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 12px rgba(20, 80, 60, 0.25); }
+.mp-tick:hover { background: var(--gs-green-500); }
+.mp-tick:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+.mp-add-row { min-height: 52px; }
+/* External minutes. */
+.mp-external .cp-card-head .gs-seg { flex: none; }
+.mp-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--gs-amber-ink); }
+.mp-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-chip { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; color: var(--gs-text-2); cursor: pointer; white-space: nowrap; }
+.mp-chip.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); color: var(--gs-ink); font-weight: 500; }
+.mp-chip:disabled { cursor: default; opacity: 0.6; }
+.mp-copy { align-self: flex-start; font-size: 13px; }
+.mp-steps-box { padding: 12px 14px; border-radius: 12px; background: rgba(231, 242, 238, 0.7); font-size: 13.5px; line-height: 20px; }
+.mp-steps-box ol { margin: 6px 0 0; padding-left: 20px; }
+.mp-none { margin: 4px 0 0; }
+.mp-last-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-send-row { flex-wrap: wrap; }
+.mp-blocked { border-top: 0; padding-top: 0; text-align: right; }
+.mp-preview-head { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
+.mp-preview-head dt { color: var(--gs-text-2); }
+.mp-preview-head dd { margin: 0; overflow-wrap: anywhere; }
+.mp-preview-body { width: 100%; height: 360px; border: 0; border-radius: 12px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+/* Send history: one card per send. */
+.mp-sends { display: flex; flex-direction: column; gap: 14px; }
+.mp-sends-intro { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+.mp-sends-intro > :first-child { flex: 1; font-size: 13.5px; }
+.mp-send-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px 12px; }
+.mp-pdf { flex: none; width: 36px; height: 44px; box-sizing: border-box; padding-bottom: 6px; border-radius: 8px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); display: flex; align-items: flex-end; justify-content: center; font-size: 9px; font-weight: 700; color: var(--gs-danger-dark); }
+.mp-send-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-send-title b { font-size: 14.5px; }
+.mp-recipients { margin: 0 18px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--gs-divider); }
+.mp-recipient { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; }
+.mp-recipient + .mp-recipient { border-top: 1px solid var(--gs-divider); }
+.mp-recipient-name { font-size: 13.5px; font-weight: 500; }
+.mp-send-foot { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; border-top: 1px solid var(--gs-divider); }
+.mp-subject { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-email { display: flex; flex-direction: column; gap: 8px; margin: 0 18px 16px; padding: 14px 16px; border-radius: 12px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13.5px; line-height: 20px; }
+/* History: the shared change list in the glass card. */
+.mp-history .history-list, .mp-history > div:last-child { padding: 0 18px 16px; }
+.mp-history .badge { border-radius: 999px; }
+.mp-history .btn-plain { color: var(--gs-green); font-weight: 600; }
+@media (max-width: 560px) {
+  .mp-when-edit { grid-template-columns: 1fr 1fr; }
+  .mp-when-edit > :first-child { grid-column: 1 / -1; }
+}
+.mp-form .cp-control > .gs-seg, .mp-type-edit .gs-seg { align-self: flex-start; flex: none; }
