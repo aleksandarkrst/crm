@@ -1252,7 +1252,7 @@ the store is the one place that talks to the backend.
   view, which shows fields that are still empty as bracketed gaps.
 
 **The CRM glass shell and Overview** (CD-531, boards C-Overview and C-Overview-Stage). Every CRM
-page renders inside `CrmShell` (`components/Layout.tsx`): the `.gs` tokens and blobs, a glass
+page renders inside `GlassShell` (`components/Layout.tsx`; Projects' pages too since CD-564): the `.gs` tokens and blobs, a glass
 sidebar (Home, the workspace, Overview, Today, Companies, Pipeline, Contacts, Products, Meetings;
 Today carries the overdue count) and, through `Screen`, a glass top bar with the title, search and
 your menu. Ctrl+J opens the module switcher beside the sidebar. Only Overview's content is
@@ -1392,8 +1392,8 @@ project has logged hours. Complete or cancel it instead."), and a completed or c
 no time until it is reopened (the lock on time entries).
 - **Logged hours** (CD-277): every project read carries `loggedMinutes` (every time entry on its
   tasks and work orders, any day status) and `monthMinutes` (this calendar month in the workspace's
-  time zone). The Projects table has This month and Logged / budget (a bar: green, amber from 95 %,
-  red over, grey without a budget); board cards show this month's hours. A `timesheet` live hint
+  time zone). The project's Report tab has them against the budget; the Projects Kanban (CD-564) has
+  no list and its cards show no hours (Aleksandar, 6 Dec 2026). A `timesheet` live hint
   reads projects again. The company page shows no hours: its old Projects card had them, and the
   CD-534 Projects tab left them out (Aleksandar, 28 Nov 2026: dropped from the company page).
 
@@ -1475,9 +1475,9 @@ no time until it is reopened (the lock on time entries).
   on `POST /api/projects` with a deal) adds a task per product line of the deal, in its order, at
   the first stage, named after the product; a line in hours (h, hour, sat, …) sets the estimate.
 - **Design v2 gaps** (CD-263):
-  - Projects board cards: a progress bar (done of all tasks), the next two open tasks (by due date)
-    and "N open tasks · finish 23 Oct"; the list has Progress and Tasks columns. Both count the
-    tasks the viewer can see (`GET /api/tasks` filters by visibility), read once for the screen.
+  - Projects board cards: a progress bar (done of all tasks) and the next open task (by due date);
+    since CD-564 "Next: [task], [d Mon]" and "[done] of [total] tasks done". They count the tasks
+    the viewer can see (`GET /api/tasks` filters by visibility), read once for the screen.
   - The project's Plan tab lists its work orders (`screens/project/ProjectWorkOrders.tsx`: ID, Work
     order, Technician, Scheduled, Type, Status) with "New work order" for the project.
   - Ctrl/⌘K has a Work orders group ("WO-1044 · title", "Company · Status"), up to 4.
@@ -1489,17 +1489,40 @@ no time until it is reopened (the lock on time entries).
   Projects" with its own items (`module: 'projects'` on a command), the header search reads "Search
   projects, deals, companies", and Ctrl/⌘K lists its own create actions and the Projects results
   first.
-  - **Board / List** toggle (remembered per person and workspace in `localStorage`
-    `crm.projectsView.<userId>.<tenantId>`), a Project type select with a pencil to Settings →
-    Project types (`?type=`), filters Lead, Health and Status (Open by default), "New project".
-    The board's columns are the type's stages; dragging a card moves the project (lead, owners,
-    admins). The list shows every type: Project (code · name, company), Lead, Type, Stage, Health,
-    Status, Finish. Won deals without a project get a hint with "New project".
-  - **New project** (`modals/NewProjectDialog.tsx`, `s.newProject`): from the board or "+" →
-    Project (J) a company picker; from a company page ("+" → Project there) the company fixed; from a won deal "New
-    project from deal" with the deal fixed. The deal picker lists the company's won deals first,
-    then open ones marked "Open"; lost deals aren't offered. Name, type, lead, code, start and end.
-    "+" → Task is now "Deal task" (T).
+  - **The Projects shell** (CD-564): every Projects route (`/projects`, `/tasks`, `/work-orders`,
+    their record pages and the unlinked `/workload`) is in the CRM's glass shell (`GlassShell` in
+    `components/Layout.tsx`): the glass sidebar ("Projects" in the workspace's word, the workspace,
+    Projects, Tasks, Work orders; no counts, no Settings, the logo tile back to Home), the glass top
+    bar (the page's title, the search that opens Ctrl/⌘K, "+", the bell and the avatar), blue, green
+    and purple blobs. The module is blue (#1550B8): while a Projects page is open the body has
+    `pj-mod`, which points the `--gs-green*` tokens at blue for the page and what it portals
+    (menus, dialogs, popovers); the sidebar, the logo tile, avatars and the toast stay green, and On
+    track is green everywhere (`.gs-badge.ok`). Pages not redesigned yet keep their content inside it.
+  - **Projects Kanban** (CD-564, board S-Projects; `screens/Projects.tsx`, pure helpers in
+    `store/projectBoard.ts`): Kanban only, like the Pipeline. One top row: the Type chip (one type,
+    required, in the URL `?type=` and remembered in `crm.projectsType.<userId>.<tenantId>`; owners
+    and admins get the pencil to Settings → Project types), Lead and Status pinned (Status one at a
+    time, Open to start), Health with "+ Filter" (the row is remembered per person, page
+    `projects`); on the right New project and, for owners and admins, ⋯ with Export filter
+    results. No heading, summary or count (Aleksandar, 6 Dec). Won opportunities without a project get
+    a glass hint ("[Company], [Opportunity]") with New project. One 280 px column per stage of the
+    type (blue dot, count, "N projects", the column's short value total; "No projects" when empty).
+    A card: company and the tag (health when open; a grey Completed or Cancelled when closed;
+    "Opportunity lost" in red), code and name, "Next: [task], [d Mon]" (red once the date is past,
+    "Next: no open tasks" otherwise), the progress bar with "[done] of [total] tasks done" (grey when
+    closed; "No tasks yet"), the lead's face, the value ("No value") and "Finish", "Finished" or
+    "Was due" with the end date. A card opens the Project page; the lead, owners and admins drag an
+    open project to another stage ("[name] moved to [stage]"), anyone else gets a red toast and the
+    card stays. No team avatars and no hours on the card.
+  - **New project** (`modals/NewProjectDialog.tsx`, `s.newProject`; the glass sheet since CD-564,
+    board P-New, blue in Projects and green on a CRM page): from the board, the hint or "+" →
+    Project (J) a searchable company picker; from a company page ("+" → Project there) the company
+    fixed; from a won opportunity "New project from opportunity" with it fixed (a summary line
+    "[Company], [Opportunity], [value]", no code or dates). The opportunity picker lists the
+    company's won opportunities first, then open ones ("[title], Won", "[title], Open"); lost ones
+    aren't offered. Name, type, lead, code, start and end (glass calendars, dd.mm.yyyy). Create
+    project stays off until the company and name are set and the end isn't before the start; the
+    reason shows on hover. "+" → Task is now "Deal task" (T).
   - **Project page** (`/projects/:id`): the header (crumb, name inline, Complete / Cancel project
     with the reason pills / Reopen, "⋯ → Delete project" for owners and admins, the stage bar);
     Details (code, type, lead, health, start, end, budget (h), value, description) and Linked

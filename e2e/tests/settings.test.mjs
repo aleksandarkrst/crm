@@ -68,7 +68,7 @@ describe('settings and discovery fields', () => {
     // another module's rail name the workspace.
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
     await page.waitForFunction((name) => document.querySelector('[data-testid=crm-sidebar] .gs-side-who')?.textContent.includes(name), {}, workspaceName);
-    await page.goto(`${BASE_URL}/projects`, { waitUntil: 'networkidle0' });
+    await page.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
     await page.waitForFunction((name) => document.querySelector('[data-testid=module-switcher]')?.title.includes(name), {}, workspaceName);
     // Profile settings is an area of its own, like Workspace settings: no module rail (CD-525).
     await page.goto(`${BASE_URL}/profile`, { waitUntil: 'networkidle0' });
@@ -189,12 +189,17 @@ describe('settings and discovery fields', () => {
     await page.waitForFunction(() => location.pathname === '/pipeline');
     await click(page, '[data-testid=crm-sidebar] a.gs-home');
     await page.waitForSelector('[data-testid=home-modules]');
+    // Projects is in the glass shell too (CD-564): its mark goes Home.
     await click(page, '[data-testid=home-modules] [data-module=projects]');
     await page.waitForFunction(() => location.pathname === '/projects');
+    await click(page, '[data-testid=projects-sidebar] a.gs-home');
+    await page.waitForSelector('[data-testid=home-modules]');
+    await click(page, '[data-testid=home-modules] [data-module=employees]');
+    await page.waitForFunction(() => location.pathname === '/org');
     await click(page, '.app-sidebar nav a.nav-item[href="/"]');
     await page.waitForSelector('[data-testid=home-modules]');
-    await click(page, '[data-testid=home-modules] [data-module=projects]');
-    await page.waitForFunction(() => location.pathname === '/projects');
+    await click(page, '[data-testid=home-modules] [data-module=employees]');
+    await page.waitForFunction(() => location.pathname === '/org');
     await click(page, '.app-sidebar a.ws-logo');
     await page.waitForSelector('[data-testid=home-modules]');
   });
@@ -217,7 +222,7 @@ describe('settings and discovery fields', () => {
     assert.equal(await member.$('[data-testid=home-modules] [data-module=settings]'), null, 'no Settings tile on Home');
     // Not in a module's sidebar (the CRM's glass one has no Settings link at all, CD-530), the account
     // menu, the Pipeline's funnel or the command search.
-    await member.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await member.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await member.waitForSelector('.app-sidebar');
     assert.equal(await member.$('.app-sidebar a[href="/settings"]'), null, 'no Settings in the sidebar');
     await member.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
@@ -257,7 +262,7 @@ describe('settings and discovery fields', () => {
     assert.equal(await member.$eval('[data-testid=workspace-currency]', (el) => el.dataset.value), 'RSD');
     // Settings has no module sidebar (CD-524): the link is in a module's sidebar. The CRM's glass
     // sidebar (CD-530) has none; for now Workspace settings is reached there through Home or Ctrl+K.
-    await member.goto(`${BASE_URL}/projects`, { waitUntil: 'networkidle0' });
+    await member.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
     await member.waitForSelector('.app-sidebar a[href="/settings"]');
     await member.goto(`${BASE_URL}/settings/general`, { waitUntil: 'networkidle0' });
     await member.waitForSelector('[data-testid=settings-nav]');

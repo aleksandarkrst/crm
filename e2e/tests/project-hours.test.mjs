@@ -1,6 +1,6 @@
-// Logged hours on projects (CD-277, design Timesheet.dc.html#cd-277): the Projects table's This
-// month and Logged / budget columns, and "this month" on the board's cards. The company page shows
-// no hours since CD-534 (Aleksandar, 28 Nov 2026: dropped from the company page).
+// Logged hours on projects (CD-277, design Timesheet.dc.html#cd-277): logged against the budget on the
+// project's Report. The Projects Kanban (CD-564) has no list and its cards no hours (Aleksandar, 6 Dec:
+// they are on the Project page). The company page shows no hours since CD-534 (28 Nov 2026).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, click, newUserWithWorkspace, steps, useBrowser, testPib } from '../lib/harness.mjs';
@@ -24,13 +24,13 @@ describe('project hours', () => {
     await api(page, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: today, taskId: task.id, minutes: 360 }) });
   });
 
-  step('the Projects table and the board', async () => {
+  step('the board card has no hours; the Report has them against the budget', async () => {
     await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=project-card-month]');
-    assert.equal(await page.$eval('[data-testid=project-card-month]', (el) => el.textContent), '6 h this month');
-    await click(page, '[data-testid=projects-view-list]');
-    await page.waitForSelector('[data-testid=projects-row] [data-testid=project-logged]');
-    assert.equal(await page.$eval('[data-testid=projects-row] [data-testid=project-month]', (el) => el.textContent), '6 h');
-    assert.match(await page.$eval('[data-testid=projects-row] [data-testid=project-logged]', (el) => el.textContent), /^6 \/ 10 h$/);
+    await page.waitForSelector('[data-testid=project-card]');
+    assert.equal(await page.$('[data-testid=project-card-month]'), null);
+    assert.doesNotMatch(await page.$eval('[data-testid=project-card]', (el) => el.innerText), /this month/);
+    await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=project-tab-report]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=report-summary]')?.textContent.includes('6 of 0 hours logged against a budget of 10 hours'));
   });
 });

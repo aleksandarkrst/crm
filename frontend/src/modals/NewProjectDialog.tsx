@@ -1,22 +1,31 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Modal, ModalHeader, Switch } from '../components/ui';
+import { DateRangePicker } from '../components/DateRangePicker';
+import { CompanyPick } from '../components/MeetingPickers';
 import { paths } from '../lib/paths';
 import { projectsApi } from '../lib/projectsApi';
+import { Dropdown, Modal, Switch } from '../screens/settings/parts';
 import { projectError, useProjectTypes } from '../store/projects';
-import { companyLabels, companyRecords, memberLabels } from '../store/selectors';
+import { companyLabels, companyRecords, memberLabels, todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
 import { useTerms } from '../store/terms';
 
+const req = (
+  <span className="gs-req" aria-hidden="true">
+    *
+  </span>
+);
+
 /**
- * New project (CD-234, CD-275; design v2 §11 and "Dialogs"). Opened with `s.newProject`:
- * - from a won deal ("Create project"): "New project from deal", the deal and its company fixed,
- *   the name starting as the deal's title;
+ * New project (CD-234, CD-275; the glass sheet since CD-564, board P-New). Opened with `s.newProject`:
+ * - from a won opportunity ("Create project", the Projects hint): "New project from opportunity",
+ *   the opportunity and its company fixed, the name starting as its title, no code or dates;
  * - from a company page ("+ Project"): the company fixed;
  * - from the Projects board or the "+" menu: pick the company.
- * The deal picker lists the company's won deals first, then open ones marked "Open"; lost deals
- * aren't offered (spec 3.2). Nothing is created until Create project. "Add starter tasks from the
- * products" comes with project tasks (CD-146).
+ * The opportunity list has the company's won opportunities first, then open ones ("[title], Won",
+ * "[title], Open"); lost ones aren't offered. Nothing is created until Create project, which says
+ * on hover what is missing. Its primary button is the colour of the module it opens in (blue in
+ * Projects, through `body.pj-mod`; green on a CRM page).
  */
 export function NewProjectDialog() {
   const { s, set, session, flash } = useStore();
@@ -25,8 +34,11 @@ export function NewProjectDialog() {
   const seed = s.newProject ?? {};
   const fromDeal = seed.dealId ? s.leads.find((l) => l.id === seed.dealId) : undefined;
   const { data: types, error } = useProjectTypes();
-  const records = companyRecords(s);
-  const labels = companyLabels(records);
+  const records = useMemo(() => companyRecords(s), [s]);
+  const companies = useMemo(() => {
+    const labels = companyLabels(records);
+    return records.map((c) => ({ id: c.id, label: labels.get(c.id) ?? c.name, pib: c.pib })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [records]);
 
   const [companyId, setCompanyId] = useState(fromDeal?.companyId ?? seed.companyId ?? '');
   const [dealId, setDealId] = useState(fromDeal?.id ?? '');
@@ -47,15 +59,16 @@ export function NewProjectDialog() {
     .filter((l) => l.companyId === companyId && l.outcome !== 'lost')
     .sort((a, b) => Number(b.outcome === 'won') - Number(a.outcome === 'won') || (a.title || '').localeCompare(b.title || ''));
   const dealName = fromDeal ? fromDeal.title || fromDeal.company : '';
-  const blocked = fromDeal && !fromDeal.companyId
-    ? `Add a company to the opportunity first: ${terms.aProject} always belongs to a company.`
-    : !companyId
-      ? `Pick the company the ${terms.project} is for.`
-      : !name.trim()
-        ? `Give the ${terms.project} a name.`
-        : startDate && endDate && endDate < startDate
-          ? "The end date can't be before the start date."
-          : null;
+  const blocked =
+    fromDeal && !fromDeal.companyId
+      ? `Add a company to the opportunity first: ${terms.aProject} always belongs to a company.`
+      : !companyId
+        ? `Pick the company the ${terms.project} is for.`
+        : !name.trim()
+          ? `Give the ${terms.project} a name.`
+          : startDate && endDate && endDate < startDate
+            ? "The end date can't be before the start date."
+            : null;
 
   const create = async () => {
     if (blocked || !type || saving) return;
@@ -76,148 +89,126 @@ export function NewProjectDialog() {
       close();
       navigate(paths.project(project.id));
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 7000, true);
       setSaving(false);
     }
   };
 
-  const companyName = records.find((r) => r.id === companyId)?.name;
+  const company = companies.find((c) => c.id === companyId);
+  const month = todayIso(s.workspace.timezone).slice(0, 7);
   return (
-    <Modal maxWidth={600} onBackdrop={close}>
-      <ModalHeader
-        title={fromDeal ? `New ${terms.project} from opportunity` : `New ${terms.project}`}
-        sub={fromDeal ? `The company, contact, emails and files from the opportunity are linked to the ${terms.project}.` : `${terms.AProject} for one of your companies, optionally linked to the opportunity it came from. Nothing is created until you save.`}
-      />
+    <Modal
+      title={fromDeal ? `New ${terms.project} from opportunity` : `New ${terms.project}`}
+      desc={fromDeal ? `The company, contact, emails and files from the opportunity are linked to the ${terms.project}.` : `${terms.AProject} for one of your companies, optionally linked to the opportunity it came from. Nothing is created until Create ${terms.project}.`}
+      onClose={close}
+      wide
+      testId="new-project-dialog"
+    >
       {fromDeal ? (
-        <div className="hint-box" data-testid="project-deal-summary" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fromDeal.company}</span>
-          <span>·</span>
-          <span>{dealName}</span>
-          <span>·</span>
-          <span style={{ color: 'var(--brand)' }}>{fromDeal.value}</span>
+        <div className="gs-glass np-summary" data-testid="project-deal-summary">
+          {[fromDeal.company, dealName, fromDeal.value].filter(Boolean).join(', ')}
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          <label className="form-label">
-            Company
+        <div className="np-row two">
+          <div className="gs-label">
+            <span>Company{req}</span>
             {seed.companyId ? (
-              <input className="form-input" value={companyName ?? ''} disabled data-testid="project-company-fixed" />
+              <input className="gs-input" value={company?.label ?? ''} disabled data-testid="project-company-fixed" aria-label="Company" />
             ) : (
-              <select
-                className="form-input"
-                data-testid="project-company"
+              <CompanyPick
+                testId="project-company"
                 value={companyId}
-                onChange={(e) => {
-                  setCompanyId(e.target.value);
+                label={company?.label ?? 'Pick a company'}
+                placeholder={!company}
+                companies={companies}
+                invalid={false}
+                onPick={(id) => {
+                  setCompanyId(id);
                   setDealId('');
                 }}
-              >
-                <option value="">Pick a company</option>
-                {records.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {labels.get(r.id) ?? r.name}
-                  </option>
-                ))}
-              </select>
+              />
             )}
-          </label>
-          <label className="form-label">
-            Opportunity
-            <select
-              className="form-input"
-              data-testid="project-deal"
+          </div>
+          <div className="gs-label">
+            <span>Opportunity</span>
+            <Dropdown
+              label="Opportunity"
               value={dealId}
+              width="100%"
               disabled={!companyId}
-              onChange={(e) => {
-                setDealId(e.target.value);
-                const d = s.leads.find((l) => l.id === e.target.value);
+              testId="project-deal"
+              options={[{ value: '', label: 'No opportunity' }, ...companyDeals.map((l) => ({ value: l.id, label: `${l.title || l.company}, ${l.outcome === 'won' ? 'Won' : 'Open'}` }))]}
+              onChange={(id) => {
+                setDealId(id);
+                const d = s.leads.find((l) => l.id === id);
                 if (d && !name.trim()) setName(d.title || d.company);
               }}
-            >
-              <option value="">No opportunity</option>
-              {companyDeals.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {(l.title || l.company) + (l.outcome === 'won' ? '' : ' · Open')}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
         </div>
       )}
-      <label className="form-label">
-        {terms.Project} name
-        <input className="form-input" data-testid="project-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="e.g. Service 2026" />
+      <label className="gs-label">
+        <span>
+          {terms.Project} name{req}
+        </span>
+        <input className="gs-input" data-testid="project-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="e.g. Service 2026" />
       </label>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <label className="form-label">
-          {terms.Project} type
-          <select className="form-input" data-testid="project-type" value={type?.id ?? ''} onChange={(e) => setTypeId(e.target.value)} disabled={!types}>
-            {(types ?? []).map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="form-label">
-          {terms.Project} lead
-          <select className="form-input" data-testid="project-lead" value={leadUserId} onChange={(e) => setLeadUserId(e.target.value)}>
-            {leads.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="np-row two">
+        <div className="gs-label">
+          <span>{terms.Project} type</span>
+          <Dropdown label={`${terms.Project} type`} value={type?.id ?? ''} width="100%" disabled={!types} testId="project-type" options={(types ?? []).map((t) => ({ value: t.id, label: t.name }))} onChange={setTypeId} />
+        </div>
+        <div className="gs-label">
+          <span>{terms.Project} lead</span>
+          <Dropdown label={`${terms.Project} lead`} value={leadUserId} width="100%" testId="project-lead" options={leads} onChange={setLeadUserId} />
+        </div>
       </div>
       {!fromDeal && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-          <label className="form-label">
-            Code
-            <input className="form-input" data-testid="project-code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={20} placeholder="Optional" />
+        <div className="np-row three">
+          <label className="gs-label">
+            <span>Code</span>
+            <input className="gs-input" data-testid="project-code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={20} placeholder="Optional" />
           </label>
-          <label className="form-label">
-            Start
-            <input className="form-input" type="date" data-testid="project-start" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          </label>
-          <label className="form-label">
-            End
-            <input className="form-input" type="date" data-testid="project-end" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-          </label>
+          <div className="gs-label">
+            <span>Start</span>
+            <DateRangePicker glass single label="Start" value={startDate ? { from: startDate, to: startDate } : null} month={(startDate || month).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setStartDate(r.from)} onClear={() => setStartDate('')} testId="project-start" />
+          </div>
+          <div className="gs-label">
+            <span>End</span>
+            <DateRangePicker glass single label="End" value={endDate ? { from: endDate, to: endDate } : null} month={(endDate || startDate || month).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setEndDate(r.from)} onClear={() => setEndDate('')} testId="project-end" />
+          </div>
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span className="caps">Stages</span>
-        <span data-testid="project-stages" style={{ fontSize: 13, color: 'var(--text-2)' }}>
+      <div className="gs-label">
+        <span>Stages</span>
+        <span className="np-stages" data-testid="project-stages">
           {error ? `Couldn't load ${terms.project} types: ${error}` : type ? type.stages.map((st) => st.name).join(' → ') : 'Loading'}
         </span>
       </div>
       {dealId && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }} data-testid="starter-tasks">
-          <Switch on={starterTasks} onClick={() => setStarterTasks(!starterTasks)} label="Add starter tasks from the products" />
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 13.5, fontWeight: 500 }}>Add starter tasks from the products</span>
-            <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
-              {s.dealLines[dealId]?.length === 0 ? 'The opportunity has no products yet.' : 'A task per product of the opportunity, at the first stage. Products sold in hours set the estimate.'}
-            </span>
+        <div className="np-starter" data-testid="starter-tasks">
+          <Switch on={starterTasks} onChange={setStarterTasks} label="Add starter tasks from the products" testId="starter-tasks-switch" />
+          <span className="np-starter-text">
+            <b>Add starter {terms.tasks} from the products</b>
+            <span className="gs-sub">{s.dealLines[dealId]?.length === 0 ? 'The opportunity has no products yet.' : `${terms.ATask} per product of the opportunity, at the first stage. Products sold in hours set the estimate.`}</span>
           </span>
         </div>
       )}
-      {fromDeal && !fromDeal.companyId && <div className="hint-box">{blocked}</div>}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      {fromDeal && !fromDeal.companyId && (
+        <span className="gs-error" role="alert">
+          {blocked}
+        </span>
+      )}
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={close}>
           Cancel
         </button>
-        <button
-          type="button"
-          className={blocked || !type || saving ? 'btn btn-disabled' : 'btn btn-primary'}
-          disabled={!!blocked || !type || saving}
-          title={blocked ?? undefined}
-          data-testid="create-project-submit"
-          onClick={() => void create()}
-        >
-          {saving ? 'Creating…' : `Create ${terms.project}`}
-        </button>
+        {/* A disabled button shows no tooltip in every browser: the reason sits on its wrapper. */}
+        <span title={blocked ?? undefined} data-testid="create-project-reason">
+          <button type="button" className="gs-btn primary" disabled={!!blocked || !type || saving} data-testid="create-project-submit" onClick={() => void create()}>
+            {saving ? 'Creating…' : `Create ${terms.project}`}
+          </button>
+        </span>
       </div>
     </Modal>
   );

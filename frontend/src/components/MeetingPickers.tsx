@@ -13,8 +13,8 @@ import { useStore } from '../store/store';
 // on it with Add people.
 // Each open list is the top of the glass Escape stack, so Escape closes it and not the dialog.
 
-/** The company, searched by name or company ID (as New contact's). */
-export function CompanyPick({ value, label, placeholder, companies, onPick, invalid }: { value: string; label: string; placeholder: boolean; companies: { id: string; label: string; pib: string }[]; onPick: (id: string) => void; invalid: boolean }) {
+/** The company, searched by name or company ID (as New contact's; New project's too, CD-564, with its own `testId`). */
+export function CompanyPick({ value, label, placeholder, companies, onPick, invalid, testId = 'meeting-company' }: { value: string; label: string; placeholder: boolean; companies: { id: string; label: string; pib: string }[]; onPick: (id: string) => void; invalid: boolean; testId?: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef<HTMLButtonElement>(null);
@@ -31,13 +31,13 @@ export function CompanyPick({ value, label, placeholder, companies, onPick, inva
   });
   return (
     <div className="gs-dd" style={{ width: '100%' }}>
-      <button ref={ref} type="button" className="gs-ddb" style={{ width: '100%' }} data-testid="meeting-company" data-value={value} aria-haspopup="dialog" aria-expanded={open} aria-invalid={invalid} aria-label={`Company: ${placeholder ? 'not set' : label}`} onClick={() => (open ? close() : setOpen(true))}>
+      <button ref={ref} type="button" className="gs-ddb" style={{ width: '100%' }} data-testid={testId} data-value={value} aria-haspopup="dialog" aria-expanded={open} aria-invalid={invalid} aria-label={`Company: ${placeholder ? 'not set' : label}`} onClick={() => (open ? close() : setOpen(true))}>
         <span className={'v' + (placeholder ? ' gs-placeholder' : '')}>{label}</span>
         <Chevron />
       </button>
       {open && (
-        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick the company" testId="meeting-company-pop">
-          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or company ID" aria-label="Search companies" data-testid="meeting-company-search" autoFocus />
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick the company" testId={testId + '-pop'}>
+          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or company ID" aria-label="Search companies" data-testid={testId + '-search'} autoFocus />
           <div className="nd-list">
             {shown.map((o) => (
               <button
@@ -45,7 +45,7 @@ export function CompanyPick({ value, label, placeholder, companies, onPick, inva
                 type="button"
                 className={'gs-opt' + (o.id === value ? ' on' : '')}
                 value={o.id}
-                data-testid="meeting-company-option"
+                data-testid={testId + '-option'}
                 aria-current={o.id === value}
                 onClick={() => {
                   onPick(o.id);

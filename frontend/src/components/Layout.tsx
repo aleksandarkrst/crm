@@ -1,4 +1,4 @@
-import { createContext, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { paths } from '../lib/paths';
 import { Modals } from '../modals/Modals';
@@ -323,26 +323,57 @@ function MoreMenu({ name, items, onModules }: { name: string; items: NavDef[]; o
   );
 }
 
-/** Whether a screen is inside the CRM's glass shell (CD-530): Screen then draws the glass top bar. */
+/** Whether a screen is inside a glass shell (the CRM's, CD-530, or Projects', CD-564): Screen then draws the glass top bar. */
 const GlassCrm = createContext(false);
 export const useGlassCrm = () => useContext(GlassCrm);
 
+/** The modules drawn in the glass shell: the CRM (CD-530) and Projects (CD-564). */
+type GlassModule = 'crm' | 'projects';
+
+/** Each glass module's background blobs (CD-530; Projects: blue top left, green top right, purple at the bottom, CD-564). */
+const BLOBS: Record<GlassModule, CSSProperties[]> = {
+  crm: [
+    { width: 560, height: 560, left: -160, top: -200, background: 'var(--gs-blob-2)', opacity: 0.6 },
+    { width: 440, height: 440, right: -100, top: 40, background: 'var(--lime)', opacity: 0.3 },
+    { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 },
+  ],
+  projects: [
+    { width: 560, height: 560, left: -160, top: -200, background: 'var(--pj-blob-1)', opacity: 0.55 },
+    { width: 440, height: 440, right: -100, top: 60, background: 'var(--gs-blob-2)', opacity: 0.5 },
+    { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--pj-blob-3)', opacity: 0.45 },
+  ],
+};
+
+/** Whether the sidebar row `to` is lit on `pathname`: an opportunity is under Pipeline, a meeting under Meetings. The unlinked Workload page lights none. */
+const navOn = (pathname: string, to: string) => onPage(pathname, to) || (to === paths.pipeline && onPage(pathname, '/deals')) || (to === paths.calendar() && onPage(pathname, '/meetings'));
+
 /**
- * The CRM's glass shell (CD-530 "Shared shell", built with CD-531): the glass sidebar (the logo tile
- * back to Home, "CRM" and the workspace, the CRM's pages, the current one a white pill) and the page
- * beside it; each screen's Screen draws the glass top bar. The settings areas' `.gs` styles, so
- * below 900 px the sidebar is a row of icons above the page.
+ * A module's glass shell (CD-530 "Shared shell", built with CD-531; Projects since CD-564): the glass
+ * sidebar (the logo tile back to Home, the module's name and the workspace, its pages, the current
+ * one a white pill) and the page beside it; each screen's Screen draws the glass top bar. The
+ * settings areas' `.gs` styles, so below 900 px the sidebar is a row of icons above the page. In
+ * Projects the page is blue: `body.pj-mod` points the green tokens at blue for the page and for what
+ * it portals (menus, dialogs, the + menu); the sidebar stays green.
  */
-function CrmShell() {
+function GlassShell({ id }: { id: GlassModule }) {
   const { s, session } = useStore();
   const { pathname } = useLocation();
-  const module = MODULES.find((m) => m.id === 'crm')!;
-  const items = navFor(module, session.tenant.role, s.visitScope.seesTeam);
+  const terms = useTerms();
+  const module = MODULES.find((m) => m.id === id)!;
+  // Projects and Tasks are the workspace's words (CD-143).
+  const items = navFor(module, session.tenant.role, s.visitScope.seesTeam, terms);
+  const name = id === 'projects' ? terms.Projects : module.name;
   const overdue = overdueTasks(s, session.userId).length;
   useEffect(() => rememberModule(session.userId, module), [session.userId, module]);
+  // Before the first paint, so a Projects page never flashes green (review on #270).
+  useLayoutEffect(() => {
+    if (id !== 'projects') return;
+    document.body.classList.add('pj-mod');
+    return () => document.body.classList.remove('pj-mod');
+  }, [id]);
   // ⌘J / Ctrl J opens the module switcher (CD-214); Home's tiles and Ctrl K reach the other modules too.
   const [switcher, setSwitcher] = useState(false);
-  // The CRM has no switcher button, so there is no trigger to leave out of "click outside closes it".
+  // The glass shell has no switcher button, so there is no trigger to leave out of "click outside closes it".
   const noTrigger = useRef<HTMLElement>(null);
   // Closing it puts focus back where it was when Ctrl J opened it, as the button does elsewhere.
   const before = useRef<HTMLElement | null>(null);
@@ -367,11 +398,11 @@ function CrmShell() {
   }, []);
   return (
     <GlassCrm.Provider value={true}>
-      <div className="gs crm-gs">
-        <span className="gs-blob" aria-hidden="true" style={{ width: 560, height: 560, left: -160, top: -200, background: 'var(--gs-blob-2)', opacity: 0.6 }} />
-        <span className="gs-blob" aria-hidden="true" style={{ width: 440, height: 440, right: -100, top: 40, background: 'var(--lime)', opacity: 0.3 }} />
-        <span className="gs-blob" aria-hidden="true" style={{ width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 }} />
-        <aside className="gs-side gs-glass" aria-label="CRM" data-testid="crm-sidebar">
+      <div className={'gs crm-gs' + (id === 'projects' ? ' pj-gs' : '')}>
+        {BLOBS[id].map((b, i) => (
+          <span key={i} className="gs-blob" aria-hidden="true" style={b} />
+        ))}
+        <aside className="gs-side gs-glass" aria-label={name} data-testid={id === 'crm' ? 'crm-sidebar' : 'projects-sidebar'}>
           <div className="gs-side-head">
             <Link className="gs-home" to={paths.home} aria-label="Back to Home" title="Home">
               <span className="mark" aria-hidden="true">
@@ -384,14 +415,14 @@ function CrmShell() {
               </span>
             </Link>
             <div className="gs-side-who">
-              <b>CRM</b>
+              <b>{name}</b>
               <span>{session.tenant.name}</span>
             </div>
           </div>
-          <nav className="gs-nav" aria-label="CRM pages">
+          <nav className="gs-nav" aria-label={`${name} pages`}>
             {items.map((n) => {
-              // An opportunity is under Pipeline, a meeting under Meetings.
-              const on = onPage(pathname, n.to) || (n.to === paths.pipeline && onPage(pathname, '/deals')) || (n.to === paths.calendar() && onPage(pathname, '/meetings'));
+              const on = navOn(pathname, n.to);
+              // Overdue to-dos on the CRM's Today; Projects' items have no counts (CD-564).
               const badge = n.to === paths.today ? overdue : 0;
               return (
                 <Link key={n.to} to={n.to} className={'gs-nav-row' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} title={n.label}>
@@ -433,8 +464,10 @@ export function Layout() {
   // Workspace settings is an area of its own with its own sidebar (CD-524, design G-Settings).
   // Profile settings (CD-525) is the same kind of area, in the same glass shell.
   const settings = pathname.startsWith('/settings/') || pathname === paths.profile || pathname.startsWith(paths.profile + '/');
-  // The CRM's pages are in the glass shell (CD-530).
-  const crm = !home && !settings && routeModule(pathname)?.id === 'crm';
+  // The CRM's pages are in the glass shell (CD-530), and so are Projects' (CD-564).
+  const own = !home && !settings ? routeModule(pathname)?.id : undefined;
+  const shell: GlassModule | null = own === 'crm' || own === 'projects' ? own : null;
+  const crm = !!shell;
   const full = home || settings;
   const glass = settings || crm;
   // Ctrl K / ⌘K opens (and closes) the command palette from anywhere (CD-80).
@@ -452,8 +485,8 @@ export function Layout() {
     <div style={{ display: 'flex', minHeight: '100vh', color: 'var(--ink)', background: 'var(--white)' }}>
       {!full && !crm && <Sidebar />}
       <main className={'app-main' + (full || crm ? ' app-main-full' : '')} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {crm ? (
-          <CrmShell />
+        {shell ? (
+          <GlassShell key={shell} id={shell} />
         ) : (
           <>
             {!settings && <GettingStarted />}
