@@ -75,7 +75,7 @@ export function Task() {
   const navigate = useNavigate();
   const { data: task, error, set } = useTask(id);
   const { data: project } = useProject(task?.projectId);
-  const { save, setStatus, dialog } = useTaskUpdate(set);
+  const { save, setStatus, dialog, closeHold } = useTaskUpdate(set);
   const time = useTaskTime(id);
   const [params, setParams] = useSearchParams();
   const tab = taskTabOf(params.get('tab'));
@@ -84,13 +84,14 @@ export function Task() {
   const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState<null | 'ask' | { keep: string }>(null);
   // The page stays mounted from one /tasks/:id to the next: an open dialog closes with the task it was for, so
-  // Delete never reaches the next task (Bugbot on #272).
+  // neither Delete nor On hold acts on a task no longer shown (Bugbot on #272).
   const [dialogsFor, setDialogsFor] = useState(id);
   if (dialogsFor !== id) {
     setDialogsFor(id);
     setAdding(false);
     setMoving(false);
     setDeleting(null);
+    closeHold();
   }
 
   if (!task || task.id !== id) {
