@@ -62,8 +62,6 @@ export function workOrderCompanies(orders: readonly ApiWorkOrder[]): FilterOptio
 /** New work order's rule for the schedule: both the date and the start, or neither. */
 export const scheduleProblem = (date: string, start: string): string | null => (!!date !== !!start ? 'Set both the date and the start, or neither.' : null);
 
-/** The work order page's status tag (CD-569): the list's column hues. */
-export const WO_TAG: Record<WorkOrderStatus, string> = { unscheduled: '', scheduled: 'teal', in_progress: 'blue', on_hold: 'red', completed: 'ok' };
 
 /** "15.10.2026": the work order page's dates. */
 export const dotDate = (iso: string): string => {

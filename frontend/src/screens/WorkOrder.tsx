@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChangeHistory } from '../components/ChangeHistory';
+import { GlassMenu } from '../components/GlassMenu';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { RecordTabs } from '../components/GlassRecord';
 import { Icon } from '../components/icons';
@@ -28,10 +29,10 @@ import { companyContacts, curOf, EMPTY, initialsOf, todayIso as todayInZone } fr
 import { useStore } from '../store/store';
 import { useWorkOrderTime } from '../store/timesheet';
 import { useTerms } from '../store/terms';
-import { completedNotice, createdText, WO_TAG } from '../store/workOrderBoard';
+import { completedNotice, createdText } from '../store/workOrderBoard';
 import { useWorkOrder, useWorkOrderChecklist } from '../store/workOrders';
 import { NumberField, TextField } from './project/fields';
-import { Confirm, Dropdown, Modal, RemoveX, RowMenu } from './settings/parts';
+import { Confirm, Dropdown, Modal, RemoveX } from './settings/parts';
 import { PeoplePicker } from './task/parts';
 import { ChecklistCard } from './task/TaskNotes';
 import { TimeCard } from './timesheet/TimeCard';
@@ -52,12 +53,13 @@ const tabOf = (p: string | null): Tab => (TABS.some((t) => t.key === p) ? (p as 
 /**
  * A work order's page (CD-266; the glass page since CD-569, boards W-Order, W-Order-Schedule,
  * W-Order-Report, W-Order-Time, W-Order-History, W-Hold, W-AddTech), laid out as the Project page:
- * - "Work orders / [Project] / WO-1044", the title (inline), the company, the status and Urgent tags and
- *   "[Type], WO-n"; Put on hold and Mark completed (or Reopen), ⋯ Delete;
- * - the status bar, with the On hold box or the Completed notice;
+ * - "Work orders / WO-1044", the title (inline) with no meta line under it; Mark completed
+ *   (or Reopen) and the ⋯ glass menu with Delete (Aleksandar's local check, 6 Dec);
+ * - the status bar, whose On hold step opens Put on hold, with the On hold box or the Completed notice;
  * - the tabs (kept in `?tab=`, Job by default): Job (the job and the checklist), Schedule (technicians,
- *   the lead first, date, start, duration), Report and sign-off, Time, Activity;
- * - on the right Details, the Project card and the Site contact (a contact of the company, and the site).
+ *   the first one leads, with no control to change it; date, start, duration), Report and sign-off, Time, Activity;
+ * - on the right Details, the Project card and the Site contact (a contact of the company, picked in a glass
+ *   menu, and the site address in a field with Map beside it).
  * Whoever can change the order (owners, admins, the project lead, its technicians, its creator) edits
  * it; everyone else reads it. A Completed order is locked until it is reopened (CD-148).
  */
@@ -134,31 +136,14 @@ export function WorkOrder() {
       <div className="cp op pj-page" data-testid="work-order-page">
         <nav aria-label="Breadcrumb" className="cp-crumb">
           <Link to={paths.workOrders}>Work orders</Link>
-          {order.projectId && (
-            <>
-              <span aria-hidden="true">/</span>
-              <Link to={paths.project(order.projectId)}>{order.projectName}</Link>
-            </>
-          )}
           <span aria-hidden="true">/</span>
           <span className="cp-crumb-here">{ref}</span>
         </nav>
 
         <header className="cp-head">
           <div className="cp-title">
+            {/* No meta line under the title (Aleksandar's local check, round 2, 6 Dec): the status bar shows the status, Details the priority. */}
             <TextField className="pj-title" testId="work-order-title" label="Title" value={order.title} disabled={!canEdit} required maxLength={200} onSave={(title) => save({ title })} />
-            <span className="op-meta" data-testid="work-order-meta">
-              <Link to={paths.company(order.companyId)} className="cp-link pj-meta-co">
-                {order.companyName}
-              </Link>
-              <span className={'gs-badge ' + WO_TAG[order.status]} data-testid="work-order-status-tag">
-                {workOrderStatusLabel(order.status)}
-              </span>
-              {order.priority === 'urgent' && <span className="gs-badge red">Urgent</span>}
-              <span className="pj-muted">
-                {WORK_ORDER_TYPE_LABEL[order.type]}, {ref}
-              </span>
-            </span>
           </div>
           <span className="cp-actions op-actions">
             {canSetStatus &&
@@ -167,19 +152,12 @@ export function WorkOrder() {
                   Reopen
                 </button>
               ) : (
-                <>
-                  {order.status !== 'on_hold' && (
-                    <button type="button" className="gs-btn" data-testid="hold-work-order" onClick={() => setStatus('on_hold')}>
-                      Put on hold
-                    </button>
-                  )}
-                  <button type="button" className="gs-btn primary" data-testid="complete-work-order" onClick={() => setStatus('completed')}>
-                    <Icon name="check" size={13} />
-                    Mark completed
-                  </button>
-                </>
+                <button type="button" className="gs-btn primary" data-testid="complete-work-order" onClick={() => setStatus('completed')}>
+                  <Icon name="check" size={13} />
+                  Mark completed
+                </button>
               ))}
-            {order.canDelete && <RowMenu label="More actions" buttonClass="gs-btn cl-more" testId="work-order-menu" items={[{ label: 'Delete work order', danger: true, onClick: () => setDeleting(true), testId: 'delete-work-order' }]} />}
+            {order.canDelete && <GlassMenu label="More actions" testId="work-order-menu" items={[{ label: 'Delete work order', danger: true, onClick: () => setDeleting(true), testId: 'delete-work-order' }]} />}
           </span>
         </header>
 
@@ -249,12 +227,7 @@ export function WorkOrder() {
                               {initialsOf(t.name)}
                             </span>
                             {t.name}
-                            {/* The lead is not tagged (Aleksandar, 6 Dec): it comes first; the others offer Make lead on hover. */}
-                            {!t.isLead && canEdit && (
-                              <button type="button" className="pj-make-lead" title={`Make ${t.name} the lead`} onClick={() => void save({ technicianIds: [t.employeeId, ...technicianIds.filter((x) => x !== t.employeeId)] }, () => `${t.name} leads ${ref} now`)}>
-                                Make lead
-                              </button>
-                            )}
+                            {/* The lead is neither tagged nor changed here (Aleksandar, 6 Dec): the first technician leads. */}
                             {canEdit && <RemoveX label={`Take ${t.name} off the work order`} onClick={() => void save({ technicianIds: technicianIds.filter((x) => x !== t.employeeId) }, () => `${t.name} is off ${ref}`)} />}
                           </span>
                         ))}
@@ -425,14 +398,17 @@ export function WorkOrder() {
               <div className="cp-card-head">
                 <h2>Site contact</h2>
                 {canEdit && (
-                  <RowMenu
+                  <GlassMenu
                     label="Change the site contact"
                     buttonClass="cp-link pj-change"
                     testId="work-order-site-contact-change"
+                    menuTestId="site-contact-menu"
                     trigger="Change"
+                    minWidth={240}
                     items={[
-                      ...(order.siteContactId ? [{ label: 'No site contact', onClick: () => void save({ siteContactId: null }, () => 'Site contact removed'), testId: 'site-contact-none' }] : []),
-                      ...contacts.filter((p) => p.contactId !== order.siteContactId).map((p) => ({ label: p.name, hint: p.role || undefined, onClick: () => void save({ siteContactId: p.contactId! }, (w) => `${w.siteContactName} is the site contact`), testId: 'site-contact-option' })),
+                      // "No site contact" first (Aleksandar, 6 Dec), then the company's contacts, the job title under the name.
+                      { label: 'No site contact', on: !order.siteContactId, onClick: () => void (order.siteContactId && save({ siteContactId: null }, () => 'Site contact removed')), testId: 'site-contact-none' },
+                      ...contacts.map((p) => ({ label: p.name, sub: p.role || undefined, on: p.contactId === order.siteContactId, onClick: () => void (p.contactId !== order.siteContactId && save({ siteContactId: p.contactId! }, (w) => `${w.siteContactName} is the site contact`)), testId: 'site-contact-option' })),
                       ...(contacts.length === 0 ? [{ label: 'The company has no contacts yet', onClick: () => undefined, disabled: true }] : []),
                     ]}
                   />
@@ -454,25 +430,29 @@ export function WorkOrder() {
                 <div className="cp-row pj-muted">No site contact yet.</div>
               )}
               <div className="cp-row pj-site">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
-                </svg>
-                <TextField
-                  className="pj-check-text"
-                  label="Site"
-                  value={order.location ?? ''}
-                  disabled={!canEdit}
-                  placeholder="Address or site"
-                  maxLength={300}
-                  onSave={async (v) => {
-                    setSiteSaving(true);
-                    try {
-                      return await save({ location: v || null });
-                    } finally {
-                      setSiteSaving(false);
-                    }
-                  }}
-                />
+                {/* A field like the ones in Details, with the pin inside it (Aleksandar, 6 Dec); it saves on blur. */}
+                <span className="pj-site-field">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
+                  </svg>
+                  <TextField
+                    className="gs-input s pj-site-input"
+                    testId="work-order-site"
+                    label="Site"
+                    value={order.location ?? ''}
+                    disabled={!canEdit}
+                    placeholder="Address or site"
+                    maxLength={300}
+                    onSave={async (v) => {
+                      setSiteSaving(true);
+                      try {
+                        return await save({ location: v || null });
+                      } finally {
+                        setSiteSaving(false);
+                      }
+                    }}
+                  />
+                </span>
                 {!siteSaving && siteUrl && (
                   <a className="cp-link" href={siteUrl} target="_blank" rel="noopener noreferrer" data-testid="work-order-site-map" aria-label="Show the site on a map">
                     Map

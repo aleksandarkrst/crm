@@ -1729,23 +1729,26 @@ no time until it is reopened (the lock on time entries).
   shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
   - **Glass since CD-569** (boards W-Order*, W-Hold, W-AddTech), laid out as the Project page: "Work orders /
-    [Project] / WO-n", the title, the company, the status tag (the list's hues), Urgent and "[Type], WO-n";
-    Put on hold and Mark completed (or Reopen), ⋯ Delete (a glass confirm); the status bar with the On
-    hold box or "Completed on dd.mm.yyyy. Reopen it to change it.". Tabs, kept in `?tab=` (Job by
-    default): Job (the job and the checklist), Schedule (technicians, the lead first and untagged with
-    "Make lead" on hover; a dd.mm.yyyy date and a typed start; the duration), Report and sign-off, Time
+    WO-n" and the title, with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
+    and the ⋯ menu with "Delete work order" in red (a glass confirm). No Put on hold button: the status
+    bar's On hold step opens the hold dialog; under the bar the On hold box or "Completed on dd.mm.yyyy.
+    Reopen it to change it.". The ⋯ menu and the site contact picker are `components/GlassMenu.tsx`, the
+    CRM glass dropdown (Aleksandar's local check, 6 Dec). Tabs, kept in `?tab=` (Job by
+    default): Job (the job and the checklist), Schedule (technicians, the first one leads, untagged and
+    with no control to change it; a dd.mm.yyyy date and a typed start; the duration), Report and sign-off, Time
     (the glass TimeCard, "10:00 to 11:30"), Activity (the History). On the right Details (Number, Type,
     Priority, Project, Where, Equipment, Created with `createdByName`), the Project card (stage and lead)
     and **Site contact**: `work_orders.site_contact_id` (`drizzle/0136`, composite FK to `contacts`, ON DELETE
     SET NULL of that column only), one of the work order's company's contacts (400 otherwise), picked
-    with "Change"; the response carries `siteContactName` and `siteContactJobTitle`; under it the site
-    address with its Map link. No Company card (the company is in the meta line).
+    with "Change" ("No site contact" first, then each contact with the job title under the name); the response
+    carries `siteContactName` and `siteContactJobTitle`; under it the site address in a white field (the pin
+    inside it, saved on blur) with its Map link. No Company card and no company link (the site contact names the company).
   - Header: crumb "Work orders → (project) → WO-1044", title inline, the meta line (company · project
     · stage · technicians · "Wed 4 Nov, 08:00–16:00"), Put on hold (the shared reason dialog), Mark
     completed or Reopen, the status bar, and the On hold reason in a red box.
   - Details: company, project (the company's), where (`work_place`: at the customer / in the
     workshop), site (`location`), type, priority, equipment. Job. Schedule: technicians (Service and
-    Both only; "Make lead" reorders them; the first leads), date, start, duration.
+    Both only; the first leads), date, start, duration.
   - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`).
   - Report and sign-off: what was done, materials, the customer's name; "Customer signs off" records
     `signed_off_at` and who recorded it, needs the name (a check keeps it while signed), and can be
