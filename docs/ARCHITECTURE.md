@@ -1253,10 +1253,14 @@ the store is the one place that talks to the backend.
 
 **Glass date fields and board cards** (CD-568, QA on staging). Every glass date field is the shared
 `DateRangePicker` with `glass single` (`components/DateRangePicker.tsx`, the rule in `store/dateField.ts`): the
-date is typed as dd.mm.yyyy (5.3.2027, ISO and "5 Mar 2027" are taken too) or picked from the calendar
-button inside the field's right edge (a click in the field opens it too). A whole dd.mm.yyyy counts as it
-is typed, anything else on Enter or leaving the field; an impossible date (31.02.2027) keeps the date before
-and says so under the field; an emptied field clears the date where it can be cleared. The glass range
+date is typed as dd.mm.yyyy (5.3.2027, "15. 3. 2027.", ISO and "5 Mar 2027" are taken too) or picked from the
+calendar button inside the field's right edge (with a mouse a click in the field opens it too; on a touch screen
+only the button does, since the keyboard's scroll would close it). Entering the field selects the date, so typing
+replaces it. A dd.mm.yyyy with a two-digit day and month counts as it is typed; anything else (5.3.2027, or the
+2.03.2027 that Backspace makes of 20.03.2027 on the way to another date) only on Enter or leaving the field, so a
+page that saves on change never saves an in-between date. Escape drops what was typed. An impossible date
+(31.02.2027) keeps the date before and says so under the field (gone when the field shows another record's
+date); an emptied field clears the date where it can be cleared. The glass range
 (Meetings' period) and the older time-off pickers stay calendar only. On every glass Kanban (`.pl-card`:
 Pipeline, Projects, Tasks, Work orders) only a card with `draggable="true"` shows the grab cursor; a lost
 or closed card, or one the caller may not move (a task or work order without the right), has the normal pointer of a link.

@@ -223,4 +223,47 @@ describe('tasks', () => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling');
     await page.setViewport({ width: 1280, height: 860 });
   });
+
+  // Review of #280 (CD-568): editing a typed date must not save the dates it passes through, and Escape drops the edit.
+  step('the task page: editing Due saves only a whole dd.mm.yyyy; Escape puts the saved date back', async () => {
+    await api(page, '/tasks/' + firstId, { method: 'PATCH', body: JSON.stringify({ startDate: '2027-03-05', dueDate: '2027-03-20' }) });
+    await page.goto(BASE_URL + '/tasks/' + firstId, { waitUntil: 'networkidle0' });
+    const due = '[data-testid=task-due-input]';
+    await page.waitForFunction((sel) => document.querySelector(sel)?.value === '20.03.2027', {}, due);
+    const saved = async () => (await api(page, '/tasks/' + firstId)).dueDate;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Backspace after "20": the text reads 2.03.2027, a real date before the start. Nothing is sent (the API
+    // would refuse it, so the saved date alone can't show the attempt).
+    const patches = [];
+    const onRequest = (r) => r.method() === 'PATCH' && r.url().includes('/api/tasks/') && patches.push(r.postData());
+    page.on('request', onRequest);
+    await page.click(due);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Backspace');
+    assert.equal(await page.$eval(due, (el) => el.value), '2.03.2027');
+    await pause(1200);
+    assert.deepEqual(patches, [], 'the in-between 2.03.2027 is not sent');
+    assert.equal(await saved(), '2027-03-20');
+    // Escape drops the edit; leaving the field afterwards saves nothing.
+    await page.keyboard.press('Escape');
+    assert.equal(await page.$eval(due, (el) => el.value), '20.03.2027');
+    await page.click('[data-testid=task-details]');
+    await pause(1200);
+    assert.equal(await saved(), '2027-03-20', 'Escape kept the saved date');
+    page.off('request', onRequest);
+    assert.deepEqual(patches, [], 'no save while editing, none after Escape');
+    // A whole dd.mm.yyyy saves as it is typed; a short one waits for Enter.
+    await page.click(due);
+    await page.$eval(due, (el) => el.select());
+    await page.keyboard.type('28.03.2027');
+    assert.ok(await eventually(async () => (await saved()) === '2027-03-28'), 'a whole date saves while typing');
+    await page.$eval(due, (el) => el.select());
+    await page.keyboard.type('1.4.2027');
+    await pause(800);
+    assert.equal(await saved(), '2027-03-28', 'a short date waits');
+    await page.keyboard.press('Enter');
+    assert.ok(await eventually(async () => (await saved()) === '2027-04-01'), 'saved on Enter');
+  });
 });

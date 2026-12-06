@@ -132,6 +132,12 @@ describe('work orders', () => {
     assert.match(await page.$eval('[data-testid=work-order-date-error]', (el) => el.textContent), /31\.02\.2027 isn't a date/);
     assert.equal(await page.$eval(date, (el) => el.getAttribute('aria-invalid')), 'true');
     assert.equal(await page.$eval(date, (el) => el.value), '', 'no date kept');
+    // Escape drops a half-typed date and leaves the dialog open (review of #280).
+    await page.click(date);
+    await page.keyboard.type('15.3.');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.$eval(date, (el) => el.value), '');
+    assert.ok(await page.$('[data-testid=new-work-order-dialog]'), 'the dialog stays open');
     // A real date clears the error; the calendar opens on it.
     await page.click(date);
     await page.keyboard.type('15.03.2027');

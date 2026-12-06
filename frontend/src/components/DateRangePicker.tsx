@@ -83,7 +83,10 @@ export function DateRangePicker({
 }) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
-  useEscape(open, () => setOpen(false));
+  useEscape(open, () => {
+    setOpen(false);
+    setText(null);
+  });
   const [shown, setShown] = useState(value?.from.slice(0, 7) ?? month);
   const [start, setStart] = useState<string | null>(null);
   const field = useRef<HTMLButtonElement>(null);
@@ -93,6 +96,13 @@ export function DateRangePicker({
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState<string | null>(null);
   const errorId = useId();
+  // Another record's date (the Task, Project and Work order pages keep the field mounted between records): no old error.
+  const valueKey = value ? `${value.from}/${value.to}` : null;
+  const [seen, setSeen] = useState(valueKey);
+  if (seen !== valueKey) {
+    setSeen(valueKey);
+    setBad(null);
+  }
   const toggle = () => {
     if (!open) {
       setShown(value?.from.slice(0, 7) ?? month);
@@ -101,6 +111,7 @@ export function DateRangePicker({
     setOpen(!open);
   };
   const today = () => `${new Date().getFullYear()}-01-01`;
+  const finePointer = () => typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
   /** Takes what was typed: a new day, a cleared date, or the date before with an error under the field. */
   const commit = (raw: string | null) => {
     setText(null);
@@ -141,7 +152,12 @@ export function DateRangePicker({
             maxLength={24}
             placeholder={placeholder}
             value={text ?? (value ? dmy(value.from) : '')}
-            onClick={() => !open && toggle()}
+            // The date is selected on entering the field, so typing replaces it (as the typed time does).
+            onFocus={(e) => e.target.select()}
+            onMouseUp={(e) => e.preventDefault()}
+            // A click opens the calendar with a mouse; on a phone the tap brings up the keyboard, whose scroll would close it
+            // at once (the Popover closes on scrolling): there the calendar button opens it.
+            onClick={() => !open && finePointer() && toggle()}
             onChange={(e) => {
               const raw = e.target.value;
               setText(raw);
@@ -161,6 +177,13 @@ export function DateRangePicker({
               } else if (e.key === 'ArrowDown' && !open) {
                 e.preventDefault();
                 toggle();
+              } else if (e.key === 'Escape' && (text !== null || open)) {
+                // Escape drops what was typed and closes the calendar; leaving the field afterwards saves nothing
+                // (review of #280). Marked handled, so the dialog under it stays open.
+                e.preventDefault();
+                setText(null);
+                setBad(null);
+                setOpen(false);
               } else if (e.key === 'Tab') setOpen(false);
             }}
             onBlur={() => commit(text)}
