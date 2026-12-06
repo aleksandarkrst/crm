@@ -1626,6 +1626,19 @@ no time until it is reopened (the lock on time entries).
     team first, then others, "No account yet"; stage; start; due, red when late; estimate; project;
     company), Description and History (`GET /api/tasks/:id/history`). "⋯" moves it to another
     project or deletes it (the lead, owners and admins). Read-only for indirect managers.
+    **Glass since CD-566** (boards T-*; `screens/Task.tsx`, `screens/task/*`, `store/taskPage.ts`), laid out
+    as the Project page: "Tasks / [Project] / T-12", the name, the project, the status and due tags;
+    Mark done or Reopen and ⋯ (Move to another project, Delete task: a glass confirm, or "T-12 can't
+    be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
+    on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours, Time
+    (the glass TimeCard), Files (New file, Upload and a drop zone; the adder, the project lead,
+    owners and admins delete), Comments, Activity (the History, "System" for no person, "Waits for"
+    rows left out). On the right Details (Status, Assignees with Add, Stage, Start, Due, Estimate),
+    Project (stage and lead) and Company. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
+    with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
+    `project_files` rows of the task in its transaction and the stored bytes after the commit.
+    **Dependencies are hidden** until they are built: the Waits for select, the Dependencies card and
+    the cards' "waits for" line are commented out; `waitsForTaskId`, `dependencies` and the API stay.
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
     the person's own words), then the page shows the reason in a red box, editable.
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,

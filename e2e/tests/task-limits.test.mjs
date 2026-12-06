@@ -16,7 +16,8 @@ describe('task limits', () => {
   const logHours = (hours) => api(page, `/dev/tasks/${task.id}/hours`, { method: 'POST', body: JSON.stringify({ employeeId: me, hours }) });
   const level = () => page.$eval(`[data-testid=hours-row][data-employee="${me}"] [data-testid=used-bar]`, (el) => el.getAttribute('data-level'));
   const reopen = async () => {
-    await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
+    // People and hours is a tab of the task page since CD-566.
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
     await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"]`);
   };
 
@@ -63,8 +64,11 @@ describe('task limits', () => {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('[data-testid=hours-remaining]')?.textContent === '2.5 h over');
     const color = await page.$eval('[data-testid=hours-remaining]', (el) => getComputedStyle(el).color);
-    assert.equal(color, 'rgb(180, 35, 24)');
+    // The glass red (CD-566).
+    assert.equal(color, 'rgb(215, 0, 21)');
+    await click(page, '[data-testid=task-tab-activity]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row]')].some((r) => r.textContent.includes('Hour limit for Lina Limits: 10 h → 8 h')));
+    await click(page, '[data-testid=task-tab-people]');
   });
 
   step('assigning someone asks for their limit; a wrong one stops it', async () => {

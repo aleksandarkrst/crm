@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DateRangePicker } from '../../components/DateRangePicker';
 import { Avatar } from '../../components/ui';
 import { type ApiTimeCard, type ApiTimeEntry, dayLabel, entriesApi, type EntryPatch, type NewEntry, parseHours, type RowTarget, shortHours, type TimeFormat } from '../../lib/timesheetApi';
 import { projectError } from '../../store/projects';
@@ -35,7 +36,8 @@ function IconButton({ path, label, danger, onClick, testId }: { path: string; la
 }
 
 /** One entry, viewed or edited inline: hours, date and note (Cancel / Save), or Start → End and note (Done) on a work order. */
-function EntryRow({ entry, span, format, onSave, onRemove }: { entry: ApiTimeEntry; span: boolean; format: TimeFormat; onSave: (patch: EntryPatch) => Promise<boolean>; onRemove: () => void }) {
+/** `glass` (the task page since CD-566): no face, "[day], [name]" under the note, glass fields and tags, the glass calendar for the day. */
+function EntryRow({ entry, span, format, onSave, onRemove, glass }: { entry: ApiTimeEntry; span: boolean; format: TimeFormat; onSave: (patch: EntryPatch) => Promise<boolean>; onRemove: () => void; glass?: boolean }) {
   const h = hoursIn(format);
   const [editing, setEditing] = useState(false);
   const [hours, setHours] = useState('');
@@ -65,39 +67,46 @@ function EntryRow({ entry, span, format, onSave, onRemove }: { entry: ApiTimeEnt
     }
     if (await onSave(patch)) setEditing(false);
   };
-  const when = `${dayLabel(entry.date)} · ${entry.name}${entry.startTime ? ` · ${entry.startTime} → ${entry.endTime}` : ''}`;
+  const when = `${dayLabel(entry.date)}, ${entry.name}${entry.startTime ? `, ${entry.startTime} → ${entry.endTime}` : ''}`;
+  const field = glass ? 'gs-input s' : 'box-input';
   const locked = entry.dayStatus === 'submitted' ? 'Submitted' : entry.dayStatus === 'approved' ? 'Approved' : null;
   return (
-    <div className="time-entry" data-testid="time-entry" data-entry={entry.id}>
-      <Avatar initials={initials(entry.name)} size={22} font={9} />
+    <div className={'time-entry' + (glass ? ' pj-time-entry' : '')} data-testid="time-entry" data-entry={entry.id}>
+      {!glass && <Avatar initials={initials(entry.name)} size={22} font={9} />}
       {editing ? (
         <div className="time-edit">
           {withTimes ? (
             <>
-              <input className="box-input" type="time" step={900} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start" data-testid="time-edit-start" style={{ width: 124 }} />
+              <input className={field} type="time" step={900} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start" data-testid="time-edit-start" style={{ width: 124 }} />
               <span style={{ color: 'var(--text-2)' }}>→</span>
-              <input className="box-input" type="time" step={900} value={to} onChange={(e) => setTo(e.target.value)} aria-label="End" data-testid="time-edit-end" style={{ width: 124 }} />
+              <input className={field} type="time" step={900} value={to} onChange={(e) => setTo(e.target.value)} aria-label="End" data-testid="time-edit-end" style={{ width: 124 }} />
             </>
           ) : (
             <>
-              <input className="box-input" type="number" min={0.25} step={0.25} value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Hours" data-testid="time-edit-hours" style={{ width: 64, flex: '0 0 64px' }} />
-              <input className="box-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" data-testid="time-edit-date" style={{ flex: '0 0 auto', width: 'auto' }} />
+              <input className={field} type="number" min={0.25} step={0.25} value={hours} onChange={(e) => setHours(e.target.value)} aria-label="Hours" data-testid="time-edit-hours" style={{ width: 64, flex: '0 0 64px' }} />
+              {glass ? (
+                <span className="pj-time-date">
+                  <DateRangePicker glass single label="Date" value={{ from: date, to: date }} month={date.slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setDate(r.from)} testId="time-edit-date" />
+                </span>
+              ) : (
+                <input className="box-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" data-testid="time-edit-date" style={{ flex: '0 0 auto', width: 'auto' }} />
+              )}
             </>
           )}
-          <input className="box-input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" aria-label="Note" style={{ flex: '1 1 160px', minWidth: 160, width: 'auto' }} />
+          <input className={field} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="What did you work on?" aria-label="Note" style={{ flex: '1 1 160px', minWidth: 160, width: 'auto' }} />
           {!withTimes && (
-            <button type="button" className="btn-plain" onClick={() => setEditing(false)}>
+            <button type="button" className={glass ? 'gs-btn' : 'btn-plain'} onClick={() => setEditing(false)}>
               Cancel
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => void save()} data-testid="time-edit-save">
+          <button type="button" className={glass ? 'gs-btn primary' : 'btn btn-primary'} onClick={() => void save()} data-testid="time-edit-save">
             {withTimes ? 'Done' : 'Save'}
           </button>
         </div>
       ) : (
         <>
           <span className="time-entry-text">
-            <span className="time-entry-note">{entry.note || (entry.startTime ? `${entry.startTime} → ${entry.endTime}` : '—')}</span>
+            <span className="time-entry-note">{entry.note || (entry.startTime ? `${entry.startTime} → ${entry.endTime}` : glass ? '-' : '—')}</span>
             <span className="time-entry-when">{when}</span>
           </span>
           <span style={{ fontWeight: 600 }}>{h(entry.minutes)}</span>
@@ -107,7 +116,7 @@ function EntryRow({ entry, span, format, onSave, onRemove }: { entry: ApiTimeEnt
               <IconButton path={CROSS} label="Delete time entry" danger onClick={onRemove} testId="time-entry-delete" />
             </>
           ) : locked ? (
-            <span className={`badge ${locked === 'Approved' ? 'badge-brand' : 'badge-neutral'}`} data-testid="time-entry-status">
+            <span className={glass ? `gs-badge${locked === 'Approved' ? ' green' : ''}` : `badge ${locked === 'Approved' ? 'badge-brand' : 'badge-neutral'}`} data-testid="time-entry-status">
               {locked}
             </span>
           ) : null}
@@ -132,6 +141,7 @@ export function TimeCard({
   reload,
   today,
   defaultStart,
+  glass,
 }: {
   kind: 'task' | 'work_order';
   target: RowTarget;
@@ -143,6 +153,8 @@ export function TimeCard({
   today: string;
   /** Where a work order's first entry of the day starts (its scheduled start when it is today). */
   defaultStart?: string | null;
+  /** The glass card (the task page since CD-566; the work order's Track time with CD-569). */
+  glass?: boolean;
 }) {
   const { s, flash } = useStore();
   const format = s.workspace.timesheet.timeFormat;
@@ -198,11 +210,18 @@ export function TimeCard({
   const showAdd = card && (card.canLog || projectClosed);
 
   return (
-    <div className="card card-pad time-card" data-testid="time-card">
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <span className="caps">{kind === 'task' ? 'Time' : 'Track time'}</span>
-        <span style={{ fontSize: 12, color: 'var(--text-2)' }}>From timesheets</span>
-      </div>
+    <div className={glass ? 'gs-glass cp-card pj-time' : 'card card-pad time-card'} data-testid="time-card">
+      {glass ? (
+        <div className="cp-card-head">
+          <h2>{kind === 'task' ? 'Time' : 'Track time'}</h2>
+          <span className="pj-muted pj-small">From timesheets</span>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <span className="caps">{kind === 'task' ? 'Time' : 'Track time'}</span>
+          <span style={{ fontSize: 12, color: 'var(--text-2)' }}>From timesheets</span>
+        </div>
+      )}
       {error && !card ? (
         <span style={{ fontSize: 13, color: 'var(--danger)' }}>{error}</span>
       ) : !card ? (
@@ -226,7 +245,7 @@ export function TimeCard({
             </>
           )}
           {card.lock && (
-            <div className="hint-box" data-testid="time-lock" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className={glass ? 'pj-hintbox' : 'hint-box'} data-testid="time-lock" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontWeight: 600 }}>{card.lock.title}</span>
               <span>{card.lock.text}</span>
             </div>
@@ -239,7 +258,8 @@ export function TimeCard({
                 entry={e}
                 span={span}
                 format={format}
-                onSave={(patch) => run(() => entriesApi.update(e.id, patch), `Time entry updated · ${h(patch.minutes ?? e.minutes)}`)}
+                glass={glass}
+                onSave={(patch) => run(() => entriesApi.update(e.id, patch), `Time entry updated, ${h(patch.minutes ?? e.minutes)}`)}
                 onRemove={() => void run(() => entriesApi.remove(e.id), span ? `Time entry removed from ${code}.` : `${h(e.minutes)} removed from ${code}.`)}
               />
             ))}
@@ -247,19 +267,20 @@ export function TimeCard({
           {showAdd && (
             <div className="time-add" style={projectClosed ? { opacity: 0.5 } : undefined} data-testid="time-add">
               <input
-                className="box-input"
+                className={glass ? 'gs-input s' : 'box-input'}
                 type="number"
                 min={0.25}
                 step={0.25}
                 value={hours}
                 disabled={projectClosed}
                 onChange={(e) => setHours(e.target.value)}
+                placeholder="h"
                 aria-label="Hours"
                 data-testid="time-add-hours"
                 style={{ width: 64, flex: '0 0 64px' }}
               />
               <input
-                className="box-input"
+                className={glass ? 'gs-input s' : 'box-input'}
                 value={note}
                 maxLength={500}
                 disabled={projectClosed}
@@ -272,7 +293,7 @@ export function TimeCard({
                 data-testid="time-add-note"
                 style={{ flex: '1 1 160px', minWidth: 160, width: 'auto' }}
               />
-              <button type="button" className="btn btn-secondary" disabled={projectClosed || busy} style={projectClosed ? { cursor: 'not-allowed' } : undefined} onClick={() => void add()} data-testid="time-add-log">
+              <button type="button" className={glass ? 'gs-btn' : 'btn btn-secondary'} disabled={projectClosed || busy} style={projectClosed ? { cursor: 'not-allowed' } : undefined} onClick={() => void add()} data-testid="time-add-log">
                 Log time
               </button>
             </div>

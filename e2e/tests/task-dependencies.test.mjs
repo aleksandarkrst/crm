@@ -1,9 +1,8 @@
-// Task dependencies (CD-269, design v2 §2 and §4): "Waits for" in Details, the Dependencies card
-// (Waits for / Blocks, empty texts), the kanban card's "waits for" line, the Plan table's Depends on
-// column, and the Gantt with an arrow and "Starts before T-1 is due".
+// Task dependencies (CD-269): hidden in the UI since CD-565 and CD-566 (Aleksandar, 6 Dec) until they
+// are built; the API keeps them. This checks they stay hidden and the data stays.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, setValue, steps, useBrowser, newUserWithWorkspace, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, click, steps, useBrowser, newUserWithWorkspace, testPib } from '../lib/harness.mjs';
 
 describe('task dependencies', () => {
   const browser = useBrowser();
@@ -24,25 +23,24 @@ describe('task dependencies', () => {
     install = await task({ name: 'Install units', startDate: '2026-10-11', dueDate: '2026-10-15' });
   });
 
-  step('"Waits for" in Details fills both sides of the Dependencies card', async () => {
+  // CD-566: task dependencies are hidden until they are built (Aleksandar, 6 Dec): no "Waits for" in
+  // Details, no Dependencies card, no "waits for" line on cards. The data and the API stay, so the
+  // steps that drove the UI (the select, both sides of the card, the amber card line) wait in git for
+  // the UI to come back; these check that it is hidden and the API still answers.
+  step('the API still links the tasks; the task page and the Tasks board show no dependency', async () => {
+    await api(page, '/tasks/' + install.id, { method: 'PATCH', body: JSON.stringify({ waitsForTaskId: survey.id }) });
+    const t = await api(page, '/tasks/' + install.id);
+    assert.equal(t.waitsForTaskId, survey.id);
+    assert.equal(t.dependencies.waitsFor.id, survey.id);
     await page.goto(BASE_URL + '/tasks/' + install.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=deps-waits-for]')?.textContent === 'Nothing. This task can start any time.');
-    await page.waitForSelector(`[data-testid=task-waits-for] option[value="${survey.id}"]`);
-    await setValue(page, '[data-testid=task-waits-for]', survey.id);
-    await page.waitForFunction(() => document.querySelector('[data-testid=deps-waits-for]')?.textContent.includes('T-1Survey'));
-    assert.equal((await api(page, '/tasks/' + install.id)).waitsForTaskId, survey.id);
-    // The other side: Survey blocks Install; a row opens it.
-    await click(page, '[data-testid=deps-waits-for] [data-testid=dep-row]');
-    await page.waitForFunction((id) => location.pathname === '/tasks/' + id, {}, survey.id);
-    await page.waitForFunction(() => document.querySelector('[data-testid=deps-blocks]')?.textContent.includes('T-2Install units'));
-    assert.equal(await page.$eval('[data-testid=deps-waits-for]', (el) => el.textContent), 'Nothing. This task can start any time.');
-  });
-
-  step('the kanban card says "waits for T-1" in amber while it is open', async () => {
+    await page.waitForSelector('[data-testid=task-details]');
+    for (const gone of ['task-waits-for', 'task-dependencies', 'deps-waits-for', 'deps-blocks']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
+    await click(page, '[data-testid=task-tab-activity]');
+    await page.waitForSelector('[data-testid=change-history]');
+    assert.ok(await page.$$eval('[data-testid=change-row]', (rows) => rows.every((r) => !r.textContent.includes('Waits for'))), 'no Waits for rows');
     await page.goto(BASE_URL + '/tasks', { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-task="T-2"] [data-testid=card-waits]');
-    assert.match(await page.$eval('[data-task="T-2"] [data-testid=card-waits]', (el) => el.textContent), /waits for T-1$/);
-    assert.equal(await page.$eval('[data-task="T-2"] [data-testid=card-waits]', (el) => getComputedStyle(el).color), 'rgb(180, 83, 27)');
+    await page.waitForSelector('[data-task="T-2"]');
+    assert.equal(await page.$('[data-task="T-2"] [data-testid=card-waits]'), null);
   });
 
   // CD-565: dependencies are hidden on the Plan (no Depends on column) and the Gantt is commented out

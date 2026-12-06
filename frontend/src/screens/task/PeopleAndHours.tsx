@@ -1,115 +1,151 @@
 import { useState } from 'react';
+import { Icon } from '../../components/icons';
 import { type ApiHoursRow, type ApiTask, quarterHourError, taskId, tasksApi } from '../../lib/tasksApi';
 import { projectError } from '../../store/projects';
+import { EMPTY, initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { useTaskHours } from '../../store/tasks';
+import { useTerms } from '../../store/terms';
+import { RemoveX } from '../settings/parts';
 
-/** The Used bar's colours (spec §8): neutral below 80 %, amber from 80 %, red from 100 %. */
-const LEVEL_COLOR = { neutral: '#93A39B', amber: '#B4531B', red: '#B42318' } as const;
-const h = (n: number | null) => (n == null ? '—' : `${Number(n.toFixed(2))} h`);
+/** The Used bar's colours (spec §8): blue below 80 % (CD-566; grey before), amber from 80 %, red from 100 %. */
+const LEVEL_CLASS = { neutral: '', amber: ' amber', red: ' red' } as const;
+const h = (n: number | null) => (n == null ? EMPTY : `${Number(n.toFixed(2))} h`);
 
 /**
- * People and hours (CD-147, spec §8), under Details on the task page: a row per person (removed
- * people who logged hours stay, "Not assigned any more") with their limit, logged, approved,
+ * People and hours (CD-147, spec §8; the glass tab since CD-566, board T-People): a row per person
+ * (removed people who logged hours stay, "Not assigned any more") with their limit, logged, approved,
  * remaining ("2.5 h over" in red) and a Used bar; then the total. The lead, owners and admins edit
  * a limit inline (Enter saves, Escape cancels). Someone who only works on the task sees their own
- * hours and the others' names.
+ * hours and the others' names. "Add people" opens the assign dialog.
  */
-export function PeopleAndHours({ task, onChange, onUnassign }: { task: ApiTask; onChange: (t: ApiTask) => void; onUnassign: (employeeId: string, name: string) => void }) {
+export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: ApiTask; onChange: (t: ApiTask) => void; onUnassign: (employeeId: string, name: string) => void; onAdd: () => void }) {
   const { data, reload } = useTaskHours(task.id);
+  const terms = useTerms();
   const canEdit = task.access === 'act';
-  if (!data) return null;
+  const head = (
+    <div className="cp-card-head">
+      <h2>People and hours</h2>
+      {canEdit && (
+        <button type="button" className="gs-btn small" data-testid="people-add" onClick={onAdd}>
+          <Icon name="plus" size={13} />
+          Add people
+        </button>
+      )}
+    </div>
+  );
+  if (!data)
+    return (
+      <section className="gs-glass cp-card" data-testid="people-hours">
+        {head}
+        <div className="cp-empty">Loading</div>
+      </section>
+    );
   if (!data.rows.length)
     return (
-      <div className="card card-pad" data-testid="people-hours">
-        <span style={{ fontSize: 15, fontWeight: 600 }}>People and hours</span>
-        <span style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 10, display: 'block' }}>No one is on this task yet. Add people under Details.</span>
-      </div>
+      <section className="gs-glass cp-card" data-testid="people-hours">
+        {head}
+        <div className="cp-empty">No one is on this {terms.task} yet. Add people to give them hours on it.</div>
+      </section>
     );
   const { total } = data;
   return (
-    <div className="card card-pad" data-testid="people-hours" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span style={{ fontSize: 15, fontWeight: 600 }}>People and hours</span>
-      <div style={{ overflowX: 'auto', margin: '0 -4px' }}>
-        <div className="hours-grid">
-          <div className="hours-head caps-muted">
-            <span>Person</span>
-            <span>Limit</span>
-            <span>Logged</span>
-            <span>Approved</span>
-            <span>Remaining</span>
-            <span>Used</span>
-            <span />
-          </div>
-          {data.rows.map((r) => (
-            <div key={r.employeeId} className="hours-row" data-testid="hours-row" data-employee={r.employeeId}>
-              <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <span style={{ fontWeight: 600, color: r.active ? 'var(--ink)' : 'var(--muted)' }}>
-                  {r.name}
-                  {r.formerMember && <span style={{ fontWeight: 400, color: 'var(--muted)' }}> (former member)</span>}
-                </span>
-                <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{r.active ? (r.jobTitle ?? '') : 'Not assigned any more'}</span>
-              </span>
-              <LimitCell
-                task={task}
-                row={r}
-                onSaved={(t) => {
-                  onChange(t);
-                  void reload();
-                }}
-              />
-              {r.visible ? (
-                <>
-                  <span>{h(r.logged)}</span>
-                  <span>{h(r.approved)}</span>
-                  <span data-testid="hours-remaining" style={r.over ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>
-                    {r.remaining == null ? '' : r.remaining < 0 ? `${h(-r.remaining)} over` : h(r.remaining)}
-                  </span>
-                  <span>{r.level && <UsedBar percent={r.usedPercent ?? 0} level={r.level} />}</span>
-                </>
-              ) : (
-                <span className="hours-hidden" title="Only the lead and their managers see other people's hours">
-                  Hours not shown
-                </span>
-              )}
-              <span>
-                {canEdit && r.active && (
-                  <button type="button" className="icon-btn" aria-label={`Take ${r.name} off the task`} onClick={() => onUnassign(r.employeeId, r.name)}>
-                    ×
-                  </button>
+    <div className="pj-tab">
+      <section className="gs-glass cl-card" data-testid="people-hours">
+        {head}
+        <div className="cl-scroll">
+          <table className="cl-table pj-table pj-hours">
+            <thead>
+              <tr>
+                <th>Person</th>
+                <th>Limit</th>
+                <th className="num">Logged</th>
+                <th className="num">Approved</th>
+                <th className="num">Remaining</th>
+                <th>Used</th>
+                {canEdit && <th aria-label="Take off" />}
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr key={r.employeeId} data-testid="hours-row" data-employee={r.employeeId}>
+                  <td>
+                    <span className="pj-person">
+                      <span className="gs-face pj-face" aria-hidden="true">
+                        {initialsOf(r.name)}
+                      </span>
+                      <span className="cp-contact-text">
+                        <b className={r.active ? '' : 'pj-muted'}>
+                          {r.name}
+                          {r.formerMember && <span className="pj-muted"> (former member)</span>}
+                        </b>
+                        <span className="cp-sub">{r.active ? (r.jobTitle ?? '') : 'Not assigned any more'}</span>
+                      </span>
+                    </span>
+                  </td>
+                  <td>
+                    <LimitCell
+                      task={task}
+                      row={r}
+                      onSaved={(t) => {
+                        onChange(t);
+                        void reload();
+                      }}
+                    />
+                  </td>
+                  {r.visible ? (
+                    <>
+                      <td className="num">{h(r.logged)}</td>
+                      <td className="num">{h(r.approved)}</td>
+                      <td className={'num' + (r.over ? ' pj-red' : '')} data-testid="hours-remaining">
+                        {r.remaining == null ? '' : r.remaining < 0 ? `${h(-r.remaining)} over` : h(r.remaining)}
+                      </td>
+                      <td>{r.level && <UsedBar percent={r.usedPercent ?? 0} level={r.level} />}</td>
+                    </>
+                  ) : (
+                    <td colSpan={4} className="pj-muted hours-hidden" title="Only the lead and their managers see other people's hours">
+                      Hours not shown
+                    </td>
+                  )}
+                  {canEdit && <td className="pj-x-cell">{r.active && <RemoveX label={`Take ${r.name} off the ${terms.task}`} onClick={() => onUnassign(r.employeeId, r.name)} />}</td>}
+                </tr>
+              ))}
+              <tr className="pj-total" data-testid="hours-total">
+                <td>
+                  <b>Total</b>
+                </td>
+                <td>{total.taskLimit != null ? h(total.taskLimit) : ''}</td>
+                <td className="num">{h(total.logged)}</td>
+                <td className="num">{h(total.approved)}</td>
+                {total.someWithoutLimit ? (
+                  <td colSpan={canEdit ? 3 : 2} className="pj-muted">
+                    Some people have no limit
+                  </td>
+                ) : (
+                  <>
+                    <td className={'num' + (total.remaining != null && total.remaining < 0 ? ' pj-red' : '')}>{total.remaining == null ? '' : total.remaining < 0 ? `${h(-total.remaining)} over` : h(total.remaining)}</td>
+                    <td colSpan={canEdit ? 2 : 1} />
+                  </>
                 )}
-              </span>
-            </div>
-          ))}
-          <div className="hours-row hours-total" data-testid="hours-total">
-            <span>Total</span>
-            <span>{total.taskLimit != null ? h(total.taskLimit) : ''}</span>
-            <span>{h(total.logged)}</span>
-            <span>{h(total.approved)}</span>
-            {total.someWithoutLimit ? (
-              <span style={{ gridColumn: 'span 3', color: 'var(--text-2)', fontWeight: 400 }}>Some people have no limit</span>
-            ) : (
-              <span style={total.remaining != null && total.remaining < 0 ? { color: 'var(--danger)' } : undefined}>
-                {total.remaining == null ? '' : total.remaining < 0 ? `${h(-total.remaining)} over` : h(total.remaining)}
-              </span>
-            )}
-          </div>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-      <span style={{ fontSize: 12, color: 'var(--text-2)', lineHeight: 1.5 }}>
+      </section>
+      <p className="pj-foot">
         Each person logs their own time on {taskId(task)}; one person&apos;s hours never count toward another&apos;s limit. Logged hours come from the timesheets; approved hours are those on approved days.
-      </span>
+      </p>
     </div>
   );
 }
 
-function UsedBar({ percent, level }: { percent: number; level: keyof typeof LEVEL_COLOR }) {
+function UsedBar({ percent, level }: { percent: number; level: keyof typeof LEVEL_CLASS }) {
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} data-testid="used-bar" data-level={level}>
-      <span style={{ flex: 1, height: 5, borderRadius: 3, background: 'var(--chip)', overflow: 'hidden', minWidth: 36 }}>
-        <span style={{ display: 'block', height: '100%', width: `${Math.min(percent, 100)}%`, background: LEVEL_COLOR[level] }} />
+    <span className={'pj-meter pj-used' + LEVEL_CLASS[level]} data-testid="used-bar" data-level={level}>
+      <span className="pj-bar" aria-hidden="true">
+        <span style={{ width: `${Math.min(percent, 100)}%` }} />
       </span>
-      <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>{percent}%</span>
+      <span>{percent}%</span>
     </span>
   );
 }
@@ -119,10 +155,10 @@ function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; on
   const { flash } = useStore();
   const [draft, setDraft] = useState<string | null>(null);
   const label = row.hourLimit == null ? 'No limit' : h(row.hourLimit);
-  if (!task.canManage || !row.active) return <span style={{ color: row.hourLimit == null ? 'var(--muted)' : undefined }}>{label}</span>;
+  if (!task.canManage || !row.active) return <span className={row.hourLimit == null ? 'pj-muted' : ''}>{label}</span>;
   if (draft === null)
     return (
-      <button type="button" className="ghost ghost-sm" data-testid="limit-edit" onClick={() => setDraft(row.hourLimit == null ? '' : String(row.hourLimit))} style={{ textAlign: 'left', padding: '2px 6px' }}>
+      <button type="button" className="pj-limit" data-testid="limit-edit" onClick={() => setDraft(row.hourLimit == null ? '' : String(row.hourLimit))}>
         {label}
       </button>
     );
@@ -137,18 +173,19 @@ function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; on
       onSaved(saved);
       flash(next == null ? `${row.name} has no limit on ${taskId(task)}` : `${row.name}'s limit on ${taskId(task)} is ${h(next)}`);
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 7000, true);
     }
   };
   return (
-    <span style={{ display: 'flex', flexDirection: 'column' }}>
+    <span className="pj-limit-edit">
       <input
-        className="ghost ghost-sm"
+        className="gs-input s"
         type="number"
         min={0.25}
         step={0.25}
         autoFocus
         aria-label={`Hour limit for ${row.name}`}
+        aria-invalid={!!error}
         data-testid="limit-input"
         value={draft}
         placeholder="No limit"
@@ -156,11 +193,13 @@ function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; on
         onBlur={() => setDraft(null)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') void save();
-          if (e.key === 'Escape') setDraft(null);
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            setDraft(null);
+          }
         }}
-        style={{ width: 72, borderColor: error ? 'var(--danger)' : undefined }}
       />
-      {error && <span style={{ fontSize: 11, color: 'var(--danger)' }}>{error}</span>}
+      {error && <span className="gs-error">{error}</span>}
     </span>
   );
 }

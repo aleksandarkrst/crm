@@ -26,23 +26,25 @@ describe('task notes', () => {
     await page.waitForSelector('[data-testid=checklist]');
   });
 
-  step('the checklist: Enter and Add, "N of M", tick, remove', async () => {
+  step('the checklist: Enter adds, "N of M done", tick, remove (glass since CD-566)', async () => {
     await page.type('[data-testid=checklist-input]', 'Measure the roof');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=checklist-item]').length === 1);
     await page.type('[data-testid=checklist-input]', 'Photograph the units');
-    await click(page, '[data-testid=checklist-add]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '0 of 2');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '0 of 2 done');
     await click(page, '[data-testid=checklist-item] [role=checkbox]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 2');
+    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 2 done');
     assert.equal(await page.$eval('[data-testid=checklist-item] input', (el) => getComputedStyle(el).textDecorationLine), 'line-through');
-    await click(page, '[data-testid=checklist-item]:last-child button[aria-label^=Remove]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 1');
+    // The "Add an item" row comes after the items: remove the last item by its own button.
+    await (await page.$$('[data-testid=checklist-item] button[aria-label^=Remove]')).at(-1).click();
+    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 1 done');
     assert.deepEqual((await api(page, `/tasks/${task.id}/checklist`)).map((i) => [i.text, i.done]), [['Measure the roof', true]]);
   });
 
   step('"New file" adds a file to the task, and the Documents tab links it to T-1', async () => {
-    assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /Files you add here also appear in the project's Documents tab\./);
+    await click(page, '[data-testid=task-tab-files]');
+    assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /No files yet\. Files you add here also appear in the project's Documents\./);
     const path = join(tmpdir(), `survey-${Date.now()}.pdf`);
     await writeFile(path, '%PDF-1.4 survey');
     await waitForToastToClear(page);
@@ -58,7 +60,8 @@ describe('task notes', () => {
 
   step('comments: the empty text, post one, delete it', async () => {
     await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=task-comments]')?.textContent.includes('No comments yet. Comments are visible to everyone on the project team.'));
+    await click(page, '[data-testid=task-tab-comments]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=task-comments]')?.textContent.includes('No comments yet.'));
     await page.type('[data-testid=comment-input]', 'Roof access is booked for Tuesday.');
     await click(page, '[data-testid=comment-send]');
     await page.waitForSelector('[data-testid=task-comment]');

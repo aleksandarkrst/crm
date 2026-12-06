@@ -371,7 +371,8 @@ export function WorkOrder() {
             <ReportCard order={order} canEdit={canEdit} save={save} />
 
             <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span className="caps">History</span>
+              {/* History is "Activity" on every record page (Aleksandar, 6 Dec, CD-566). */}
+              <span className="caps">Activity</span>
               {/* Technician changes don't touch the order's version: they count as a change too. */}
               <ChangeHistory entity="work_order" id={order.id} cur={curOf(s)} rev={`${order.version}:${order.technicians.map((t) => `${t.employeeId}${t.isLead}`).join()}`} />
             </div>

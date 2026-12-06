@@ -165,7 +165,7 @@ const clip = (t: string) => (t.length > 90 ? t.slice(0, 88) + '…' : t);
  * to what, newest first, a page at a time. It re-reads when the record changes, here or elsewhere
  * (a live update, CD-20).
  */
-export function ChangeHistory({ entity, id, cur, rev, activity, glass }: { entity: HistoryEntity; id: string; cur: Cur; rev: string; activity?: LogEntry[]; /** The glass rows (the Project page's Activity, CD-565): face, "**Name** changed …", the time under it; the system is "Pultly". */ glass?: boolean }) {
+export function ChangeHistory({ entity, id, cur, rev, activity, glass, system = 'Pultly', hideFields }: { entity: HistoryEntity; id: string; cur: Cur; rev: string; activity?: LogEntry[]; /** The glass rows (the Project page's Activity, CD-565): face, "**Name** changed …", the time under it; the system is "Pultly". */ glass?: boolean; /** Who made a change no person made (glass; the Task page says "System", CD-566). */ system?: string; /** Fields left out (the task's "Waits for" while dependencies are hidden, CD-566). */ hideFields?: string[] }) {
   const { s, loadChanges } = useStore();
   const [entries, setEntries] = useState<ApiHistoryEntry[] | null>(null);
   const [more, setMore] = useState(false);
@@ -338,8 +338,8 @@ export function ChangeHistory({ entity, id, cur, rev, activity, glass }: { entit
   if (!glass && !merged && failed && !entries) return <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '12px 0' }}>Couldn't load the changes. They'll load when the connection is back.</div>;
   if (!glass && !merged && !entries) return <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '12px 0' }}>Loading changes…</div>;
 
-  const rows = (entries ?? []).map((e) => ({ e, text: describe(e, entries ?? []) })).filter((r) => r.text !== null);
-  if (glass) return <GlassRows rows={rows} more={more} loaded={!!entries} failed={failed} when={when} onMore={() => {
+  const rows = (entries ?? []).filter((e) => !e.field || !hideFields?.includes(e.field)).map((e) => ({ e, text: describe(e, entries ?? []) })).filter((r) => r.text !== null);
+  if (glass) return <GlassRows system={system} rows={rows} more={more} loaded={!!entries} failed={failed} when={when} onMore={() => {
     shown.current = (entries?.length ?? 0) + PAGE;
     void load(shown.current);
   }} />;
@@ -398,17 +398,17 @@ export function ChangeHistory({ entity, id, cur, rev, activity, glass }: { entit
 }
 
 /** The glass Activity (CD-565, board PR-Activity): a face, "**Name** what changed", the time under it; the system is "Pultly". */
-function GlassRows({ rows, more, loaded, failed, when, onMore }: { rows: { e: ApiHistoryEntry; text: ReactNode }[]; more: boolean; loaded: boolean; failed: boolean; when: (at: string) => string; onMore: () => void }) {
+function GlassRows({ system, rows, more, loaded, failed, when, onMore }: { system: string; rows: { e: ApiHistoryEntry; text: ReactNode }[]; more: boolean; loaded: boolean; failed: boolean; when: (at: string) => string; onMore: () => void }) {
   return (
     <div data-testid="change-history">
       {rows.map(({ e, text }) => (
         <div key={e.id} className="cp-row cp-hist" data-testid="change-row">
           <span className="gs-face pj-face" aria-hidden="true">
-            {e.actor?.name ? initialsOf(e.actor.name) : 'P'}
+            {e.actor?.name ? initialsOf(e.actor.name) : system[0]}
           </span>
           <span className="cp-hist-text">
             <span>
-              <b>{e.actor?.name ?? 'Pultly'}</b> {text}
+              <b>{e.actor?.name ?? system}</b> {text}
             </span>
             <span className="cp-sub">{when(e.changedAt)}</span>
           </span>

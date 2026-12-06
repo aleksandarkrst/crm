@@ -41,7 +41,8 @@ describe('time cards', () => {
   });
 
   step('Log time on the task page; the entry is in the timesheet too', async () => {
-    await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
+    // Time is a tab of the task page since CD-566.
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=time', { waitUntil: 'networkidle0' });
     await page.waitForSelector(`${card} [data-testid=time-logged]`);
     assert.equal(await logged(), '0 hof 4 h logged');
     await logTime('2', 'Cylinder head off');
@@ -58,7 +59,7 @@ describe('time cards', () => {
     await click(page, '[data-testid=time-entry-edit]');
     await setValue(page, '[data-testid=time-edit-hours]', '5');
     await click(page, '[data-testid=time-edit-save]');
-    await toast('Time entry updated · 5 h');
+    await toast('Time entry updated, 5 h');
     await page.waitForFunction(() => document.querySelector('[data-testid=time-line]')?.textContent === '1 h over the estimate');
     await waitForToastToClear(page);
   });

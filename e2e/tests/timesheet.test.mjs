@@ -139,7 +139,8 @@ describe('timesheet', () => {
   });
 
   step("the task page counts the timesheet's hours, last week's too", async () => {
-    await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
+    // People and hours is a tab of the task page since CD-566.
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
     await page.waitForFunction((id) => /22\.75 h/.test(document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`)?.textContent ?? ''), {}, me);
   });
 });
