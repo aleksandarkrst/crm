@@ -196,7 +196,7 @@ export function WorkOrder() {
           )}
           {order.locked && (
             <div className="pj-hintbox" data-testid="work-order-locked">
-              {completedNotice(order.completedAt, canSetStatus)}
+              {completedNotice(order.completedAt, canSetStatus, s.workspace.timezone)}
             </div>
           )}
         </section>
@@ -358,7 +358,7 @@ export function WorkOrder() {
               </SideRow>
               <SideRow label="Created">
                 <span className="pj-muted" data-testid="work-order-created">
-                  {createdText(order.createdAt, order.createdByName)}
+                  {createdText(order.createdAt, order.createdByName, s.workspace.timezone)}
                 </span>
               </SideRow>
             </div>
@@ -511,8 +511,10 @@ export function WorkOrder() {
             const contactId = await store.createContact({ name: d.name, role: d.role, email: d.email, phone: d.phone, linkedin: '', buyerRole: d.buyerRole, notes: '' }, undefined, undefined, order.companyId, `${d.name} added to ${order.companyName}`);
             if (!contactId) return false;
             // It comes back picked: the site contact, or the customer who signs (a name, as the sign-off stores it).
-            if (newContactFor === 'site') await save({ siteContactId: contactId }, (w) => `${w.siteContactName} is the site contact`);
-            else await save({ customerName: d.name });
+            const linked = newContactFor === 'site' ? await save({ siteContactId: contactId }, (w) => `${w.siteContactName} is the site contact`) : await save({ customerName: d.name });
+            // The contact exists either way, so the dialog closes (a retry would add them twice); a failed link says so
+            // instead of looking picked (Bugbot on #275).
+            if (!linked) flash(`${d.name} was added to ${order.companyName} but isn't picked yet. Pick them from the list.`, 7000, true);
             return true;
           }}
         />

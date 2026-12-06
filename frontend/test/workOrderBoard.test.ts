@@ -64,6 +64,9 @@ describe('the work order page (CD-569)', () => {
     assert.equal(completedNotice(null, false), 'Completed. It can no longer be changed.');
     assert.equal(createdText('2026-10-14T08:00:00Z', 'Ana Petrović'), '14.10.2026, Ana Petrović');
     assert.equal(createdText('2026-10-14T08:00:00Z', null), '14.10.2026');
+    // The workspace's calendar day, not the UTC one (Bugbot on #275).
+    assert.equal(createdText('2026-10-14T23:30:00Z', null, 'Europe/Belgrade'), '15.10.2026');
+    assert.equal(completedNotice('2026-10-14T23:30:00Z', true, 'Europe/Belgrade'), 'Completed on 15.10.2026. Reopen it to change it.');
     assert.equal(spanText('10:00', '11:30'), '10:00 to 11:30');
   });
 
