@@ -5,7 +5,7 @@
 // setting and the task page at 375 px.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, pickGlassDate, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, email, eventually, finishOnboarding, newUserWithWorkspace, pickGlassDate, signIn, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 /** HTML5 drag and drop, as the browser fires it (Puppeteer's mouse doesn't start a native drag). */
 async function htmlDrag(page, from, to) {
@@ -265,5 +265,30 @@ describe('tasks', () => {
     assert.equal(await saved(), '2027-03-28', 'a short date waits');
     await page.keyboard.press('Enter');
     assert.ok(await eventually(async () => (await saved()) === '2027-04-01'), 'saved on Enter');
+  });
+
+  // CD-566 QA on staging: a read-only task (an indirect manager of the assignee, task-access.ts) showed Start and
+  // Due as ISO ("2026-10-08"); they read dd.mm.yyyy like the fields the others edit.
+  step('a read-only task shows Start and Due as dd.mm.yyyy', async () => {
+    const { token } = await api(page, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email('tasks-boss'), role: 'member' }) });
+    const boss = await browser.person('tasks-boss');
+    await boss.goto(`${BASE_URL}/invite/${token}`, { waitUntil: 'networkidle0' });
+    await signIn(boss, email('tasks-boss'), 'Bora Boss');
+    await clickButton(boss, 'Accept and join');
+    await finishOnboarding(boss);
+    // Bora → Lena → Vuk: Bora is Vuk's indirect manager, so he reads Vuk's task without changing it.
+    const invited = async (label, managerId) => {
+      const { invitation } = await api(page, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email(label), role: 'member' }) });
+      await api(page, `/people/employees/${invitation.employeeId}`, { method: 'PATCH', body: JSON.stringify({ managerId }) });
+      return invitation.employeeId;
+    };
+    const lena = await invited('tasks-lena', (await api(boss, '/people/access')).employeeId);
+    const vuk = await invited('tasks-vuk', lena);
+    const task = await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: 'Seal the roof vents', assigneeIds: [vuk], startDate: '2026-10-08', dueDate: '2026-10-21' }) });
+    await boss.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
+    await boss.waitForSelector('[data-testid=task-details] [data-testid=task-due]');
+    assert.equal(await boss.$('[data-testid=task-due-input]'), null, 'no date field to edit');
+    assert.equal(await boss.$eval('[data-testid=task-start]', (el) => el.textContent), '08.10.2026');
+    assert.equal(await boss.$eval('[data-testid=task-due]', (el) => el.textContent), '21.10.2026');
   });
 });
