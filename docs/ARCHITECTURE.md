@@ -1251,6 +1251,16 @@ the store is the one place that talks to the backend.
   columns on `deals`. They are edited in the deal's **Discovery** card and merged into the proposal
   view, which shows fields that are still empty as bracketed gaps.
 
+**Glass date fields and board cards** (CD-568, QA on staging). Every glass date field is the shared
+`DateRangePicker` with `glass single` (`components/DateRangePicker.tsx`, the rule in `store/dateField.ts`): the
+date is typed as dd.mm.yyyy (5.3.2027, ISO and "5 Mar 2027" are taken too) or picked from the calendar
+button inside the field's right edge (a click in the field opens it too). A whole dd.mm.yyyy counts as it
+is typed, anything else on Enter or leaving the field; an impossible date (31.02.2027) keeps the date before
+and says so under the field; an emptied field clears the date where it can be cleared. The glass range
+(Meetings' period) and the older time-off pickers stay calendar only. On every glass Kanban (`.pl-card`:
+Pipeline, Projects, Tasks, Work orders) only a card with `draggable="true"` shows the grab cursor; a lost
+or closed card, or one the caller may not move (a task or work order without the right), has the normal pointer of a link.
+
 **The CRM glass shell and Overview** (CD-531, boards C-Overview and C-Overview-Stage). Every CRM
 page renders inside `GlassShell` (`components/Layout.tsx`; Projects' pages too since CD-564): the `.gs` tokens and blobs, a glass
 sidebar (Home, the workspace, Overview, Today, Companies, Pipeline, Contacts, Products, Meetings;
@@ -1744,7 +1754,7 @@ no time until it is reopened (the lock on time entries).
   order. One toolbar row: Technician (Me too) and Type pinned, Priority and Company with + Filter
   (remembered per person and workspace, page `work-orders`), "[N] work orders, [U] urgent", and
   "New work order" (`modals/NewWorkOrderDialog.tsx`, the glass sheet: the company searched, the
-  project "[project], [company]" when fixed from a plan, a dd.mm.yyyy date and a typed start;
+  project "[project], [company]" when fixed from a plan, a dd.mm.yyyy date (typed or picked) and a typed start;
   "+" → Work order, W). Dragging a card changes the status; On hold asks why (the glass HoldDialog,
   shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
