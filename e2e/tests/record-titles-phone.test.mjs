@@ -1,13 +1,14 @@
-// Record titles at phone width (CD-565 QA on staging, 6 Dec): the project's and the task's name wrap at 375 px
-// instead of being cut at the right edge (Aleksandar: titles wrap at 375 px). The editable title (owner, lead) is a
-// text box that grows with its lines, still saves on leaving it or Enter and stays required; the read-only title
-// (a member) wraps too.
+// Record titles at phone width (CD-565 QA on staging, 6 Dec): the project's, the task's and the work order's name
+// wrap at 375 px instead of being cut at the right edge (Aleksandar: titles wrap at 375 px). The editable title
+// (owner, lead) is one shared text box that grows with its lines (TitleField), still saves on leaving it or Enter and
+// stays required; the read-only title (a member) wraps too.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, clickButton, createReadyCompany, email, eventually, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser } from '../lib/harness.mjs';
 
 const LONG = 'TEST-QA1204-Projekat Šćepan đak čćž, rekonstrukcija ventilacije';
 const TASK = 'TEST-QA1204-Zadatak čćšžđ, montaža spoljnih jedinica na krovu';
+const ORDER = 'TEST-QA1204-Radni nalog Šćepan, zamena kompresora u kotlarnici';
 
 /**
  * How a title sits at the current width: its box against the window, whether its text is cut (wider or taller
@@ -49,14 +50,16 @@ describe('record titles at phone width', () => {
   let member;
   let project;
   let task;
+  let order;
 
-  step('sets up a project and a task with long names', async () => {
+  step('sets up a project, a task and a work order with long names', async () => {
     page = await browser.person('olja');
     await newUserWithWorkspace(page, { label: 'titles', name: 'Olja Owner', workspace: 'Titles Co' });
     const [type] = await api(page, '/project-types');
     const companyId = await createReadyCompany(page, 'Šumadija Klima');
     project = await api(page, '/projects', { method: 'POST', body: JSON.stringify({ name: LONG, projectTypeId: type.id, companyId }) });
     task = await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: TASK }) });
+    order = await api(page, '/work-orders', { method: 'POST', body: JSON.stringify({ title: ORDER, companyId, projectId: project.id }) });
     await page.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true });
   });
 
@@ -99,6 +102,13 @@ describe('record titles at phone width', () => {
     await page.waitForSelector('[data-testid=task-title]');
     assert.equal(await page.$eval('[data-testid=task-title]', (el) => el.value), TASK);
     await assertWraps(page, '[data-testid=task-title]', 'task title (owner)');
+  });
+
+  step("the owner's work order title wraps at 375 px", async () => {
+    await page.goto(BASE_URL + '/work-orders/' + order.id, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=work-order-title]');
+    assert.equal(await page.$eval('[data-testid=work-order-title]', (el) => el.value), ORDER);
+    await assertWraps(page, '[data-testid=work-order-title]', 'work order title (owner)');
   });
 
   step("a member's read-only project title wraps at 375 px", async () => {

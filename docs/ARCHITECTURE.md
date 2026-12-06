@@ -1751,7 +1751,7 @@ no time until it is reopened (the lock on time entries).
   shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
   - **Glass since CD-569** (boards W-Order*, W-Hold, W-AddTech), laid out as the Project page: "Work orders /
-    WO-n" and the title (it wraps at narrow widths), with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
+    WO-n" and the title (it wraps at narrow widths: the Project page's `TitleField`), with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
     and the ⋯ menu with "Delete work order" in red (a glass confirm). No Put on hold button: the status
     bar's On hold step opens the hold dialog; under the bar the On hold box or "Completed on dd.mm.yyyy.
     Reopen it to change it.". The ⋯ menu and the project, site contact and customer pickers are
