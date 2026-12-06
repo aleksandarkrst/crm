@@ -134,6 +134,9 @@ describe('tasks', () => {
     await click(page, '[data-testid=reopen-task]');
     await page.waitForSelector('[data-testid=mark-done]');
     await click(page, '[data-testid=task-status-bar] button[title="Move to On hold"]');
+    // The Task page offers the same reasons as the board: "Waiting for another task" is gone (CD-567).
+    await page.waitForSelector('[data-testid=hold-reasons]');
+    assert.deepEqual(await page.$$eval('[data-testid=hold-reasons] button', (els) => els.map((b) => b.textContent)), ['Waiting for the client', 'Waiting for access or keys', 'Assignee unavailable', 'Other']);
     await click(page, '[data-testid=hold-reasons] button::-p-text(Assignee unavailable)');
     await click(page, '[data-testid=confirm-hold]');
     await page.waitForSelector('[data-testid=hold-box]');
