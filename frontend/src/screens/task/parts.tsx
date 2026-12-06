@@ -78,7 +78,8 @@ export function useTaskUpdate(onSaved: (t: ApiTask) => void) {
       }}
     />
   );
-  return { save, setStatus, dialog };
+  // closeHold: the task page closes the dialog when it moves to another task (Bugbot on #272).
+  return { save, setStatus, dialog, closeHold: () => setHolding(null) };
 }
 
 /** "Put T-12 on hold" (glass since CD-566, styled as W-Hold): the reason presets or the person's own words. */
