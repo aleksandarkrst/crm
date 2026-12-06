@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { computeStatus, type OpportunityState, type ProjectState } from '../../src/modules/crm/companies/company-status';
 import { DEFAULT_MIGRATION_DATABASE_URL } from './env';
 import { createTenant, type Funnel, ok, type Session, signIn, testPib } from './helpers';
+import { inRolledBackTransaction } from './schema-specs';
 
 const identity = { mb: '20084693', activityCode: '4941', address: 'Bulevar 10', city: 'Novi Sad', postalCode: '21000' };
 const statements = readFileSync(join(__dirname, '../../drizzle/0123_company_status_backfill.sql'), 'utf8')
@@ -78,8 +79,8 @@ describe('the 0123 backfill', () => {
     // What the file holds: FORCE lifted on the five tables it reads, and its one UPDATE.
     expect(lift).toHaveLength(5);
     expect(update).toHaveLength(1);
-    await db.query('begin');
-    try {
+    // Rolled back whatever happens, and tried once more if the worker's tick deadlocks with it (CD-574).
+    await inRolledBackTransaction(db, async () => {
       for (const s of lift) await db.query(s);
       // As before the migration: every company a lead, one with a PIB that is only spaces.
       await db.query(`update companies set status = 'lead', status_changed_at = null where id = any($1)`, [seeded]);
@@ -122,8 +123,6 @@ describe('the 0123 backfill', () => {
       const was = new Map(before.map((c) => [c.id, c]));
       for (const c of after) expect(rest(c), c.name).toEqual(rest(was.get(c.id)!));
       for (const c of after) expect(c.status_changed_at === null, c.name).toBe(c.status === 'lead');
-    } finally {
-      await db.query('rollback');
-    }
+    });
   });
 });

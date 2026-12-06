@@ -152,7 +152,8 @@ night (`nightly.yml`):
     e.g. a migration's statements replayed in a rolled-back transaction) goes into `SCHEMA_SPECS`
     in `vitest.integration.config.mts`; those run alone after the rest (CD-574: an ALTER TABLE
     beside other specs deadlocked their requests). The other specs refuse such statements
-    (`test/integration/no-schema-changes.ts`).
+    (`test/integration/no-schema-changes.ts`, rule in `schema-specs.ts`). The API's worker still
+    ticks while a schema spec runs, so its rolled-back transaction is tried once more on a deadlock.
 - **Browser tests** (`e2e/`, Puppeteer with its bundled Chrome, run by `node:test`): sign-in,
   workspace, products, new deal, closing date, notes, drag between stages, reload, every screen
   renders; deal lines and stage to-dos persist; CHAMP fit score; team invitations with two
