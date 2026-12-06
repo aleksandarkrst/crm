@@ -79,9 +79,9 @@ export function Project() {
   const { data: project, error, set } = useProject(id);
   const { data: types } = useProjectTypes();
   const { data: team, set: setTeam } = useProjectMembers(id);
-  const { data: tasks } = useTasks({ projectId: id }, !!id);
+  const { data: tasks, error: tasksError } = useTasks({ projectId: id }, !!id);
   // The Overview's Work orders tile (CD-565).
-  const { data: orders } = useWorkOrders({ projectId: id });
+  const { data: orders, error: ordersError } = useWorkOrders({ projectId: id });
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params.get('tab'));
   const setTab = (next: ProjectTab) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
@@ -234,7 +234,16 @@ export function Project() {
               {tab === 'overview' ? (
                 // CD-565 (Aleksandar's local check): KPI tiles replace Coming up. Coming up is kept, commented out:
                 // <ComingUp tasks={tasks} today={today} />
-                <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ health: project.health, tasks: tasks ?? [], loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders ?? [], endDate: project.endDate, open: !closed, today, fmt, words: t })} />
+                // The tiles wait for the tasks and work orders, so a slow or failed read never shows as zero (Bugbot on #271).
+                tasks && orders ? (
+                  <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ health: project.health, tasks, loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders, endDate: project.endDate, open: !closed, today, fmt, words: t })} />
+                ) : (
+                  <section className="gs-glass cl-card">
+                    <div className="cl-empty" data-testid="project-kpis-empty">
+                      {tasksError || ordersError ? `Couldn't load the figures: ${tasksError ?? ordersError}` : 'Loading the figures'}
+                    </div>
+                  </section>
+                )
               ) : tab === 'plan' ? (
                 <div className="pj-tab">
                   <ProjectPlan projectId={project.id} tasks={tasks} stages={stages} today={today} canAddTasks={canAddTasks} />
@@ -394,8 +403,9 @@ function OpportunityCard({ project, canEdit, busy, update }: { project: ApiProje
       .filter((l) => l.id !== project.dealId)
       .map((l) => ({ label: `${l.title || l.company}${l.outcome === 'open' ? ', open' : ''}`, onClick: () => void update({ dealId: l.id }, (p) => `Linked to ${p.dealTitle ?? 'the opportunity'}`), testId: 'project-deal-option' })),
   ]);
-  const outcome = project.dealLost ? 'lost' : (deal?.outcome ?? 'open');
-  const tag = outcome === 'won' ? { label: 'Won', tone: 'green' } : outcome === 'lost' ? { label: 'Lost', tone: 'red' } : { label: 'Open', tone: 'blue' };
+  // An opportunity this person's list doesn't hold has no tag rather than a guessed Open (Bugbot on #271).
+  const outcome = project.dealLost ? 'lost' : deal?.outcome;
+  const tag = outcome === 'won' ? { label: 'Won', tone: 'green' } : outcome === 'lost' ? { label: 'Lost', tone: 'red' } : outcome === 'open' ? { label: 'Open', tone: 'blue' } : null;
   return (
     <div className="gs-glass cp-card" data-testid="project-deal-card">
       <div className="cp-card-head">
@@ -413,9 +423,11 @@ function OpportunityCard({ project, canEdit, busy, update }: { project: ApiProje
             <b data-testid="project-deal-title">{project.dealTitle ?? deal?.title ?? EMPTY}</b>
             {deal && <span className="cp-sub">{opportunityLine({ value: deal.value, outcome: deal.outcome, stage: stageOf(s, deal).name, wonOn: deal.outcome === 'won' ? (deal.stageSince ?? null) : null, owner: ownerOf(s, deal) })}</span>}
           </span>
-          <span className={'gs-badge ' + tag.tone} data-testid="project-deal-tag">
-            {tag.label}
-          </span>
+          {tag && (
+            <span className={'gs-badge ' + tag.tone} data-testid="project-deal-tag">
+              {tag.label}
+            </span>
+          )}
         </div>
       ) : (
         <div className="cp-empty">No opportunity linked.</div>
