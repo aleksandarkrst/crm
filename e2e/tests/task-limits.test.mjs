@@ -122,4 +122,30 @@ describe('task limits', () => {
     await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('The limits on this task add up to 1.5 h. Lower them first, or keep the estimate at 1.5 h or more.')));
     await page.waitForFunction(() => document.querySelector('[data-testid=task-estimate]')?.value === '1.75');
   });
+
+  step('People and hours fits its card from 1024 px up, a limit open too: Used and the × in view (CD-566 staging QA)', async () => {
+    // At 1280 px the table scrolled inside its card and hid Used and the ×. 1181 px is the narrowest main column
+    // (the side column starts there); phones may still scroll inside the card.
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
+    await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"] [data-testid=used-bar]`);
+    const fits = () =>
+      page.$eval('[data-testid=people-hours] .cl-scroll', (box) => {
+        const right = box.getBoundingClientRect().right + 1;
+        const out = [...box.querySelectorAll('[data-testid=hours-row]')].flatMap((row) =>
+          [...row.querySelectorAll('[data-testid=used-bar], .pj-x-cell button')].filter((el) => el.getBoundingClientRect().right > right).map((el) => el.className),
+        );
+        return { scrolls: box.scrollWidth > box.clientWidth + 1, out };
+      });
+    const before = page.viewport();
+    for (const width of [1024, 1181, 1200, 1280, 1400, 1600]) {
+      await page.setViewport({ width, height: 900 });
+      assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px`);
+      await click(page, `[data-testid=hours-row][data-employee="${me}"] [data-testid=limit-edit]`);
+      await page.waitForSelector('[data-testid=limit-input]');
+      assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px, a limit open`);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('[data-testid=limit-input]'));
+    }
+    await page.setViewport(before);
+  });
 });
