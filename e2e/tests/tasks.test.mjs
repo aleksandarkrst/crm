@@ -1,8 +1,8 @@
-// Tasks (CD-283, design v2 §2–4): the Tasks sidebar item, New task from the Tasks page, "+" and a
-// project's Plan tab, the kanban (drag to change the status; On hold asks why), the table (status
-// inline, the view remembered), the task page (name, status bar, Mark done / Reopen, the On hold box,
-// assignees, estimate, history), the project's Plan tab and "Coming up", Ctrl/⌘K, the "Task
-// assignments" setting and the task page at 375 px.
+// Tasks (CD-283, design v2 §2–4; glass since CD-566 and CD-567): the Tasks sidebar item, New task from the
+// Tasks page, "+" and a project's Plan tab, the Kanban (drag to change the status; On hold asks why; no
+// table since CD-567), the task page (name, status bar, Mark done / Reopen, the On hold box, People and
+// hours, Activity), the project's Plan tab and its Open tasks tile, Ctrl/⌘K, the "Task assignments"
+// setting and the task page at 375 px.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, pickGlassDate, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
@@ -168,7 +168,7 @@ describe('tasks', () => {
     await page.waitForFunction(() => document.body.innerText.includes("You're on T-1"));
   });
 
-  step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Coming up", async () => {
+  step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Open tasks tile", async () => {
     await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
     // Overview's KPIs (CD-565): one open task, none done.
     await page.waitForFunction(() => document.querySelector('[data-testid=kpi-open-tasks]')?.textContent.includes('1'));

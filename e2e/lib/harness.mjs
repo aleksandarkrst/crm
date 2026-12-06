@@ -87,10 +87,14 @@ export function useBrowser() {
 /**
  * Sequential steps that share state (a user journey). After the first failure, a screenshot is
  * saved and the remaining steps are skipped instead of failing for the same reason.
+ *
+ * `step.skip(name, reason, fn)` keeps a step of a feature that is hidden for now and comes back
+ * (CD-575): it is listed as skipped with the reason, which names the issue, and its body waits in
+ * place for the feature. Take `.skip` off when the feature is back.
  */
 export function steps(browser, suite) {
   let failed = null;
-  return (name, fn) =>
+  const step = (name, fn) =>
     it(name, { timeout: STEP_TIMEOUT }, async (t) => {
       if (failed) return t.skip(`skipped: "${failed}" failed`);
       try {
@@ -101,6 +105,8 @@ export function steps(browser, suite) {
         throw err;
       }
     });
+  step.skip = (name, reason, fn) => it(name, { skip: reason }, () => {});
+  return step;
 }
 
 // ------------------------------------------------------------------ page helpers
