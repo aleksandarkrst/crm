@@ -115,7 +115,11 @@ describe('tasks', () => {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('[data-testid=task-menu-sheet]'));
     // The tabs, and Details, Project and Company on the right.
-    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Files', 'Comments', 'Activity']);
+    // Files is hidden (round 3).
+    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Comments', 'Activity']);
+    // Details has no Status select (the status bar) and no Assignees (People and hours), round 3.
+    assert.equal(await page.$('[data-testid=task-details] [data-testid=task-status-select]'), null);
+    assert.equal(await page.$('[data-testid=task-assignees]'), null);
     for (const card of ['task-details', 'task-project-card', 'task-company-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
     await page.$eval('[data-testid=task-title]', (el) => el.select());
     await page.type('[data-testid=task-title]', 'Survey report and unit sizing');
@@ -137,15 +141,16 @@ describe('tasks', () => {
     await click(page, '[data-testid=task-tab-overview]');
   });
 
-  step('assignees: take someone off and add them back from the picker', async () => {
+  step('assignees: take someone off and add them back from the picker (People and hours)', async () => {
     await waitForToastToClear(page);
-    await click(page, '[data-testid=task-assignees] button[aria-label="Take Tara Tasks off the task"]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=task-assignees] .person-chip'));
-    await click(page, '[data-testid=add-assignee]');
+    await click(page, '[data-testid=task-tab-people]');
+    await click(page, '[data-testid=people-hours] button[aria-label="Take Tara Tasks off the task"]');
+    await page.waitForFunction((id) => !document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`), {}, me);
+    await click(page, '[data-testid=people-add]');
     await page.waitForSelector('[data-testid=assign-list] label');
     await click(page, `[data-testid=assign-list] label[data-employee="${me}"] input`);
     await click(page, '[data-testid=assign-submit]');
-    await page.waitForSelector('[data-testid=task-assignees] .person-chip');
+    await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"]`);
     await page.waitForFunction(() => document.body.innerText.includes("You're on T-1"));
   });
 

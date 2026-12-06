@@ -2,9 +2,6 @@
 // "N of M", ticking and removing; "New file" on the task, shown in the project's Documents tab as
 // "Linked to: T-1"; a comment posted and deleted, with the empty texts.
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe } from 'node:test';
 import { api, BASE_URL, click, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
@@ -42,22 +39,30 @@ describe('task notes', () => {
     assert.deepEqual((await api(page, `/tasks/${task.id}/checklist`)).map((i) => [i.text, i.done]), [['Measure the roof', true]]);
   });
 
-  step('"New file" adds a file to the task, and the Documents tab links it to T-1', async () => {
-    await click(page, '[data-testid=task-tab-files]');
-    await page.waitForSelector('[data-testid=task-files]');
-    assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /No files yet\. Files you add here also appear in the project's Documents\./);
-    const path = join(tmpdir(), `survey-${Date.now()}.pdf`);
-    await writeFile(path, '%PDF-1.4 survey');
-    await waitForToastToClear(page);
-    const input = await page.waitForSelector('[data-testid=task-file-input]');
-    await input.uploadFile(path);
-    await page.waitForSelector('[data-testid=task-file]');
-    assert.match(await page.$eval('[data-testid=task-file] .file-tile', (el) => el.textContent), /PDF/);
-    // The project's Documents tab is commented out (CD-565): the file is the project's, linked to T-1.
-    const files = await api(page, '/projects/' + project.id + '/files');
-    assert.equal(files.length, 1);
-    assert.equal(files[0].taskId, task.id);
+  step('the Files tab is hidden (CD-566, round 3): no tab, and ?tab=files opens Overview', async () => {
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=files', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=checklist]');
+    assert.equal(await page.$('[data-testid=task-tab-files]'), null);
+    assert.equal(await page.$('[data-testid=task-files]'), null);
   });
+
+  // The Files tab is commented out (Aleksandar's local check of CD-566, round 3); this step comes back with it:
+  // step('"New file" adds a file to the task, and the Documents tab links it to T-1', async () => {
+  //   await click(page, '[data-testid=task-tab-files]');
+  //   await page.waitForSelector('[data-testid=task-files]');
+  //   assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /No files yet\. Files you add here also appear in the project's Documents\./);
+  //   const path = join(tmpdir(), `survey-${Date.now()}.pdf`);
+  //   await writeFile(path, '%PDF-1.4 survey');
+  //   await waitForToastToClear(page);
+  //   const input = await page.waitForSelector('[data-testid=task-file-input]');
+  //   await input.uploadFile(path);
+  //   await page.waitForSelector('[data-testid=task-file]');
+  //   assert.match(await page.$eval('[data-testid=task-file] .file-tile', (el) => el.textContent), /PDF/);
+  //   // The project's Documents tab is commented out (CD-565): the file is the project's, linked to T-1.
+  //   const files = await api(page, '/projects/' + project.id + '/files');
+  //   assert.equal(files.length, 1);
+  //   assert.equal(files[0].taskId, task.id);
+  // });
 
   step('comments: the empty text, post one, delete it', async () => {
     await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });

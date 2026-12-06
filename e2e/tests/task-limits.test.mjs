@@ -72,7 +72,7 @@ describe('task limits', () => {
   });
 
   step('assigning someone asks for their limit; a wrong one stops it', async () => {
-    await click(page, '[data-testid=add-assignee]');
+    await click(page, '[data-testid=people-add]');
     await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${crew}"]`);
     await click(page, `[data-testid=assign-list] label[data-employee="${crew}"] input`);
     await page.waitForSelector('[data-testid=assign-limit]');
@@ -89,7 +89,7 @@ describe('task limits', () => {
   step("the limits can't add up to more than the estimate: 2 h on a 1.75 h estimate is refused (CD-566)", async () => {
     const t = await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: task.projectId, name: 'Calibrate the sensor', estimateHours: 1.75 }) });
     await page.goto(BASE_URL + '/tasks/' + t.id + '?tab=people', { waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=add-assignee]');
+    await click(page, '[data-testid=people-add]');
     await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${crew}"]`);
     await click(page, `[data-testid=assign-list] label[data-employee="${crew}"] input`);
     await page.type('[data-testid=assign-limit]', '2');

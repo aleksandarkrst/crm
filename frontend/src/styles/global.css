@@ -2758,8 +2758,15 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-used.red .pj-bar > span { background: #B42318; }
 .pj-limit { height: 30px; padding: 0 8px; margin-left: -8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); cursor: pointer; }
 .pj-limit:hover { background: var(--ov-fill); }
-.pj-limit-edit { display: inline-flex; flex-direction: column; gap: 2px; }
-.pj-limit-edit .gs-input { width: 90px; }
+/* The inline limit (CD-566, Aleksandar's local check, round 3): the input keeps the row's height, and its error or the
+   room left is a row of its own under it, across the table. */
+.pj-limit-input.gs-input { width: 90px; height: 30px; margin-left: -8px; }
+.pj-hours tr:has(+ .pj-limit-note) td { border-bottom: 0; }
+.pj-hours .pj-limit-note td { padding-top: 0; padding-bottom: 10px; font-size: 12.5px; line-height: 16px; white-space: normal; }
+/* Hour fields without the browser's arrows; an invalid one has only the red ring (no blue focus ring over it). */
+.pj-num { -moz-appearance: textfield; appearance: textfield; }
+.pj-num::-webkit-outer-spin-button, .pj-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pj-num[aria-invalid='true'], .pj-num[aria-invalid='true']:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--gs-danger); }
 .pj-time { overflow: visible; }
 .pj-time [data-testid=time-logged], .pj-time .time-bar, .pj-time [data-testid=time-line], .pj-time .time-entries, .pj-time .time-add, .pj-time .pj-hintbox { margin: 0 18px; }
 .pj-time .time-bar > span { background: var(--gs-green) !important; }
@@ -2979,6 +2986,15 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
   .op-locked { margin-left: 0; }
   .op-title { font-size: 24px; line-height: 30px; }
   .op-todo-more { padding-left: 18px; }
+  /* The Task page at phone width (CD-566, round 3): the tabs wrap instead of scrolling sideways, and the four
+     status steps shrink so all of them fit. */
+  .pj-task .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
+  .pj-task .op-stages { overflow: visible; }
+  .pj-task .op-stages > li { flex: 1 1 0; min-width: 0; }
+  .pj-task .op-stagecard { padding: 12px; }
+  .pj-task .op-stages { gap: 2px; }
+  .pj-task .op-stg { padding: 0 2px 0 11px; font-size: 11px; letter-spacing: -0.1px; }
+  .pj-task .op-stages > li:first-child .op-stg { padding-left: 6px; }
 }
 /* Contacts (CD-537, board C-Contacts): the table cells. New contact and its menu are on the filter bar (.ov-fbar.top, CD-538). */
 .gs a.kl-company, .kl-company { color: var(--gs-ink); }

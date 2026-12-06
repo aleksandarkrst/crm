@@ -5,8 +5,10 @@ import { taskTabOf } from '../src/store/taskPage.ts';
 
 describe('the task tabs', () => {
   it('opens a known tab from the URL and Overview otherwise', () => {
-    assert.equal(taskTabOf('files'), 'files');
     assert.equal(taskTabOf('people'), 'people');
+    assert.equal(taskTabOf('comments'), 'comments');
+    // Files is hidden (round 3): an old link opens Overview.
+    assert.equal(taskTabOf('files'), 'overview');
     assert.equal(taskTabOf('dependencies'), 'overview');
     assert.equal(taskTabOf(null), 'overview');
   });

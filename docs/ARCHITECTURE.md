@@ -1634,11 +1634,13 @@ no time until it is reopened (the lock on time entries).
     the status bar, the due date in Details; Aleksandar's local check);
     Mark done or Reopen and ⋯ (`components/GlassMenu.tsx`: Move to another project, a divider, Delete task in red: a glass confirm, or "T-12 can't
     be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
-    on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours, Time
-    (the glass TimeCard), Files (New file, Upload and a drop zone; the adder, the project lead,
-    owners and admins delete), Comments, Activity (the History, "System" for no person, "Waits for"
-    rows left out). On the right Details (Status, Assignees with Add, Stage, Start, Due, Estimate),
-    Project (stage and lead) and Company. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
+    on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours (people are added
+    and taken off here; the limit edit shows its error or the room left on a row under the person), Time (the glass
+    TimeCard), Comments, Activity (the History, "System" for no person, "Waits for" rows left out). **The Files tab is
+    hidden** (local check, round 3, as the Project page hides Documents): `TaskFiles` stays, commented out, and
+    `?tab=files` opens Overview. On the right Details (Stage, Start, Due, Estimate: no Status select, the status bar
+    does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
+    wrap and the four status steps shrink to fit (`.pj-task`). **Deleting a task deletes its files** (Aleksandar, 6 Dec:
     with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
     `project_files` rows of the task in its transaction and the stored bytes after the commit.
     **Dependencies are hidden** until they are built: the Waits for select, the Dependencies card and
