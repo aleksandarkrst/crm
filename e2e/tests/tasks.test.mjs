@@ -91,10 +91,11 @@ describe('tasks', () => {
     assert.equal((await api(page, '/tasks/' + firstId)).onHoldReason, 'Waiting for the client');
   });
 
-  // The Table view went with CD-567 (Kanban only); its status change is the Task page's (CD-566).
-  step('the Task page sets the status from Details', async () => {
+  // The Table view went with CD-567 (Kanban only); its status change is the Task page's status bar (CD-566 took the
+  // Status select out of Details).
+  step('the Task page sets the status from its status bar', async () => {
     await page.goto(BASE_URL + '/tasks/' + firstId, { waitUntil: 'networkidle0' });
-    await chooseOption(page, '[data-testid=task-status-select]', 'In progress');
+    await click(page, '[data-testid=task-status-bar] button[title="Move to In progress"]');
     await eventually(async () => (await api(page, '/tasks/' + firstId)).status === 'in_progress');
   });
 

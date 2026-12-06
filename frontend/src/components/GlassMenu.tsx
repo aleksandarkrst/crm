@@ -125,10 +125,11 @@ export function GlassMenu({
               // Measured first (hidden), then placed: a long list still opens above a button near the bottom.
               style={{ minWidth, ...(at ?? { top: 0, left: 0, opacity: 0, pointerEvents: 'none' }) }}
             >
-              {items.map((it) => [
-                it.divider && <span key={it.label + '-sep'} className="glm-sep" role="separator" />,
+              {/* Keyed by position: two rows may carry the same label (two opportunities of one title; Bugbot on #271). */}
+              {items.map((it, i) => [
+                it.divider && <span key={`sep-${i}`} className="glm-sep" role="separator" />,
                 <button
-                  key={it.label + (it.sub ?? '')}
+                  key={`item-${i}`}
                   type="button"
                   role={it.on === undefined ? 'menuitem' : 'menuitemradio'}
                   aria-checked={it.on === undefined ? undefined : it.on}
