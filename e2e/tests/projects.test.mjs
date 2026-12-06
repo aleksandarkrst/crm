@@ -159,6 +159,8 @@ describe('projects', () => {
     await finishOnboarding(member);
     await member.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
     await inColumn(member, 'In progress');
+    // An open project can be dragged by anyone (the toast says who may move it, CD-564), so it grabs (CD-568).
+    assert.deepEqual(await member.$eval(`${column('In progress')} [data-testid=project-card]`, (el) => [el.getAttribute('draggable'), getComputedStyle(el).cursor]), ['true', 'grab']);
     await htmlDrag(member, `${column('In progress')} [data-testid=project-card]`, column('Planning'));
     await member.waitForFunction(() => /Only the project lead, owners and admins can move this project/.test(document.querySelector('.toast')?.textContent ?? ''));
     await inColumn(member, 'In progress');

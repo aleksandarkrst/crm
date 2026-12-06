@@ -165,7 +165,7 @@ describe('visit plans', { skip: !VISIT_PLANS_ENABLED && 'visit plans are switche
     assert.equal(await mia.$eval('[data-testid=meeting-type]', (el) => el.dataset.value), 'visit');
     assert.match(await mia.$eval('[data-testid=meeting-participant]', (el) => el.innerText), /Organizer/, 'the salesperson organizes it');
     assert.equal(await mia.$eval('[data-testid=meeting-deal]', (el) => el.innerText.trim()), 'Alpha opportunity');
-    assert.equal(await mia.$eval('[data-testid=meeting-date-open]', (el) => el.innerText.trim()), dmy(startInPeriod(plan.periodStart, plan.periodEnd, Date.now(), TZ).date));
+    assert.equal(await mia.$eval('[data-testid=meeting-date-input]', (el) => el.value), dmy(startInPeriod(plan.periodStart, plan.periodEnd, Date.now(), TZ).date));
     assert.ok(await mia.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the New meeting dialog fits 375 px');
     // A customer visit without anyone from the customer warns first; the second click saves.
     await click(mia, '[data-testid=meeting-save]');
@@ -187,7 +187,7 @@ describe('visit plans', { skip: !VISIT_PLANS_ENABLED && 'visit plans are switche
     await mia.waitForSelector('[data-testid=new-meeting]');
     const expected = startInPeriod(nextPlan.periodStart, nextPlan.periodEnd, Date.now(), TZ);
     assert.equal(expected.time, '09:00');
-    assert.equal(await mia.$eval('[data-testid=meeting-date-open]', (el) => el.innerText.trim()), dmy(expected.date));
+    assert.equal(await mia.$eval('[data-testid=meeting-date-input]', (el) => el.value), dmy(expected.date));
     assert.equal(await mia.$eval('[data-testid=meeting-start]', (el) => el.dataset.value), '09:00');
     await click(mia, '[data-testid=new-meeting] [data-testid=gs-close]');
     await mia.waitForFunction((id) => location.pathname === `/visit-plans/${id}`, {}, nextPlan.id);

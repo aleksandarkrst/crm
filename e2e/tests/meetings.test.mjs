@@ -82,8 +82,8 @@ describe('meeting calendar', () => {
     await page.waitForSelector('[data-testid=new-meeting][data-variant=pop]');
     assert.equal(await page.$eval(`.cal-col[data-day="${DAY}"] [data-testid=cal-draft-time]`, (el) => el.textContent), '10:00 to 11:00');
     assert.equal(new URL(page.url()).pathname, '/calendar', 'a dialog over the calendar, not a page');
-    // dd.mm.yyyy and 24-hour times, picked from glass lists, never the browser's inputs.
-    assert.equal(await page.$eval('[data-testid=meeting-date-open]', (el) => el.innerText.trim()), `${DAY.slice(8)}.${DAY.slice(5, 7)}.${DAY.slice(0, 4)}`);
+    // dd.mm.yyyy and 24-hour times, typed or picked from glass lists, never the browser's inputs.
+    assert.equal(await page.$eval('[data-testid=meeting-date-input]', (el) => el.value), `${DAY.slice(8)}.${DAY.slice(5, 7)}.${DAY.slice(0, 4)}`);
     assert.equal(await page.$eval('[data-testid=meeting-start]', (el) => el.dataset.value), '10:00');
     assert.equal(await page.$eval('[data-testid=meeting-end]', (el) => el.dataset.value), '11:00', 'an hour by default');
     assert.equal(await page.$('[data-testid=new-meeting] select, [data-testid=new-meeting] input[type=date], [data-testid=new-meeting] input[type=time]'), null, 'no native controls');

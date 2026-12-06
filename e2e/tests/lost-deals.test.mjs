@@ -76,6 +76,9 @@ describe('lost opportunities', () => {
     const lost = (await boardCards(page)).find((c) => c.text.includes('Gone Away'));
     assert.ok(lost.lost, 'the card is marked as lost');
     assert.match(lost.text, /Lost: Chose a competitor/);
+    // A lost card can't be dragged: the normal pointer, not the grab cursor (CD-568).
+    const lostCard = await page.$$eval('[data-testid=pipeline-card][data-lost]', (els) => els.map((el) => [el.getAttribute('draggable'), getComputedStyle(el).cursor]));
+    assert.ok(lostCard.length > 0 && lostCard.every(([draggable, cursor]) => draggable === 'false' && cursor === 'pointer'), JSON.stringify(lostCard));
     assert.ok((await boardCards(page)).some((c) => c.text.includes('Keeper Ltd')), 'open opportunities still shown');
 
     // Lost only: Open and Won off.
