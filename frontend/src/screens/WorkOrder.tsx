@@ -135,7 +135,11 @@ export function WorkOrder() {
   const companyProjects = (projects ?? []).filter((p) => p.companyId === order.companyId && (p.status === 'open' || p.id === order.projectId));
   const at = WORK_ORDER_STATUSES.findIndex((x) => x.id === order.status);
   const contacts = companyContacts(s, order.companyId).filter((p) => !!p.contactId);
-  const newContactItem = (kind: 'site' | 'customer') => ({ label: 'New contact', divider: contacts.length > 0, onClick: () => setNewContactFor(kind), testId: `${kind === 'site' ? 'site-contact' : 'customer'}-new` });
+  // The end of a contact picker: why it is empty when it is (round 4), then New contact.
+  const newContactItems = (kind: 'site' | 'customer'): GlassMenuItem[] => [
+    ...(contacts.length ? [] : [{ label: `${order.companyName} has no contacts yet.`, disabled: true, divider: kind === 'site', onClick: () => undefined, testId: 'no-contacts' }]),
+    { label: 'New contact', divider: contacts.length > 0, onClick: () => setNewContactFor(kind), testId: `${kind === 'site' ? 'site-contact' : 'customer'}-new` },
+  ];
 
   return (
     <Screen title="Work orders" parent={{ label: 'Work orders', to: paths.workOrders }}>
@@ -293,7 +297,7 @@ export function WorkOrder() {
                   <p className="pj-foot">With a technician, a date and a start it is Scheduled. The first technician leads.</p>
                 </div>
               ) : tab === 'report' ? (
-                <ReportCard order={order} canEdit={canEdit} save={save} contacts={contacts} newContact={newContactItem('customer')} />
+                <ReportCard order={order} canEdit={canEdit} save={save} contacts={contacts} newContact={newContactItems('customer')} />
               ) : tab === 'time' ? (
                 <div className="pj-tab">
                   <TimeCard
@@ -400,7 +404,17 @@ export function WorkOrder() {
                   )}
                   <span className="cp-contact-text">
                     <b>{order.projectName}</b>
-                    {project && <span className="cp-sub">{project.leadName ? `${project.stageName} stage, ${project.leadName} leads it` : `${project.stageName} stage`}</span>}
+                    {project && (
+                      <span className="cp-sub pj-lead-line">
+                        {project.stageName} stage
+                        {/* The lead's name moves to the next line whole rather than breaking at a hyphen (round 4). */}
+                        {project.leadName && (
+                          <>
+                            , <span className="pj-lead-name">{project.leadName} leads it</span>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </span>
                 </div>
               ) : (
@@ -425,7 +439,7 @@ export function WorkOrder() {
                       // "No site contact" first (Aleksandar, 6 Dec), then the company's contacts, the job title under the name.
                       { label: 'No site contact', on: !order.siteContactId, onClick: () => void (order.siteContactId && save({ siteContactId: null }, () => 'Site contact removed')), testId: 'site-contact-none' },
                       ...contacts.map((p) => ({ label: p.name, sub: p.role || undefined, on: p.contactId === order.siteContactId, onClick: () => void (p.contactId !== order.siteContactId && save({ siteContactId: p.contactId! }, (w) => `${w.siteContactName} is the site contact`)), testId: 'site-contact-option' })),
-                      newContactItem('site'),
+                      ...newContactItems('site'),
                     ]}
                   />
                 )}
@@ -584,7 +598,7 @@ function ReportCard({
   canEdit: boolean;
   save: (patch: WorkOrderPatch, message?: (w: ApiWorkOrder) => string) => Promise<boolean>;
   contacts: Person[];
-  newContact: GlassMenuItem;
+  newContact: GlassMenuItem[];
 }) {
   const { s } = useStore();
   const signed = !!order.signedOffAt;
@@ -625,7 +639,7 @@ function ReportCard({
               }
               items={[
                 ...contacts.map((c) => ({ label: c.name, sub: c.role || undefined, on: c.name === customer, onClick: () => void (c.name !== order.customerName && save({ customerName: c.name })), testId: 'customer-option' })),
-                newContact,
+                ...newContact,
               ]}
             />
           ) : (
@@ -667,7 +681,7 @@ function AddTechniciansDialog({ order, onClose, onAdd }: { order: ApiWorkOrder; 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   return (
-    <Modal title={`Add technicians to ${workOrderId(order)}`} desc="Only people with the Service or Both work type are listed. The first technician leads." onClose={onClose} testId="add-technicians-dialog">
+    <Modal title={`Add technicians to ${workOrderId(order)}`} desc="Only people with the Service or Both work type are listed." onClose={onClose} testId="add-technicians-dialog">
       <PeoplePicker
         kind="work_order"
         projectId={order.projectId}

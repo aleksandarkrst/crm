@@ -106,7 +106,7 @@ describe('work order page', () => {
     // The company has no contacts yet: New contact (the glass dialog, the company fixed) comes back picked.
     await click(page, '[data-testid=work-order-site-contact-change]');
     await page.waitForSelector('[data-testid=site-contact-menu]');
-    assert.deepEqual(await page.$$eval('[data-testid=site-contact-menu] [role^=menuitem]', (els) => els.map((el) => el.textContent)), ['No site contact', 'New contact']);
+    assert.deepEqual(await page.$$eval('[data-testid=site-contact-menu] [role^=menuitem]', (els) => els.map((el) => el.textContent)), ['No site contact', 'Northwind Logistics has no contacts yet.', 'New contact']);
     await click(page, '[data-testid=site-contact-new]');
     await page.waitForSelector('[data-testid=company-contact-dialog]');
     await page.type('[data-testid=contact-dialog-name]', 'Sara Site');
@@ -149,6 +149,7 @@ describe('work order page', () => {
     // Everyone with the Service work type is on it now: the dialog says so (round 3).
     await click(page, '[data-testid=add-technician]');
     await page.waitForFunction(() => document.querySelector('[data-testid=assign-empty]')?.textContent === 'Everyone is already on this work order.');
+    assert.doesNotMatch(await page.$eval('[data-testid=add-technicians-dialog]', (el) => el.textContent), /The first technician leads/);
     await click(page, '[data-testid=add-technicians-dialog] button::-p-text(Cancel)');
     await page.waitForFunction(() => !document.querySelector('[data-testid=add-technicians-dialog]'));
   });

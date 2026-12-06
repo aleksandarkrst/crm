@@ -2826,7 +2826,10 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-report-body { flex-direction: column; align-items: stretch; gap: 14px; padding-bottom: 18px; }
 .pj-report-body textarea.pj-desc { width: 100%; min-height: 84px; }
 /* The customer who signs: a glass dropdown 320 px wide, read only once signed off. */
-.gs-ddb.pj-customer { width: 320px; max-width: 100%; }
+.gs-ddb.pj-customer { width: min(320px, 100%); max-width: 100%; }
+.pj-report-body > .gs-label { min-width: 0; }
+/* The Project card's "[Stage] stage, [lead] leads it": the lead's part wraps as one piece; a long email breaks anywhere. */
+.pj-lead-name { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .gs-ddb.pj-readonly { cursor: default; opacity: 0.75; }
 .pj-customer .pj-placeholder { color: var(--gs-faint); }
 /* The title wraps onto more lines instead of being cut (round 3). */
