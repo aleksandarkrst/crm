@@ -1627,8 +1627,9 @@ no time until it is reopened (the lock on time entries).
     company), Description and History (`GET /api/tasks/:id/history`). "⋯" moves it to another
     project or deletes it (the lead, owners and admins). Read-only for indirect managers.
     **Glass since CD-566** (boards T-*; `screens/Task.tsx`, `screens/task/*`, `store/taskPage.ts`), laid out
-    as the Project page: "Tasks / [Project] / T-12", the name, the project, the status and due tags;
-    Mark done or Reopen and ⋯ (Move to another project, Delete task: a glass confirm, or "T-12 can't
+    as the Project page: "Tasks / T-12" and the name, with no meta line (the project is on the Project card, the status in
+    the status bar, the due date in Details; Aleksandar's local check);
+    Mark done or Reopen and ⋯ (`components/GlassMenu.tsx`: Move to another project, a divider, Delete task in red: a glass confirm, or "T-12 can't
     be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
     on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours, Time
     (the glass TimeCard), Files (New file, Upload and a drop zone; the adder, the project lead,
@@ -1639,6 +1640,12 @@ no time until it is reopened (the lock on time entries).
     `project_files` rows of the task in its transaction and the stored bytes after the commit.
     **Dependencies are hidden** until they are built: the Waits for select, the Dependencies card and
     the cards' "waits for" line are commented out; `waitsForTaskId`, `dependencies` and the API stay.
+    **The hour limits can't add up to more than the estimate** (Aleksandar's local check): people without a limit
+    don't count; without an estimate any limits go. Assigning with limits and changing a limit are refused
+    (400 "Limits add up to [x] h, more than the [y] h estimate.") when they raise the total past the estimate, and an
+    estimate below the limits set is refused ("The limits on this task add up to [x] h. Lower them first, or keep
+    the estimate at [x] h or more."); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
+    `store/taskPage.ts`. Tasks that broke the rule before stay as they are; a change that doesn't raise the total goes.
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
     the person's own words), then the page shows the reason in a red box, editable.
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,

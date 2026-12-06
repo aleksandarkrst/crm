@@ -102,9 +102,11 @@ describe('tasks', () => {
   step('the task page: name, status bar, Mark done / Reopen, On hold box, history', async () => {
     await page.goto(BASE_URL + '/tasks/' + firstId, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=task-page]');
-    // The glass page (CD-566): "Tasks / project / T-1"; the meta line is the project, the status and the due tag.
-    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/Warehouse fit-out/T-1');
-    assert.match(await page.$eval('[data-testid=task-meta]', (el) => el.textContent), /^Warehouse fit-outIn progress(Due|Late, )20 Oct$/);
+    // The glass page (CD-566): "Tasks / T-1" and the name, no meta line under it (Aleksandar's local check): the
+    // project is on the Project card, the status in the status bar, the due date in Details.
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/T-1');
+    assert.equal(await page.$('[data-testid=task-meta]'), null);
+    assert.match(await page.$eval('[data-testid=task-project-card]', (el) => el.textContent), /Warehouse fit-out/);
     // The tabs, and Details, Project and Company on the right.
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Files', 'Comments', 'Activity']);
     for (const card of ['task-details', 'task-project-card', 'task-company-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);

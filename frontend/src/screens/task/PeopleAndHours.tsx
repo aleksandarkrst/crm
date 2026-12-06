@@ -4,7 +4,8 @@ import { type ApiHoursRow, type ApiTask, quarterHourError, taskId, tasksApi } fr
 import { projectError } from '../../store/projects';
 import { EMPTY, initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
-import { useTaskHours } from '../../store/tasks';
+import { limitsProblem, roomLeft } from '../../store/taskPage';
+import { activeAssignees, useTaskHours } from '../../store/tasks';
 import { useTerms } from '../../store/terms';
 import { RemoveX } from '../settings/parts';
 
@@ -162,7 +163,11 @@ function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; on
         {label}
       </button>
     );
-  const error = draft.trim() ? quarterHourError(Number(draft)) : null;
+  // The limits can't add up to more than the estimate (CD-566).
+  const others = activeAssignees(task).filter((a) => a.employeeId !== row.employeeId).map((a) => a.hourLimit);
+  const next = draft.trim() && !quarterHourError(Number(draft)) ? Number(draft) : null;
+  const error = (draft.trim() ? quarterHourError(Number(draft)) : null) ?? limitsProblem(task.estimateHours, [...others, row.hourLimit], [...others, next]);
+  const room = roomLeft(task.estimateHours, [...others, next]);
   const save = async () => {
     if (error) return;
     const next = draft.trim() ? Number(draft) : null;
@@ -199,7 +204,11 @@ function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; on
           }
         }}
       />
-      {error && <span className="gs-error">{error}</span>}
+      {error ? (
+        <span className="gs-error" data-testid="limit-error">{error}</span>
+      ) : (
+        room && <span className="gs-sub">{room}</span>
+      )}
     </span>
   );
 }
