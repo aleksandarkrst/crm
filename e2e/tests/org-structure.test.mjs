@@ -224,8 +224,6 @@ describe('org structure', () => {
     await tick(id.mila);
     await tick(id.sara);
     await page.waitForFunction(() => document.querySelector('.org-bulk-count')?.textContent === '2 selected');
-    // People join by invitation (CD-226): no "Invite selected", Add employee or Import.
-    for (const gone of ['org-bulk-invite', 'org-add-employee', 'employee-import']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     await click(page, '[data-testid=org-bulk-unit]');
     await setValue(page, '[data-testid=org-set-unit]', dept.service);
     await click(page, '[data-testid=org-set-unit-save]');

@@ -105,7 +105,11 @@ export function steps(browser, suite) {
         throw err;
       }
     });
-  step.skip = (name, reason, fn) => it(name, { skip: reason }, () => {});
+  // A skip says why (the issue); without a reason node:test would count the step as passed.
+  step.skip = (name, reason, fn) => {
+    if (!reason) throw new Error(`step.skip("${name}") needs a reason naming the issue`);
+    return it(name, { skip: reason }, () => {});
+  };
   return step;
 }
 

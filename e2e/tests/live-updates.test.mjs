@@ -80,7 +80,7 @@ describe('live updates, conflicts and change history', () => {
     assert.equal((await api(olivia, `/crm/deals/${dealId}`)).title, 'Harbor refit (Olivia)');
   });
 
-  step('the opportunity\'s Activity names who moved it (CD-318: no Changes view)', async () => {
+  step('the opportunity\'s Activity names who moved it', async () => {
     const funnels = await api(olivia, '/crm/funnels');
     await api(olivia, `/crm/deals/${dealId}/move`, { method: 'POST', body: JSON.stringify({ stageId: funnels[0].stages[1].id }) });
     await openDeal(ana);

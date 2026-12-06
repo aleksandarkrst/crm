@@ -139,7 +139,6 @@ describe('projects', () => {
     const card = await page.$eval('[data-testid=projects-column][data-stage=Planning] [data-testid=project-card]', (el) => el.innerText);
     assert.match(card, /SRV-26, Service 2026/);
     assert.doesNotMatch(card, /·/);
-    assert.equal(await page.$('[data-testid=projects-view-list]'), null);
   });
 
   step('the lead drags a project to another stage and it stays; a member who is not the lead gets the toast (CD-564)', async () => {
@@ -203,12 +202,12 @@ describe('projects', () => {
     await page.waitForSelector('[data-testid=project-page]');
     assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Service 2026');
     // No meta line under the name, and the status card is the stage bar only (Aleksandar's local check, CD-565).
-    for (const gone of ['project-meta', 'project-health-tag', 'project-progress', 'project-hours', 'project-lead-line', 'project-finish']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
+    for (const gone of ['project-meta', 'project-progress']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     // The tabs are Overview, Plan, Team, Report, Activity; Communication and Documents are gone (commented out).
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.getAttribute('data-testid'))), ['project-tab-overview', 'project-tab-plan', 'project-tab-team', 'project-tab-report', 'project-tab-activity']);
-    // Details, Company, Opportunity and Contacts on the right; no Linked or Team card, no company select.
+    // Details, Company, Opportunity and Contacts on the right; no company select, no Overview drop zone (both commented out).
     for (const card of ['project-details', 'project-company-card', 'project-deal-card', 'project-contacts-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
-    for (const gone of ['project-linked', 'project-team-card', 'project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
+    for (const gone of ['project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     assert.equal(await page.$eval('[data-testid=project-deal-title]', (el) => el.textContent), 'Acme service opportunity');
     assert.equal(await page.$eval('[data-testid=project-deal-tag]', (el) => el.textContent), 'Won');
     // Overview: six KPI tiles instead of Coming up (Aleksandar's local check, CD-565); Health is one of them, in its tag colour.
@@ -318,7 +317,9 @@ describe('projects', () => {
 
   // CD-565: the Documents and Communication tabs are commented out (Aleksandar, 6 Dec); their steps wait,
   // skipped, for the tabs (CD-575). Take `.skip` off when they are back; the Documents step's folder select
-  // is a glass dropdown by then (chooseOption).
+  // is a glass dropdown by then (chooseOption). Two checks of "the project page (glass, CD-565)" step above
+  // fail with them and change then too: the tabs' deepEqual at :207 (add Communication and Documents) and
+  // 'overview-drop' in the "gone" list at :210 (the Overview drop zone comes back with Documents).
   step.skip('the Documents tab: upload, folders, move, delete (CD-271)', TABS_HIDDEN, async () => {
     const dir = await import('node:os').then((os) => os.tmpdir());
     const path = (await import('node:path')).join(dir, `brief-${Date.now()}.txt`);

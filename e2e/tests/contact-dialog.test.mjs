@@ -107,7 +107,7 @@ describe('contact dialog and contact page', () => {
     assert.deepEqual([saved.jobTitle, saved.buyerRole, saved.companyId], ['CFO', 'Signs off budget', kes.id]);
   });
 
-  step('the list: Missing tag, sort, search and both empty states, with no summary line or count', async () => {
+  step('the list: Missing tag, sort, search and both empty states', async () => {
     await page.goto(BASE_URL + '/contacts', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=contacts-table]');
     // Busy Deals' qualified contact, Nina (no role) and Ivo.

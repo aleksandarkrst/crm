@@ -52,7 +52,7 @@ describe('roles and permissions', () => {
     assert.ok(!labels.some((l) => /\(Q\d+\)/.test(l)), labels.filter((l) => /\(Q/.test(l)).join(', '));
   });
 
-  step('the Team tab invites without functional roles; the new member is an Employee', async () => {
+  step('the Team tab invites a new member, who is an Employee', async () => {
     const hana = await browser.person('hana');
     await olga.goto(`${BASE_URL}/team`, { waitUntil: 'networkidle0' });
     await clickButton(olga, 'Invite member');
