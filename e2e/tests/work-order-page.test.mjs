@@ -201,6 +201,46 @@ describe('work order page', () => {
     assert.equal(await page.$eval('[data-testid=checklist-input]', (el) => el.value), '');
   });
 
+  step('two adds refused in a row: neither text is lost, and Enter sends both again (the reviewer on #279)', async () => {
+    // The API refuses new items for a moment (as for a full checklist), slowly, so the second is typed before the first is refused.
+    const posts = [];
+    const refuse = (req) => {
+      if (req.isInterceptResolutionHandled()) return;
+      if (req.method() === 'POST' && req.url().endsWith(`/api/work-orders/${order.id}/checklist`)) {
+        posts.push(JSON.parse(req.postData()).text);
+        return void setTimeout(() => void req.respond({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: 'Simulated refusal' }) }), 400);
+      }
+      void req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', refuse);
+    try {
+      await page.$eval('[data-testid=checklist-input]', (el) => el.focus());
+      await page.keyboard.type('Bleed the lines');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Label the units');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('[data-testid=checklist-pending]');
+    } finally {
+      page.off('request', refuse);
+      await page.setRequestInterception(false);
+    }
+    // The first refused text is back in the field, the one queued behind it is listed under it and was never sent.
+    assert.deepEqual(posts, ['Bleed the lines']);
+    assert.equal(await page.$eval('[data-testid=checklist-input]', (el) => el.value), 'Bleed the lines');
+    assert.equal(await page.$eval('[data-testid=checklist-pending]', (el) => el.textContent), 'Not added yet: “Label the units”. Enter adds it after the item above.');
+    // Enter in the field sends both, in order.
+    await page.$eval('[data-testid=checklist-input]', (el) => el.focus());
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 5 done');
+    assert.equal(await page.$('[data-testid=checklist-pending]'), null);
+    assert.equal(await page.$eval('[data-testid=checklist-input]', (el) => el.value), '');
+    assert.deepEqual(
+      (await api(page, `/work-orders/${order.id}/checklist`)).map((i) => i.text),
+      ['Check the refrigerant', 'Replace filter', 'Check pressure', 'Bleed the lines', 'Label the units'],
+    );
+  });
+
   step('Report and sign-off: the customer is picked from the contacts (the site contact by default), then sign off and undo', async () => {
     await click(page, '[data-testid=work-order-tab-report]');
     await page.waitForSelector('[data-testid=sign-off]');

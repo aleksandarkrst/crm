@@ -5,6 +5,7 @@ import { type ApiChecklistItem, type ApiTask, type ApiTaskComment, taskId, tasks
 import { projectError, useProject, useProjectFiles } from '../../store/projects';
 import { initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
+import { type AddBox, addQueue, putBack, textsToAdd } from '../../store/checklistAdds';
 import { useChecklist, useComments } from '../../store/tasks';
 import { useTerms } from '../../store/terms';
 import { RemoveX } from '../settings/parts';
@@ -38,22 +39,20 @@ export interface ChecklistApi {
  */
 export function ChecklistCard({ items: data, set, canEdit, api }: { items: ApiChecklistItem[] | null; set: (items: ApiChecklistItem[]) => void; canEdit: boolean; api: ChecklistApi }) {
   const save = useSave<ApiChecklistItem[]>(set);
-  const [draft, setDraft] = useState('');
-  // Adds go one after another, so the last answer (the whole list) has every item in it.
-  const adding = useRef<Promise<unknown>>(Promise.resolve());
+  // The field and the items not added yet (CD-569). The field clears at once on Enter, so what is typed next is the
+  // next item, not more of this one (QA on staging). Adds go one after another; once one is refused, those queued
+  // behind it are not sent, and all of them come back: the first in the field, the rest listed under it, and Enter
+  // sends them again (the reviewer on #279).
+  const [box, setBox] = useState<AddBox>({ draft: '', pending: [] });
+  // The queue lives as long as the card; each add is sent with the api of the render it was typed in.
+  const [queue] = useState(() => addQueue((lost) => setBox((cur) => putBack(cur, lost))));
   const items = data ?? [];
   const done = items.filter((i) => i.done).length;
-  // The field clears at once, so what is typed next is the next item, not more of this one (QA on staging, CD-569).
-  // A refused add puts its text back, unless something new is being typed.
   const add = () => {
-    const text = draft.trim();
-    if (!text) return;
-    setDraft('');
-    const next = adding.current.then(() => save(() => api.add(text)));
-    adding.current = next;
-    void next.then((ok) => {
-      if (!ok) setDraft((cur) => cur || text);
-    });
+    const texts = textsToAdd(box);
+    if (!texts.length) return;
+    setBox({ draft: '', pending: [] });
+    void queue.push(texts, (text) => save(() => api.add(text)));
   };
   return (
     <section className="gs-glass cp-card" data-testid="checklist">
@@ -80,7 +79,24 @@ export function ChecklistCard({ items: data, set, canEdit, api }: { items: ApiCh
           <span className="pj-add-icon" aria-hidden="true">
             <Icon name="plus" size={13} />
           </span>
-          <input className="pj-check-text" placeholder="Add an item" aria-label="Add an item" maxLength={300} value={draft} data-testid="checklist-input" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <input
+            className="pj-check-text"
+            placeholder="Add an item"
+            aria-label="Add an item"
+            maxLength={300}
+            value={box.draft}
+            data-testid="checklist-input"
+            onChange={(e) => {
+              const draft = e.target.value;
+              setBox((cur) => ({ ...cur, draft }));
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && add()}
+          />
+        </div>
+      )}
+      {canEdit && box.pending.length > 0 && (
+        <div className="cp-row pj-muted pj-small" data-testid="checklist-pending">
+          Not added yet: {box.pending.map((t) => `“${t}”`).join(', ')}. Enter adds {box.pending.length === 1 ? 'it' : 'them'} after the item above.
         </div>
       )}
       {!canEdit && items.length === 0 && <div className="cp-empty">No checklist yet.</div>}
