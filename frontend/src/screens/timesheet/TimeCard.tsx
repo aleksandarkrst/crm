@@ -199,7 +199,12 @@ export function TimeCard({
   const line =
     planned === null
       ? null
-      : kind === 'task'
+      : kind === 'task' && glass
+        ? // The task page says it once (Aleksandar's local check of CD-566): "[logged] of [estimate] logged", and only "[n] over" in red.
+          over
+          ? `${h(logged - planned)} over`
+          : null
+        : kind === 'task'
         ? over
           ? `${h(logged - planned)} over the estimate`
           : `${h(planned - logged)} left on the estimate`
@@ -239,9 +244,11 @@ export function TimeCard({
               <span className="time-bar">
                 <span style={{ width: `${pct}%`, background: over ? 'var(--danger)' : 'var(--brand)' }} />
               </span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-2)' }} data-testid="time-line">
-                {line}
-              </span>
+              {line && (
+                <span style={{ fontSize: 12.5, color: glass && over ? 'var(--gs-danger)' : 'var(--text-2)', fontWeight: glass && over ? 600 : undefined }} data-testid="time-line">
+                  {line}
+                </span>
+              )}
             </>
           )}
           {card.lock && (

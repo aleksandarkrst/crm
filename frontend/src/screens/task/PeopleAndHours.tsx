@@ -59,6 +59,16 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
         {head}
         <div className="cl-scroll">
           <table className="cl-table pj-table pj-hours">
+            {/* Fixed widths, so opening a limit for editing moves nothing (CD-566 local check). */}
+            <colgroup>
+              <col />
+              <col className="pj-hc-limit" />
+              <col className="pj-hc-num" />
+              <col className="pj-hc-num" />
+              <col className="pj-hc-rem" />
+              <col className="pj-hc-used" />
+              {canEdit && <col className="pj-hc-x" />}
+            </colgroup>
             <thead>
               <tr>
                 <th>Person</th>

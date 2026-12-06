@@ -2737,7 +2737,7 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-check-row.done .pj-check-text { color: var(--gs-muted); text-decoration: line-through; }
 /* Check boxes stay green in the blue module, as drawn. */
 .pj-round-check { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); background: var(--white); color: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.pj-round-check.on { background: var(--gs-ok); box-shadow: none; color: var(--white); }
+.pj-round-check.on { background: var(--gs-green); /* Projects blue in pj-mod (CD-566) */ box-shadow: none; color: var(--white); }
 .pj-round-check:disabled { cursor: default; }
 .pj-add-icon { flex: none; width: 22px; display: inline-flex; justify-content: center; color: var(--gs-text-2); }
 .pj-file { flex-wrap: nowrap; gap: 12px; }
@@ -2761,8 +2761,16 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 /* The inline limit (CD-566, Aleksandar's local check, round 3): the input keeps the row's height, and its error or the
    room left is a row of its own under it, across the table. */
 .pj-limit-input.gs-input { width: 90px; height: 30px; margin-left: -8px; }
-.pj-hours tr:has(+ .pj-limit-note) td { border-bottom: 0; }
-.pj-hours .pj-limit-note td { padding-top: 0; padding-bottom: 10px; font-size: 12.5px; line-height: 16px; white-space: normal; }
+.pj-hours { table-layout: fixed; }
+.pj-hours .pj-hc-limit { width: 112px; }
+.pj-hours .pj-hc-num { width: 80px; }
+.pj-hours .pj-hc-rem { width: 96px; }
+.pj-hours .pj-hc-used { width: 128px; }
+.pj-hours .pj-hc-x { width: 48px; }
+.pj-hours .pj-used { display: flex; min-width: 0; width: 100%; }
+.pj-hours td:first-child { overflow: hidden; }
+.pj-hours td:first-child b, .pj-hours td:first-child .cp-sub { display: block; overflow: hidden; text-overflow: ellipsis; }
+.pj-hours .pj-limit-note td { border-top: 0; height: auto; padding-top: 0; padding-bottom: 10px; font-size: 12.5px; line-height: 16px; white-space: normal; }
 /* Hour fields without the browser's arrows; an invalid one has only the red ring (no blue focus ring over it). */
 .pj-num { -moz-appearance: textfield; appearance: textfield; }
 .pj-num::-webkit-outer-spin-button, .pj-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -2793,7 +2801,7 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-pick .gs-badge { flex: none; margin-left: auto; }
 /* The picker's check box: the real input, drawn as the glass box (green when ticked). */
 .pj-check { flex: none; appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); background: var(--white); cursor: pointer; }
-.pj-check:checked { background: var(--gs-ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat; box-shadow: none; }
+.pj-check:checked { background: var(--gs-green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat; box-shadow: none; }
 .pj-check:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

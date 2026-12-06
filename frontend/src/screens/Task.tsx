@@ -351,7 +351,7 @@ export function Task() {
       {deleting === 'ask' && (
         <Confirm
           title={`Delete ${taskId(task)}?`}
-          text={`${task.name}, its checklist, comments, files and history are deleted.`}
+          text={`${task.name}, its checklist, comments and activity are deleted.`}
           confirmLabel={`Delete ${terms.task}`}
           onConfirm={() => void remove()}
           onCancel={() => setDeleting(null)}

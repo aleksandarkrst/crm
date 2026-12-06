@@ -287,7 +287,8 @@ export function PeoplePicker({
         ) : (
           groups.map((g) => (
             <div key={g.label}>
-              <div className="pj-pick-group">{g.label}</div>
+              {/* No header when there is one group (CD-566 local check). */}
+              {groups.length > 1 && <div className="pj-pick-group">{g.label}</div>}
               {g.rows.map((p) => (
                 <label key={p.id} data-employee={p.id} className={'pj-pick' + (picked.has(p.id) ? ' on' : '')}>
                   <input type="checkbox" className="pj-check" checked={picked.has(p.id)} onChange={() => onToggle(p.id, p.fullName)} />

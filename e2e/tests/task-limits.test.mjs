@@ -92,6 +92,8 @@ describe('task limits', () => {
     await click(page, '[data-testid=people-add]');
     await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${crew}"]`);
     await click(page, `[data-testid=assign-list] label[data-employee="${crew}"] input`);
+    // Checkboxes on the Projects pages are the module blue (CD-566 local check).
+    assert.equal(await page.$eval(`[data-testid=assign-list] label[data-employee="${crew}"] input`, (el) => getComputedStyle(el).backgroundColor), 'rgb(21, 80, 184)');
     await page.type('[data-testid=assign-limit]', '2');
     await page.waitForFunction(() => document.querySelector('[data-testid=assign-limit-help]')?.textContent.trim() === 'Limits add up to 2 h, more than the 1.75 h estimate.');
     assert.ok(await page.$eval('[data-testid=assign-submit]', (el) => el.disabled), 'Assign waits for a limit within the estimate');
@@ -101,7 +103,11 @@ describe('task limits', () => {
     await click(page, '[data-testid=assign-submit]');
     await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`)?.textContent.includes('1.5 h'), {}, crew);
     // The inline edit says the same, and Enter doesn't save it.
+    // Opening a limit moves no column (fixed widths, CD-566 local check).
+    const columns = () => page.$$eval('[data-testid=people-hours] th', (els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+    const before = await columns();
     await click(page, `[data-testid=hours-row][data-employee="${crew}"] [data-testid=limit-edit]`);
+    assert.deepEqual(await columns(), before);
     await page.$eval('[data-testid=limit-input]', (el) => el.select());
     await page.type('[data-testid=limit-input]', '2');
     await page.waitForFunction(() => document.querySelector('[data-testid=limit-error]')?.textContent === 'Limits add up to 2 h, more than the 1.75 h estimate.');
