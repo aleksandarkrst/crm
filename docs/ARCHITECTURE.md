@@ -1651,7 +1651,9 @@ no time until it is reopened (the lock on time entries).
     `?tab=files` opens Overview. On the right Details (Start, Due, Estimate: no Stage row, the stage is set by New task and the Plan; no Status select, the status bar
     does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
     wrap and the four status steps shrink to fit (`.pj-task`). Delete says "[name], its checklist, comments and activity are deleted.";
-    People and hours has fixed column widths (a limit being edited moves nothing); the Time card says "[logged] of
+    People and hours has fixed column widths (a limit being edited moves nothing) and fits its card from 1024 px up
+    (staging QA): names wrap, and a container query on the card (`.pj-fit`) takes Approved to zero width below 700 px,
+    tightens the columns below 600 px and drops the faces below 540 px; phones scroll inside the card. The Time card says "[logged] of
     [estimate] logged" once, with "[n] over" in red only when over; Add people shows a group header only with two
     groups; Projects checkboxes are the module blue. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
     with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
@@ -1662,10 +1664,12 @@ no time until it is reopened (the lock on time entries).
     don't count; without an estimate any limits go. Assigning with limits and changing a limit are refused
     (400 "Limits add up to [x] h, more than the [y] h estimate.") when they raise the total past the estimate, and an
     estimate below the limits set is refused ("The limits on this task add up to [x] h. Lower them first, or keep
-    the estimate at [x] h or more."); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
+    the estimate at [x] h or more.", in the workspace's word for a task: the API reads `tenants.task_term` through
+    `projects/terms.ts` `taskWord` only when it refuses); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
     `store/taskPage.ts`. Tasks that broke the rule before stay as they are; a change that doesn't raise the total goes.
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
-    the person's own words), then the page shows the reason in a red box, editable.
+    the person's own words), then the page shows the reason in a red box, editable. The dialog's text and the
+    read-only toast use the workspace's word for a task (`store/taskBoard.ts` `holdDesc`, `cannotChangeText`).
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,
     Estimate (quarter hours, checked before sending), Assignees. The glass sheet since CD-567 (board
     T-New): projects as "[project], [company]", Start, Due (the due date can't be before the start)
