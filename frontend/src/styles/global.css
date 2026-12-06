@@ -2779,6 +2779,8 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-time { overflow: visible; }
 .pj-time [data-testid=time-logged], .pj-time .time-bar, .pj-time [data-testid=time-line], .pj-time .time-entries, .pj-time .time-add, .pj-time .pj-hintbox { margin: 0 18px; }
 .pj-time .time-bar > span { background: var(--gs-green) !important; }
+/* Over the planned time or the estimate the bar is red, as the number is (CD-569, QA on staging). */
+.pj-time .time-bar > span.over { background: var(--gs-danger) !important; }
 .pj-time .time-add { margin-bottom: 16px; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pj-time [data-testid=time-logged] span:first-child { font-size: 24px !important; font-weight: 700 !important; }
 .pj-time-entry { border-top: 1px solid var(--gs-divider); }
