@@ -60,6 +60,14 @@ describe('work order page', () => {
     // CD-148: Completed locks the order until it is reopened.
     assert.match(await page.$eval('[data-testid=work-order-locked]', (el) => el.textContent), /^Completed on \d\d\.\d\d\.\d{4}\. Reopen it to change it\.$/);
     assert.ok(await page.$eval('[data-testid=work-order-equipment]', (el) => el.disabled));
+    // Read only, the Schedule's date still reads dd.mm.yyyy, not the API's 2026-11-04 (QA on staging, CD-569).
+    await click(page, '[data-testid=work-order-tab-schedule]');
+    await page.waitForSelector('[data-testid=work-order-schedule]');
+    const dateRow = await page.$$eval('[data-testid=work-order-schedule] .pj-srow', (rows) =>
+      rows.filter((r) => r.querySelector('.pj-slabel')?.textContent === 'Date').map((r) => ({ text: r.querySelector('.pj-sval').textContent, picker: !!r.querySelector('.drp') })),
+    );
+    assert.deepEqual(dateRow, [{ text: '04.11.2026', picker: false }]);
+    await click(page, '[data-testid=work-order-tab-job]');
     await click(page, '[data-testid=reopen-work-order]');
     await page.waitForFunction(() => document.querySelector('[data-testid=work-order-status-bar] .current')?.textContent === 'In progress');
     await page.waitForFunction(() => !document.querySelector('[data-testid=work-order-locked]') && !document.querySelector('[data-testid=work-order-equipment]').disabled);
@@ -162,6 +170,35 @@ describe('work order page', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '0 of 1 done');
     await click(page, '[data-testid=checklist-item] [role=checkbox]');
     await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 1 done');
+  });
+
+  step('typing right after Enter starts the next item, even while the last one is saving (QA on staging, CD-569)', async () => {
+    // A slow network: each new item takes 400 ms to reach the API, so the next one is typed before the first comes back.
+    const slow = (req) => {
+      if (req.isInterceptResolutionHandled()) return;
+      if (req.method() === 'POST' && req.url().endsWith(`/api/work-orders/${order.id}/checklist`)) return void setTimeout(() => void req.continue(), 400);
+      void req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', slow);
+    try {
+      await page.$eval('[data-testid=checklist-input]', (el) => el.focus());
+      await page.keyboard.type('Replace filter');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.$eval('[data-testid=checklist-input]', (el) => el.value), '', 'cleared at once');
+      await page.keyboard.type('Check pressure');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 3 done');
+    } finally {
+      page.off('request', slow);
+      await page.setRequestInterception(false);
+    }
+    assert.deepEqual(await page.$$eval('[data-testid=checklist-item] input', (els) => els.map((el) => el.value)), ['Check the refrigerant', 'Replace filter', 'Check pressure']);
+    assert.deepEqual(
+      (await api(page, `/work-orders/${order.id}/checklist`)).map((i) => i.text),
+      ['Check the refrigerant', 'Replace filter', 'Check pressure'],
+    );
+    assert.equal(await page.$eval('[data-testid=checklist-input]', (el) => el.value), '');
   });
 
   step('Report and sign-off: the customer is picked from the contacts (the site contact by default), then sign off and undo', async () => {

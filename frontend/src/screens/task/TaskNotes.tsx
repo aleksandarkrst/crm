@@ -39,12 +39,21 @@ export interface ChecklistApi {
 export function ChecklistCard({ items: data, set, canEdit, api }: { items: ApiChecklistItem[] | null; set: (items: ApiChecklistItem[]) => void; canEdit: boolean; api: ChecklistApi }) {
   const save = useSave<ApiChecklistItem[]>(set);
   const [draft, setDraft] = useState('');
+  // Adds go one after another, so the last answer (the whole list) has every item in it.
+  const adding = useRef<Promise<unknown>>(Promise.resolve());
   const items = data ?? [];
   const done = items.filter((i) => i.done).length;
-  const add = async () => {
+  // The field clears at once, so what is typed next is the next item, not more of this one (QA on staging, CD-569).
+  // A refused add puts its text back, unless something new is being typed.
+  const add = () => {
     const text = draft.trim();
     if (!text) return;
-    if (await save(() => api.add(text))) setDraft('');
+    setDraft('');
+    const next = adding.current.then(() => save(() => api.add(text)));
+    adding.current = next;
+    void next.then((ok) => {
+      if (!ok) setDraft((cur) => cur || text);
+    });
   };
   return (
     <section className="gs-glass cp-card" data-testid="checklist">
@@ -71,7 +80,7 @@ export function ChecklistCard({ items: data, set, canEdit, api }: { items: ApiCh
           <span className="pj-add-icon" aria-hidden="true">
             <Icon name="plus" size={13} />
           </span>
-          <input className="pj-check-text" placeholder="Add an item" aria-label="Add an item" maxLength={300} value={draft} data-testid="checklist-input" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
+          <input className="pj-check-text" placeholder="Add an item" aria-label="Add an item" maxLength={300} value={draft} data-testid="checklist-input" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
         </div>
       )}
       {!canEdit && items.length === 0 && <div className="cp-empty">No checklist yet.</div>}

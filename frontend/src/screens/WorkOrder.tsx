@@ -31,7 +31,7 @@ import { useStore } from '../store/store';
 import type { Person } from '../store/types';
 import { useWorkOrderTime } from '../store/timesheet';
 import { useTerms } from '../store/terms';
-import { completedNotice, createdText, customerOf } from '../store/workOrderBoard';
+import { completedNotice, createdText, customerOf, dotDate } from '../store/workOrderBoard';
 import { useWorkOrder, useWorkOrderChecklist } from '../store/workOrders';
 import { NumberField, TextField } from './project/fields';
 import { Confirm, Dropdown, Modal, RemoveX } from './settings/parts';
@@ -265,7 +265,8 @@ export function WorkOrder() {
                           testId="work-order-date"
                         />
                       ) : (
-                        <span>{order.scheduledDate ?? EMPTY}</span>
+                        // Read only (completed, or no right to change it) it reads as the picker does: dd.mm.yyyy (QA on staging).
+                        <span data-testid="work-order-date">{order.scheduledDate ? dotDate(order.scheduledDate) : EMPTY}</span>
                       )}
                     </SideRow>
                     <SideRow label="Start">
