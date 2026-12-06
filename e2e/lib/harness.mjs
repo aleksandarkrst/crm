@@ -225,7 +225,9 @@ export async function eventually(fn, { timeout = 8_000, interval = 200 } = {}) {
 
 /** Dev sign-in: any email, no password. Expects the sign-in form to be on screen. */
 export async function signIn(page, address, name) {
-  await page.waitForSelector('input[type=email]');
+  // The first screen after a page load or an invite link: twice the usual wait, since a loaded machine
+  // took over 10 s here in the full run (CD-575: module-switcher and onboarding failed on it, passed alone).
+  await page.waitForSelector('input[type=email]', { timeout: TIMEOUT * 2 });
   await page.type('input[type=email]', address);
   if (name) await page.type('input[placeholder="Your name"]', name);
   await click(page, 'button[type=submit]');
@@ -262,7 +264,8 @@ export async function confirmGlass(page, { ok = true } = {}) {
  * gate is switched off so tests that move deals don't have to tick every to-do first.
  */
 export async function createWorkspace(page, name, currency, { gated = false } = {}) {
-  await page.waitForSelector('input[placeholder="e.g. Pultly Studio"]');
+  // Right after sign-in: twice the usual wait, as in signIn (CD-575).
+  await page.waitForSelector('input[placeholder="e.g. Pultly Studio"]', { timeout: TIMEOUT * 2 });
   await page.type('input[placeholder="e.g. Pultly Studio"]', name);
   if (currency) await setValue(page, 'select[aria-label="Main currency"]', currency);
   await click(page, 'button[type=submit]');
