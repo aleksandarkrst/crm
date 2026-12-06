@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, click, eventually, newUserWithWorkspace, steps, useBrowser } from '../lib/harness.mjs';
 
-const navLabels = (page) => page.$$eval('.nav-item', (els) => els.map((el) => el.textContent.trim()));
+const navLabels = (page) => page.$$eval('.nav-item, .gs-nav-row', (els) => els.map((el) => el.textContent.trim()));
 
 /** Settings → Projects → Names: a summary row whose Edit opens the Names modal (CD-524). */
 async function openNames(page) {
@@ -34,7 +34,7 @@ describe('workspace terms', () => {
     other = await page.browserContext().newPage();
     await other.setViewport({ width: 1400, height: 1100 });
     await other.goto(BASE_URL + '/tasks', { waitUntil: 'networkidle0' });
-    await other.waitForFunction(() => [...document.querySelectorAll('.nav-item')].some((el) => el.textContent.trim() === 'Tasks'));
+    await other.waitForFunction(() => [...document.querySelectorAll('.nav-item, .gs-nav-row')].some((el) => el.textContent.trim() === 'Tasks'));
     // Back to the first tab: a background tab doesn't paint, so waits that poll on animation frames there never end.
     await page.bringToFront();
   });
@@ -57,7 +57,7 @@ describe('workspace terms', () => {
 
     // The other tab, without a reload (the live hint). It is in the background: poll on a timer, not on frames.
     await other.waitForFunction(() => {
-      const labels = [...document.querySelectorAll('.nav-item')].map((el) => el.textContent.trim());
+      const labels = [...document.querySelectorAll('.nav-item, .gs-nav-row')].map((el) => el.textContent.trim());
       return labels.includes('Jobs') && labels.includes('Activities');
     }, { polling: 250 });
     await other.waitForFunction(() => document.body.innerText.includes('New activity'), { polling: 250 });
@@ -65,8 +65,11 @@ describe('workspace terms', () => {
     await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
     assert.ok((await navLabels(page)).includes('Jobs'));
     await page.waitForFunction(() => document.body.innerText.includes('New job'));
-    await click(page, '[data-testid=projects-view-list]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=projects-list] .table-head')?.textContent.includes('Job type'));
+    // The Projects shell and Kanban (CD-564): the sidebar's and top bar's name, the empty columns.
+    assert.equal(await page.$eval('[data-testid=projects-sidebar] .gs-side-who b', (el) => el.textContent), 'Jobs');
+    assert.equal(await page.$eval('.gs-topbar h1', (el) => el.textContent), 'Jobs');
+    await page.waitForFunction(() => document.querySelector('[data-testid=projects-column] .pl-empty')?.textContent === 'No jobs');
+    assert.equal(await page.$eval('[data-testid=projects-new]', (el) => el.textContent), 'New job');
   });
 
   step('Reset brings back Project and Task', async () => {
@@ -75,6 +78,6 @@ describe('workspace terms', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=term-project]')?.value === 'Project' && document.querySelector('[data-testid=term-task]')?.value === 'Task');
     assert.ok(await eventually(async () => (await api(page, '/workspace')).terms.task === 'Task'), 'reset saved');
     assert.deepEqual((await api(page, '/workspace')).terms, { project: 'Project', projects: 'Projects', task: 'Task', tasks: 'Tasks' });
-    await other.waitForFunction(() => [...document.querySelectorAll('.nav-item')].some((el) => el.textContent.trim() === 'Tasks'), { polling: 250 });
+    await other.waitForFunction(() => [...document.querySelectorAll('.nav-item, .gs-nav-row')].some((el) => el.textContent.trim() === 'Tasks'), { polling: 250 });
   });
 });

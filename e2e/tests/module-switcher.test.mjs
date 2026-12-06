@@ -22,11 +22,13 @@ const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true };
 // The CRM's glass sidebar (CD-530): its mark goes Home (no Home row), and the Calendar is "Meetings".
 const CRM_PAGES = ['Overview', 'Today', 'Companies', 'Pipeline', ...(VISIT_PLANS_ENABLED ? ['Visit plans'] : []), 'Contacts', 'Products', 'Meetings', ...(VISIT_PLANS_ENABLED ? ['Reports'] : [])];
 // Home is the rail's first item in every other module (CD-288).
-const PROJECTS_PAGES = ['Home', 'Projects', 'Tasks', 'Work orders'];
-/** The Projects sidebar's last page, and where it goes. */
-const LAST_PAGE = { label: 'Work orders', path: '/work-orders' };
+// Projects is in the glass shell (CD-564): its pages, without Home (its mark goes Home).
+const PROJECTS_PAGES = ['Projects', 'Tasks', 'Work orders'];
+const TIMESHEET_PAGES = ['Home', 'Timesheet', 'Approvals'];
 // Workforce split into Employees, Timesheet and Time off (CD-521). The owner also sees Team and Today's status (CD-162).
 const EMPLOYEES_PAGES = ['Home', 'Team', 'Org structure', "Today's status"];
+/** The Employees sidebar's last page, and where it goes. */
+const LAST_PAGE = { label: "Today's status", path: '/team-status' };
 
 describe('module and workspace switcher', () => {
   const browser = useBrowser();
@@ -87,15 +89,20 @@ describe('module and workspace switcher', () => {
     await newUserWithWorkspace(page, { label: 'modsw', name: 'Maja Modules', workspace: firstWorkspace });
   });
 
-  step('the CRM has its glass sidebar; in Projects the button under the logo opens the switcher with Projects marked', async () => {
+  step('the CRM and Projects have glass sidebars; in Timesheet the button under the logo opens the switcher with Timesheet marked', async () => {
     await page.goto(BASE_URL + '/companies', { waitUntil: 'networkidle0' });
     await waitForToastToClear(page);
     await inCrm();
     assert.equal(await page.$eval(`${CRM_SIDEBAR} a.gs-nav-row.on[aria-current=page] .label`, (el) => el.textContent), 'Companies');
     await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
-    await inModule('projects');
-    assert.deepEqual(await sidebar(), { module: 'projects', pages: PROJECTS_PAGES });
-    assert.equal((await page.$eval(LOGO, (el) => el.textContent)).trim(), 'Projects');
+    await page.waitForSelector('[data-testid=projects-sidebar] .gs-nav-row');
+    assert.deepEqual(await page.$$eval('[data-testid=projects-sidebar] .gs-nav-row .label', (els) => els.map((el) => el.textContent)), PROJECTS_PAGES);
+    assert.equal(await page.$(LOGO), null, 'no switcher button in Projects');
+    assert.equal(await page.$('.app-sidebar'), null, 'no module sidebar in Projects');
+    await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
+    await inModule('timesheet');
+    assert.deepEqual(await sidebar(), { module: 'timesheet', pages: TIMESHEET_PAGES });
+    assert.equal((await page.$eval(LOGO, (el) => el.textContent)).trim(), 'Timesheet');
     assert.ok(await page.$('.app-sidebar a[href="/settings"]'), 'Settings at the bottom');
     await click(page, LOGO);
     await page.waitForSelector(POP);
@@ -104,7 +111,7 @@ describe('module and workspace switcher', () => {
       rows.map((m) => m.id),
       ['crm', 'projects', 'employees', 'timesheet', 'timeoff', 'settings', 'planning', 'finance', 'reporting'],
     );
-    assert.deepEqual(rows.find((m) => m.current)?.id, 'projects');
+    assert.deepEqual(rows.find((m) => m.current)?.id, 'timesheet');
     // One workspace: no workspace row, its name next to "Modules".
     assert.equal(await page.$(`${POP} .mod-ws-row`), null);
     assert.ok((await page.$eval(`${POP} .mod-label-ws`, (el) => el.textContent)).includes(firstWorkspace));
@@ -199,15 +206,15 @@ describe('module and workspace switcher', () => {
     await closed();
   });
 
-  // The CRM's glass sidebar has no "More" (CD-530), so this is Projects' sidebar in a very short window.
+  // The CRM's glass sidebar has no "More" (CD-530), nor has Projects' (CD-564), so this is Employees' sidebar in a very short window.
   step('in a short window the pages that do not fit are under "More", which works with the keyboard', async () => {
-    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
-    await inModule('projects');
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
+    await inModule('employees');
     assert.equal(await page.$(MORE), null, 'everything fits at 1400×1100');
     await page.setViewport({ width: 1280, height: 440 });
     await page.waitForSelector(MORE, { visible: true });
     const shown = (await sidebar()).pages;
-    assert.ok(shown.length > 0 && shown.length < PROJECTS_PAGES.length, `${shown.length} pages shown`);
+    assert.ok(shown.length > 0 && shown.length < EMPLOYEES_PAGES.length, `${shown.length} pages shown`);
     // Nothing is cut off: the last page shown and "More" sit above Settings.
     const fits = await page.evaluate(() => {
       const more = document.querySelector('[data-testid=sidebar-more]').getBoundingClientRect();
@@ -218,7 +225,7 @@ describe('module and workspace switcher', () => {
     await click(page, MORE);
     await page.waitForSelector(MORE_POP);
     const rest = await page.$$eval(`${MORE_POP} [role=menuitem]`, (els) => els.map((el) => el.textContent.trim()));
-    assert.deepEqual([...shown, ...rest], PROJECTS_PAGES);
+    assert.deepEqual([...shown, ...rest], EMPLOYEES_PAGES);
     // The first page has focus; arrows move; Escape closes and gives focus back to "More".
     assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), rest[0]);
     await page.keyboard.press('ArrowUp');
@@ -235,7 +242,7 @@ describe('module and workspace switcher', () => {
     await page.waitForFunction((sel) => !document.querySelector(sel), {}, MORE_POP);
     await page.setViewport({ width: 1400, height: 1100 });
     await page.waitForFunction((sel) => !document.querySelector(sel), {}, MORE);
-    assert.deepEqual((await sidebar()).pages, PROJECTS_PAGES);
+    assert.deepEqual((await sidebar()).pages, EMPLOYEES_PAGES);
   });
 
   step('creates a second workspace from the switcher', async () => {
@@ -253,7 +260,7 @@ describe('module and workspace switcher', () => {
   });
 
   step('with two workspaces the row shows the current one and switches back', async () => {
-    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await click(page, LOGO);
     const row = await page.waitForSelector(`${POP} .mod-ws-row`);
     assert.match(await row.evaluate((el) => el.textContent), new RegExp(`Workspace${secondWorkspace}Switch ›`));
@@ -290,8 +297,8 @@ describe('module and workspace switcher', () => {
 
   step('switching workspace lands on its Home, whatever module you were in (CD-288)', async () => {
     await setModules(secondWorkspace, ['crm']);
-    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
-    await inModule('projects');
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
+    await inModule('employees');
     await click(page, LOGO);
     await click(page, `${POP} .mod-ws-row`);
     await click(page, `${POP} [data-workspace="${secondWorkspace}"]`);
@@ -327,7 +334,7 @@ describe('module and workspace switcher', () => {
 
   step("a workspace with no module that opens: its Home says so; Home's own switcher goes back (CD-288)", async () => {
     await setModules(firstWorkspace, ['planning', 'finance']);
-    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await click(page, LOGO);
     await click(page, `${POP} .mod-ws-row`);
     await click(page, `${POP} [data-workspace="${firstWorkspace}"]`);
@@ -352,16 +359,16 @@ describe('module and workspace switcher', () => {
     await signIn(member, email('modsw-member'), 'Mo Member');
     await clickButton(member, 'Accept and join');
     await finishOnboarding(member);
-    // In the CRM (Ctrl+J, CD-530) and in Projects (the switcher button and the sidebar).
+    // In the CRM (Ctrl+J, CD-530) and in Employees (the switcher button and the sidebar).
     await member.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     await openFromCrm(member);
     await member.waitForSelector(`${POP} [data-module=crm]`);
     assert.equal(await member.$(`${POP} [data-module=settings]`), null, 'no Workspace settings tile');
-    await member.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await member.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await click(member, LOGO);
     await member.waitForSelector(`${POP} [data-module=crm]`);
     assert.equal(await member.$(`${POP} [data-module=settings]`), null, 'no Workspace settings tile');
-    assert.ok(await member.$('.app-sidebar'), 'the Projects sidebar');
+    assert.ok(await member.$('.app-sidebar'), 'the Employees sidebar');
     assert.equal(await member.$('.app-sidebar a[href="/settings"]'), null, 'no Settings in the sidebar');
     // Every module back on for the steps after.
     await setModules(secondWorkspace, ['planning', 'crm', 'projects', 'employees', 'timesheet', 'timeoff', 'finance', 'reporting']);
@@ -370,8 +377,8 @@ describe('module and workspace switcher', () => {
 
   step('on a phone it opens from "More" as a bottom sheet without sideways scroll', async () => {
     await page.setViewport(PHONE);
-    // The CRM has no bottom bar on a phone (CD-530): Projects has.
-    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    // The CRM has no bottom bar on a phone (CD-530): Employees has.
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await click(page, '[data-testid=nav-more]');
     await click(page, '[data-testid=more-modules]');
     await page.waitForSelector(POP);

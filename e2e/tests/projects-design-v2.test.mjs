@@ -1,5 +1,5 @@
-// Design v2 gaps (CD-263): the Projects board card's progress, next open tasks and "N open tasks";
-// the list's Progress and Tasks columns; the project's Work orders under its Plan; work orders in
+// Design v2 gaps (CD-263): the Projects board card's progress and next open task (the Kanban card of
+// CD-564: "Next: [task], [date]", "[done] of [total] tasks done", no list view); the project's Work orders under its Plan; work orders in
 // Ctrl/⌘K; "Add starter tasks from the products" when a project starts from a deal.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
@@ -27,21 +27,17 @@ describe('projects design v2', () => {
     order = await api(page, '/work-orders', { method: 'POST', body: JSON.stringify({ title: 'Install the units', companyId: company.id, projectId: project.id }) });
   });
 
-  step('the board card shows progress, the next open task and "1 open task"', async () => {
+  step('the board card shows progress and the next open task, red once its date has passed', async () => {
     await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
     const card = await page.waitForSelector('[data-testid=project-card]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=project-card] [data-testid=project-progress]')?.textContent.includes('50%'));
-    assert.match(await card.$eval('[data-testid=project-card-next]', (el) => el.textContent), /Order the units/);
-    assert.doesNotMatch(await card.$eval('[data-testid=project-card-next]', (el) => el.textContent), /Site survey/);
-    assert.match(await card.$eval('[data-testid=project-card-foot]', (el) => el.textContent), /^1 open task/);
-  });
-
-  step('the list has Progress and Tasks', async () => {
-    await click(page, '[data-testid=projects-view-list]');
-    const row = await page.waitForSelector('[data-testid=projects-row]');
-    const text = await row.evaluate((el) => el.innerText);
-    assert.match(text, /50%/);
-    assert.match(text, /1 open/);
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-card] [data-testid=project-progress]')?.textContent.includes('1 of 2 tasks done'));
+    assert.equal(await card.$eval('[data-testid=project-card-next]', (el) => el.textContent), 'Next: Order the units, 4 Nov');
+    // 4 Nov 2026 is before today: the line is red.
+    assert.equal(await card.$eval('[data-testid=project-card-next]', (el) => el.classList.contains('late')), true);
+    assert.match(await card.$eval('[data-testid=project-card-tag]', (el) => el.textContent), /^On track$/);
+    assert.match(await card.evaluate((el) => el.innerText), /No value/);
+    // Kanban only (CD-564): no list view.
+    assert.equal(await page.$('[data-testid=projects-view-list]'), null);
   });
 
   step("the Plan tab lists the project's work orders, with New work order", async () => {

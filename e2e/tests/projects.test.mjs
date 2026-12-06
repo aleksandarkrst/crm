@@ -4,7 +4,7 @@
 // and delete.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, createReadyCompany, BASE_URL, click, clickButton, confirmInApp, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmInApp, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 describe('projects', () => {
   const browser = useBrowser();
@@ -44,13 +44,16 @@ describe('projects', () => {
     await click(page, '[data-testid=new-project]');
     await page.waitForSelector('[data-testid=project-company-fixed]');
     assert.equal(await page.$eval('[data-testid=project-company-fixed]', (el) => el.value), 'Acme');
-    // The deal picker offers the won deal.
-    const deals = await page.$$eval('[data-testid=project-deal] option', (els) => els.map((el) => el.textContent));
-    assert.deepEqual(deals, ['No opportunity', 'Acme service opportunity']);
+    // The opportunity picker (glass since CD-564) offers the won opportunity, marked ", Won".
+    await click(page, '[data-testid=project-deal]');
+    await page.waitForSelector('.gs-menu [role=option]');
+    const deals = await page.$$eval('.gs-menu [role=option]', (els) => els.map((el) => el.textContent.trim()));
+    assert.deepEqual(deals, ['No opportunity', 'Acme service opportunity, Won']);
+    await page.keyboard.press('Escape');
     await page.type('[data-testid=project-name]', 'Service 2026');
     await page.type('[data-testid=project-code]', 'SRV-26');
-    await setValue(page, '[data-testid=project-deal]', dealId);
-    await page.waitForSelector('[data-testid=project-type] option:checked');
+    await chooseOption(page, '[data-testid=project-deal]', 'Acme service opportunity, Won');
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-type]')?.textContent.trim() === 'Client project');
     await click(page, '[data-testid=create-project-submit]');
     await page.waitForFunction(() => location.pathname.startsWith('/projects/'));
     projectId = page.url().split('/projects/')[1];
@@ -80,9 +83,9 @@ describe('projects', () => {
     assert.ok(items.some((t) => /^Project/.test(t) && /\bJ$/.test(t)), items.join(' | '));
     await page.keyboard.press('j');
     await page.waitForSelector('[data-testid=project-company]');
-    assert.equal(await page.$eval('.modal-title', (el) => el.textContent), 'New project');
+    assert.equal(await page.$eval('[data-testid=new-project-dialog] h2', (el) => el.textContent), 'New project');
     await clickButton(page, 'Cancel');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-project-dialog]'));
   });
 
   step('the Projects module has its own "+" menu, search and Ctrl/⌘K order (CD-229)', async () => {
@@ -93,7 +96,8 @@ describe('projects', () => {
     await page.keyboard.up('Control');
     await click(page, '[data-testid=module-switcher-pop] [data-module=projects]');
     await page.waitForFunction(() => location.pathname === '/projects');
-    await page.waitForFunction(() => document.querySelector('[data-testid=module-switcher]')?.getAttribute('data-current-module') === 'projects');
+    // Projects is in the glass shell (CD-564): its own sidebar, Projects lit.
+    await page.waitForFunction(() => document.querySelector('[data-testid=projects-sidebar] .gs-nav-row.on')?.textContent === 'Projects');
     await page.waitForFunction(() => document.querySelector('.search-trigger-text')?.textContent === 'Search projects, tasks, opportunities');
     // "+" is "Create in Projects": Project, Task (CD-283) and Work order (CD-265).
     await click(page, '[data-testid=new-menu]');
@@ -109,13 +113,14 @@ describe('projects', () => {
     await page.keyboard.press('Escape');
   });
 
-  step('the Projects board shows it in its stage, and the list too', async () => {
+  step('the Projects board shows it in its stage, code first (Kanban only since CD-564)', async () => {
     await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=projects-board]');
     await page.waitForFunction(() => document.querySelector('[data-testid=projects-column][data-stage=Planning]')?.innerText.includes('Service 2026'));
-    await click(page, '[data-testid=projects-view-list]');
-    const row = await page.waitForSelector('[data-testid=projects-row]');
-    assert.match(await row.evaluate((el) => el.innerText), /SRV-26 · Service 2026/);
+    const card = await page.$eval('[data-testid=projects-column][data-stage=Planning] [data-testid=project-card]', (el) => el.innerText);
+    assert.match(card, /SRV-26, Service 2026/);
+    assert.doesNotMatch(card, /·/);
+    assert.equal(await page.$('[data-testid=projects-view-list]'), null);
   });
 
   step('Ctrl/⌘K finds the project by its code', async () => {

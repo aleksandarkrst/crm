@@ -1301,6 +1301,8 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
   --gs-pop-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), 0 0 0 0.5px rgba(60, 60, 67, 0.12), 0 16px 40px rgba(13, 36, 28, 0.16);
   --gs-field: rgba(255, 255, 255, 0.85); --gs-scrim: rgba(13, 36, 28, 0.18); --gs-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --gs-blob-1: #C9B8F5; --gs-blob-2: #A9D8C3; --gs-blob-3: #B9CFF5;
+  /* Projects (CD-564): its blue and purple blobs, and the green of On track that stays green in the blue module. */
+  --pj-blob-1: #9DBEF5; --pj-blob-3: #D9C8F5; --gs-ok-bg: #E7F2EE; --gs-ok: #14503C;
   --gs-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, 'Segoe UI', system-ui, sans-serif;
   --gs-font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, Inter, 'Segoe UI', system-ui, sans-serif;
   /* A module tile under the pointer on Home (CD-288 spec: white .7 with a soft shadow). */
@@ -1459,6 +1461,8 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 /* Badges and chips. */
 .gs-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; background: rgba(120, 120, 128, 0.14); color: var(--gs-ink-3); }
 .gs-badge.green { background: var(--gs-green-soft); color: var(--gs-green); }
+/* On track (CD-564): green in every module, Projects' blue included. */
+.gs-badge.ok { background: var(--gs-ok-bg); color: var(--gs-ok); }
 .gs-badge.blue { background: var(--gs-blue-bg); color: var(--gs-blue); }
 .gs-badge.violet { background: var(--gs-violet-bg); color: var(--gs-violet); }
 .gs-badge.amber { background: var(--gs-amber-bg); color: var(--gs-amber); }
@@ -2551,6 +2555,67 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .cl-table .pl-center { text-align: center; }
 .pl-mk { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: var(--gs-chip); color: var(--gs-green); vertical-align: middle; }
 .pl-mk.on { background: var(--gs-green-soft); }
+
+/* ---------------------------------------------------------------- Projects (CD-564, board S-Projects) */
+/*
+ * The Projects module is in the CRM's glass shell, in blue #1550B8 (soft #E5EEFD). Layout's GlassShell
+ * puts `pj-mod` on the body while a Projects page is open: the page and what it portals (menus,
+ * dialogs, popovers) point the green tokens at blue; the sidebar, the logo tile and the toast stay green.
+ */
+body.pj-mod .gs-main, body.pj-mod .gs-tokens, body.pj-mod .fr-pop, body.pj-mod .popover {
+  --gs-green: #1550B8; --gs-green-500: #0F3F94; --gs-green-dark: #0F3F94; --gs-green-soft: #E5EEFD;
+  --gs-green-shadow: 0 4px 12px rgba(21, 80, 184, 0.25); --gs-green-wash: rgba(229, 238, 253, 0.7);
+  --gs-check-bg: rgba(229, 238, 253, 0.75);
+  --pj-tint: rgba(21, 80, 184, 0.08); --pj-ring: rgba(21, 80, 184, 0.25); --pj-drop-ring: rgba(21, 80, 184, 0.35);
+}
+/* The filter menus are the older white popovers: their ticks and links follow the module too. */
+body.pj-mod .fr-pop { --brand: #1550B8; }
+body.pj-mod .gs-opt:hover, body.pj-mod .gs-opt.active, body.pj-mod .fr-pop .fr-opt:hover { background: var(--pj-tint); }
+/* A chip that is set or open: white with a blue ring, the value in blue. */
+body.pj-mod .gs .fr-chip.on, body.pj-mod .gs .fr-chip[aria-expanded='true'] { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
+body.pj-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
+body.pj-mod .gs-btn.primary:hover { background: var(--gs-green-500); }
+/* The board's toolbar: the chips wrap, the buttons stay on the first row. */
+.pj-toolbar .pl-funnel .gs-x { flex: none; }
+/* Won opportunities without a project: one glass line with New project on the right. */
+.pj-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 12px 10px 16px; border-radius: 16px; font-size: 13.5px; color: var(--gs-text-2); }
+.pj-hint-text { flex: 1 1 280px; min-width: 0; }
+.pj-hint-text b { color: var(--gs-ink); font-weight: 600; }
+/* The Kanban: 280 px columns, a blue dot, the column blue while a card is dragged over it. */
+.pj-board .pl-col.over { background: var(--gs-check-bg); box-shadow: inset 0 0 0 2px var(--pj-drop-ring); }
+.pj-dot { background: var(--gs-green); }
+.gs a.pj-card:hover, .pj-card:hover { box-shadow: inset 0 0 0 1px var(--pj-ring), var(--gs-tile-hover-shadow); }
+.pj-card:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+.pj-card.closed { cursor: pointer; }
+.pj-card .pl-card-top { align-items: center; }
+.pj-card-co { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.pj-card .pl-card-top .gs-badge { flex: none; }
+.pj-code { font-weight: 500; color: var(--gs-text-2); }
+.pj-next { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
+.pj-next svg { flex: none; }
+.pj-next span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-next.late { color: var(--gs-danger-dark); font-weight: 600; }
+.pj-progress { display: flex; align-items: center; gap: 8px; }
+.pj-bar { flex: 1; min-width: 0; height: 4px; border-radius: 999px; background: var(--gs-chip); overflow: hidden; }
+.pj-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--gs-green); }
+.pj-card.closed .pj-bar > span { background: var(--gs-muted); }
+.pj-progress-text { flex: none; font-size: 11.5px; color: var(--gs-text-2); white-space: nowrap; }
+/* The lead's face stays green, as avatars do in Projects. */
+.gs-face.pj-face { background: var(--gs-ok-bg); color: var(--gs-ok); }
+.pj-novalue { font-weight: 500; color: var(--gs-text-2); }
+.pj-foot { margin: 12px 0 0; padding: 0 4px; font-size: 13px; color: var(--gs-text-2); }
+/* New project (CD-564, board P-New): fields two or three across, a light box for the starter tasks. */
+.np-row { display: grid; gap: 12px; }
+.np-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.np-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.np-summary { padding: 10px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: var(--gs-ink); }
+.np-stages { font-size: 13.5px; font-weight: 400; color: var(--gs-ink); }
+.np-starter { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--gs-green-wash); }
+.np-starter-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13.5px; }
+.np-starter-text b { font-weight: 600; }
+@media (max-width: 560px) {
+  .np-row.two, .np-row.three { grid-template-columns: minmax(0, 1fr); }
+}
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .op-title { width: 100%; min-width: 0; margin: 0 0 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); text-overflow: ellipsis; }

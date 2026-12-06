@@ -1,98 +1,79 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DataActions } from '../components/DataActions';
+import { FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
-import { FilterBar } from '../components/ui';
+import { PipelineChip } from '../components/PipelineChip';
 import { paths } from '../lib/paths';
-import { type ApiProject, type ApiProjectHealth, type ApiProjectStatus, projectsApi } from '../lib/projectsApi';
+import { type ApiProject, type ApiProjectType, projectsApi } from '../lib/projectsApi';
 import { projectsCsv } from '../store/exportCsv';
+import { filterPeople } from '../store/filterFields';
+import { applyFilters } from '../store/filters';
+import { countOf, endLine, nextLine, PROJECT_FILTERS, projectFields, progressLine, progressPct, projectTag, type ProjectWork, wonHintText, workByProject } from '../store/projectBoard';
 import { projectError, useProjects, useProjectTypes } from '../store/projects';
-import { memberLabels, moneyTotal } from '../store/selectors';
+import { initialsOf, moneyTotal, todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
-import { useTerms } from '../store/terms';
-import { LoggedBudget, useHours } from './project/hours';
-import { HealthBadge, ProjectStatusBadge, projectValue } from './lead/DealProjects';
-import { AvatarStack } from './task/parts';
-import { type ApiTask, TASK_STATUSES } from '../lib/tasksApi';
 import { useTasks } from '../store/tasks';
-import { DueLabel } from './task/parts';
+import { type Terms, useTerms } from '../store/terms';
+import type { State } from '../store/types';
+import { usePageFilters } from '../store/usePageFilters';
+import { projectValue } from './lead/DealProjects';
 
-type View = 'board' | 'list';
-const VIEWS: { id: View; label: string; icon: string }[] = [
-  { id: 'board', label: 'Board', icon: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z' },
-  { id: 'list', label: 'List', icon: 'M4 6h16M4 12h16M4 18h16' },
-];
-const viewKey = (userId: string, tenantId: string) => `crm.projectsView.${userId}.${tenantId}`;
+/** The project type last picked here, per person and workspace in this browser; `?type=` wins (a link opens that type). */
+const typeKey = (userId: string, tenantId: string) => `crm.projectsType.${userId}.${tenantId}`;
 
-const STATUS_FILTER: { value: ApiProjectStatus; label: string }[] = [
-  { value: 'open', label: 'Open' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'cancelled', label: 'Cancelled' },
-];
-const HEALTH_FILTER: { value: ApiProjectHealth; label: string }[] = [
-  { value: 'on_track', label: 'On track' },
-  { value: 'at_risk', label: 'At risk' },
-  { value: 'off_track', label: 'Off track' },
-];
-
-const shortDate = (iso: string | null) => (iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—');
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A Kanban column's width and the gap between columns (board S-Projects). */
+const COL = 280;
+const COL_GAP = 12;
 
 /**
- * Projects (CD-234, design v2 §1): a board of the selected project type (its stages are the columns;
- * drag a card to move the project) and a list of every project. Filters: lead, health and status
- * (Open by default) plus the project type, in both views. Won deals without a project get a hint with "New project". The view is
- * remembered per person and workspace in this browser.
+ * Projects (CD-564, board S-Projects): the projects of one project type as a Kanban by stage, like
+ * the CRM Pipeline. One top row: the Type chip (one type, required; owners and admins get the pencil
+ * to edit it), Lead and Status pinned (Status Open to start), Health with + Filter; on the right
+ * New project and, for owners and admins, ⋯ with Export filter results. No heading, summary or
+ * count (Aleksandar, 6 Dec). Won opportunities without a project get a hint with New project. A
+ * card opens the Project page; the lead, owners and admins drag an open project to another stage.
  */
 export function Projects() {
   const { s, set, session, flash, canEditWorkspace } = useStore();
   const t = useTerms();
   const navigate = useNavigate();
-  const hours = useHours();
+  const me = session.userId;
   const { data: projects, error, set: setProjects } = useProjects();
   const { data: types } = useProjectTypes();
-  // The tasks the caller can see (CD-263): each card's progress and next open tasks.
+  // The tasks the caller can see (CD-263): each card's progress and next open task.
   const { data: tasks } = useTasks();
   const work = useMemo(() => workByProject(tasks ?? []), [tasks]);
   const [params, setParams] = useSearchParams();
-  const [view, setViewState] = useState<View>(() => {
+  const fields = useMemo(() => projectFields(t.Project), [t.Project]);
+  const [filters, setFilters] = usePageFilters('projects', PROJECT_FILTERS);
+
+  const remembered = (() => {
     try {
-      return localStorage.getItem(viewKey(session.userId, session.tenant.id)) === 'list' ? 'list' : 'board';
+      return localStorage.getItem(typeKey(me, session.tenant.id));
     } catch {
-      return 'board';
+      return null;
     }
-  });
-  const setView = (v: View) => {
-    setViewState(v);
+  })();
+  const type = types?.find((x) => x.id === params.get('type')) ?? types?.find((x) => x.id === remembered) ?? types?.[0];
+  const pickType = (id: string | null) => {
+    if (!id) return;
+    setParams({ type: id }, { replace: true });
     try {
-      localStorage.setItem(viewKey(session.userId, session.tenant.id), v);
+      localStorage.setItem(typeKey(me, session.tenant.id), id);
     } catch {
-      // No storage: the choice lasts until the page is left.
+      // No storage: the URL keeps it for this visit.
     }
   };
-  const [lead, setLead] = useState('Lead');
-  const [health, setHealth] = useState('Health');
-  const [status, setStatus] = useState<ApiProjectStatus>('open');
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState<string | null>(null);
 
-  const type = types?.find((t) => t.id === params.get('type')) ?? types?.[0];
-  const leads = [...memberLabels(s)].map(([value, label]) => ({ value, label }));
-  const shown = (projects ?? [])
-    .filter((p) => p.status === status)
-    .filter((p) => lead === 'Lead' || p.leadUserId === lead)
-    .filter((p) => health === 'Health' || p.health === health);
-  const onBoard = shown.filter((p) => p.projectTypeId === type?.id);
-  // "Export filter results" (CD-278): the projects the current view shows (the same in both views, CD-318).
-  const exported = onBoard;
-  const dirty = lead !== 'Lead' || health !== 'Health' || status !== 'open';
+  const onBoard = applyFilters(projects ?? [], fields, filters, { today: todayIso(s.workspace.timezone) }).filter((p) => p.projectTypeId === type?.id);
   const linked = new Set((projects ?? []).map((p) => p.dealId).filter(Boolean));
   const unlinkedWon = s.leads.filter((l) => l.outcome === 'won' && l.companyId && !linked.has(l.id));
-  const canEdit = (p: ApiProject) => p.leadUserId === session.userId || session.tenant.role === 'owner' || session.tenant.role === 'admin';
+  const canMove = (p: ApiProject) => p.leadUserId === me || session.tenant.role === 'owner' || session.tenant.role === 'admin';
 
   const moveTo = async (p: ApiProject, stageId: string) => {
-    if (p.stageId === stageId) return;
-    if (!canEdit(p)) return flash(`Only the ${t.project} lead, owners and admins can move this ${t.project}`);
+    if (p.stageId === stageId || p.status !== 'open') return;
+    if (!canMove(p)) return flash(`Only the ${t.project} lead, owners and admins can move this ${t.project}`, 7000, true);
     const before = projects ?? [];
     const stage = type?.stages.find((st) => st.id === stageId);
     setProjects(before.map((x) => (x.id === p.id ? { ...x, stageId, stageName: stage?.name ?? x.stageName } : x)));
@@ -102,290 +83,206 @@ export function Projects() {
       flash(`${p.name} moved to ${saved.stageName}`);
     } catch (err) {
       setProjects(before);
-      flash(projectError(err));
+      flash(projectError(err), 7000, true);
     }
   };
 
   return (
     <Screen title={t.Projects}>
-      <FilterBar
-        lead={
-          <>
-            <div className="view-toggle" role="group" aria-label="View">
-              {VIEWS.map((v) => (
-                <button key={v.id} type="button" title={v.label} aria-label={v.label} aria-pressed={view === v.id} data-testid={`projects-view-${v.id}`} onClick={() => setView(v.id)}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={v.icon} />
-                  </svg>
-                </button>
-              ))}
-            </div>
-            {/* The type select stays in both views (CD-318): switching views never changes the filters. */}
-            <div className="funnel-select">
-                <select aria-label={`${t.Project} type`} data-testid="projects-type" value={type?.id ?? ''} onChange={(e) => setParams({ type: e.target.value }, { replace: true })}>
-                  {(types ?? []).map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-                {/* Workspace settings are for owners and admins (CD-523): no pencil for members. */}
-                {canEditWorkspace && (
-                  <button type="button" title={`Edit ${t.project} type`} aria-label={`Edit ${t.project} type`} data-testid="projects-edit-type" onClick={() => navigate(paths.settings('project-types') + (type ? `?type=${type.id}` : ''))}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
-                    </svg>
-                  </button>
-                )}
-            </div>
-          </>
-        }
-        chips={[
-          { value: lead, options: ['Lead', ...leads], onChange: setLead },
-          { value: health, options: ['Health', ...HEALTH_FILTER], onChange: setHealth },
-          { value: status, options: STATUS_FILTER, onChange: (v) => setStatus(v as ApiProjectStatus), keepFirst: true },
-        ]}
-        dirty={dirty}
-        onClear={() => {
-          setLead('Lead');
-          setHealth('Health');
-          setStatus('open');
-        }}
-        meta={projects ? `${plural(onBoard.length, `${STATUS_FILTER.find((x) => x.value === status)!.label.toLowerCase()} ${t.project}`, `${STATUS_FILTER.find((x) => x.value === status)!.label.toLowerCase()} ${t.projects}`)}` : undefined}
-        action={{ label: `New ${t.project}`, onClick: () => set({ newProject: {} }) }}
-        extra={projects ? <DataActions type="projects" count={exported.length} exportCsv={() => projectsCsv(exported)} /> : undefined}
-      />
+      <div className="ov-fbar top cl-bar pl-bar pj-toolbar">
+        <div className="pl-filters">
+          <span className="pl-funnel">
+            <PipelineChip label="Type" testId="filter-chip-type" value={type?.id ?? null} options={(types ?? []).map((x) => ({ id: x.id, name: x.name }))} onPick={pickType} />
+            {/* Workspace settings are for owners and admins (CD-523): no pencil for members. */}
+            {canEditWorkspace && (
+              <button
+                type="button"
+                className="gs-x plain"
+                title={`Edit ${t.project} type`}
+                aria-label={`Edit ${t.project} type`}
+                data-testid="projects-edit-type"
+                onClick={() => navigate(paths.settings('project-types') + (type ? `?type=${type.id}` : ''))}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
+                </svg>
+              </button>
+            )}
+          </span>
+          <FilterRow fields={fields} value={filters} onChange={setFilters} people={filterPeople(s, me)} me={me} />
+        </div>
+        <span className="cl-actions">
+          <button type="button" className="gs-btn primary cl-new" data-testid="projects-new" onClick={() => set({ newProject: {} })}>
+            New {t.project}
+          </button>
+          {projects && <DataActions type="projects" count={onBoard.length} exportCsv={() => projectsCsv(onBoard)} />}
+        </span>
+      </div>
 
       {unlinkedWon.length > 0 && (
-        <div className="hint-box" data-testid="won-without-project" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-          <span style={{ flex: '1 1 300px' }}>
-            {unlinkedWon.length === 1 ? `1 won opportunity has no ${t.project} yet: ` : `${unlinkedWon.length} won opportunities have no ${t.project} yet, for example `}
-            <b style={{ color: 'var(--ink)' }}>
-              {unlinkedWon[0]!.company} · {unlinkedWon[0]!.title || unlinkedWon[0]!.company}
-            </b>
+        <div className="gs-glass pj-hint" data-testid="won-without-project">
+          <span className="pj-hint-text">
+            {wonHintText(unlinkedWon.length, t.project)}
+            <b>{[unlinkedWon[0]!.company, unlinkedWon[0]!.title || unlinkedWon[0]!.company].join(', ')}</b>
           </span>
-          <button type="button" className="btn btn-outline" onClick={() => set({ newProject: { dealId: unlinkedWon[0]!.id } })}>
+          <button type="button" className="gs-btn small" data-testid="won-without-project-new" onClick={() => set({ newProject: { dealId: unlinkedWon[0]!.id } })}>
             New {t.project}
           </button>
         </div>
       )}
 
       {!projects ? (
-        <div className="hint-box">{error ? `Couldn't load ${t.projects}: ${error}` : `Loading ${t.projects}`}</div>
-      ) : view === 'list' ? (
-        <ProjectsList projects={onBoard} work={tasks ? work : null} onOpen={(id) => navigate(paths.project(id))} />
+        <section className="gs-glass cl-card">
+          <div className="cl-empty">{error ? `Couldn't load ${t.projects}: ${error}` : `Loading ${t.projects}`}</div>
+        </section>
       ) : (
-        <div className="pipeline-board" style={{ display: 'flex', flexDirection: 'column', gap: 14, margin: '0 -30px -44px', padding: '0 30px', minHeight: 'calc(100vh - 118px)' }}>
-          <div className="pipeline-columns" data-testid="projects-board" style={{ display: 'flex', gap: 14, overflowX: 'auto', alignItems: 'stretch', flex: 1, minHeight: 420 }}>
-            {(type?.stages ?? []).map((st, ci, all) => {
-              const cards = onBoard.filter((p) => p.stageId === st.id);
-              const active = dragOver === st.id;
-              const first = ci === 0;
-              const last = ci === all.length - 1;
-              return (
-                <div
-                  key={st.id}
-                  data-testid="projects-column"
-                  data-stage={st.name}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (dragOver !== st.id) setDragOver(st.id);
-                  }}
-                  onDragLeave={() => dragOver === st.id && setDragOver(null)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const id = e.dataTransfer.getData('text/plain') || dragId;
-                    setDragId(null);
-                    setDragOver(null);
-                    const p = onBoard.find((x) => x.id === id);
-                    if (p) void moveTo(p, st.id);
-                  }}
-                  style={{ flex: '0 0 268px', width: 268, border: `1px solid ${active ? '#14503C' : 'transparent'}`, borderRadius: '6px 6px 0 0', display: 'flex', flexDirection: 'column' }}
-                >
-                  <div
-                    style={{
-                      width: last ? 268 : 282,
-                      background: active ? '#D7E9E1' : '#F4F4F5',
-                      clipPath: first
-                        ? 'polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%)'
-                        : last
-                          ? 'polygon(0 0, 100% 0, 100% 100%, 0 100%, 16px 50%)'
-                          : 'polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%, 16px 50%)',
-                      padding: first ? '12px 30px 12px 12px' : last ? '12px 12px 12px 26px' : '12px 30px 12px 26px',
-                      borderRadius: last ? '6px 6px 0 0' : '6px 0 0 0',
-                      height: 57,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 2,
-                    }}
-                  >
-                    <span style={{ fontSize: 14, fontWeight: 600 }}>{st.name}</span>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>
-                      {plural(cards.length, t.project, t.projects)}
-                      {cards.some((p) => p.value != null) && ` · ${moneyTotal(s, cards.filter((p) => p.value != null).map((p) => ({ currency: p.currency ?? undefined, amount: Number(p.value) })), true)}`}
-                    </span>
-                  </div>
-                  <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10, flex: 1, background: active ? '#E7F2EE' : '#F4F4F5' }}>
-                    {cards.map((p) => (
-                      <div
-                        key={p.id}
-                        data-testid="project-card"
-                        draggable={p.status === 'open'}
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData('text/plain', p.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                          setDragId(p.id);
-                        }}
-                        onDragEnd={() => {
-                          setDragId(null);
-                          setDragOver(null);
-                        }}
-                        onClick={() => navigate(paths.project(p.id))}
-                        style={{ background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: 'var(--shadow-tile)', padding: '11px 12px', cursor: p.status === 'open' ? 'grab' : 'pointer', display: 'flex', flexDirection: 'column', gap: 8, opacity: dragId === p.id ? 0.45 : 1 }}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}>
-                            {p.code && <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>{p.code} · </span>}
-                            {p.name}
-                          </span>
-                          {p.value != null && <span style={{ fontSize: 11, color: 'var(--brand)', whiteSpace: 'nowrap' }}>{projectValue(s, p)}</span>}
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-2)' }}>
-                          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {p.companyName} · {p.leadName ?? 'No lead'}
-                          </span>
-                          {p.team.length > 0 && <AvatarStack names={p.team.map((m) => m.name)} size={20} />}
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          {p.status === 'open' ? <HealthBadge health={p.health} /> : <ProjectStatusBadge status={p.status} />}
-                          {p.dealLost && <span className="badge badge-danger">Opportunity lost</span>}
-                          {tasks && <Progress work={work.get(p.id)} />}
-                        </span>
-                        {p.monthMinutes > 0 && (
-                          <span style={{ fontSize: 11.5, color: 'var(--text-2)' }} data-testid="project-card-month">
-                            {hours(p.monthMinutes)} this month
-                          </span>
-                        )}
-                        {(work.get(p.id)?.next.length ?? 0) > 0 && (
-                          <span style={{ display: 'flex', flexDirection: 'column', gap: 5, borderTop: '1px dashed var(--border)', paddingTop: 7 }} data-testid="project-card-next">
-                            {work.get(p.id)!.next.map((t) => (
-                              <span key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, minWidth: 0 }}>
-                                <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, flex: 'none', background: TASK_STATUSES.find((x) => x.id === t.status)!.dot }} />
-                                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
-                                {t.dueDate && <DueLabel task={t} />}
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                        {(tasks || p.endDate) && (
-                          <span style={{ fontSize: 11.5, color: 'var(--text-2)' }} data-testid="project-card-foot">
-                            {[tasks ? plural(work.get(p.id)?.open ?? 0, 'open task') : null, p.endDate ? `finish ${shortDate(p.endDate)}` : null].filter(Boolean).join(' · ')}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                    {cards.length === 0 && <div className="empty-dashed">No {t.projects}</div>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <>
+          <ProjectsBoard s={s} t={t} type={type} projects={onBoard} work={tasks ? work : null} today={todayIso(s.workspace.timezone)} onDrop={(p, stageId) => void moveTo(p, stageId)} />
+          <p className="pj-foot">
+            Drag {t.aProject} to another stage. Click {t.aProject} to open it.
+          </p>
+        </>
       )}
     </Screen>
   );
 }
 
-/** The list view (design v2 §1): the projects the filters show, of the selected type like the board (CD-318). Rows open the project. */
-function ProjectsList({ projects, work, onOpen }: { projects: ApiProject[]; work: Map<string, ProjectWork> | null; onOpen: (id: string) => void }) {
-  const t = useTerms();
-  const h = useHours();
+/** The Kanban: one glass column per stage of the type; drag an open project to move it. The board scrolls sideways when the columns don't fit. */
+function ProjectsBoard({ s, t, type, projects, work, today, onDrop }: { s: State; t: Terms; type: ApiProjectType | undefined; projects: ApiProject[]; work: Map<string, ProjectWork> | null; today: string; onDrop: (p: ApiProject, stageId: string) => void }) {
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const stages = type?.stages ?? [];
   return (
-    <div className="pipeline-table" data-testid="projects-list">
-      <div className="projects-table-inner">
-        <div className="table-head caps">
-          <span>{t.Project}</span>
-          <span>Lead</span>
-          <span>{t.Project} type</span>
-          <span>Stage</span>
-          <span>Health</span>
-          <span>Progress</span>
-          <span>Tasks</span>
-          <span>This month</span>
-          <span>Logged / budget</span>
-          <span>Status</span>
-          <span>Finish</span>
-        </div>
-        {projects.length === 0 && <div className="pipeline-table-empty">No {t.projects} match these filters.</div>}
-        {projects.map((p) => (
-          <div key={p.id} className="table-row clickable" data-testid="projects-row" onClick={() => onOpen(p.id)}>
-            <span className="pt-cell">
-              <span className="pt-main" style={{ fontWeight: 600 }}>
-                {p.code ? `${p.code} · ${p.name}` : p.name}
-              </span>
-              <span className="pt-sub">{p.companyName}</span>
-            </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <span className="pt-main">{p.leadName ?? 'No lead'}</span>
-              {p.team.length > 0 && <AvatarStack names={p.team.map((m) => m.name)} size={20} />}
-            </span>
-            <span className="pt-main" style={{ color: 'var(--text-2)' }}>
-              {p.projectTypeName}
-            </span>
-            <span className="pt-main">{p.stageName}</span>
-            <span>
-              <HealthBadge health={p.health} />
-            </span>
-            <span>{work ? <Progress work={work.get(p.id)} /> : null}</span>
-            <span style={{ color: 'var(--text-2)' }}>{work ? `${work.get(p.id)?.open ?? 0} open` : ''}</span>
-            <span data-testid="project-month">{h(p.monthMinutes)}</span>
-            <LoggedBudget project={p} />
-            <span>
-              <ProjectStatusBadge status={p.status} />
-            </span>
-            <span style={{ color: 'var(--text-2)' }}>{shortDate(p.endDate)}</span>
-          </div>
-        ))}
+    <div className="pl-board-scroll">
+      <div className="pl-board pj-board" data-testid="projects-board" style={{ gridTemplateColumns: `repeat(${stages.length}, ${COL}px)`, minWidth: stages.length * (COL + COL_GAP) - COL_GAP }}>
+        {stages.map((st) => {
+          const cards = projects.filter((p) => p.stageId === st.id);
+          const valued = cards.filter((p) => p.value != null);
+          return (
+            <section
+              key={st.id}
+              aria-label={st.name}
+              className={'pl-col' + (over === st.id ? ' over' : '')}
+              data-testid="projects-column"
+              data-stage={st.name}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (over !== st.id) setOver(st.id);
+              }}
+              onDragLeave={(e) => {
+                if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+                if (over === st.id) setOver(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData('text/plain') || dragId;
+                setDragId(null);
+                setOver(null);
+                const p = projects.find((x) => x.id === id);
+                if (p) onDrop(p, st.id);
+              }}
+            >
+              <div className="pl-colhead">
+                <span className="pl-dot pj-dot" aria-hidden="true" />
+                <span className="pl-colname">{st.name}</span>
+                <span className="pl-count">{cards.length}</span>
+              </div>
+              <div className="pl-colsub">
+                <span className="pl-colline">{countOf(cards.length, t.project, t.projects)}</span>
+                {/* Mixed currencies are listed, not summed. */}
+                {valued.length > 0 && <b data-testid="projects-column-total">{moneyTotal(s, valued.map((p) => ({ currency: p.currency ?? undefined, amount: Number(p.value) })), true)}</b>}
+              </div>
+              {cards.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  s={s}
+                  t={t}
+                  project={p}
+                  work={work}
+                  today={today}
+                  dragging={dragId === p.id}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/plain', p.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    setDragId(p.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setOver(null);
+                  }}
+                />
+              ))}
+              {cards.length === 0 && <div className="pl-empty">No {t.projects}</div>}
+            </section>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-/** A project's tasks as its card and row show them (CD-263): done of all, open, the next two open. */
-interface ProjectWork {
-  total: number;
-  done: number;
-  open: number;
-  next: ApiTask[];
-}
-
-/** Next = the open tasks by due date (undated last), like the project's "Coming up". */
-function workByProject(tasks: ApiTask[]): Map<string, ProjectWork> {
-  const out = new Map<string, ProjectWork>();
-  for (const t of tasks) {
-    const w = out.get(t.projectId) ?? { total: 0, done: 0, open: 0, next: [] };
-    w.total += 1;
-    if (t.status === 'done') w.done += 1;
-    else {
-      w.open += 1;
-      w.next.push(t);
-    }
-    out.set(t.projectId, w);
-  }
-  for (const w of out.values()) w.next = w.next.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.number - b.number).slice(0, 2);
-  return out;
-}
-
-/** "▬▬▭ 40%": done tasks of all tasks; nothing when the project has none. */
-function Progress({ work }: { work: ProjectWork | undefined }) {
-  if (!work?.total) return <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>No tasks</span>;
-  const pct = Math.round((work.done / work.total) * 100);
+/** A card: company and the tag, code and name, the next open task, progress, then the lead's face, the value and the end date. */
+function ProjectCard({ s, t, project: p, work, today, dragging, onDragStart, onDragEnd }: { s: State; t: Terms; project: ApiProject; work: Map<string, ProjectWork> | null; today: string; dragging: boolean; onDragStart: (e: React.DragEvent) => void; onDragEnd: () => void }) {
+  const open = p.status === 'open';
+  const tag = projectTag(p);
+  const w = work?.get(p.id);
+  const next = nextLine(p, w, today, t.tasks);
+  const end = endLine(p);
+  const value = projectValue(s, p);
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title={`${work.done} of ${work.total} tasks done`} data-testid="project-progress">
-      <span style={{ width: 54, height: 4, borderRadius: 99, background: 'var(--chip)', overflow: 'hidden' }}>
-        <span style={{ display: 'block', width: `${pct}%`, height: '100%', background: 'var(--brand)' }} />
+    <Link
+      to={paths.project(p.id)}
+      className={'pl-card pj-card' + (dragging ? ' dragging' : '') + (open ? '' : ' closed')}
+      data-testid="project-card"
+      draggable={open}
+      onDragStart={open ? onDragStart : (e) => e.preventDefault()}
+      onDragEnd={onDragEnd}
+      aria-label={`${p.name}, ${p.companyName}, ${tag.label}`}
+    >
+      <span className="pl-card-top">
+        <span className="pl-card-co pj-card-co">{p.companyName}</span>
+        <span className={'gs-badge' + (tag.tone === 'grey' ? '' : ' ' + tag.tone)} data-testid="project-card-tag">
+          {tag.label}
+        </span>
       </span>
-      <span style={{ fontSize: 11.5, color: 'var(--text-2)' }}>{pct}%</span>
-    </span>
+      {p.dealLost && (
+        <span className="pl-tags">
+          <span className="gs-badge red">Opportunity lost</span>
+        </span>
+      )}
+      <b className="pl-card-name">
+        {p.code && <span className="pj-code">{p.code}, </span>}
+        {p.name}
+      </b>
+      {work && (
+        <span className={'pj-next' + (next.late ? ' late' : '')} data-testid="project-card-next">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+          <span>{next.text}</span>
+        </span>
+      )}
+      {work && (
+        <span className="pj-progress" data-testid="project-progress">
+          <span className="pj-bar" aria-hidden="true">
+            <span style={{ width: `${progressPct(w)}%` }} />
+          </span>
+          <span className="pj-progress-text">{progressLine(w, t.tasks)}</span>
+        </span>
+      )}
+      <span className="pl-card-foot">
+        {p.leadName && (
+          <span className="gs-face pl-face-sm pj-face" title={`Lead: ${p.leadName}`} aria-label={`Lead: ${p.leadName}`}>
+            {initialsOf(p.leadName)}
+          </span>
+        )}
+        <b className={value ? '' : 'pj-novalue'}>{value ?? 'No value'}</b>
+        {end && (
+          <span className="pl-card-close" data-testid="project-card-due">
+            {end}
+          </span>
+        )}
+      </span>
+    </Link>
   );
 }

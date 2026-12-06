@@ -21,8 +21,8 @@ describe('settings page', () => {
     await newUserWithWorkspace(page, { label: 'settingspage', name: 'Stella Settings', workspace: 'Settings Co' });
   });
 
-  step('from Projects, the switcher opens Workspace settings: six pages, no module sidebar (TC 1)', async () => {
-    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+  step('from Employees, the switcher opens Workspace settings: six pages, no module sidebar (TC 1)', async () => {
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await click(page, LOGO);
     await click(page, `${POP} [data-module=settings]`);
     await page.waitForFunction(() => location.pathname === '/settings/general');

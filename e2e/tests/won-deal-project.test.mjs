@@ -34,15 +34,16 @@ describe('won opportunity → project', () => {
 
   step('the dialog is prefilled from the opportunity', async () => {
     await click(page, '[data-testid=create-project]');
-    await page.waitForSelector('.modal [data-testid=project-name]');
-    assert.equal(await page.$eval('.modal-title', (el) => el.textContent), 'New project from opportunity');
+    // The glass sheet since CD-564 (board P-New).
+    await page.waitForSelector('[data-testid=new-project-dialog] [data-testid=project-name]');
+    assert.equal(await page.$eval('[data-testid=new-project-dialog] h2', (el) => el.textContent), 'New project from opportunity');
     const summary = await page.$eval('[data-testid=project-deal-summary]', (el) => el.textContent.replace(/\s+/g, ' '));
-    assert.match(summary, /Northwind Logistics ?· ?Website and CRM rollout/);
+    assert.match(summary, /^Northwind Logistics, Website and CRM rollout/);
+    assert.doesNotMatch(summary, /·/);
     assert.equal(await page.$eval('[data-testid=project-name]', (el) => el.value), 'Website and CRM rollout');
     // The project types load with the dialog.
-    await page.waitForSelector('[data-testid=project-type] option:checked');
-    assert.equal(await page.$eval('[data-testid=project-type] option:checked', (el) => el.textContent), 'Client project');
-    assert.equal(await page.$eval('[data-testid=project-lead] option:checked', (el) => el.textContent), 'Wes Winner');
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-type]')?.textContent.trim() === 'Client project');
+    assert.equal(await page.$eval('[data-testid=project-lead]', (el) => el.textContent.trim()), 'Wes Winner');
     await page.waitForFunction(() => document.querySelector('[data-testid=project-stages]')?.textContent === 'Planning → In progress → Review');
   });
 
