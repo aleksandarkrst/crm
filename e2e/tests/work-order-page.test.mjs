@@ -88,9 +88,9 @@ describe('work order page', () => {
   step('the checklist works as on tasks', async () => {
     await page.type('[data-testid=checklist-input]', 'Check the refrigerant');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '0 of 1');
+    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '0 of 1 done');
     await click(page, '[data-testid=checklist-item] [role=checkbox]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 1');
+    await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 1 done');
   });
 
   step("Report and sign-off: the customer's name first, then sign off and undo", async () => {

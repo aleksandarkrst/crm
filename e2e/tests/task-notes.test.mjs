@@ -44,6 +44,7 @@ describe('task notes', () => {
 
   step('"New file" adds a file to the task, and the Documents tab links it to T-1', async () => {
     await click(page, '[data-testid=task-tab-files]');
+    await page.waitForSelector('[data-testid=task-files]');
     assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /No files yet\. Files you add here also appear in the project's Documents\./);
     const path = join(tmpdir(), `survey-${Date.now()}.pdf`);
     await writeFile(path, '%PDF-1.4 survey');

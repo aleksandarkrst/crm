@@ -117,7 +117,7 @@ describe('time cards', () => {
   step('a closed project disables the add row and says when it was completed', async () => {
     await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: 'Final test run', assigneeIds: [me] }) }).then(async (t) => {
       await api(page, '/projects/' + project.id, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
-      await page.goto(BASE_URL + '/tasks/' + t.id, { waitUntil: 'networkidle0' });
+      await page.goto(BASE_URL + '/tasks/' + t.id + '?tab=time', { waitUntil: 'networkidle0' });
     });
     await page.waitForSelector('[data-testid=time-lock]');
     assert.match(await page.$eval('[data-testid=time-lock]', (el) => el.textContent), /Hidrogradnja › Engine overhaul, CAT 336 was completed on \w{3} \d+ \w{3}\.Time can't be logged/);
