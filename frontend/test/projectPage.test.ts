@@ -89,3 +89,37 @@ describe('the status card, Team and cancel', () => {
     assert.equal(tabOf(null), 'overview');
   });
 });
+
+describe('the Overview KPIs (CD-565, local check)', () => {
+  const fmt = (m: number) => String(Number((m / 60).toFixed(2)));
+  const base = { donePercent: 40, loggedMinutes: 96 * 60, budgetHours: '120', workOrders: [], endDate: '2026-12-20', open: true, today: '2026-12-06', fmt, words };
+  const t = (status: ApiTask['status'], dueDate: string | null = null) => ({ status, dueDate });
+  it('reads progress, hours, open and overdue tasks', async () => {
+    const { projectKpis } = await import('../src/store/projectPage.ts');
+    const k = projectKpis({ ...base, tasks: [t('done'), t('todo', '2026-12-01'), t('in_progress', '2026-12-10')] });
+    assert.deepEqual(k.map((x) => [x.value, x.sub]), [
+      ['40%', '1 of 3 tasks done'],
+      ['96 of 120 h', '24 h left'],
+      ['2', '1 overdue'],
+      ['0', '0 scheduled this week'],
+      ['14', 'Finish 20 Dec 2026'],
+    ]);
+    assert.equal(k[2]!.red, true);
+  });
+  it('says over budget, late and no end date in its own words', async () => {
+    const { projectKpis } = await import('../src/store/projectPage.ts');
+    const over = projectKpis({ ...base, tasks: [], loggedMinutes: 130 * 60, endDate: '2026-12-01' });
+    assert.deepEqual([over[1]!.value, over[1]!.sub, over[1]!.valueRed], ['130 of 120 h', '10 h over', true]);
+    assert.deepEqual([over[4]!.value, over[4]!.valueRed], ['Late by 5 days', true]);
+    assert.deepEqual([over[0]!.value, over[0]!.sub], ['-', 'No tasks yet']);
+    assert.equal(over[2]!.sub, 'None overdue');
+    const none = projectKpis({ ...base, tasks: [], budgetHours: null, endDate: null });
+    assert.deepEqual([none[1]!.value, none[1]!.sub, none[4]!.value, none[4]!.sub], ['96 h', 'No budget', '-', 'No end date']);
+  });
+  it('counts open work orders and those scheduled this week (Monday to Sunday)', async () => {
+    const { projectKpis, weekOf } = await import('../src/store/projectPage.ts');
+    assert.deepEqual(weekOf('2026-12-06'), { start: '2026-11-30', end: '2026-12-06' });
+    const k = projectKpis({ ...base, tasks: [], workOrders: [{ status: 'scheduled', scheduledDate: '2026-12-02' }, { status: 'unscheduled', scheduledDate: null }, { status: 'completed', scheduledDate: '2026-12-03' }] });
+    assert.deepEqual([k[3]!.value, k[3]!.sub], ['2', '1 scheduled this week']);
+  });
+});

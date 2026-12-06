@@ -114,3 +114,75 @@ export function opportunityLine(o: { value: string; outcome: 'open' | 'won' | 'l
 export const PROJECT_TABS = ['overview', 'plan', 'team', 'report', 'activity'] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const tabOf = (param: string | null): ProjectTab => (PROJECT_TABS as readonly string[]).includes(param ?? '') ? (param as ProjectTab) : 'overview';
+
+/** Days from `from` to `to` (ISO dates), negative when `to` is earlier. */
+const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86_400_000);
+
+/** Monday and Sunday of the week `today` is in (ISO dates). */
+export function weekOf(today: string): { start: string; end: string } {
+  const d = new Date(today + 'T00:00:00Z');
+  const back = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - back);
+  const start = d.toISOString().slice(0, 10);
+  d.setUTCDate(d.getUTCDate() + 6);
+  return { start, end: d.toISOString().slice(0, 10) };
+}
+
+export interface KpiTile {
+  label: string;
+  value: string;
+  sub: string;
+  /** The value in red (hours over budget, a late project). */
+  valueRed?: boolean;
+  /** The note in red (overdue tasks). */
+  red?: boolean;
+  testId: string;
+}
+
+/**
+ * The Overview's KPI tiles (CD-565, Aleksandar's local check): Progress, Hours used, Open tasks, Work orders and
+ * Days left, from what the page already reads. `fmt` writes minutes as the workspace does.
+ */
+export function projectKpis(input: {
+  donePercent: number | null;
+  tasks: readonly Pick<ApiTask, 'status' | 'dueDate'>[];
+  loggedMinutes: number;
+  budgetHours: string | number | null;
+  workOrders: readonly { status: string; scheduledDate: string | null }[];
+  endDate: string | null;
+  open: boolean;
+  today: string;
+  fmt: (minutes: number) => string;
+  words: { task: string; tasks: string };
+}): KpiTile[] {
+  const { tasks, today, fmt, words } = input;
+  const done = tasks.filter((t) => t.status === 'done').length;
+  const openTasks = tasks.filter((t) => t.status !== 'done');
+  const overdue = openTasks.filter((t) => !!t.dueDate && t.dueDate < today).length;
+  const budget = input.budgetHours == null ? null : Math.round(Number(input.budgetHours) * 60);
+  const left = budget == null ? null : budget - input.loggedMinutes;
+  const week = weekOf(today);
+  const openOrders = input.workOrders.filter((w) => w.status !== 'completed');
+  const thisWeek = openOrders.filter((w) => !!w.scheduledDate && w.scheduledDate >= week.start && w.scheduledDate <= week.end).length;
+  const days = input.endDate ? daysBetween(today, input.endDate) : null;
+  const late = days != null && days < 0 && input.open;
+  return [
+    { label: 'Progress', value: tasks.length ? `${input.donePercent ?? 0}%` : '-', sub: tasks.length ? `${done} of ${tasks.length} ${words.tasks} done` : `No ${words.tasks} yet`, testId: 'kpi-progress' },
+    {
+      label: 'Hours used',
+      value: budget == null ? `${fmt(input.loggedMinutes)} h` : `${fmt(input.loggedMinutes)} of ${fmt(budget)} h`,
+      sub: left == null ? 'No budget' : left >= 0 ? `${fmt(left)} h left` : `${fmt(-left)} h over`,
+      valueRed: left != null && left < 0,
+      testId: 'kpi-hours',
+    },
+    { label: `Open ${words.tasks}`, value: String(openTasks.length), sub: overdue ? `${overdue} overdue` : 'None overdue', red: overdue > 0, testId: 'kpi-open-tasks' },
+    { label: 'Work orders', value: String(openOrders.length), sub: `${thisWeek} scheduled this week`, testId: 'kpi-work-orders' },
+    {
+      label: 'Days left',
+      value: days == null ? '-' : late ? `Late by ${-days} ${-days === 1 ? 'day' : 'days'}` : String(Math.max(days, 0)),
+      sub: input.endDate ? `Finish ${longDay(input.endDate)}` : 'No end date',
+      valueRed: late,
+      testId: 'kpi-days-left',
+    },
+  ];
+}

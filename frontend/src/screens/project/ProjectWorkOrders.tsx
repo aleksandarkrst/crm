@@ -2,20 +2,28 @@ import { Link } from 'react-router-dom';
 import { paths } from '../../lib/paths';
 import { durationText, WORK_ORDER_STATUSES, WORK_ORDER_TYPE_LABEL, workOrderId } from '../../lib/workOrdersApi';
 import { EMPTY } from '../../store/selectors';
+import { useStore } from '../../store/store';
 import { scheduledText, useWorkOrders } from '../../store/workOrders';
 import { Faces } from './glass';
 
 /**
  * The project's work orders under its Plan (CD-263; the glass card since CD-565, board PR-Plan-Table):
- * ID, Work order (Urgent in red), Technician, Scheduled, Type and Status. New work order is in the
- * Plan's toolbar. The status changes on the work order's page or the Work orders board.
+ * ID, Work order (Urgent in red), Technician, Scheduled, Type and Status, and New work order on the
+ * card's right while the project is open (Aleksandar's local check). The status changes on the work
+ * order's page or the Work orders board.
  */
-export function ProjectWorkOrders({ projectId }: { projectId: string }) {
+export function ProjectWorkOrders({ projectId, canAdd }: { projectId: string; canAdd: boolean }) {
+  const { set } = useStore();
   const { data: orders, error } = useWorkOrders({ projectId });
   return (
     <section className="gs-glass cl-card" data-testid="project-work-orders">
       <div className="cp-card-head">
         <h2>{orders?.length ? `Work orders, ${orders.length}` : 'Work orders'}</h2>
+        {canAdd && (
+          <button type="button" className="gs-btn small" data-testid="project-new-work-order" onClick={() => set({ newWorkOrder: { projectId } })}>
+            New work order
+          </button>
+        )}
       </div>
       {!orders ? (
         <div className="cp-empty">{error ? `Couldn't load work orders: ${error}` : 'Loading work orders'}</div>

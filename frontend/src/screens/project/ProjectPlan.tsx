@@ -11,7 +11,7 @@ import { DueTag, Faces, TaskTag } from './glass';
 
 /**
  * A project's Plan tab (CD-283; the glass table since CD-565, board PR-Plan-Table): "[N] tasks, [H] h
- * estimated", New work order and New task (the shared dialogs with the project locked), then one
+ * estimated" and New task (the shared dialog with the project locked; New work order is on the Work orders card), then one
  * table of the tasks grouped in stage bands (the type's order, "No stage" last), by number inside a
  * band. A row opens the Task page. The Plan is a table only (Aleksandar, 6 Dec): no view switch.
  *
@@ -33,7 +33,7 @@ import { DueTag, Faces, TaskTag } from './glass';
  *   //   ("By task status", "By project stage"); `useTaskUpdate` saved the drops.
  *   // the Depends on cell: <span data-testid="plan-depends">{t.waitsFor ? taskId(t.waitsFor) : '—'}</span>
  */
-export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks, canAddOrders }: { projectId: string; tasks: ApiTask[] | null; stages: ApiProjectStage[]; today: string; canAddTasks: boolean; canAddOrders: boolean }) {
+export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { projectId: string; tasks: ApiTask[] | null; stages: ApiProjectStage[]; today: string; canAddTasks: boolean }) {
   const { set } = useStore();
   const terms = useTerms();
   const navigate = useNavigate();
@@ -45,13 +45,9 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks, canA
           {tasks ? planHeadline(tasks, terms) : ''}
         </span>
         <span className="pj-toolrow-actions">
-          {canAddOrders && (
-            <button type="button" className="gs-btn" data-testid="project-new-work-order" onClick={() => set({ newWorkOrder: { projectId } })}>
-              New work order
-            </button>
-          )}
+          {/* Both secondary (Aleksandar's local check, CD-565); New work order is in the Work orders card's header. */}
           {canAddTasks && (
-            <button type="button" className="gs-btn primary" data-testid="plan-new-task" onClick={() => set({ newTask: { projectId } })}>
+            <button type="button" className="gs-btn" data-testid="plan-new-task" onClick={() => set({ newTask: { projectId } })}>
               New {terms.task}
             </button>
           )}

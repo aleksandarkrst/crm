@@ -1533,7 +1533,7 @@ no time until it is reopened (the lock on time entries).
     project documents (CD-146, CD-147, CD-271). Board cards and column heads show the value.
     **Glass since CD-565** (boards PR-*; `screens/Project.tsx`, pure helpers in `store/projectPage.ts`,
     shared glass parts in `screens/project/glass.tsx`), laid out as the Opportunity page: the
-    breadcrumb "Projects / [Company] / [Project]", the name (inline for the lead, owners and admins),
+    breadcrumb "Projects / [Project]", the name (inline for the lead, owners and admins),
     the company and the health tag (no Open tag; a closed project shows Completed or a red Cancelled
     first), Cancel project and Complete or, closed, the larger tag (a cancelled one with its reason)
     and Reopen, then ⋯ → Delete project (owners and admins, a glass confirm). The status card: the

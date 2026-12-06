@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChangeHistory } from '../components/ChangeHistory';
 import { DateRangePicker } from '../components/DateRangePicker';
-import { RecordTabs } from '../components/GlassRecord';
+import { RecordKpis, RecordTabs } from '../components/GlassRecord';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { type ApiProject, type ApiProjectHealth, type ProjectPatch, projectsApi } from '../lib/projectsApi';
 import { shortHours } from '../lib/timesheetApi';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
 import { HEALTH_LABEL, projectTag } from '../store/projectBoard';
-import { CANCEL_PRESETS, cancelReasonOf, hoursUsed, longDay, OTHER_MAX, opportunityLine, type ProjectTab, tabOf } from '../store/projectPage';
+import { CANCEL_PRESETS, cancelReasonOf, hoursUsed, longDay, OTHER_MAX, opportunityLine, projectKpis, type ProjectTab, tabOf } from '../store/projectPage';
+import { useWorkOrders } from '../store/workOrders';
 import { projectError, useProject, useProjectMembers, useProjectReport, useProjectTypes } from '../store/projects';
 import { contactsForLead, curOf, EMPTY, initialsOf, memberLabels, ownerOf, stageOf, todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
@@ -18,7 +19,7 @@ import { useTerms } from '../store/terms';
 import { projectValue } from './lead/DealProjects';
 import { NumberField, TextField } from './project/fields';
 import { ProjectReport } from './project/ProjectReport';
-import { ComingUp, ProjectPlan } from './project/ProjectPlan';
+import { ProjectPlan } from './project/ProjectPlan';
 import { ProjectWorkOrders } from './project/ProjectWorkOrders';
 import { ProjectTeam } from './project/ProjectTeam';
 import { Confirm, Dropdown, Modal, RowMenu } from './settings/parts';
@@ -59,11 +60,12 @@ const TABS = [
 /**
  * A project's page (CD-234; the glass page since CD-565, boards PR-Overview, PR-Plan-Table, PR-Team,
  * PR-Report, PR-Activity, PR-Cancel, PR-Closed, PR-Delete), laid out as the Opportunity page:
- * - the breadcrumb "Projects / Company / Project", the name (inline for the lead, owners and admins),
+ * - the breadcrumb "Projects / Project", the name (inline for the lead, owners and admins),
  *   the company and the health tag (a closed one shows Completed or Cancelled first), and Complete /
- *   Cancel project or the closed tag with Reopen, then ⋯ → Delete project for owners and admins;
+ *   Complete or the closed tag with Reopen, then ⋯ (Cancel project for the lead, owners and admins; Delete
+ *   project for owners and admins);
  * - the status card: the stage bar and "Progress, by estimate", "Hours used", the lead, "Finish";
- * - the tabs (the open one in `?tab=`): Overview (Coming up), Plan, Team, Report, Activity;
+ * - the tabs (the open one in `?tab=`): Overview (five KPI tiles), Plan, Team, Report, Activity;
  * - on the right Details, Company, Opportunity and Contacts.
  * The lead, owners and admins change it; everyone else sees it read-only (the API agrees).
  */
@@ -77,6 +79,8 @@ export function Project() {
   const { data: team, set: setTeam } = useProjectMembers(id);
   const { data: tasks } = useTasks({ projectId: id }, !!id);
   const { data: report } = useProjectReport(id, !!id);
+  // The Overview's Work orders tile (CD-565).
+  const { data: orders } = useWorkOrders({ projectId: id });
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params.get('tab'));
   const setTab = (next: ProjectTab) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
@@ -141,9 +145,8 @@ export function Project() {
     <Screen title={t.Project} parent={{ label: t.Projects, to: paths.projects }}>
       <div className="cp op pj-page" data-testid="project-page">
         <nav aria-label="Breadcrumb" className="cp-crumb">
+          {/* "Projects / [Project]": the company is in the meta line and the Company card (Aleksandar's local check). */}
           <Link to={paths.projects}>{t.Projects}</Link>
-          <span aria-hidden="true">/</span>
-          <Link to={paths.company(project.companyId)}>{project.companyName}</Link>
           <span aria-hidden="true">/</span>
           <span className="cp-crumb-here">{project.name}</span>
         </nav>
@@ -188,16 +191,22 @@ export function Project() {
             ) : (
               canEdit && (
                 <>
-                  <button type="button" className="gs-btn" data-testid="cancel-project" disabled={busy} onClick={() => setCancelling(true)}>
-                    Cancel {t.project}
-                  </button>
                   <button type="button" className="gs-btn primary" data-testid="complete-project" disabled={busy} onClick={() => void update({ status: 'completed' }, () => `${t.Project} completed`)}>
                     Complete
                   </button>
                 </>
               )
             )}
-            {isAdmin && <RowMenu label="More actions" buttonClass="gs-btn cl-more" testId="project-menu" items={[{ label: `Delete ${t.project}`, danger: true, onClick: () => setDeleting(true), testId: 'delete-project' }]} />}
+            {/* ⋯ (Aleksandar's local check): Cancel project for the lead, owners and admins while it is open, then Delete for owners and admins. */}
+            <RowMenu
+              label="More actions"
+              buttonClass="gs-btn cl-more"
+              testId="project-menu"
+              items={[
+                ...(canEdit && !closed ? [{ label: `Cancel ${t.project}`, onClick: () => setCancelling(true), disabled: busy, testId: 'cancel-project' }] : []),
+                ...(isAdmin ? [{ label: `Delete ${t.project}`, danger: true, divider: canEdit && !closed, onClick: () => setDeleting(true), testId: 'delete-project' }] : []),
+              ]}
+            />
           </span>
         </header>
 
@@ -265,11 +274,13 @@ export function Project() {
             <RecordTabs label={t.Project} tabs={TABS} tab={tab} counts={counts} onTab={setTab} testPrefix="project-tab-" />
             <div role="tabpanel" data-testid="project-overview">
               {tab === 'overview' ? (
-                <ComingUp tasks={tasks} today={today} />
+                // CD-565 (Aleksandar's local check): KPI tiles replace Coming up. Coming up is kept, commented out:
+                // <ComingUp tasks={tasks} today={today} />
+                <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ donePercent: report?.summary.donePercent ?? null, tasks: tasks ?? [], loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders ?? [], endDate: project.endDate, open: !closed, today, fmt, words: t })} />
               ) : tab === 'plan' ? (
                 <div className="pj-tab">
-                  <ProjectPlan projectId={project.id} tasks={tasks} stages={stages} today={today} canAddTasks={canAddTasks} canAddOrders={!closed} />
-                  <ProjectWorkOrders projectId={project.id} />
+                  <ProjectPlan projectId={project.id} tasks={tasks} stages={stages} today={today} canAddTasks={canAddTasks} />
+                  <ProjectWorkOrders projectId={project.id} canAdd={!closed} />
                 </div>
               ) : tab === 'team' ? (
                 <ProjectTeam projectId={project.id} team={team} canEdit={canEdit} onChange={setTeam} />
