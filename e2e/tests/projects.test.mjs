@@ -136,7 +136,7 @@ describe('projects', () => {
 
   step('the project page (glass, CD-565): breadcrumb, meta line, right-hand cards, tabs', async () => {
     await page.waitForSelector('[data-testid=project-page]');
-    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Acme/Service 2026');
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Service 2026');
     assert.match(await page.$eval('[data-testid=project-meta]', (el) => el.textContent), /^AcmeOn track$/);
     // The tabs are Overview, Plan, Team, Report, Activity; Communication and Documents are gone (commented out).
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.getAttribute('data-testid'))), ['project-tab-overview', 'project-tab-plan', 'project-tab-team', 'project-tab-report', 'project-tab-activity']);
@@ -145,6 +145,9 @@ describe('projects', () => {
     for (const gone of ['project-linked', 'project-team-card', 'project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     assert.equal(await page.$eval('[data-testid=project-deal-title]', (el) => el.textContent), 'Acme service opportunity');
     assert.equal(await page.$eval('[data-testid=project-deal-tag]', (el) => el.textContent), 'Won');
+    // Overview: five KPI tiles instead of Coming up (Aleksandar's local check, CD-565).
+    assert.deepEqual(await page.$$eval('[data-testid=project-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Progress', 'Hours used', 'Open tasks', 'Work orders', 'Days left']);
+    assert.equal(await page.$('[data-testid=coming-up]'), null);
     // The open tab is kept in the URL.
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForFunction(() => location.search === '?tab=plan');
@@ -158,6 +161,8 @@ describe('projects', () => {
     assert.ok(await eventually(async () => (await api(page, '/projects/' + projectId)).health === 'at_risk'));
     await page.waitForFunction(() => document.querySelector('[data-testid=project-health-tag]')?.textContent === 'At risk');
     await waitForToastToClear(page).catch(() => {});
+    // Cancel project is in the ⋯ menu (Aleksandar's local check, CD-565).
+    await click(page, '[data-testid=project-menu]');
     await click(page, '[data-testid=cancel-project]');
     await page.waitForSelector('[data-testid=cancel-reasons]');
     assert.ok(await page.$eval('[data-testid=confirm-cancel-project]', (el) => el.disabled), 'needs a reason');
@@ -168,6 +173,10 @@ describe('projects', () => {
     await page.waitForSelector('[data-testid=reopen-project]');
     await page.waitForFunction(() => document.querySelector('[data-testid=project-cancel-reason]')?.textContent === 'The client merged with another company');
     assert.equal(await page.$eval('[data-testid=project-closed-tag]', (el) => el.textContent), 'Cancelled');
+    // A closed project's ⋯ has Delete only; owners see it, Cancel is gone.
+    await click(page, '[data-testid=project-menu]');
+    assert.deepEqual(await page.$$eval('.gs-menu [role=menuitem]', (els) => els.map((el) => el.dataset.testid)), ['delete-project']);
+    await page.keyboard.press('Escape');
     const cancelled = await api(page, '/projects/' + projectId);
     assert.equal(cancelled.status, 'cancelled');
     assert.equal(cancelled.cancelReason, 'The client merged with another company');
@@ -177,6 +186,7 @@ describe('projects', () => {
     await page.waitForSelector('[data-testid=complete-project]');
     assert.equal((await api(page, '/projects/' + projectId)).status, 'open');
     await waitForToastToClear(page).catch(() => {});
+    await click(page, '[data-testid=project-menu]');
     await click(page, '[data-testid=cancel-project]');
     await clickButton(page, 'Budget cut');
     await click(page, '[data-testid=confirm-cancel-project]');

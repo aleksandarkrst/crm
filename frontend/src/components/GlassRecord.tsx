@@ -31,6 +31,8 @@ export interface Kpi {
   value: string;
   sub: string;
   red?: boolean;
+  /** The value itself in red (the Project page: hours over budget, a late project, CD-565). */
+  valueRed?: boolean;
   testId: string;
 }
 
@@ -41,7 +43,7 @@ export function RecordKpis({ kpis, testId, className = '' }: { kpis: Kpi[]; test
       {kpis.map((k) => (
         <div key={k.label} className="gs-glass cp-kpi" data-testid={k.testId}>
           <span className="cp-kpi-label">{k.label}</span>
-          <b className="cp-kpi-value">{k.value}</b>
+          <b className={'cp-kpi-value' + (k.valueRed ? ' red' : '')}>{k.value}</b>
           <span className={'cp-sub cp-kpi-sub' + (k.red ? ' red' : '')}>{k.sub}</span>
         </div>
       ))}

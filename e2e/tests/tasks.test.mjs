@@ -142,7 +142,8 @@ describe('tasks', () => {
 
   step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Coming up", async () => {
     await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=coming-up]')?.textContent.includes('T-1, Survey report and unit sizing'));
+    // Overview's KPIs (CD-565): one open task, none done.
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-open-tasks]')?.textContent.includes('1'));
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForSelector('[data-testid=plan-row]');
     await click(page, '[data-testid=plan-new-task]');
