@@ -2767,10 +2767,14 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-limit-input.gs-input { width: calc(100% + 8px); max-width: 90px; height: 30px; margin-left: -8px; }
 /*
  * People and hours fits its card from 1024 px up (CD-566 staging QA: at 1280 px it scrolled and hid Used and the ×),
- * as the Project page's tables do: names wrap, and on a narrow card (.pj-fit) the columns tighten first (700 px), so
+ * as the Project page's tables do: names wrap, and on a narrow card (.pj-fit) the columns tighten first (720 px), so
  * every column of CD-566 shows at 1024, 1280 and 1366 px windows; only on the narrowest cards (580 px, windows of about
  * 1181 to 1270 px) Approved steps out (its column goes to zero width, so the colspans of "Hours not shown" and the
- * limit's note still add up), then the faces go. Phones keep every column and scroll inside the card.
+ * limit's note still add up). Phones keep every column and scroll inside the card.
+ * A name breaks only between words (CD-566 staging QA: "Aleksand / ar Krstic" at 1280 px): the Person column keeps
+ * room for a long surname (about 110 px of text, "Radosavljević" with a wider font) at every width. Where it would be
+ * narrower the faces go (640 px) and Used tightens, then Limit and Used on the narrowest cards. A single word longer
+ * than that still wraps onto a second line rather than run under Limit or be cut.
  */
 .pj-hours { min-width: 460px; table-layout: fixed; }
 @media (max-width: 900px) {
@@ -2783,10 +2787,10 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-hours .pj-hc-x { width: 48px; }
 .pj-hours .pj-used { display: flex; min-width: 0; width: 100%; }
 .pj-hours td:first-child { overflow: hidden; white-space: normal; }
-.pj-hours td:first-child b { display: block; overflow-wrap: anywhere; }
+.pj-hours td:first-child b { display: block; overflow-wrap: break-word; word-break: normal; }
 .pj-hours td:first-child .cp-sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (min-width: 901px) {
-  @container (max-width: 700px) {
+  @container (max-width: 720px) {
     .pj-hours .pj-hc-limit { width: 92px; }
     .pj-hours .pj-hc-num { width: 68px; }
     .pj-hours .pj-hc-appr { width: 76px; }
@@ -2796,12 +2800,15 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
     .pj-hours th:not(:first-child, :last-child), .pj-hours td:not(:first-child, :last-child) { padding-left: 8px; padding-right: 8px; }
     .pj-hours td.num { white-space: normal; }
   }
-  @container (max-width: 580px) {
-    .pj-hours .pj-hc-appr { width: 0; }
-    .pj-hours .pj-c-appr { padding: 0 !important; overflow: hidden; visibility: hidden; }
-  }
-  @container (max-width: 540px) {
+  @container (max-width: 640px) {
+    .pj-hours .pj-hc-used { width: 84px; }
     .pj-hours .pj-person .gs-face { display: none; }
+  }
+  @container (max-width: 580px) {
+    .pj-hours .pj-hc-limit { width: 80px; }
+    .pj-hours .pj-hc-appr { width: 0; }
+    .pj-hours .pj-hc-used { width: 76px; }
+    .pj-hours .pj-c-appr { padding: 0 !important; overflow: hidden; visibility: hidden; }
   }
 }
 .pj-hours .pj-limit-note td { border-top: 0; height: auto; padding-top: 0; padding-bottom: 10px; font-size: 12.5px; line-height: 16px; white-space: normal; }

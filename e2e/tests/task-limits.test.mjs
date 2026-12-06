@@ -161,4 +161,38 @@ describe('task limits', () => {
     }
     await page.setViewport(before);
   });
+
+  step('a long name breaks only between words, never inside one, from 1024 px up (CD-566 staging QA)', async () => {
+    // At 1280 px "Aleksandar Krstic" broke as "Aleksand / ar Krstic". A Serbian name with a long surname: every word of
+    // it stays on one line and inside the Person column (not cut, not over the Limit column).
+    await api(page, `/people/employees/${crew}`, { method: 'PATCH', body: JSON.stringify({ firstName: 'Aleksandar', lastName: 'Radosavljević' }) });
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
+    await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"] b`)?.textContent.startsWith('Aleksandar Radosavljević'), {}, crew);
+    const broken = () =>
+      page.$$eval('[data-testid=people-hours] [data-testid=hours-row] td:first-child b', (names) =>
+        names.flatMap((b) => {
+          const text = b.firstChild;
+          const box = b.getBoundingClientRect();
+          const out = [];
+          let at = 0;
+          for (const word of text.textContent.split(' ')) {
+            const range = document.createRange();
+            range.setStart(text, at);
+            range.setEnd(text, at + word.length);
+            const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+            const r = range.getBoundingClientRect();
+            if (lines.size > 1) out.push(`${word} broken`);
+            else if (r.right > box.right + 1 || r.left < box.left - 1) out.push(`${word} cut`);
+            at += word.length + 1;
+          }
+          return out;
+        }),
+      );
+    const before = page.viewport();
+    for (const width of [1024, 1100, 1181, 1200, 1240, 1270, 1280, 1366, 1400, 1440, 1600]) {
+      await page.setViewport({ width, height: 900 });
+      assert.deepEqual(await broken(), [], `${width} px`);
+    }
+    await page.setViewport(before);
+  });
 });
