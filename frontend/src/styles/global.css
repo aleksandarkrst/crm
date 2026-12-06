@@ -2773,8 +2773,10 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
  * limit's note still add up). Phones keep every column and scroll inside the card.
  * A name breaks only between words (CD-566 staging QA: "Aleksand / ar Krstic" at 1280 px): the Person column keeps
  * room for a long surname (about 110 px of text, "Radosavljević" with a wider font) at every width. Where it would be
- * narrower the faces go (640 px) and Used tightens, then Limit and Used on the narrowest cards. A single word longer
- * than that still wraps onto a second line rather than run under Limit or be cut.
+ * narrower the faces go (640 px) and Used tightens, then Limit and Used on the narrowest cards (Used only when the ×
+ * column is there; a member's table keeps Used at 100 px so its bar still reads as a bar). The person block is as wide
+ * as its cell at most, so a single word longer than the column (an invite named after its email) wraps onto a second
+ * line, and a long job title ends in "…", instead of either running under Limit or being cut (reviewer on #281).
  */
 .pj-hours { min-width: 460px; table-layout: fixed; }
 @media (max-width: 900px) {
@@ -2787,6 +2789,7 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-hours .pj-hc-x { width: 48px; }
 .pj-hours .pj-used { display: flex; min-width: 0; width: 100%; }
 .pj-hours td:first-child { overflow: hidden; white-space: normal; }
+.pj-hours .pj-person { max-width: 100%; }
 .pj-hours td:first-child b { display: block; overflow-wrap: break-word; word-break: normal; }
 .pj-hours td:first-child .cp-sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (min-width: 901px) {
@@ -2802,6 +2805,7 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
   }
   @container (max-width: 640px) {
     .pj-hours .pj-hc-used { width: 84px; }
+    .pj-hours.pj-hours-ro .pj-hc-used { width: 100px; }
     .pj-hours .pj-person .gs-face { display: none; }
   }
   @container (max-width: 580px) {
