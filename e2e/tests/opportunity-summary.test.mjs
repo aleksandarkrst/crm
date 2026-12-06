@@ -99,7 +99,8 @@ describe('the opportunity summary and contacts', () => {
     await page.keyboard.press('Enter');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === '2027-04-20'), 'saved');
     assert.equal(await page.$eval(input, (el) => el.value), '20.04.2027');
-    await page.click(input, { clickCount: 3 });
+    await page.click(input);
+    await page.$eval(input, (el) => el.select());
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Tab');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === null), 'cleared');

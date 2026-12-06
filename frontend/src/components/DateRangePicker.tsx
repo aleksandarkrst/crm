@@ -165,7 +165,7 @@ export function DateRangePicker({
             }}
             onBlur={() => commit(text)}
           />
-          <button type="button" className="drp-cal" aria-label={`Pick the ${label.toLowerCase()} from the calendar`} aria-expanded={open} onClick={toggle} data-testid={testId ? `${testId}-open` : undefined}>
+          <button type="button" className="drp-cal" tabIndex={-1} aria-label={`Pick the ${label.toLowerCase()} from the calendar`} aria-expanded={open} onClick={toggle} data-testid={testId ? `${testId}-open` : undefined}>
             <Icon name="calendar" size={15} />
           </button>
         </div>
@@ -176,7 +176,7 @@ export function DateRangePicker({
       )}
       {bad && (
         <span id={errorId} className="gs-error drp-error" role="alert" data-testid={testId ? `${testId}-error` : undefined}>
-          {bad} isn't a date. Type it as dd.mm.yyyy, for example 23.11.2026.
+          {bad} isn't a date. Type dd.mm.yyyy.
         </span>
       )}
       {/* The shared popover (CD-355): at the top of the page, placed under the field or above it. */}
