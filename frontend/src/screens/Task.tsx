@@ -11,6 +11,7 @@ import { menuItems } from '../lib/menuGroups';
 import { paths } from '../lib/paths';
 import { type ApiTask, quarterHourError, TASK_STATUSES, taskId, type TaskPatch, tasksApi } from '../lib/tasksApi';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
+import { dmy } from '../store/dateField';
 import { projectError, useProject, useProjects } from '../store/projects';
 import { curOf, EMPTY, initialsOf, todayIso as todayInZone } from '../store/selectors';
 import { useStore } from '../store/store';
@@ -282,7 +283,7 @@ export function Task() {
                 {canEdit ? (
                   <DateRangePicker glass single label="Start" value={task.startDate ? { from: task.startDate, to: task.startDate } : null} month={(task.startDate ?? today).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => void update({ startDate: r.from })} onClear={() => void update({ startDate: null })} testId="task-start" />
                 ) : (
-                  <span>{task.startDate ?? EMPTY}</span>
+                  <span data-testid="task-start">{task.startDate ? dmy(task.startDate) : EMPTY}</span>
                 )}
               </SideRow>
               <SideRow label="Due">
@@ -290,7 +291,7 @@ export function Task() {
                   {canEdit ? (
                     <DateRangePicker glass single label="Due" value={task.dueDate ? { from: task.dueDate, to: task.dueDate } : null} month={(task.dueDate ?? today).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => void update({ dueDate: r.from })} onClear={() => void update({ dueDate: null })} testId="task-due" />
                   ) : (
-                    <span data-testid="task-due">{task.dueDate ?? EMPTY}</span>
+                    <span data-testid="task-due">{task.dueDate ? dmy(task.dueDate) : EMPTY}</span>
                   )}
                 </span>
               </SideRow>
