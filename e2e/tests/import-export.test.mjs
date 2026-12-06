@@ -200,7 +200,8 @@ describe('CSV import and export', () => {
     await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
     await page.waitForFunction((n) => document.body.innerText.includes(n), {}, `Rollout ${RUN}`);
     await click(page, '[data-testid=data-menu]');
-    assert.ok(!(await page.$eval('.menu-pop', (el) => el.innerText)).includes('Import data'), 'no import for projects');
+    // The glass ⋯ menu since CD-564.
+    assert.ok(!(await page.$eval('.gs-menu', (el) => el.innerText)).includes('Import data'), 'no import for projects');
     await page.keyboard.press('Escape');
 
     rmSync(downloads, { recursive: true, force: true });
