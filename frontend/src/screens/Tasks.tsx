@@ -43,7 +43,8 @@ export function Tasks() {
     return me && !list.some((p) => p.id === me) ? [{ id: me, name: meMember?.name ?? 'Me', sub: '' }, ...list] : list;
   }, [all, me, meMember?.name]);
   const shown = applyFilters(all, fields, filters, { today });
-  const projectFilter = filters.f.project?.vals ?? [];
+  // New task starts in the filtered project only when the filter picks one ("is"), never the one left out ("is not"; Bugbot on #273).
+  const projectFilter = (filters.f.project?.op ?? 'is') === 'is' ? (filters.f.project?.vals ?? []) : [];
 
   return (
     <Screen title={terms.Tasks}>
