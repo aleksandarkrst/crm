@@ -2655,7 +2655,7 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-team td:first-child, .pj-report td:first-child { white-space: normal; }
 @media (min-width: 901px) {
   @container (max-width: 700px) { .pj-team .pj-c-team { display: none; } }
-  @container (max-width: 640px) { .pj-report .pj-c-rem { display: none; } .pj-report .pj-meter { min-width: 0; } .pj-report .pj-meter .pj-bar { width: 56px; flex: none; } }
+  @container (max-width: 640px) { .pj-report .pj-c-rem { display: none; } }
   @container (max-width: 620px) { .pj-wo .pj-c-type { display: none; } }
   @container (max-width: 560px) { .pj-plan .pj-c-start, .pj-team .pj-c-load { display: none; } }
 }
@@ -2695,9 +2695,6 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-load.over { color: var(--gs-danger); font-weight: 600; }
 .pj-load.over .pj-bar > span { background: var(--gs-danger); }
 .pj-x-cell { width: 36px; text-align: right; }
-.pj-meter { display: inline-flex; align-items: center; gap: 8px; min-width: 140px; }
-.pj-meter .pj-bar { height: 6px; }
-.pj-meter > span:last-child { width: 36px; text-align: right; font-size: 12.5px; color: var(--gs-text-2); }
 .pj-hintbox { padding: 12px 16px; border-radius: 14px; background: var(--gs-green-wash); box-shadow: inset 0 0 0 1px var(--pj-ring, var(--gs-outline)); font-size: 13.5px; line-height: 20px; color: var(--gs-ink); }
 .pj-tab > .pj-foot { margin: 0; }
 /* The side cards: a 120 px label, the field on the right. */

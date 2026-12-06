@@ -7,7 +7,7 @@ import { useTerms } from '../../store/terms';
 
 /**
  * A project's Report tab (CD-261, design v2 §2 `#project-report`): a summary line, "By stage"
- * (Stage, Tasks done, Estimate, Logged, Remaining, Done, Due) and "By person" (Person, Open,
+ * (Stage, Tasks done, Estimate, Logged, Remaining, Due; no percent, the done count says it) and "By person" (Person, Open,
  * Overdue, Estimate, Logged, Remaining, vs estimate). Hours compare with estimates; a task's
  * estimate is shared by its people, logged hours are each person's own (the API computes it).
  */
@@ -79,7 +79,6 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                 <th className="num">Estimate</th>
                 <th className="num">Logged</th>
                 <th className="num pj-c-rem">Remaining</th>
-                <th>Done</th>
                 <th>Due</th>
               </tr>
             </thead>
@@ -95,14 +94,6 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                   <td className="num">{h(r.estimateMinutes)}</td>
                   <td className={'num' + (r.overEstimate ? ' pj-red' : '')}>{h(r.loggedMinutes)}</td>
                   <td className="num pj-c-rem">{h(r.remainingMinutes)}</td>
-                  <td>
-                    <span className="pj-meter">
-                      <span className="pj-bar" aria-hidden="true">
-                        <span style={{ width: `${donePct(r)}%` }} />
-                      </span>
-                      <span>{donePct(r)}%</span>
-                    </span>
-                  </td>
                   <td className={'kl-nw' + (r.lateTasks ? ' pj-red' : ' pj-muted')}>{dueText(r.dueDate) ?? EMPTY}</td>
                 </tr>
               ))}
