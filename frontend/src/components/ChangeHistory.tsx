@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiHistoryEntry, HistoryEntity } from '../lib/api';
 import { activityChannelLabel } from '../store/seed';
-import { type Cur, money } from '../store/selectors';
+import { type Cur, initialsOf, money } from '../store/selectors';
 import { useStore } from '../store/store';
 import type { LogEntry } from '../store/types';
 
@@ -165,7 +165,7 @@ const clip = (t: string) => (t.length > 90 ? t.slice(0, 88) + '…' : t);
  * to what, newest first, a page at a time. It re-reads when the record changes, here or elsewhere
  * (a live update, CD-20).
  */
-export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: HistoryEntity; id: string; cur: Cur; rev: string; activity?: LogEntry[] }) {
+export function ChangeHistory({ entity, id, cur, rev, activity, glass }: { entity: HistoryEntity; id: string; cur: Cur; rev: string; activity?: LogEntry[]; /** The glass rows (the Project page's Activity, CD-565): face, "**Name** changed …", the time under it; the system is "Pultly". */ glass?: boolean }) {
   const { s, loadChanges } = useStore();
   const [entries, setEntries] = useState<ApiHistoryEntry[] | null>(null);
   const [more, setMore] = useState(false);
@@ -253,6 +253,8 @@ export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: Hist
     return `${name} (${v.kind === 'external' ? 'external' : 'internal'})`;
   };
   /** One change in words; null for a row folded into another (the note of a loss). */
+  // After the person's name (glass) a sentence goes on in lower case: "Ana created the project".
+  const V = (word: string) => (glass ? word[0]!.toLowerCase() + word.slice(1) : word);
   const describe = (e: ApiHistoryEntry, all: ApiHistoryEntry[]) => {
     if (entity === 'visit_plan') {
       const company = e.label ?? 'a company';
@@ -269,16 +271,16 @@ export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: Hist
     }
     switch (e.action) {
       case 'created':
-        return <>Created the {NOUN[entity]}{e.label ? <> “{clip(e.label)}”</> : null}</>;
+        return <>{V('Created')} the {NOUN[entity]}{e.label ? <> “{clip(e.label)}”</> : null}</>;
       case 'deleted':
-        return <>Deleted the {NOUN[entity]}</>;
+        return <>{V('Deleted')} the {NOUN[entity]}</>;
       case 'line_added':
-        return <>Added a product line: {line(e.newValue as Record<string, unknown>, e.label)}</>;
+        return <>{V('Added')} a product line: {line(e.newValue as Record<string, unknown>, e.label)}</>;
       case 'line_removed':
-        return <>Removed a product line: {line(e.oldValue as Record<string, unknown>, e.label)}</>;
+        return <>{V('Removed')} a product line: {line(e.oldValue as Record<string, unknown>, e.label)}</>;
       case 'participant_added':
       case 'participant_removed':
-        return <>{e.action === 'participant_added' ? 'Added' : 'Removed'} {person(e)}</>;
+        return <>{V(e.action === 'participant_added' ? 'Added' : 'Removed')} {person(e)}</>;
       case 'line_changed': {
         const before = (e.oldValue ?? {}) as Record<string, unknown>;
         const after = (e.newValue ?? {}) as Record<string, unknown>;
@@ -292,7 +294,7 @@ export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: Hist
         ));
         return (
           <>
-            Changed the product line {e.label ?? ''}:{' '}
+            {V('Changed')} the product line {e.label ?? ''}:{' '}
             {parts.map((p, i) => (
               <span key={i}>
                 {i > 0 ? '; ' : ''}
@@ -318,12 +320,14 @@ export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: Hist
     }
     if (field === 'lostReason') {
       const note = sameMoment('lostNote');
-      if (e.newValue) return <>Marked as lost: {String(e.newValue)}{note?.newValue ? <> · “{clip(String(note.newValue))}”</> : null}</>;
-      return <>Reopened (was lost: {String(e.oldValue)})</>;
+      if (e.newValue) return <>{V('Marked')} as lost: {String(e.newValue)}{note?.newValue ? <> · “{clip(String(note.newValue))}”</> : null}</>;
+      return <>{V('Reopened')} (was lost: {String(e.oldValue)})</>;
     }
     if (field === 'lostNote' && sameMoment('lostReason')) return null;
+    // A field change reads "Stage: Planning → Review"; after a name (glass) "changed Stage: Planning → Review".
     return (
       <>
+        {glass ? 'changed ' : ''}
         {FIELD_LABELS[field] ?? field}: {arrow(field, e)}
       </>
     );
@@ -331,10 +335,14 @@ export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: Hist
 
   // A company's or contact's History (CD-478) is one list: its activity and its field changes, newest first.
   const merged = activity !== undefined;
-  if (!merged && failed && !entries) return <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '12px 0' }}>Couldn't load the changes. They'll load when the connection is back.</div>;
-  if (!merged && !entries) return <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '12px 0' }}>Loading changes…</div>;
+  if (!glass && !merged && failed && !entries) return <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '12px 0' }}>Couldn't load the changes. They'll load when the connection is back.</div>;
+  if (!glass && !merged && !entries) return <div style={{ fontSize: 12.5, color: 'var(--muted)', padding: '12px 0' }}>Loading changes…</div>;
 
   const rows = (entries ?? []).map((e) => ({ e, text: describe(e, entries ?? []) })).filter((r) => r.text !== null);
+  if (glass) return <GlassRows rows={rows} more={more} loaded={!!entries} failed={failed} when={when} onMore={() => {
+    shown.current = (entries?.length ?? 0) + PAGE;
+    void load(shown.current);
+  }} />;
   const items = [
     ...rows.map(({ e, text }) => ({
       at: e.changedAt,
@@ -384,6 +392,37 @@ export function ChangeHistory({ entity, id, cur, rev, activity }: { entity: Hist
         >
           Show older changes
         </button>
+      )}
+    </div>
+  );
+}
+
+/** The glass Activity (CD-565, board PR-Activity): a face, "**Name** what changed", the time under it; the system is "Pultly". */
+function GlassRows({ rows, more, loaded, failed, when, onMore }: { rows: { e: ApiHistoryEntry; text: ReactNode }[]; more: boolean; loaded: boolean; failed: boolean; when: (at: string) => string; onMore: () => void }) {
+  return (
+    <div data-testid="change-history">
+      {rows.map(({ e, text }) => (
+        <div key={e.id} className="cp-row cp-hist" data-testid="change-row">
+          <span className="gs-face pj-face" aria-hidden="true">
+            {e.actor?.name ? initialsOf(e.actor.name) : 'P'}
+          </span>
+          <span className="cp-hist-text">
+            <span>
+              <b>{e.actor?.name ?? 'Pultly'}</b> {text}
+            </span>
+            <span className="cp-sub">{when(e.changedAt)}</span>
+          </span>
+        </div>
+      ))}
+      {failed && !loaded && <div className="cp-empty">Couldn't load the changes. They'll load when the connection is back.</div>}
+      {!failed && !loaded && <div className="cp-empty">Loading changes</div>}
+      {loaded && rows.length === 0 && <div className="cp-empty">No changes recorded yet. Changes are recorded from now on.</div>}
+      {more && (
+        <div className="cp-row cp-more">
+          <button type="button" className="cp-link" data-testid="history-older" onClick={onMore}>
+            Show older changes
+          </button>
+        </div>
       )}
     </div>
   );

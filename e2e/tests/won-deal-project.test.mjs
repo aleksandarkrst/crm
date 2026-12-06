@@ -55,10 +55,11 @@ describe('won opportunity → project', () => {
     await page.waitForFunction(() => document.body.innerText.includes('Project created from Website and CRM rollout'));
     await page.waitForSelector('[data-testid=project-page]');
     assert.equal(await page.$eval('[data-testid=project-title]', (el) => el.value), 'Northwind rollout');
-    assert.equal(await page.$eval('[data-testid=project-type-field] option:checked', (el) => el.textContent), 'Client project');
-    // The Linked card: the deal's company and the deal.
-    assert.equal(await page.$eval('[data-testid=project-company-field] option:checked', (el) => el.textContent), 'Northwind Logistics');
-    assert.equal(await page.$eval('[data-testid=project-deal-field] option:checked', (el) => el.textContent), 'Website and CRM rollout');
+    assert.equal(await page.$eval('[data-testid=project-type-field]', (el) => el.textContent.trim()), 'Client project');
+    // The Company and Opportunity cards (CD-565): the opportunity's company and the opportunity, won.
+    assert.match(await page.$eval('[data-testid=project-company-card]', (el) => el.innerText), /Northwind Logistics/);
+    assert.equal(await page.$eval('[data-testid=project-deal-title]', (el) => el.textContent), 'Website and CRM rollout');
+    assert.equal(await page.$eval('[data-testid=project-deal-tag]', (el) => el.textContent), 'Won');
     const project = await api(page, '/projects/' + projectId);
     assert.equal(project.dealId, dealId);
     assert.equal(project.stageName, 'Planning');

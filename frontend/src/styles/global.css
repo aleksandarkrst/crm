@@ -1418,6 +1418,24 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 .gs-opt.on .ok { color: var(--gs-green); }
 .gs-opt.red { color: var(--gs-danger); }
 .gs-opt:disabled { color: var(--gs-muted); cursor: default; background: transparent; }
+/*
+ * The CRM glass dropdown (GlassMenu, CD-569): a rounded glass sheet with a soft shadow, 13.5 px rows with a
+ * line under them when they have one, a tint on hover and focus, red for Delete, a tick for the picked row.
+ */
+.glm { position: fixed; z-index: 60; box-sizing: border-box; max-width: min(340px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.78); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(60, 60, 67, 0.14), 0 2px 6px rgba(13, 36, 28, 0.06), 0 18px 44px rgba(13, 36, 28, 0.18); font-family: var(--gs-font); color: var(--gs-ink); text-align: left; animation: gsPop 0.18s var(--gs-ease); }
+.glm-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 34px; padding: 7px 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13.5px; line-height: 18px; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.glm-item:hover:not(:disabled), .glm-item:focus-visible { background: var(--pj-tint, rgba(20, 80, 60, 0.08)); outline: none; }
+.glm-item.red { color: var(--gs-danger); }
+.glm-item.red:hover:not(:disabled), .glm-item.red:focus-visible { background: rgba(215, 0, 21, 0.07); }
+.glm-item:disabled { color: var(--gs-muted); cursor: default; }
+.glm-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.glm-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glm-item.on .glm-label { font-weight: 600; }
+.glm-sub { font-size: 12.5px; line-height: 16px; color: var(--gs-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glm-tick { flex: none; color: transparent; }
+.glm-item.on .glm-tick { color: var(--gs-green); }
+.glm-sep { flex: none; height: 1px; margin: 4px 8px; background: var(--gs-divider); }
+@media (prefers-reduced-motion: reduce) { .glm { animation: none; } }
 @keyframes gsPop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes gsFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gsRise { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
@@ -2601,6 +2619,113 @@ body.pj-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
 @media (max-width: 560px) {
   .np-row.two, .np-row.three { grid-template-columns: minmax(0, 1fr); }
 }
+/* The Project page (CD-565, boards PR-*), laid out as the Opportunity page (.cp, .op-*): blue stages, the summary line, glass tables. */
+body.pj-mod .op-stg.done { background: var(--pj-done-bg); color: var(--gs-green); }
+/* Green tags stay green in the blue module (Won, Client, Primary). */
+body.pj-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); }
+body.pj-mod .gs-main { --pj-done-bg: #DCE6FA; }
+.pj-muted { color: var(--gs-text-2); }
+.cp-card-head .pj-muted { font-size: 12.5px; }
+.pj-red { color: var(--gs-danger) !important; font-weight: 600; }
+.pj-title { width: 100%; box-sizing: border-box; margin: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); }
+input.pj-title:hover { background: var(--ov-fill); }
+input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
+.gs-badge.pj-closed-tag { height: 26px; padding: 0 12px; font-size: 12.5px; }
+.pj-reason { align-self: center; font-size: 13px; }
+.cp-actions.op-actions { align-items: center; flex-wrap: wrap; }
+.pj-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pj-toolrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 4px; font-size: 13px; }
+.pj-toolrow > .pj-muted { flex: 1 1 260px; min-width: 0; line-height: 18px; }
+.pj-toolrow-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* Glass tables: the CRM list table, a little tighter; the Plan's stage bands. */
+.pj-table td { white-space: nowrap; }
+.pj-table th { white-space: normal; vertical-align: bottom; }
+.pj-table td:nth-child(2) { white-space: normal; }
+/*
+ * Fitted to the card at every desktop width from 1024 px (Aleksandar's local check, rounds 3 and 4): headers and names
+ * wrap, and on a narrow card (a container query on .pj-fit) the less important columns step out: the Plan's Start,
+ * the work orders' Type, the Team's Team and then Load, the Report's Remaining. Phones keep every column and scroll
+ * inside the card.
+ */
+.pj-fit { container-type: inline-size; }
+.pj-plan, .pj-wo, .pj-team, .pj-report { min-width: 460px; }
+@media (max-width: 900px) {
+  .pj-plan, .pj-wo, .pj-team, .pj-report { min-width: 620px; }
+}
+.pj-team td:first-child, .pj-report td:first-child { white-space: normal; }
+@media (min-width: 901px) {
+  @container (max-width: 700px) { .pj-team .pj-c-team { display: none; } }
+  @container (max-width: 640px) { .pj-report .pj-c-rem { display: none; } }
+  @container (max-width: 620px) { .pj-wo .pj-c-type { display: none; } }
+  @container (max-width: 560px) { .pj-plan .pj-c-start, .pj-team .pj-c-load { display: none; } }
+}
+.pj-band td { height: 38px; padding-top: 8px; padding-bottom: 6px; background: var(--gs-drop-faint); font-size: 13px; }
+.pj-band td b { font-weight: 600; }
+.gs a.pj-strong-link, .pj-strong-link { font-weight: 600; color: var(--gs-ink); }
+.gs a.pj-strong-link:hover, .pj-strong-link:hover { color: var(--gs-green); }
+.pj-urgent { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: var(--gs-danger); }
+.pj-faces { display: inline-flex; align-items: center; }
+.pj-faces .gs-face { box-shadow: 0 0 0 2px var(--white); }
+.pj-faces .gs-face + .gs-face { margin-left: -6px; }
+.pj-faces-more { margin-left: 4px; font-size: 11.5px; color: var(--gs-text-2); }
+/* A task's status tag: To do grey, In progress blue, On hold red, Done green; a dot before the label. */
+.pj-tst { gap: 5px; }
+.pj-tst-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--gs-faint); }
+.pj-tst.progress { background: var(--gs-blue-bg); color: var(--gs-blue); }
+.pj-tst.progress .pj-tst-dot { background: var(--gs-blue); }
+.pj-tst.hold { background: var(--gs-danger-soft); color: var(--gs-danger-dark); }
+.pj-tst.hold .pj-tst-dot { background: var(--gs-danger); }
+.pj-tst.done { background: var(--pj-done-tag-bg); color: var(--pj-done-tag); }
+.pj-tst.done .pj-tst-dot { background: var(--pj-done-tag); }
+.gs, .gs-tokens { --pj-done-tag-bg: #E8F5EE; --pj-done-tag: #1E7A4C; }
+.pj-due { font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
+.pj-due.late { color: var(--gs-danger); font-weight: 600; }
+.pj-due.muted { color: var(--gs-muted); }
+.pj-coming { width: 100%; min-height: 56px; flex-wrap: nowrap; border-left: 0; border-right: 0; border-bottom: 0; background: transparent; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.pj-coming:hover { background: rgba(255, 255, 255, 0.5); }
+.pj-coming .cp-contact-text b { font-size: 13.5px; }
+.pj-coming-due { flex: none; min-width: 92px; text-align: right; }
+.pj-wo-status { display: inline-flex; align-items: center; gap: 6px; }
+.pj-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+.pj-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.pj-person .gs-face { width: 28px; height: 28px; font-size: 10.5px; }
+.pj-role { min-width: 100px; }
+.pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 128px; font-size: 12.5px; color: var(--gs-text-2); }
+.pj-load .pj-bar { flex: none; width: 100%; }
+.pj-load.over { color: var(--gs-danger); font-weight: 600; }
+.pj-load.over .pj-bar > span { background: var(--gs-danger); }
+.pj-x-cell { width: 36px; text-align: right; }
+.pj-hintbox { padding: 12px 16px; border-radius: 14px; background: var(--gs-green-wash); box-shadow: inset 0 0 0 1px var(--pj-ring, var(--gs-outline)); font-size: 13.5px; line-height: 20px; color: var(--gs-ink); }
+.pj-tab > .pj-foot { margin: 0; }
+/* The side cards: a 120 px label, the field on the right. */
+.pj-srow .pj-slabel { flex: 0 0 120px; font-size: 13.5px; }
+.pj-srow.top { align-items: flex-start; }
+.pj-sval .gs-input.s, .pj-sval .gs-dd, .pj-sval .drp { width: 100%; max-width: 200px; }
+.pj-sval textarea.gs-input.pj-desc { max-width: none; min-height: 72px; text-align: left; }
+.pj-value { display: inline-flex; align-items: center; gap: 8px; width: 100%; max-width: 200px; justify-content: flex-end; }
+.pj-value .gs-input { flex: 1; min-width: 0; }
+.pj-value .pj-muted { font-size: 12.5px; white-space: nowrap; }
+.cp-link.pj-change { border: 0; background: transparent; padding: 0; font: inherit; font-size: 13px; cursor: pointer; }
+/* The cancel reasons: pills, the picked one filled blue. */
+.pj-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pj-pill { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ov-fill); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; font-weight: 500; color: var(--gs-ink); cursor: pointer; }
+.pj-pill:hover { background: var(--white); }
+.pj-pill.on { background: var(--gs-green); color: var(--white); box-shadow: none; }
+/* Add people: a scrolling list of people with a check box each. */
+.pj-pick-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; border-radius: 14px; }
+.pj-pick { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 0; border-top: 1px solid var(--gs-divider); background: transparent; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.pj-pick:first-child { border-top: 0; }
+.pj-pick:hover { background: rgba(255, 255, 255, 0.6); }
+.pj-pick .gs-face { width: 26px; height: 26px; font-size: 10px; }
+.pj-pick-box { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); display: inline-flex; align-items: center; justify-content: center; color: transparent; background: var(--white); }
+.pj-pick.on .pj-pick-box { background: var(--gs-green); box-shadow: none; color: var(--white); }
+@media (max-width: 560px) {
+  .pj-title { font-size: 24px; line-height: 30px; }
+  /* The record tabs of every Projects page (Project, Task, Work order) wrap at phone width instead of scrolling
+     sideways, so the last tab is never cut off (Aleksandar's local check, CD-565 round 3; one rule for CD-566 and CD-569). */
+  body.pj-mod .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
+  .pj-coming { flex-wrap: wrap; }
+}
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .op-title { width: 100%; min-width: 0; margin: 0 0 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); text-overflow: ellipsis; }
@@ -2855,6 +2980,14 @@ body.pj-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
 .cp-kpi-label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gs-ink-3); }
 .cp-kpi-value { font-family: var(--gs-font-display); font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-kpi-sub.red { color: var(--gs-danger-dark); font-weight: 500; }
+/* The Project page's KPI tiles (CD-565): the Overview card's 28 px value; six wrap three to a row, then fewer. */
+/* A value in its tag colour (CD-565): hours over budget in red, the Health tile green, amber or red. */
+.cp-kpi-value.red { color: var(--gs-danger-dark); }
+.cp-kpi-value.ok { color: var(--gs-ok); }
+.cp-kpi-value.amber { color: var(--gs-amber); }
+.cp-kpis.pj-kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.pj-kpis .cp-kpi-value { font-size: 28px; line-height: 34px; }
+.pj-kpis .cp-kpi-sub { white-space: normal; }
 .cp-kpi-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-tabs { align-self: flex-start; gap: 2px; }
 .cp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; font-size: 13.5px; }

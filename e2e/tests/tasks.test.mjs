@@ -135,7 +135,8 @@ describe('tasks', () => {
 
   step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Coming up", async () => {
     await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=coming-up]')?.textContent.includes('T-1 · Survey report and unit sizing'));
+    // Overview's KPIs (CD-565): one open task, none done.
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-open-tasks]')?.textContent.includes('1'));
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForSelector('[data-testid=plan-row]');
     await click(page, '[data-testid=plan-new-task]');
@@ -144,17 +145,18 @@ describe('tasks', () => {
     await page.type('[data-testid=task-name]', 'Order units');
     await click(page, '[data-testid=create-task-submit]');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=plan-row]').length === 2);
-    assert.match(await page.$eval('[data-testid=project-tab-plan]', (el) => el.textContent), /Plan · 2/);
+    assert.equal(await page.$eval('[data-testid=project-tab-plan]', (el) => el.textContent), 'Plan2');
     assert.deepEqual(await page.$$eval('[data-testid=plan-band]', (els) => els.map((el) => el.getAttribute('data-stage'))), ['Planning']);
-    // Kanban by stage: drag to In progress (the stage).
-    await click(page, '[data-testid=plan-view-kanban]');
-    await setValue(page, '[data-testid=plan-columns]', 'stage');
-    await page.waitForSelector(column('Review'));
-    await waitForToastToClear(page);
-    await htmlDrag(page, card('T-2'), column('In progress'));
-    await inColumn(page, 'In progress', 'T-2');
+    // The band row is the stage alone, no count (CD-565 approval).
+    assert.equal(await page.$eval('[data-testid=plan-band] .pj-band', (el) => el.textContent), 'Planning');
+    // The Plan is a table only (CD-565): no view switch, no Kanban or Gantt. A task's stage changes on its
+    // page; here through the API, and the plan shows it in its band without a reload.
+    assert.equal(await page.$('[data-testid=plan-view-kanban]'), null);
+    const [type] = await api(page, '/project-types');
     const t2 = (await api(page, '/tasks?projectId=' + project.id)).find((t) => t.number === 2);
-    assert.equal(t2.stageName, 'In progress');
+    await api(page, '/tasks/' + t2.id, { method: 'PATCH', body: JSON.stringify({ stageId: type.stages.find((st) => st.name === 'In progress').id }) });
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=plan-band]')].map((el) => el.getAttribute('data-stage')).join() === 'Planning,In progress');
+    assert.equal((await api(page, '/tasks/' + t2.id)).stageName, 'In progress');
   });
 
   step('"+" in Projects offers Task (K); Ctrl/⌘K finds a task by its ID', async () => {

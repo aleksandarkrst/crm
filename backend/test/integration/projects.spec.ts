@@ -199,6 +199,11 @@ describe('projects', () => {
     expect((await call('PATCH', `/projects/${a.id}`, { ...as(), body: { status: 'open' } })).status).toBe(409);
     await ok('PATCH', `/projects/${a.id}`, { ...as(), body: { code: null } }, 200);
     expect(await ok('PATCH', `/projects/${a.id}`, { ...as(), body: { status: 'open', health: 'at_risk' } }, 200)).toMatchObject({ status: 'open', cancelReason: null, health: 'at_risk' });
+    // "Other" takes the reason typed (CD-565): any text up to 200 characters; blank or longer is refused.
+    expect((await call('PATCH', `/projects/${a.id}`, { ...as(), body: { status: 'cancelled', cancelReason: '   ' } })).status).toBe(400);
+    expect((await call('PATCH', `/projects/${a.id}`, { ...as(), body: { status: 'cancelled', cancelReason: 'x'.repeat(201) } })).status).toBe(400);
+    const other = await ok('PATCH', `/projects/${a.id}`, { ...as(), body: { status: 'cancelled', cancelReason: 'The client merged with another company' } }, 200);
+    expect(other).toMatchObject({ status: 'cancelled', cancelReason: 'The client merged with another company' });
   });
 
   it("value starts as the deal's amount and currency; value and budget edit (design v2 Details)", async () => {

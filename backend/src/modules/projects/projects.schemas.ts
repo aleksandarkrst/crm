@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROJECT_CANCEL_REASONS, PROJECT_HEALTHS } from '../../shared/database/schema';
+import { PROJECT_HEALTHS } from '../../shared/database/schema';
 import { nonEmptyPatch } from '../../shared/validation/common';
 
 /** A project type's or stage's name: required, at most 60 characters, trimmed (unique case-insensitively, in the database). */
@@ -87,7 +87,8 @@ export const UpdateProject = nonEmptyPatch(
       projectTypeId: z.uuid(),
       stageId: z.uuid(),
       status: z.enum(['open', 'completed', 'cancelled']),
-      cancelReason: z.enum(PROJECT_CANCEL_REASONS),
+      // A preset (PROJECT_CANCEL_REASONS) or, for Other, the reason typed (CD-565).
+      cancelReason: z.string().trim().min(1, 'Give the reason the project was cancelled').max(200, 'Keep the reason to 200 characters'),
       companyId: z.uuid(),
       dealId: z.uuid().nullable(),
       code,

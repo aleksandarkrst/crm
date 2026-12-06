@@ -28,11 +28,16 @@ describe('project report', () => {
     await click(page, '[data-testid=project-tab-report]');
     await page.waitForSelector('[data-testid=report-summary]');
     const summary = await page.$eval('[data-testid=report-summary]', (el) => el.textContent);
-    assert.match(summary, /^0% done by estimate\. 4 of 10 hours logged against a budget of 40 hours; 6 hours remaining\. Nothing is late\./);
+    // Progress is done tasks of all, as on the Overview tile (CD-565 approval).
+    assert.match(summary, /^0% done, 0 of 1 task\. 4 of 10 hours logged against a budget of 40 hours; 6 hours remaining\. Nothing is late\./);
     const stage = await page.$eval('[data-testid=report-stage]', (el) => [...el.children].map((c) => c.textContent));
+    // No percent column: the done count already says it (Aleksandar, CD-565 local check).
+    assert.equal(stage.length, 6);
     assert.deepEqual(stage.slice(1, 5), ['0 / 1', '10 h', '4 h', '6 h']);
+    assert.doesNotMatch(stage.join(' '), /%/);
     const person = await page.$eval('[data-testid=report-person]', (el) => [...el.children].map((c) => c.textContent));
-    assert.deepEqual(person.slice(1, 7), ['1', '0', '10 h', '4 h', '6 h', '—']);
+    // An empty cell is the house "-" (CD-565, glass tables).
+    assert.deepEqual(person.slice(1, 7), ['1', '0', '10 h', '4 h', '6 h', '-']);
   });
 
   step('Reports · Workload: the remaining 6 h this week, with the project code', async () => {
