@@ -4,7 +4,24 @@
 // and delete.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmGlass, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmGlass, email, eventually, finishOnboarding, newUserWithWorkspace, signIn, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+
+/** HTML5 drag and drop, as the browser fires it (Puppeteer's mouse doesn't start a native drag). */
+async function htmlDrag(page, from, to) {
+  await page.evaluate(
+    (f, t) => {
+      const src = document.querySelector(f);
+      const dst = document.querySelector(t);
+      const dataTransfer = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+      dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+      dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+      src.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+    },
+    from,
+    to,
+  );
+}
 
 describe('projects', () => {
   const browser = useBrowser();
@@ -123,6 +140,50 @@ describe('projects', () => {
     assert.equal(await page.$('[data-testid=projects-view-list]'), null);
   });
 
+  step('the lead drags a project to another stage and it stays; a member who is not the lead gets the toast (CD-564)', async () => {
+    const column = (stage) => `[data-testid=projects-column][data-stage="${stage}"]`;
+    const inColumn = (p, stage) => p.waitForFunction((sel) => document.querySelector(sel)?.innerText.includes('Service 2026'), {}, column(stage));
+    await waitForToastToClear(page).catch(() => {});
+    await htmlDrag(page, `${column('Planning')} [data-testid=project-card]`, column('In progress'));
+    await page.waitForFunction(() => /Service 2026 moved to In progress/.test(document.querySelector('.toast')?.textContent ?? ''));
+    await page.reload({ waitUntil: 'networkidle0' });
+    await inColumn(page, 'In progress');
+    assert.equal((await api(page, '/projects/' + projectId)).stageName, 'In progress');
+
+    // A member who isn't the lead: the card stays and the toast says who may move it.
+    const { token } = await api(page, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email('projects-member'), role: 'member' }) });
+    const member = await browser.person('projects-member');
+    await member.goto(`${BASE_URL}/invite/${token}`, { waitUntil: 'networkidle0' });
+    await signIn(member, email('projects-member'), 'Milo Member');
+    await clickButton(member, 'Accept and join');
+    await finishOnboarding(member);
+    await member.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await inColumn(member, 'In progress');
+    await htmlDrag(member, `${column('In progress')} [data-testid=project-card]`, column('Planning'));
+    await member.waitForFunction(() => /Only the project lead, owners and admins can move this project/.test(document.querySelector('.toast')?.textContent ?? ''));
+    await inColumn(member, 'In progress');
+    assert.equal((await api(page, '/projects/' + projectId)).stageName, 'In progress');
+
+    // Back to Planning for the steps after.
+    await waitForToastToClear(page).catch(() => {});
+    await htmlDrag(page, `${column('In progress')} [data-testid=project-card]`, column('Planning'));
+    assert.ok(await eventually(async () => (await api(page, '/projects/' + projectId)).stageName === 'Planning'));
+  });
+
+  step('a won opportunity without a project gets the hint; its button opens New project from that opportunity (CD-564)', async () => {
+    const [funnel] = await api(page, '/crm/funnels');
+    const deal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Acme maintenance', funnelId: funnel.id, companyId: acme.id }) });
+    await api(page, `/crm/deals/${deal.id}/move`, { method: 'POST', body: JSON.stringify({ stageId: funnel.stages.find((s) => s.isWon).id }) });
+    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=won-without-project]');
+    assert.match(await page.$eval('[data-testid=won-without-project]', (el) => el.innerText), /1 won opportunity has no project yet: Acme, Acme maintenance/);
+    await click(page, '[data-testid=won-without-project-new]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-project-dialog] h2')?.textContent === 'New project from opportunity');
+    assert.match(await page.$eval('[data-testid=project-deal-summary]', (el) => el.textContent), /^Acme, Acme maintenance/);
+    await clickButton(page, 'Cancel');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-project-dialog]'));
+  });
+
   step('Ctrl/⌘K finds the project by its code', async () => {
     await page.keyboard.down('Control');
     await page.keyboard.press('k');
@@ -155,6 +216,14 @@ describe('projects', () => {
     await page.waitForFunction(() => location.search === '?tab=plan');
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.querySelector('[data-testid=project-tab-plan]')?.getAttribute('aria-selected') === 'true');
+    // Plan (round 3): the Tasks card and the Work orders card each carry their title and the same small secondary
+    // button in their head; no "[N] tasks" line, no count in the Work orders title.
+    await page.waitForSelector('[data-testid=project-work-orders] [data-testid=project-new-work-order]');
+    assert.deepEqual(
+      await page.$$eval('[data-testid=project-plan] .cp-card-head, [data-testid=project-work-orders] .cp-card-head', (els) => els.map((el) => [el.querySelector('h2').textContent, el.querySelector('button').className])),
+      [['Tasks', 'gs-btn small'], ['Work orders', 'gs-btn small']],
+    );
+    assert.equal(await page.$('[data-testid=plan-headline]'), null);
     await click(page, '[data-testid=project-tab-overview]');
   });
 

@@ -1223,15 +1223,6 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 .view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--white); }
 .view-toggle > button { border: 0; border-radius: 7px; padding: 7px 9px; cursor: pointer; background: transparent; color: var(--text-2); display: flex; align-items: center; }
 .view-toggle > button[aria-pressed='true'] { background: var(--ink); color: var(--white); }
-/* The Pipeline's funnel: a select with the pencil that opens it in Workspace settings (kept as it was by CD-366). */
-.funnel-select { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 9px; background: var(--white); overflow: hidden; }
-.funnel-select > select { border: 0; background: transparent; padding: 9px 14px; font-size: 13.5px; color: var(--ink); cursor: pointer; min-width: 200px; outline: none; }
-.funnel-select > button { border: 0; border-left: 1px solid var(--border); background: var(--bg-soft); color: var(--text-2); padding: 0 12px; cursor: pointer; display: flex; align-items: center; }
-.funnel-select > button:hover { background: var(--divider); }
-@media (max-width: 700px) {
-  .funnel-select { flex: 1 1 calc(100% - 92px); min-width: 0; }
-  .funnel-select > select { min-width: 0; flex: 1; }
-}
 .pipeline-table { border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; overflow-y: hidden; background: var(--white); }
 .pipeline-table-inner { min-width: 1050px; }
 .pipeline-table-inner > .table-head,
@@ -1241,11 +1232,6 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 .pt-cell { display: flex; flex-direction: column; min-width: 0; }
 .pt-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* ---------------------------------------------------------------- projects list (CD-234) */
-.projects-table-inner { min-width: 1240px; }
-.projects-table-inner > .table-head,
-.projects-table-inner > .table-row { grid-template-columns: minmax(200px, 1.4fr) minmax(120px, 1fr) minmax(110px, 0.9fr) minmax(100px, 0.8fr) 100px 100px 70px 80px 150px 100px 80px; }
 
 /* ---------------------------------------------------------------- project page (CD-234) */
 .project-fields { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
@@ -2592,7 +2578,6 @@ body.pj-mod .gs-opt:hover, body.pj-mod .gs-opt.active, body.pj-mod .fr-pop .fr-o
 /* A chip that is set or open: white with a blue ring, the value in blue. */
 body.pj-mod .gs .fr-chip.on, body.pj-mod .gs .fr-chip[aria-expanded='true'] { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 body.pj-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
-body.pj-mod .gs-btn.primary:hover { background: var(--gs-green-500); }
 /* The board's toolbar: the chips wrap, the buttons stay on the first row. */
 .pj-toolbar .pl-funnel .gs-x { flex: none; }
 /* Won opportunities without a project: one glass line with New project on the right. */
@@ -2653,12 +2638,27 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-toolrow > .pj-muted { flex: 1 1 260px; min-width: 0; line-height: 18px; }
 .pj-toolrow-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* Glass tables: the CRM list table, a little tighter; the Plan's stage bands. */
-.pj-table td, .pj-table th { white-space: nowrap; }
+.pj-table td { white-space: nowrap; }
+.pj-table th { white-space: normal; vertical-align: bottom; }
 .pj-table td:nth-child(2) { white-space: normal; }
-.pj-plan { min-width: 760px; }
-.pj-wo { min-width: 720px; }
-.pj-team { min-width: 760px; }
-.pj-report { min-width: 720px; }
+/*
+ * Fitted to the card at every desktop width from 1024 px (Aleksandar's local check, rounds 3 and 4): headers and names
+ * wrap, and on a narrow card (a container query on .pj-fit) the less important columns step out: the Plan's Start,
+ * the work orders' Type, the Team's Team and then Load, the Report's Remaining. Phones keep every column and scroll
+ * inside the card.
+ */
+.pj-fit { container-type: inline-size; }
+.pj-plan, .pj-wo, .pj-team, .pj-report { min-width: 460px; }
+@media (max-width: 900px) {
+  .pj-plan, .pj-wo, .pj-team, .pj-report { min-width: 620px; }
+}
+.pj-team td:first-child, .pj-report td:first-child { white-space: normal; }
+@media (min-width: 901px) {
+  @container (max-width: 700px) { .pj-team .pj-c-team { display: none; } }
+  @container (max-width: 640px) { .pj-report .pj-c-rem { display: none; } }
+  @container (max-width: 620px) { .pj-wo .pj-c-type { display: none; } }
+  @container (max-width: 560px) { .pj-plan .pj-c-start, .pj-team .pj-c-load { display: none; } }
+}
 .pj-band td { height: 38px; padding-top: 8px; padding-bottom: 6px; background: var(--gs-drop-faint); font-size: 13px; }
 .pj-band td b { font-weight: 600; }
 .gs a.pj-strong-link, .pj-strong-link { font-weight: 600; color: var(--gs-ink); }
@@ -2689,15 +2689,12 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 .pj-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .pj-person .gs-face { width: 28px; height: 28px; font-size: 10.5px; }
-.pj-role { min-width: 160px; }
-.pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 150px; font-size: 12.5px; color: var(--gs-text-2); }
+.pj-role { min-width: 100px; }
+.pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 128px; font-size: 12.5px; color: var(--gs-text-2); }
 .pj-load .pj-bar { flex: none; width: 100%; }
 .pj-load.over { color: var(--gs-danger); font-weight: 600; }
 .pj-load.over .pj-bar > span { background: var(--gs-danger); }
 .pj-x-cell { width: 36px; text-align: right; }
-.pj-meter { display: inline-flex; align-items: center; gap: 8px; min-width: 140px; }
-.pj-meter .pj-bar { height: 6px; }
-.pj-meter > span:last-child { width: 36px; text-align: right; font-size: 12.5px; color: var(--gs-text-2); }
 .pj-hintbox { padding: 12px 16px; border-radius: 14px; background: var(--gs-green-wash); box-shadow: inset 0 0 0 1px var(--pj-ring, var(--gs-outline)); font-size: 13.5px; line-height: 20px; color: var(--gs-ink); }
 .pj-tab > .pj-foot { margin: 0; }
 /* The side cards: a 120 px label, the field on the right. */
@@ -2724,6 +2721,9 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-pick.on .pj-pick-box { background: var(--gs-green); box-shadow: none; color: var(--white); }
 @media (max-width: 560px) {
   .pj-title { font-size: 24px; line-height: 30px; }
+  /* The record tabs of every Projects page (Project, Task, Work order) wrap at phone width instead of scrolling
+     sideways, so the last tab is never cut off (Aleksandar's local check, CD-565 round 3; one rule for CD-566 and CD-569). */
+  body.pj-mod .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
   .pj-coming { flex-wrap: wrap; }
 }
 /* The Task page (CD-566, boards T-*): the Project page's layout; the checklist, files, comments, hours and time in glass. */

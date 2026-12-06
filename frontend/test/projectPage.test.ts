@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiTask } from '../src/lib/tasksApi.ts';
-import { cancelReasonOf, comingUp, comingUpSub, countLine, dueLabel, loadOf, longDay, opportunityLine, planBands, planHeadline, tabOf } from '../src/store/projectPage.ts';
+import { cancelReasonOf, comingUp, comingUpSub, dueLabel, loadOf, longDay, opportunityLine, planBands, tabOf } from '../src/store/projectPage.ts';
 
 const task = (number: number, over: Partial<ApiTask> = {}): ApiTask => ({ id: 't' + number, number, name: 'T' + number, status: 'todo', dueDate: null, stageId: null, stageName: null, estimateHours: null, ...over }) as ApiTask;
 const words = { task: 'task', tasks: 'tasks' };
@@ -14,9 +14,8 @@ describe('due labels', () => {
     assert.deepEqual(dueLabel({ dueDate: '2026-11-25', status: 'in_progress' }, today), { text: 'Late, 25 Nov', tone: 'late' });
     assert.deepEqual(dueLabel({ dueDate: null, status: 'todo' }, today), { text: 'No due date', tone: 'muted' });
   });
-  it('is never late for a done task, and reads Done on the Plan', () => {
-    assert.equal(dueLabel({ dueDate: '2026-11-25', status: 'done' }, today).tone, '');
-    assert.deepEqual(dueLabel({ dueDate: '2026-11-25', status: 'done' }, today, true), { text: 'Done', tone: 'muted' });
+  it('is never late for a done task, which shows its due date (the Plan, CD-565 approval)', () => {
+    assert.deepEqual(dueLabel({ dueDate: '2026-11-25', status: 'done' }, today), { text: 'Due 25 Nov', tone: '' });
   });
 });
 
@@ -53,12 +52,6 @@ describe('the Plan', () => {
       ],
     );
   });
-  it('counts tasks and estimated hours, without a middle dot', () => {
-    assert.equal(countLine(1, 0, words), '1 task');
-    assert.equal(countLine(3, 6.5, words), '3 tasks, 6.5 h');
-    assert.equal(planHeadline([task(1, { estimateHours: 8 }), task(2, { estimateHours: 16 })], words), '2 tasks, 24 h estimated');
-    assert.equal(planHeadline([task(1)], { task: 'activity', tasks: 'activities' }), '1 activity');
-  });
 });
 
 describe('the status card, Team and cancel', () => {
@@ -89,7 +82,7 @@ describe('the status card, Team and cancel', () => {
 
 describe('the Overview KPIs (CD-565, local check)', () => {
   const fmt = (m: number) => String(Number((m / 60).toFixed(2)));
-  const base = { health: 'on_track' as const, donePercent: 40, loggedMinutes: 96 * 60, budgetHours: '120', workOrders: [], endDate: '2026-12-20', open: true, today: '2026-12-06', fmt, words };
+  const base = { health: 'on_track' as const, loggedMinutes: 96 * 60, budgetHours: '120', workOrders: [], endDate: '2026-12-20', open: true, today: '2026-12-06', fmt, words };
   const t = (status: ApiTask['status'], dueDate: string | null = null) => ({ status, dueDate });
   const tile = (k: { testId: string }[], id: string) => k.find((x) => x.testId === 'kpi-' + id)! as { value: string; sub: string; red?: boolean; valueTone?: string };
   it('reads health, progress, hours, open and overdue tasks, work orders and days left, in that order', async () => {
@@ -97,7 +90,8 @@ describe('the Overview KPIs (CD-565, local check)', () => {
     const k = projectKpis({ ...base, tasks: [t('done'), t('todo', '2026-12-01'), t('in_progress', '2026-12-10')] });
     assert.deepEqual(k.map((x) => [x.label, x.value, x.sub]), [
       ['Health', 'On track', 'Set in Details'],
-      ['Progress', '40%', '1 of 3 tasks done'],
+      // Done of all tasks, as the Kanban card (round 3), not by estimate.
+      ['Progress', '33%', '1 of 3 tasks done'],
       ['Hours used', '96 of 120 h', '24 h left'],
       ['Open tasks', '2', '1 overdue'],
       ['Work orders', '0', '0 scheduled this week'],

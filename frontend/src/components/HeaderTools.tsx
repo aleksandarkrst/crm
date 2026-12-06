@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { paths } from '../lib/paths';
+import { useTerms } from '../store/terms';
 import { initialsOf, isOverdue, isoLabel, leadById, todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
 import { SEARCH_SHORTCUT } from './CommandPalette';
@@ -13,7 +14,9 @@ export function HeaderCenter({ create = true }: { create?: boolean }) {
   const { s, set, session } = useStore();
   const { pathname } = useLocation();
   // The Projects module searches its own records first (CD-229).
-  const placeholder = currentModule(pathname, session.userId).id === 'projects' ? 'Search projects, tasks, opportunities' : 'Search opportunities, companies, contacts';
+  const terms = useTerms();
+  // In the workspace's words ("Search jobs, activities, opportunities", CD-564).
+  const placeholder = currentModule(pathname, session.userId).id === 'projects' ? `Search ${terms.projects}, ${terms.tasks}, opportunities` : 'Search opportunities, companies, contacts';
   // On Companies, Contacts, the Pipeline and Products the search filters the page as you type (CD-533,
   // CD-537, CD-535: opportunity, company or contact name; CD-539: product name, description or unit);
   // Ctrl K still opens the palette.

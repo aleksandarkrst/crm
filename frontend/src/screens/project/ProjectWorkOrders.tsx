@@ -18,7 +18,8 @@ export function ProjectWorkOrders({ projectId, canAdd }: { projectId: string; ca
   return (
     <section className="gs-glass cl-card" data-testid="project-work-orders">
       <div className="cp-card-head">
-        <h2>{orders?.length ? `Work orders, ${orders.length}` : 'Work orders'}</h2>
+        {/* No count in the title (Aleksandar's local check, round 3). */}
+        <h2>Work orders</h2>
         {canAdd && (
           <button type="button" className="gs-btn small" data-testid="project-new-work-order" onClick={() => set({ newWorkOrder: { projectId } })}>
             New work order
@@ -30,7 +31,7 @@ export function ProjectWorkOrders({ projectId, canAdd }: { projectId: string; ca
       ) : orders.length === 0 ? (
         <div className="cp-empty">No work orders on this project yet.</div>
       ) : (
-        <div className="cl-scroll">
+        <div className="cl-scroll pj-fit">
           <table className="cl-table pj-table pj-wo">
             <thead>
               <tr>
@@ -38,7 +39,7 @@ export function ProjectWorkOrders({ projectId, canAdd }: { projectId: string; ca
                 <th>Work order</th>
                 <th>Technician</th>
                 <th>Scheduled</th>
-                <th>Type</th>
+                <th className="pj-c-type">Type</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -59,7 +60,7 @@ export function ProjectWorkOrders({ projectId, canAdd }: { projectId: string; ca
                       <Faces names={w.technicians.map((t) => t.name)} empty="Assign later" />
                     </td>
                     <td className="pj-muted kl-nw">{when ? `${when}, ${durationText(w.durationHours)}` : EMPTY}</td>
-                    <td className="pj-muted kl-nw">{WORK_ORDER_TYPE_LABEL[w.type]}</td>
+                    <td className="pj-muted kl-nw pj-c-type">{WORK_ORDER_TYPE_LABEL[w.type]}</td>
                     <td className="kl-nw">
                       <span className="pj-wo-status">
                         <span className="pj-dot" style={{ background: status.dot }} aria-hidden="true" />

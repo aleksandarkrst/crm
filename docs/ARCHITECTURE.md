@@ -1540,11 +1540,16 @@ no time until it is reopened (the lock on time entries).
     glass confirm); no ⋯ for anyone with neither. The status card is the stage bar only (done stages
     light blue, the current one blue; no card without stages). The tabs, kept in `?tab=` (Overview by
     default): Overview (six KPI tiles, `projectKpis`: Health in its tag colour, "Set in Details";
-    Progress by estimate, "[done] of [n] tasks done"; Hours used "[logged] of [budget] h", red over it,
+    Progress as done tasks of all, the Kanban card's `progressPct` (the Report counts the same way),
+    "[done] of [n] tasks done"; Hours used "[logged] of [budget] h", red over it,
     "[n] h left" or "over"; Open tasks, "[n] overdue" in red; Work orders open, "[n] scheduled this
     week"; Days left, "Finish [date]" or "Late by [n] days" in red; Coming up is commented out), Plan
-    (a table only, stage bands, New task with the project locked; New work order on the Work orders
-    card under it; both secondary), Team,
+    (a Tasks card, a table only in stage bands named without a count, a done task's Due its due date, and the Work orders card under it, each with its title
+    and the same small secondary button in its head: New task with the project locked, New work order;
+    no count line; the Plan, Work orders, Team and Report tables fit the card at every desktop width
+    from 1024 px: headers and names wrap, and a container query on `.pj-fit` hides the Plan's Start,
+    the work orders' Type, the Team's Team and Load and the Report's Remaining on a narrow card; at phone width the
+    tabs wrap, one rule for every Projects record page: `body.pj-mod .op-main .cp-tabs`), Team,
     Report and Activity (the old History, as "**Name** changed …", the system as "Pultly"). On the
     right Details, Company (Open, no way to change the company), Opportunity ("Change" for the
     lead, owners and admins; Won, Open or Lost) and Contacts (the opportunity's, read only, the
@@ -1768,11 +1773,12 @@ limit report below has an API and no screen. `project-report.ts` holds the rules
 
 - **Shares:** a task's estimate is split evenly among its current people, so "By person" adds up to
   "By stage"; logged hours are each person's own entries (removed people keep theirs, with no share).
-- **Report tab** (`GET /api/projects/:id/report`, every member): the summary line ("40% done by
-  estimate. 14 of 20 hours logged against a budget of 100 hours; …", built in
+- **Report tab** (`GET /api/projects/:id/report`, every member): the summary line ("33% done, 2 of 6
+  tasks. 14 of 20 hours logged against a budget of 100 hours; …", built in
   `screens/project/ProjectReport.tsx`), **By stage** (stages in order that have tasks, then "No
   stage": tasks done / total, estimate, logged (red when done tasks ran over their estimate),
-  remaining on open tasks, done by estimate, latest due date, red when one is late) and **By
+  remaining on open tasks, Done (done tasks of all, as the Overview tile and the Projects card since
+  CD-565; the API's `donePercent` by estimate is no longer shown), latest due date, red when one is late) and **By
   person** (open, overdue, estimate, logged, remaining, "vs estimate" on finished tasks, red above
   +5 %). The forecast finish slips by the latest late task's days, plus 5 when work is on hold.
 - **Workload** (`GET /api/workload`, screen `/workload` "Reports · Workload", Ctrl/⌘K → Go to →

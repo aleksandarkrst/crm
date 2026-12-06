@@ -13,7 +13,7 @@ import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
 import { HEALTH_LABEL } from '../store/projectBoard';
 import { CANCEL_PRESETS, cancelReasonOf, longDay, OTHER_MAX, opportunityLine, projectKpis, type ProjectTab, tabOf } from '../store/projectPage';
 import { useWorkOrders } from '../store/workOrders';
-import { projectError, useProject, useProjectMembers, useProjectReport, useProjectTypes } from '../store/projects';
+import { projectError, useProject, useProjectMembers, useProjectTypes } from '../store/projects';
 import { contactsForLead, curOf, EMPTY, initialsOf, memberLabels, ownerOf, stageOf, todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
 import { useTasks } from '../store/tasks';
@@ -80,7 +80,6 @@ export function Project() {
   const { data: types } = useProjectTypes();
   const { data: team, set: setTeam } = useProjectMembers(id);
   const { data: tasks } = useTasks({ projectId: id }, !!id);
-  const { data: report } = useProjectReport(id, !!id);
   // The Overview's Work orders tile (CD-565).
   const { data: orders } = useWorkOrders({ projectId: id });
   const [params, setParams] = useSearchParams();
@@ -235,7 +234,7 @@ export function Project() {
               {tab === 'overview' ? (
                 // CD-565 (Aleksandar's local check): KPI tiles replace Coming up. Coming up is kept, commented out:
                 // <ComingUp tasks={tasks} today={today} />
-                <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ health: project.health, donePercent: report?.summary.donePercent ?? null, tasks: tasks ?? [], loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders ?? [], endDate: project.endDate, open: !closed, today, fmt, words: t })} />
+                <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ health: project.health, tasks: tasks ?? [], loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders ?? [], endDate: project.endDate, open: !closed, today, fmt, words: t })} />
               ) : tab === 'plan' ? (
                 <div className="pj-tab">
                   <ProjectPlan projectId={project.id} tasks={tasks} stages={stages} today={today} canAddTasks={canAddTasks} />

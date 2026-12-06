@@ -2,7 +2,7 @@
 // (no React, no store), so it is unit tested with node: imports carry their .ts extension.
 import type { ApiProjectHealth, ApiProjectMember, ApiProjectStage } from '../lib/projectsApi.ts';
 import type { ApiTask, TaskStatus } from '../lib/tasksApi.ts';
-import { projectTag } from './projectBoard.ts';
+import { progressPct, projectTag } from './projectBoard.ts';
 
 /** "23 Oct": a task's dates (day without a leading zero). */
 export const shortDay = (iso: string): string => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -16,8 +16,7 @@ export const hoursNum = (n: number): string => String(Number(n.toFixed(2)));
  * A task's due label: "Due 23 Oct", "Late, 25 Sep" (red) once the date is before today (the
  * workspace's), "No due date" without one. On the Plan a done task reads "Done" (`doneAsDone`).
  */
-export function dueLabel(t: Pick<ApiTask, 'dueDate' | 'status'>, today: string, doneAsDone = false): { text: string; tone: 'late' | 'muted' | '' } {
-  if (doneAsDone && t.status === 'done') return { text: 'Done', tone: 'muted' };
+export function dueLabel(t: Pick<ApiTask, 'dueDate' | 'status'>, today: string): { text: string; tone: 'late' | 'muted' | '' } {
   if (!t.dueDate) return { text: 'No due date', tone: 'muted' };
   const day = shortDay(t.dueDate);
   return t.status !== 'done' && t.dueDate < today ? { text: `Late, ${day}`, tone: 'late' } : { text: `Due ${day}`, tone: '' };
@@ -56,18 +55,6 @@ export function planBands(tasks: readonly ApiTask[], stages: readonly Pick<ApiPr
     .filter((b) => b.tasks.length > 0);
 }
 
-/** "3 tasks, 24 h" (the hours only with estimates). */
-export function countLine(n: number, estimate: number, words: { task: string; tasks: string }): string {
-  const count = `${n} ${n === 1 ? words.task : words.tasks}`;
-  return estimate ? `${count}, ${hoursNum(estimate)} h` : count;
-}
-
-/** The Plan's toolbar line: "12 tasks, 96 h estimated", or "12 tasks" without estimates. */
-export function planHeadline(tasks: readonly ApiTask[], words: { task: string; tasks: string }): string {
-  const est = tasks.reduce((a, t) => a + (t.estimateHours ?? 0), 0);
-  const count = `${tasks.length} ${tasks.length === 1 ? words.task : words.tasks}`;
-  return est ? `${count}, ${hoursNum(est)} h estimated` : count;
-}
 
 /** The status tag's class and label (colours in CSS: To do grey, In progress blue, On hold red, Done green). */
 export const TASK_TAG: Record<TaskStatus, { label: string; tone: string }> = {
@@ -137,7 +124,6 @@ export interface KpiTile {
  */
 export function projectKpis(input: {
   health: ApiProjectHealth;
-  donePercent: number | null;
   tasks: readonly Pick<ApiTask, 'status' | 'dueDate'>[];
   loggedMinutes: number;
   budgetHours: string | number | null;
@@ -163,7 +149,8 @@ export function projectKpis(input: {
   return [
     // Health is changed in Details; the data keeps no date for its last change.
     { label: 'Health', value: health.label, sub: 'Set in Details', valueTone: health.tone === 'grey' ? undefined : health.tone, testId: 'kpi-health' },
-    { label: 'Progress', value: tasks.length ? `${input.donePercent ?? 0}%` : '-', sub: tasks.length ? `${done} of ${tasks.length} ${words.tasks} done` : `No ${words.tasks} yet`, testId: 'kpi-progress' },
+    // Done tasks of all, the Projects Kanban card's number (Aleksandar's local check, round 3); the Report counts the same way.
+    { label: 'Progress', value: tasks.length ? `${progressPct({ total: tasks.length, done, next: null })}%` : '-', sub: tasks.length ? `${done} of ${tasks.length} ${words.tasks} done` : `No ${words.tasks} yet`, testId: 'kpi-progress' },
     {
       label: 'Hours used',
       value: budget == null ? `${fmt(input.loggedMinutes)} h` : `${fmt(input.loggedMinutes)} of ${fmt(budget)} h`,

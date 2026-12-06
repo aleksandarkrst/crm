@@ -1,4 +1,3 @@
-import type { ApiProject } from '../../lib/projectsApi';
 import { shortHours } from '../../lib/timesheetApi';
 import { useStore } from '../../store/store';
 
@@ -12,30 +11,4 @@ export function useHours() {
   const { s } = useStore();
   const format = s.workspace.timesheet.timeFormat;
   return (minutes: number) => `${shortHours(minutes, format)} h`;
-}
-
-const budgetMinutesOf = (p: Pick<ApiProject, 'budgetHours'>) => (p.budgetHours == null ? null : Math.round(Number(p.budgetHours) * 60));
-
-/** The colour of logged against the budget: red over it, amber from 95 %, green below; grey without a budget. */
-export function loggedColor(p: Pick<ApiProject, 'budgetHours' | 'loggedMinutes'>): string {
-  const budget = budgetMinutesOf(p);
-  if (!budget) return 'var(--text-2)';
-  if (p.loggedMinutes > budget) return 'var(--danger)';
-  return p.loggedMinutes >= budget * 0.95 ? 'var(--warn)' : 'var(--green-500)';
-}
-
-/** "38 / 40 h" with a bar, or "286 h" without a budget (the Projects table's Logged / budget). */
-export function LoggedBudget({ project }: { project: ApiProject }) {
-  const h = useHours();
-  const budget = budgetMinutesOf(project);
-  const color = loggedColor(project);
-  const pct = budget ? Math.min(100, Math.round((project.loggedMinutes / budget) * 100)) : 0;
-  return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }} data-testid="project-logged" title={budget ? `${h(project.loggedMinutes)} of a ${h(budget)} budget` : 'No budget'}>
-      <span style={{ fontSize: 12.5, color, minWidth: 70, whiteSpace: 'nowrap' }}>{budget ? `${h(project.loggedMinutes).replace(' h', '')} / ${h(budget)}` : h(project.loggedMinutes)}</span>
-      <span style={{ flex: 1, height: 5, borderRadius: 3, background: 'var(--chip)', overflow: 'hidden', minWidth: 30 }}>
-        <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: color }} />
-      </span>
-    </span>
-  );
 }
