@@ -171,3 +171,15 @@ export function projectKpis(input: {
     },
   ];
 }
+
+/**
+ * What the record title field (TitleField: Project, Task and Work order pages) saves when it is left: the typed name
+ * with runs of spaces squeezed and the ends trimmed, or null when there is nothing to save, either because it is empty
+ * (the name is required) or because it is the saved name once that is squeezed the same way. Without the second
+ * check, focusing and leaving "Klima  Beograd" renamed it to "Klima Beograd" (CD-565 review of #277).
+ */
+export function titleToSave(draft: string, saved: string): string | null {
+  const squeeze = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const next = squeeze(draft);
+  return next && next !== squeeze(saved) ? next : null;
+}

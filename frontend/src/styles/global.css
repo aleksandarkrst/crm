@@ -2628,9 +2628,13 @@ body.pj-mod .gs-main { --pj-done-bg: #DCE6FA; }
 .pj-muted { color: var(--gs-text-2); }
 .cp-card-head .pj-muted { font-size: 12.5px; }
 .pj-red { color: var(--gs-danger) !important; font-weight: 600; }
-.pj-title { width: 100%; box-sizing: border-box; margin: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); }
-input.pj-title:hover { background: var(--ov-fill); }
-input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
+.pj-title { width: 100%; box-sizing: border-box; margin: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); overflow-wrap: anywhere; }
+/* The editable name of the Project, Task and Work order pages (TitleField) is a text box as tall as its lines: it
+   wraps at phone width instead of being cut (CD-565 QA on staging). Read-only (disabled) it reads like the title. */
+textarea.pj-title { display: block; resize: none; overflow: hidden; white-space: pre-wrap; }
+textarea.pj-title:hover:not(:disabled) { background: var(--ov-fill); }
+textarea.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
+textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; cursor: default; }
 .gs-badge.pj-closed-tag { height: 26px; padding: 0 12px; font-size: 12.5px; }
 .pj-reason { align-self: center; font-size: 13px; }
 .cp-actions.op-actions { align-items: center; flex-wrap: wrap; }
@@ -2869,11 +2873,6 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-lead-name { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .gs-ddb.pj-readonly { cursor: default; opacity: 0.75; }
 .pj-customer .pj-placeholder { color: var(--gs-faint); }
-/* The title wraps onto more lines instead of being cut (round 3). */
-textarea.pj-title-wrap { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-textarea.pj-title-wrap:hover:not(:disabled) { background: var(--ov-fill); }
-textarea.pj-title-wrap:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
-textarea.pj-title-wrap:disabled { opacity: 1; }
 /* The Project card's Open and Change. */
 .pj-card-links { display: inline-flex; align-items: center; gap: 14px; }
 .pj-card-links > a.cp-link { font-size: 13px; font-weight: inherit; }

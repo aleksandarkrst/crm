@@ -1534,7 +1534,9 @@ no time until it is reopened (the lock on time entries).
     **Glass since CD-565** (boards PR-*; `screens/Project.tsx`, pure helpers in `store/projectPage.ts`,
     shared glass parts in `screens/project/glass.tsx`), laid out as the Opportunity page: the
     breadcrumb "Projects / [Project]", the name (inline for the lead, owners and admins) with no
-    meta line under it, Complete or, closed, the larger tag (a cancelled one with its reason) and
+    meta line under it (the name wraps onto more lines at phone width instead of being cut, CD-565 QA on staging:
+    the inline name is `TitleField` in `screens/project/fields.tsx`, a text box as tall as its lines that saves on
+    leaving it or Enter, never takes a line break and can't be emptied; the read-only name an `h1`), Complete or, closed, the larger tag (a cancelled one with its reason) and
     Reopen, then the ⋯ (`components/GlassMenu.tsx`, the CRM glass dropdown shared with the Task and Work order pages, built from groups by `lib/menuGroups.ts`): Cancel
     project (the lead, owners and admins, open only), a divider, Delete project (owners and admins, a
     glass confirm); no ⋯ for anyone with neither. The status card is the stage bar only (done stages
@@ -1640,7 +1642,7 @@ no time until it is reopened (the lock on time entries).
     company), Description and History (`GET /api/tasks/:id/history`). "⋯" moves it to another
     project or deletes it (the lead, owners and admins). Read-only for indirect managers.
     **Glass since CD-566** (boards T-*; `screens/Task.tsx`, `screens/task/*`, `store/taskPage.ts`), laid out
-    as the Project page: "Tasks / T-12" and the name, with no meta line (the project is on the Project card, the status in
+    as the Project page: "Tasks / T-12" and the name (the Project page's wrapping `TitleField`, disabled when read-only), with no meta line (the project is on the Project card, the status in
     the status bar, the due date in Details; Aleksandar's local check);
     Mark done or Reopen and ⋯ (`components/GlassMenu.tsx`: Move to another project, a divider, Delete task in red: a glass confirm, or "T-12 can't
     be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
@@ -1753,7 +1755,7 @@ no time until it is reopened (the lock on time entries).
   shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
   - **Glass since CD-569** (boards W-Order*, W-Hold, W-AddTech), laid out as the Project page: "Work orders /
-    WO-n" and the title (it wraps at narrow widths), with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
+    WO-n" and the title (it wraps at narrow widths: the Project page's `TitleField`), with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
     and the ⋯ menu with "Delete work order" in red (a glass confirm). No Put on hold button: the status
     bar's On hold step opens the hold dialog; under the bar the On hold box or "Completed on dd.mm.yyyy.
     Reopen it to change it.". The ⋯ menu and the project, site contact and customer pickers are
