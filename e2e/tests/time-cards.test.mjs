@@ -1,7 +1,7 @@
 // Time on the task and work order pages (CD-276): the task's Time card (Log time, the entry in
 // the timesheet too, Edit and Delete, no Edit or Delete on a submitted day, the closed-project
 // lock) and the work order's Track time card (Start → End entries that follow each other, edited
-// with Done, and no add row once Completed).
+// with Done, and no add row once Completed). Both bars turn red over the plan, and an edit's toast has the new hours (CD-569).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, click, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
@@ -18,6 +18,9 @@ describe('time cards', () => {
   const card = '[data-testid=time-card]';
   const logged = () => page.$eval(`${card} [data-testid=time-logged]`, (el) => el.textContent);
   const toast = (text) => page.waitForSelector(`.toast::-p-text(${text})`);
+  // The fill of the card's bar, and the glass red (--gs-danger).
+  const barColour = () => page.$eval(`${card} .time-bar > span`, (el) => getComputedStyle(el).backgroundColor);
+  const RED = 'rgb(215, 0, 21)';
   const logTime = async (hours, note) => {
     await setValue(page, '[data-testid=time-add-hours]', hours);
     await setValue(page, '[data-testid=time-add-note]', note);
@@ -63,6 +66,7 @@ describe('time cards', () => {
     await toast('Time entry updated, 5 h');
     await page.waitForFunction(() => document.querySelector('[data-testid=time-line]')?.textContent === '1 h over');
     assert.equal(await page.$eval('[data-testid=time-line]', (el) => getComputedStyle(el).color), 'rgb(215, 0, 21)');
+    assert.equal(await barColour(), RED);
     await waitForToastToClear(page);
   });
 
@@ -90,6 +94,8 @@ describe('time cards', () => {
     assert.equal(await logged(), '0 hof 2 h planned');
     await logTime('1.5', 'Replaced the pressure hose');
     await toast(`1.5 h logged on WO-${order.number}.`);
+    // Under the planned time the bar is the module's blue.
+    assert.notEqual(await barColour(), RED);
     await waitForToastToClear(page);
     await logTime('1', '');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=time-entry]').length === 2);
@@ -99,14 +105,18 @@ describe('time cards', () => {
     // One line, not two (CD-569): the logged hours against the planned ones, in red when over; no "over the planned time" line.
     assert.equal(await logged(), '2.5 hof 2 h planned');
     assert.equal(await page.$(`${card} [data-testid=time-line]`), null);
+    // Over the planned time the bar turns red too, as the number does (QA on staging, CD-569).
+    assert.equal(await barColour(), RED);
     await waitForToastToClear(page);
   });
 
-  step('an entry is edited as Start → End with Done', async () => {
+  step('an entry is edited as Start → End with Done; the toast has the new hours', async () => {
     await click(page, '[data-testid=time-entry] [data-testid=time-entry-edit]');
     await setValue(page, '[data-testid=time-edit-end]', '12:00');
     await click(page, '[data-testid=time-edit-save]');
-    await toast('Time entry updated');
+    // 10:30 to 11:30 became 10:30 to 12:00: the toast says 1.5 h, not the old 1 h (QA on staging, CD-569).
+    const updated = await toast('Time entry updated');
+    assert.equal(await updated.evaluate((el) => el.textContent), 'Time entry updated, 1.5 h');
     await eventually(async () => (await api(page, `/work-orders/${order.id}/time`)).loggedMinutes === 180);
     await waitForToastToClear(page);
   });
