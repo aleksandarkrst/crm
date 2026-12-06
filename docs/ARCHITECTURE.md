@@ -1618,9 +1618,14 @@ no time until it is reopened (the lock on time entries).
   these and doesn't reimplement the rule; CD-147 adds the per-person hour limit.
 - **Screens** (CD-283; `lib/tasksApi.ts`, `store/tasks.ts`, read on demand and again on live hints
   `task` and `project` via `s.taskRev`):
-  - **Tasks** (`/tasks`, a sidebar item of the Projects module): Kanban (To do · In progress · On
-    hold · Done; drag a card to change the status) or Table (status inline), remembered per person
-    and workspace; filters project, assignee ("Me") and due; "New task".
+  - **Tasks** (`/tasks`, a sidebar item of the Projects module): since CD-567 (board G-MyTasks;
+    `screens/Tasks.tsx`, pure helpers in `store/taskBoard.ts`) the glass Kanban only: To do, In progress,
+    On hold, Done (280 px columns, a status dot, "[N] tasks" and the estimate); cards by due date
+    (undated last), with the ID, the due tag ("Due 13 Oct", red "Late, 9 Oct"), the name, a blue dot
+    and "[project], [company]", the on-hold reason, the people and the estimate; one link to the Task
+    page. Dragging changes the status (On hold asks why; read-only cards don't drag). One toolbar row:
+    Project and Assignee ("Me") pinned, Due with + Filter, the count "[N] tasks, [H] h estimated",
+    New task. The filters last until the page is left. The Table view went (Aleksandar, 6 Dec).
   - **Task page** (`/tasks/:id`): crumb "Tasks → project → T-12", the name inline, Mark done /
     Reopen, the status bar, the meta line; Details (assignees as chips, "Add" picks the project
     team first, then others, "No account yet"; stage; start; due, red when late; estimate; project;
@@ -1642,7 +1647,11 @@ no time until it is reopened (the lock on time entries).
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
     the person's own words), then the page shows the reason in a red box, editable.
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,
-    Estimate (quarter hours, checked before sending), Assignees.
+    Estimate (quarter hours, checked before sending), Assignees. The glass sheet since CD-567 (board
+    T-New): projects as "[project], [company]", Start, Due (the due date can't be before the start)
+    and "Estimate, h" in a row, and the signed-in person ticked to start with ("[name] (you)") when they
+    can take tasks. The On hold presets no longer have "Waiting for another task" (dependencies are
+    hidden); tasks already on hold with it keep it.
   - **Project page:** a **Plan · N** tab (Table grouped by stage in bands; Kanban by status or by
     stage, dragging changes that) and "Coming up" on Overview (the next five open tasks by due date).
     The board's cards and the list show the team as stacked avatars (`team` on each project).

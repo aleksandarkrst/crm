@@ -5,7 +5,7 @@
 // assignments" setting and the task page at 375 px.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, pickGlassDate, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 /** HTML5 drag and drop, as the browser fires it (Puppeteer's mouse doesn't start a native drag). */
 async function htmlDrag(page, from, to) {
@@ -49,15 +49,17 @@ describe('tasks', () => {
     await page.waitForSelector('a[href="/tasks"]');
     await page.waitForSelector('[data-testid=task-board]');
     assert.deepEqual(await page.$$eval('[data-testid=task-column]', (els) => els.map((el) => el.getAttribute('data-column'))), ['To do', 'In progress', 'On hold', 'Done']);
-    await click(page, 'button::-p-text(New task)');
+    // Kanban only (CD-567): no view switch.
+    assert.equal(await page.$('[data-testid=tasks-view-table]'), null);
+    await click(page, '[data-testid=tasks-new]');
     await page.waitForSelector('[data-testid=task-name]');
     await page.type('[data-testid=task-name]', 'Survey report');
-    await page.waitForSelector(`[data-testid=task-project] option[value="${project.id}"]`);
-    await setValue(page, '[data-testid=task-project]', project.id);
-    // The picker: the project team first (empty), then others; Tara is one of the others.
-    await page.waitForSelector('[data-testid=assign-list] label');
-    await click(page, `[data-testid=assign-list] label[data-employee="${me}"] input`);
-    await setValue(page, '[data-testid=task-due-input]', '2026-10-20');
+    // The glass sheet (board T-New): "[project], [company]".
+    await chooseOption(page, '[data-testid=task-project]', 'Warehouse fit-out, Northwind');
+    // The picker: the project team first (empty), then others; Tara is one of the others, ticked to start with, "(you)".
+    await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${me}"] input:checked`);
+    assert.match(await page.$eval(`[data-testid=assign-list] label[data-employee="${me}"]`, (el) => el.textContent), /Tara Tasks \(you\)/);
+    await pickGlassDate(page, 'task-due-input', '2026-10-20');
     await page.type('[data-testid=task-estimate-input]', '7.3');
     await page.waitForFunction(() => document.querySelector('[data-testid=create-task-submit]')?.disabled);
     await page.$eval('[data-testid=task-estimate-input]', (el) => (el.value = ''));
@@ -89,14 +91,11 @@ describe('tasks', () => {
     assert.equal((await api(page, '/tasks/' + firstId)).onHoldReason, 'Waiting for the client');
   });
 
-  step('the table sets the status inline, and the view is remembered', async () => {
-    await click(page, '[data-testid=tasks-view-table]');
-    await page.waitForSelector('[data-testid=tasks-row]');
-    await setValue(page, '[data-testid=task-status-select]', 'in_progress');
+  // The Table view went with CD-567 (Kanban only); its status change is the Task page's (CD-566).
+  step('the Task page sets the status from Details', async () => {
+    await page.goto(BASE_URL + '/tasks/' + firstId, { waitUntil: 'networkidle0' });
+    await chooseOption(page, '[data-testid=task-status-select]', 'In progress');
     await eventually(async () => (await api(page, '/tasks/' + firstId)).status === 'in_progress');
-    await page.reload({ waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=tasks-table]');
-    await click(page, '[data-testid=tasks-view-kanban]');
   });
 
   step('the task page: name, status bar, Mark done / Reopen, On hold box, history', async () => {
@@ -147,7 +146,7 @@ describe('tasks', () => {
     await page.waitForSelector('[data-testid=plan-row]');
     await click(page, '[data-testid=plan-new-task]');
     await page.waitForSelector('[data-testid=task-project-fixed]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=task-project-fixed]')?.value === 'Warehouse fit-out · Northwind');
+    await page.waitForFunction(() => document.querySelector('[data-testid=task-project-fixed]')?.value === 'Warehouse fit-out, Northwind');
     await page.type('[data-testid=task-name]', 'Order units');
     await click(page, '[data-testid=create-task-submit]');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=plan-row]').length === 2);
