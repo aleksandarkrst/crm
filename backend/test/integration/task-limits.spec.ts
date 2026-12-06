@@ -167,4 +167,16 @@ describe('limits against the estimate (CD-566)', () => {
     expect((await call('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 10 } })).status).toBe(400);
     await ok('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 40 } }, 200);
   });
+  it("says the workspace's word for a task when it refuses an estimate (CD-566 staging QA)", async () => {
+    const t = await newTask('Pump survey', { estimateHours: 4 });
+    await ok('POST', `/tasks/${t.id}/assignees`, { ...as(lead), body: { employeeIds: [emp.ana], hourLimits: { [emp.ana]: 3 } } });
+    await ok('PATCH', '/workspace', { ...as(owner), body: { terms: { project: 'Site', projects: 'Sites', task: 'Job', tasks: 'Jobs' } } }, 200);
+    try {
+      const low = await call('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 2 } });
+      expect(low.status).toBe(400);
+      expect(JSON.stringify(low.body)).toContain('The limits on this job add up to 3 h. Lower them first, or keep the estimate at 3 h or more.');
+    } finally {
+      await ok('PATCH', '/workspace', { ...as(owner), body: { terms: { project: 'Project', projects: 'Projects', task: 'Task', tasks: 'Tasks' } } }, 200);
+    }
+  });
 });

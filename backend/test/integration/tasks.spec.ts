@@ -122,7 +122,10 @@ describe('who sees and changes a task', () => {
     expect((await ok<Task>('GET', `/tasks/${task.id}`, as(marko))).access).toBe('act');
     const read = await ok<Task>('GET', `/tasks/${task.id}`, as(petar));
     expect([read.access, read.canManage]).toEqual(['read', false]);
-    expect((await call('PATCH', `/tasks/${task.id}`, { ...as(petar), body: { name: 'Mine' } })).status).toBe(403);
+    const readOnly = await call('PATCH', `/tasks/${task.id}`, { ...as(petar), body: { name: 'Mine' } });
+    expect(readOnly.status).toBe(403);
+    // Said in the workspace's word for a task (CD-566 review; task-limits.spec renames it), the default here.
+    expect(JSON.stringify(readOnly.body)).toContain('You can see this task but not change it');
     // Marko assigns his direct report, not someone else.
     expect((await call('POST', `/tasks/${task.id}/assignees`, { ...as(marko), body: { employeeIds: [emp.jovan] } })).status).toBe(403);
   });

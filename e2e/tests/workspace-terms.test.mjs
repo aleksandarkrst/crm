@@ -4,7 +4,7 @@
 // Project and Task.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, eventually, newUserWithWorkspace, steps, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, eventually, newUserWithWorkspace, steps, testPib, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const navLabels = (page) => page.$$eval('.nav-item, .gs-nav-row', (els) => els.map((el) => el.textContent.trim()));
 
@@ -70,6 +70,58 @@ describe('workspace terms', () => {
     assert.equal(await page.$eval('.gs-topbar h1', (el) => el.textContent), 'Jobs');
     await page.waitForFunction(() => document.querySelector('[data-testid=projects-column] .pl-empty')?.textContent === 'No jobs');
     assert.equal(await page.$eval('[data-testid=projects-new]', (el) => el.textContent), 'New job');
+  });
+
+  step('the On hold dialog and the limits message use the new words, on the Tasks board and the Task page (CD-567, CD-566)', async () => {
+    const company = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Terms Works' }) });
+    const [type] = await api(page, '/project-types');
+    const me = (await api(page, '/people/access')).employeeId;
+    const project = await api(page, '/projects', { method: 'POST', body: JSON.stringify({ name: 'Terms fit-out', projectTypeId: type.id, companyId: company.id }) });
+    const task = await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: 'Terms survey', estimateHours: 4 }) });
+    await api(page, `/tasks/${task.id}/assignees`, { method: 'POST', body: JSON.stringify({ employeeIds: [me], hourLimits: { [me]: 3 } }) });
+    const holdText = () => page.$eval('[data-testid=hold-dialog]', (el) => el.textContent);
+    const noTaskWord = (text) => assert.doesNotMatch(text, /\btasks?\b/i, `no "task" in: ${text}`);
+
+    // The Tasks board: a drop on On hold asks why (HTML5 drag and drop, as the browser fires it).
+    await page.goto(BASE_URL + '/tasks', { waitUntil: 'networkidle0' });
+    await page.waitForSelector(`[data-testid=task-card][data-task="T-${task.number}"]`);
+    await page.evaluate((id) => {
+      const src = document.querySelector(`[data-testid=task-card][data-task="${id}"]`);
+      const dst = document.querySelector('[data-testid=task-column][data-column="On hold"]');
+      const dataTransfer = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+      dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+      dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+      src.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+    }, `T-${task.number}`);
+    await page.waitForSelector('[data-testid=hold-dialog]');
+    noTaskWord(await holdText());
+    assert.match(await holdText(), /The activity stays with its assignee\./);
+    await click(page, '[data-testid=hold-dialog] button::-p-text(Cancel)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=hold-dialog]'));
+
+    // The Task page: the same dialog from the status bar.
+    await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=task-status-bar] button[title="Move to On hold"]');
+    await page.waitForSelector('[data-testid=hold-dialog]');
+    noTaskWord(await holdText());
+    await click(page, '[data-testid=hold-reasons] button::-p-text(Waiting for the client)');
+    await click(page, '[data-testid=confirm-hold]');
+    await page.waitForSelector('[data-testid=hold-box]');
+
+    // An estimate below the limits is refused in the workspace's word, on the Task page (its own check, a toast) and by
+    // the API, in the same words (CD-566).
+    const limitsText = 'The limits on this activity add up to 3 h. Lower them first, or keep the estimate at 3 h or more.';
+    await waitForToastToClear(page);
+    await page.$eval('[data-testid=task-estimate]', (el) => el.select());
+    await page.type('[data-testid=task-estimate]', '2');
+    await page.$eval('[data-testid=task-estimate]', (el) => el.blur());
+    await page.waitForFunction((text) => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes(text)), {}, limitsText);
+    await page.waitForFunction(() => document.querySelector('[data-testid=task-estimate]')?.value === '4');
+    await assert.rejects(
+      api(page, '/tasks/' + task.id, { method: 'PATCH', body: JSON.stringify({ estimateHours: 2 }) }),
+      /400 .*The limits on this activity add up to 3 h\. Lower them first, or keep the estimate at 3 h or more\./,
+    );
   });
 
   step('Reset brings back Project and Task', async () => {

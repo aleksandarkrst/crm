@@ -11,6 +11,7 @@ import { PeopleAccess } from '../people';
 import { canAssign, canCreateTask, canManage, type TaskCaller, taskAccess, type TaskAccessLevel } from './task-access';
 import { estimateProblem, limitsProblem, refreshLimitAlert } from './hour-limits';
 import { hoursSummary, taskHours } from './task-hours';
+import { taskWord } from './terms';
 import { loggableTasks, logTimeRefusal } from './task-log';
 import { closedProjectHint, timeEntriesOf } from './time-entries';
 import type { AssignTask, CreateTask, ListTasksQuery, SetHourLimit, TaskHistoryQuery, UpdateTask } from './tasks.schemas';
@@ -243,8 +244,10 @@ export class TasksService {
         const { row } = await this.changeable(tx, caller, id);
         // The estimate can't go below the hour limits already set (CD-566).
         if (input.estimateHours !== undefined) {
-          const problem = estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees));
-          if (problem) throw new BadRequestException(problem);
+          // Said in the workspace's word for a task (CD-566 QA); the word is read only when the change is refused.
+          if (estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees))) {
+            throw new BadRequestException(estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees), await taskWord(tx)));
+          }
         }
         const patch: Partial<typeof tasks.$inferInsert> = {
           name: input.name,
@@ -519,7 +522,8 @@ export class TasksService {
   /** As `visible`, and 403 for read-only access (indirect managers). */
   private async changeable(tx: Tx, caller: TaskCaller, id: string) {
     const found = await this.visible(tx, caller, id);
-    if (found.access !== 'act') throw new ForbiddenException('You can see this task but not change it');
+    // In the workspace's word for a task, as the page's own toast (CD-566 review).
+    if (found.access !== 'act') throw new ForbiddenException(`You can see this ${await taskWord(tx)} but not change it`);
     return found;
   }
 

@@ -297,7 +297,7 @@ export function Task() {
               <SideRow label="Estimate, h">
                 <NumberField className="gs-input s" label="Estimate in hours" testId="task-estimate" value={task.estimateHours == null ? null : String(task.estimateHours)} disabled={!canEdit} step={0.25} placeholder="Not set"
                   onSave={async (estimateHours) => {
-                    const problem = estimateProblem(estimateHours, task.estimateHours, activeAssignees(task).map((a) => a.hourLimit));
+                    const problem = estimateProblem(estimateHours, task.estimateHours, activeAssignees(task).map((a) => a.hourLimit), terms.task);
                     if (problem) {
                       flash(problem, 7000, true);
                       return false;

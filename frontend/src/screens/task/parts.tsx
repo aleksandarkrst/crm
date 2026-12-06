@@ -9,6 +9,7 @@ import { type ApiTask, HOLD_REASONS, statusLabel, TASK_STATUSES, taskId, type Ta
 import { projectError } from '../../store/projects';
 import { initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
+import { cannotChangeText, holdDesc } from '../../store/taskBoard';
 import { activeAssignees, dueText, hours, isLate, todayIso } from '../../store/tasks';
 import { useTerms } from '../../store/terms';
 
@@ -51,6 +52,7 @@ export function DueLabel({ task }: { task: Pick<ApiTask, 'dueDate' | 'status'> }
  */
 export function useTaskUpdate(onSaved: (t: ApiTask) => void) {
   const { flash } = useStore();
+  const terms = useTerms();
   const [holding, setHolding] = useState<ApiTask | null>(null);
   const save = async (task: ApiTask, patch: TaskPatch, message?: (t: ApiTask) => string): Promise<boolean> => {
     try {
@@ -65,7 +67,7 @@ export function useTaskUpdate(onSaved: (t: ApiTask) => void) {
   };
   const setStatus = (task: ApiTask, status: TaskStatus) => {
     if (status === task.status) return;
-    if (task.access !== 'act') return flash('You can see this task but not change it');
+    if (task.access !== 'act') return flash(cannotChangeText(terms));
     if (status === 'on_hold') return setHolding(task);
     void save(task, { status }, (t) => (status === 'done' ? `${taskId(t)} done` : `${taskId(t)} moved to ${statusLabel(status)}`));
   };
@@ -87,9 +89,10 @@ function HoldDialog({ task, onClose, onHold }: { task: ApiTask; onClose: () => v
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState('');
   const [saving, setSaving] = useState(false);
+  const terms = useTerms();
   const reason = preset === 'Other' ? other.trim() : preset;
   return (
-    <GlassModal title={`Put ${taskId(task)} on hold`} desc="The task stays with its assignee. Tell the team why the work is paused." onClose={onClose} testId="hold-dialog">
+    <GlassModal title={`Put ${taskId(task)} on hold`} desc={holdDesc(terms)} onClose={onClose} testId="hold-dialog">
       <span className="pj-pills dark" data-testid="hold-reasons" role="radiogroup" aria-label="Reason">
         {[...HOLD_REASONS, 'Other'].map((r) => (
           <button key={r} type="button" role="radio" className={'pj-pill' + (preset === r ? ' on' : '')} aria-checked={preset === r} aria-pressed={preset === r} onClick={() => setPreset(r)}>

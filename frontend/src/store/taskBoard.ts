@@ -9,6 +9,12 @@ export const STATUS_DOT: Record<TaskStatus, string> = { todo: 'todo', in_progres
 /** A column's cards: due date first, undated last, then by number. */
 export const byDueThenNumber = (a: ApiTask, b: ApiTask): number => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.number - b.number;
 
+/** Put on hold's line under the title, in the workspace's word for a task ("The job stays…", CD-567 QA). */
+export const holdDesc = (words: { task: string }): string => `The ${words.task} stays with its assignee. Tell the team why the work is paused.`;
+
+/** The toast when someone who only sees a task tries to move it (board or Task page). */
+export const cannotChangeText = (words: { task: string }): string => `You can see this ${words.task} but not change it`;
+
 /** The column's estimated hours (all its cards' estimates). */
 export const estimateOf = (tasks: readonly ApiTask[]): number => tasks.reduce((a, t) => a + (t.estimateHours ?? 0), 0);
 
