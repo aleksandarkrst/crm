@@ -9,7 +9,7 @@ import { companies, employees, MAX_TASK_ASSIGNEES, projectFiles, projects, proje
 import { JobsService } from '../../shared/events/jobs.service';
 import { PeopleAccess } from '../people';
 import { canAssign, canCreateTask, canManage, type TaskCaller, taskAccess, type TaskAccessLevel } from './task-access';
-import { refreshLimitAlert } from './hour-limits';
+import { estimateProblem, limitsProblem, refreshLimitAlert } from './hour-limits';
 import { hoursSummary, taskHours } from './task-hours';
 import { loggableTasks, logTimeRefusal } from './task-log';
 import { closedProjectHint, timeEntriesOf } from './time-entries';
@@ -82,6 +82,9 @@ function selectTasks(tx: Tx, where?: SQL, limit = 500) {
     .orderBy(desc(tasks.number))
     .limit(limit);
 }
+
+/** The active assignees' hour limits (null: no limit). */
+const activeLimits = (assignees: readonly { active: boolean; hourLimit: number | null }[]) => assignees.filter((a) => a.active).map((a) => a.hourLimit);
 
 const facts = (row: Pick<TaskRow, 'projectLeadUserId' | 'teamIds' | 'assignees'>) => ({
   leadUserId: row.projectLeadUserId,
@@ -238,6 +241,11 @@ export class TasksService {
       .withTenant(ctx.tenantId, async (tx) => {
         const caller = await this.caller(ctx, tx);
         const { row } = await this.changeable(tx, caller, id);
+        // The estimate can't go below the hour limits already set (CD-566).
+        if (input.estimateHours !== undefined) {
+          const problem = estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees));
+          if (problem) throw new BadRequestException(problem);
+        }
         const patch: Partial<typeof tasks.$inferInsert> = {
           name: input.name,
           description: input.description,
@@ -325,6 +333,10 @@ export class TasksService {
         if (row.assignees.some((a) => a.active && ids.includes(a.employeeId))) throw new ConflictException('Already assigned to this task');
         if (row.assignees.filter((a) => a.active).length + ids.length > MAX_TASK_ASSIGNEES) throw new BadRequestException(`At most ${MAX_TASK_ASSIGNEES} people on one task`);
         await this.checkAssignable(tx, ids);
+        // The limits can't add up to more than the estimate (CD-566).
+        const before = activeLimits(row.assignees);
+        const problem = limitsProblem(row.estimateHours, before, [...before, ...ids.map((e) => limits[e] ?? null)]);
+        if (problem) throw new BadRequestException(problem);
         await tx
           .insert(taskAssignments)
           .values(ids.map((employeeId) => ({ tenantId: ctx.tenantId, taskId: id, employeeId, hourLimit: limits[employeeId] ?? null, assignedByUserId: ctx.userId })))
@@ -369,6 +381,14 @@ export class TasksService {
         const caller = await this.caller(ctx, tx);
         const { row } = await this.changeable(tx, caller, id);
         if (!canManage(caller, row.projectLeadUserId)) throw new ForbiddenException('Only the project lead, owners and admins set hour limits');
+        // The limits can't add up to more than the estimate (CD-566).
+        const active = row.assignees.filter((a) => a.active);
+        const problem = limitsProblem(
+          row.estimateHours,
+          active.map((a) => a.hourLimit),
+          active.map((a) => (a.employeeId === employeeId ? input.hourLimit : a.hourLimit)),
+        );
+        if (problem) throw new BadRequestException(problem);
         const [done] = await tx
           .update(taskAssignments)
           .set({ hourLimit: input.hourLimit })

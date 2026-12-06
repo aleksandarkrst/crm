@@ -72,7 +72,7 @@ describe('task limits', () => {
   });
 
   step('assigning someone asks for their limit; a wrong one stops it', async () => {
-    await click(page, '[data-testid=add-assignee]');
+    await click(page, '[data-testid=people-add]');
     await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${crew}"]`);
     await click(page, `[data-testid=assign-list] label[data-employee="${crew}"] input`);
     await page.waitForSelector('[data-testid=assign-limit]');
@@ -84,5 +84,42 @@ describe('task limits', () => {
     await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`)?.textContent.includes('6 h'), {}, crew);
     // Both have a limit: the task limit is their sum.
     await page.waitForFunction(() => document.querySelector('[data-testid=hours-total]')?.textContent.startsWith('Total14 h'));
+  });
+
+  step("the limits can't add up to more than the estimate: 2 h on a 1.75 h estimate is refused (CD-566)", async () => {
+    const t = await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: task.projectId, name: 'Calibrate the sensor', estimateHours: 1.75 }) });
+    await page.goto(BASE_URL + '/tasks/' + t.id + '?tab=people', { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=people-add]');
+    await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${crew}"]`);
+    await click(page, `[data-testid=assign-list] label[data-employee="${crew}"] input`);
+    // Checkboxes on the Projects pages are the module blue (CD-566 local check).
+    assert.equal(await page.$eval(`[data-testid=assign-list] label[data-employee="${crew}"] input`, (el) => getComputedStyle(el).backgroundColor), 'rgb(21, 80, 184)');
+    await page.type('[data-testid=assign-limit]', '2');
+    await page.waitForFunction(() => document.querySelector('[data-testid=assign-limit-help]')?.textContent.trim() === 'Limits add up to 2 h, more than the 1.75 h estimate.');
+    assert.ok(await page.$eval('[data-testid=assign-submit]', (el) => el.disabled), 'Assign waits for a limit within the estimate');
+    await page.$eval('[data-testid=assign-limit]', (el) => el.select());
+    await page.type('[data-testid=assign-limit]', '1.5');
+    await page.waitForFunction(() => document.querySelector('[data-testid=assign-room]')?.textContent.startsWith('0.25 h left to share'));
+    await click(page, '[data-testid=assign-submit]');
+    await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`)?.textContent.includes('1.5 h'), {}, crew);
+    // The inline edit says the same, and Enter doesn't save it.
+    // Opening a limit moves no column (fixed widths, CD-566 local check).
+    const columns = () => page.$$eval('[data-testid=people-hours] th', (els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+    const before = await columns();
+    await click(page, `[data-testid=hours-row][data-employee="${crew}"] [data-testid=limit-edit]`);
+    assert.deepEqual(await columns(), before);
+    await page.$eval('[data-testid=limit-input]', (el) => el.select());
+    await page.type('[data-testid=limit-input]', '2');
+    await page.waitForFunction(() => document.querySelector('[data-testid=limit-error]')?.textContent === 'Limits add up to 2 h, more than the 1.75 h estimate.');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"] [data-testid=limit-edit]`)?.textContent === '1.5 h', {}, crew);
+    // An estimate below the limits set is refused, and the field goes back.
+    await waitForToastToClear(page);
+    await page.$eval('[data-testid=task-estimate]', (el) => el.select());
+    await page.type('[data-testid=task-estimate]', '1');
+    await page.$eval('[data-testid=task-estimate]', (el) => el.blur());
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('The limits on this task add up to 1.5 h. Lower them first, or keep the estimate at 1.5 h or more.')));
+    await page.waitForFunction(() => document.querySelector('[data-testid=task-estimate]')?.value === '1.75');
   });
 });

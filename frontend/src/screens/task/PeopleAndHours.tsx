@@ -4,7 +4,8 @@ import { type ApiHoursRow, type ApiTask, quarterHourError, taskId, tasksApi } fr
 import { projectError } from '../../store/projects';
 import { EMPTY, initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
-import { useTaskHours } from '../../store/tasks';
+import { limitsProblem, roomLeft } from '../../store/taskPage';
+import { activeAssignees, useTaskHours } from '../../store/tasks';
 import { useTerms } from '../../store/terms';
 import { RemoveX } from '../settings/parts';
 
@@ -23,6 +24,8 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
   const { data, reload } = useTaskHours(task.id);
   const terms = useTerms();
   const canEdit = task.access === 'act';
+  // The limit being edited (one at a time): its draft, and the line under the row (an error or the room left).
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
   const head = (
     <div className="cp-card-head">
       <h2>People and hours</h2>
@@ -49,12 +52,23 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
       </section>
     );
   const { total } = data;
+  const cols = canEdit ? 7 : 6;
   return (
     <div className="pj-tab">
       <section className="gs-glass cl-card" data-testid="people-hours">
         {head}
         <div className="cl-scroll">
           <table className="cl-table pj-table pj-hours">
+            {/* Fixed widths, so opening a limit for editing moves nothing (CD-566 local check). */}
+            <colgroup>
+              <col />
+              <col className="pj-hc-limit" />
+              <col className="pj-hc-num" />
+              <col className="pj-hc-num" />
+              <col className="pj-hc-rem" />
+              <col className="pj-hc-used" />
+              {canEdit && <col className="pj-hc-x" />}
+            </colgroup>
             <thead>
               <tr>
                 <th>Person</th>
@@ -67,7 +81,10 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((r) => (
+              {data.rows.map((r) => {
+                const draft = editing?.id === r.employeeId ? editing.draft : null;
+                const note = draft === null ? null : limitNote(task, r, draft);
+                return [
                 <tr key={r.employeeId} data-testid="hours-row" data-employee={r.employeeId}>
                   <td>
                     <span className="pj-person">
@@ -87,6 +104,9 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
                     <LimitCell
                       task={task}
                       row={r}
+                      draft={draft}
+                      error={note?.error ? note.text : null}
+                      onDraft={(d) => setEditing(d === null ? null : { id: r.employeeId, draft: d })}
                       onSaved={(t) => {
                         onChange(t);
                         void reload();
@@ -108,8 +128,17 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
                     </td>
                   )}
                   {canEdit && <td className="pj-x-cell">{r.active && <RemoveX label={`Take ${r.name} off the ${terms.task}`} onClick={() => onUnassign(r.employeeId, r.name)} />}</td>}
-                </tr>
-              ))}
+                </tr>,
+                // Under the row, across the table, so the row doesn't grow (Aleksandar's local check, round 3).
+                note && (
+                  <tr key={r.employeeId + '-note'} className="pj-limit-note">
+                    <td colSpan={cols} className={note.error ? 'gs-error' : 'gs-sub'} data-testid={note.error ? 'limit-error' : 'limit-room'} aria-live="polite">
+                      {note.text}
+                    </td>
+                  </tr>
+                ),
+                ];
+              })}
               <tr className="pj-total" data-testid="hours-total">
                 <td>
                   <b>Total</b>
@@ -133,7 +162,7 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
         </div>
       </section>
       <p className="pj-foot">
-        Each person logs their own time on {taskId(task)}; one person&apos;s hours never count toward another&apos;s limit. Logged hours come from the timesheets; approved hours are those on approved days.
+        Logged hours come from the timesheets.
       </p>
     </div>
   );
@@ -150,26 +179,39 @@ function UsedBar({ percent, level }: { percent: number; level: keyof typeof LEVE
   );
 }
 
-/** The limit: "8 h" / "No limit"; the lead, owners and admins click to edit (Enter saves, Escape cancels). */
-function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; onSaved: (t: ApiTask) => void }) {
+/** The line under a limit being edited: its error (quarter hours, or past the estimate, CD-566) or the room left. */
+function limitNote(task: ApiTask, row: ApiHoursRow, draft: string): { text: string; error: boolean } | null {
+  const typed = draft.trim() ? quarterHourError(Number(draft)) : null;
+  if (typed) return { text: typed, error: true };
+  const others = activeAssignees(task).filter((a) => a.employeeId !== row.employeeId).map((a) => a.hourLimit);
+  const next = draft.trim() ? Number(draft) : null;
+  const over = limitsProblem(task.estimateHours, [...others, row.hourLimit], [...others, next]);
+  if (over) return { text: over, error: true };
+  const room = roomLeft(task.estimateHours, [...others, next]);
+  return room ? { text: room, error: false } : null;
+}
+
+/**
+ * The limit: "8 h" / "No limit"; the lead, owners and admins click to edit (Enter saves, Escape cancels). The draft
+ * and its error live in the table, which shows the error on a row of its own under this one.
+ */
+function LimitCell({ task, row, draft, error, onDraft, onSaved }: { task: ApiTask; row: ApiHoursRow; draft: string | null; error: string | null; onDraft: (d: string | null) => void; onSaved: (t: ApiTask) => void }) {
   const { flash } = useStore();
-  const [draft, setDraft] = useState<string | null>(null);
   const label = row.hourLimit == null ? 'No limit' : h(row.hourLimit);
   if (!task.canManage || !row.active) return <span className={row.hourLimit == null ? 'pj-muted' : ''}>{label}</span>;
   if (draft === null)
     return (
-      <button type="button" className="pj-limit" data-testid="limit-edit" onClick={() => setDraft(row.hourLimit == null ? '' : String(row.hourLimit))}>
+      <button type="button" className="pj-limit" data-testid="limit-edit" onClick={() => onDraft(row.hourLimit == null ? '' : String(row.hourLimit))}>
         {label}
       </button>
     );
-  const error = draft.trim() ? quarterHourError(Number(draft)) : null;
   const save = async () => {
     if (error) return;
     const next = draft.trim() ? Number(draft) : null;
-    if (next === row.hourLimit) return setDraft(null);
+    if (next === row.hourLimit) return onDraft(null);
     try {
       const saved = await tasksApi.setHourLimit(task.id, row.employeeId, next);
-      setDraft(null);
+      onDraft(null);
       onSaved(saved);
       flash(next == null ? `${row.name} has no limit on ${taskId(task)}` : `${row.name}'s limit on ${taskId(task)} is ${h(next)}`);
     } catch (err) {
@@ -177,29 +219,26 @@ function LimitCell({ task, row, onSaved }: { task: ApiTask; row: ApiHoursRow; on
     }
   };
   return (
-    <span className="pj-limit-edit">
-      <input
-        className="gs-input s"
-        type="number"
-        min={0.25}
-        step={0.25}
-        autoFocus
-        aria-label={`Hour limit for ${row.name}`}
-        aria-invalid={!!error}
-        data-testid="limit-input"
-        value={draft}
-        placeholder="No limit"
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void save();
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            setDraft(null);
-          }
-        }}
-      />
-      {error && <span className="gs-error">{error}</span>}
-    </span>
+    <input
+      className="gs-input s pj-num pj-limit-input"
+      type="number"
+      min={0.25}
+      step={0.25}
+      autoFocus
+      aria-label={`Hour limit for ${row.name}`}
+      aria-invalid={!!error}
+      data-testid="limit-input"
+      value={draft}
+      placeholder="No limit"
+      onChange={(e) => onDraft(e.target.value)}
+      onBlur={() => onDraft(null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') void save();
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onDraft(null);
+        }
+      }}
+    />
   );
 }
