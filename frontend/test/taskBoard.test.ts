@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiTask } from '../src/lib/tasksApi.ts';
 import { applyFilters, canClear, clearAll } from '../src/store/filters.ts';
-import { assigneePeople, byDueThenNumber, cardDue, countText, datesProblem, dueKinds, TASK_FILTERS, taskFields, taskProjects } from '../src/store/taskBoard.ts';
+import { assigneePeople, byDueThenNumber, cannotChangeText, cardDue, countText, datesProblem, dueKinds, holdDesc, TASK_FILTERS, taskFields, taskProjects } from '../src/store/taskBoard.ts';
 
 const task = (number: number, over: Partial<ApiTask> = {}): ApiTask =>
   ({ id: 't' + number, number, name: 'T' + number, projectId: 'p1', projectName: 'Fit-out', status: 'todo', dueDate: null, estimateHours: null, assignees: [], ...over }) as ApiTask;
@@ -77,5 +77,16 @@ describe('New task', () => {
     assert.equal(datesProblem('2026-12-10', '2026-12-09'), "The due date can't be before the start date.");
     assert.equal(datesProblem('2026-12-10', '2026-12-10'), null);
     assert.equal(datesProblem('', '2026-12-01'), null);
+  });
+});
+
+describe('Put on hold in the workspace words (CD-567 QA: "The task stays…" with Task renamed)', () => {
+  it('names the task by its workspace word, in the dialog and the read-only toast', () => {
+    // The screens pass useTerms(): the word inside a sentence ("Job" → "job"); the wiring is in e2e workspace-terms.
+    const job = { task: 'job' };
+    assert.equal(holdDesc(job), 'The job stays with its assignee. Tell the team why the work is paused.');
+    assert.equal(cannotChangeText(job), 'You can see this job but not change it');
+    assert.equal(holdDesc({ task: 'task' }), 'The task stays with its assignee. Tell the team why the work is paused.');
+    for (const text of [holdDesc(job), cannotChangeText(job)]) assert.doesNotMatch(text, /\btasks?\b/i);
   });
 });

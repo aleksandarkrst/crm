@@ -187,7 +187,7 @@ export function NewProjectDialog() {
       </div>
       {dealId && (
         <div className="np-starter" data-testid="starter-tasks">
-          <Switch on={starterTasks} onChange={setStarterTasks} label="Add starter tasks from the products" testId="starter-tasks-switch" />
+          <Switch on={starterTasks} onChange={setStarterTasks} label={`Add starter ${terms.tasks} from the products`} testId="starter-tasks-switch" />
           <span className="np-starter-text">
             <b>Add starter {terms.tasks} from the products</b>
             <span className="gs-sub">{s.dealLines[dealId]?.length === 0 ? 'The opportunity has no products yet.' : `${terms.ATask} per product of the opportunity, at the first stage. Products sold in hours set the estimate.`}</span>

@@ -28,10 +28,11 @@ export function roomLeft(estimate: number | null, limits: readonly (number | nul
   return `${h(estimate - total)} h left to share`;
 }
 
-/** An estimate below the limits already set is refused; raising or clearing it always goes. */
-export function estimateProblem(next: number | null, current: number | null, limits: readonly (number | null)[]): string | null {
+/** An estimate below the limits already set is refused; raising or clearing it always goes. `task` is the workspace's
+ *  word inside a sentence ("job"), as the API says it. */
+export function estimateProblem(next: number | null, current: number | null, limits: readonly (number | null)[], task = 'task'): string | null {
   if (next == null) return null;
   const total = limitsTotal(limits);
   if (total <= next + 1e-9 || (current != null && next >= current)) return null;
-  return `The limits on this task add up to ${h(total)} h. Lower them first, or keep the estimate at ${h(total)} h or more.`;
+  return `The limits on this ${task} add up to ${h(total)} h. Lower them first, or keep the estimate at ${h(total)} h or more.`;
 }

@@ -42,12 +42,15 @@ export function limitsProblem(estimate: number | null, before: readonly (number 
   return `Limits add up to ${h(total)} h, more than the ${h(estimate)} h estimate.`;
 }
 
-/** An estimate below the limits already set is refused (CD-566); raising it, or clearing it, always goes. */
-export function estimateProblem(next: number | null, current: number | null, limits: readonly (number | null)[]): string | null {
+/**
+ * An estimate below the limits already set is refused (CD-566); raising it, or clearing it, always goes. `task` is the
+ * workspace's word for a task inside a sentence ("job", CD-143); the Task page says the same words (taskPage.ts).
+ */
+export function estimateProblem(next: number | null, current: number | null, limits: readonly (number | null)[], task = 'task'): string | null {
   if (next == null) return null;
   const total = limitsTotal(limits);
   if (total <= next + 1e-9 || (current != null && next >= current)) return null;
-  return `The limits on this task add up to ${h(total)} h. Lower them first, or keep the estimate at ${h(total)} h or more.`;
+  return `The limits on this ${task} add up to ${h(total)} h. Lower them first, or keep the estimate at ${h(total)} h or more.`;
 }
 
 /** "7.25" (hours with up to two decimals, spec 10.1). */

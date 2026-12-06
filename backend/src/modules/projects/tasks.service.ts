@@ -11,6 +11,7 @@ import { PeopleAccess } from '../people';
 import { canAssign, canCreateTask, canManage, type TaskCaller, taskAccess, type TaskAccessLevel } from './task-access';
 import { estimateProblem, limitsProblem, refreshLimitAlert } from './hour-limits';
 import { hoursSummary, taskHours } from './task-hours';
+import { taskWord } from './terms';
 import { loggableTasks, logTimeRefusal } from './task-log';
 import { closedProjectHint, timeEntriesOf } from './time-entries';
 import type { AssignTask, CreateTask, ListTasksQuery, SetHourLimit, TaskHistoryQuery, UpdateTask } from './tasks.schemas';
@@ -243,8 +244,10 @@ export class TasksService {
         const { row } = await this.changeable(tx, caller, id);
         // The estimate can't go below the hour limits already set (CD-566).
         if (input.estimateHours !== undefined) {
-          const problem = estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees));
-          if (problem) throw new BadRequestException(problem);
+          // Said in the workspace's word for a task (CD-566 QA); the word is read only when the change is refused.
+          if (estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees))) {
+            throw new BadRequestException(estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees), await taskWord(tx, ctx.tenantId)));
+          }
         }
         const patch: Partial<typeof tasks.$inferInsert> = {
           name: input.name,
