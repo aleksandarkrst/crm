@@ -1223,15 +1223,6 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 .view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--white); }
 .view-toggle > button { border: 0; border-radius: 7px; padding: 7px 9px; cursor: pointer; background: transparent; color: var(--text-2); display: flex; align-items: center; }
 .view-toggle > button[aria-pressed='true'] { background: var(--ink); color: var(--white); }
-/* The Pipeline's funnel: a select with the pencil that opens it in Workspace settings (kept as it was by CD-366). */
-.funnel-select { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 9px; background: var(--white); overflow: hidden; }
-.funnel-select > select { border: 0; background: transparent; padding: 9px 14px; font-size: 13.5px; color: var(--ink); cursor: pointer; min-width: 200px; outline: none; }
-.funnel-select > button { border: 0; border-left: 1px solid var(--border); background: var(--bg-soft); color: var(--text-2); padding: 0 12px; cursor: pointer; display: flex; align-items: center; }
-.funnel-select > button:hover { background: var(--divider); }
-@media (max-width: 700px) {
-  .funnel-select { flex: 1 1 calc(100% - 92px); min-width: 0; }
-  .funnel-select > select { min-width: 0; flex: 1; }
-}
 .pipeline-table { border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; overflow-y: hidden; background: var(--white); }
 .pipeline-table-inner { min-width: 1050px; }
 .pipeline-table-inner > .table-head,
@@ -1241,11 +1232,6 @@ textarea.minutes-text { overflow-y: hidden; resize: none; }
 .pt-cell { display: flex; flex-direction: column; min-width: 0; }
 .pt-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* ---------------------------------------------------------------- projects list (CD-234) */
-.projects-table-inner { min-width: 1240px; }
-.projects-table-inner > .table-head,
-.projects-table-inner > .table-row { grid-template-columns: minmax(200px, 1.4fr) minmax(120px, 1fr) minmax(110px, 0.9fr) minmax(100px, 0.8fr) 100px 100px 70px 80px 150px 100px 80px; }
 
 /* ---------------------------------------------------------------- project page (CD-234) */
 .project-fields { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
@@ -2592,7 +2578,6 @@ body.pj-mod .gs-opt:hover, body.pj-mod .gs-opt.active, body.pj-mod .fr-pop .fr-o
 /* A chip that is set or open: white with a blue ring, the value in blue. */
 body.pj-mod .gs .fr-chip.on, body.pj-mod .gs .fr-chip[aria-expanded='true'] { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 body.pj-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
-body.pj-mod .gs-btn.primary:hover { background: var(--gs-green-500); }
 /* The board's toolbar: the chips wrap, the buttons stay on the first row. */
 .pj-toolbar .pl-funnel .gs-x { flex: none; }
 /* Won opportunities without a project: one glass line with New project on the right. */
