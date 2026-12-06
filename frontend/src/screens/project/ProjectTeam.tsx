@@ -50,15 +50,15 @@ export function ProjectTeam({ projectId, team, canEdit, onChange }: { projectId:
         ) : team.length === 0 ? (
           <div className="cl-empty">No one is on this {terms.project} yet.</div>
         ) : (
-          <div className="cl-scroll">
+          <div className="cl-scroll pj-fit">
             <table className="cl-table pj-table pj-team">
               <thead>
                 <tr>
                   <th>Person</th>
-                  <th>Team</th>
+                  <th className="pj-c-team">Team</th>
                   <th>{terms.Project} role</th>
                   <th>Hours a week</th>
-                  <th>Load, all {terms.projects}</th>
+                  <th className="pj-c-load">Load, all {terms.projects}</th>
                   {canEdit && <th aria-label="Remove" />}
                 </tr>
               </thead>
@@ -78,7 +78,7 @@ export function ProjectTeam({ projectId, team, canEdit, onChange }: { projectId:
                           </span>
                         </span>
                       </td>
-                      <td className="pj-muted">{m.team ?? EMPTY}</td>
+                      <td className="pj-muted pj-c-team">{m.team ?? EMPTY}</td>
                       <td>{canEdit ? <RoleField value={m.role ?? ''} onSave={(role) => void save(() => projectsApi.updateMember(projectId, m.employeeId, { role: role || null }))} /> : <span>{m.role || EMPTY}</span>}</td>
                       <td>
                         {canEdit ? (
@@ -94,7 +94,7 @@ export function ProjectTeam({ projectId, team, canEdit, onChange }: { projectId:
                           <span>{m.hoursPerWeek} h</span>
                         )}
                       </td>
-                      <td>
+                      <td className="pj-c-load">
                         <span className={'pj-load' + (l.over ? ' over' : '')} data-testid="team-load">
                           <span>{l.text}</span>
                           <span className="pj-bar" aria-hidden="true">

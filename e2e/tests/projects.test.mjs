@@ -4,7 +4,24 @@
 // and delete.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmGlass, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmGlass, email, eventually, finishOnboarding, newUserWithWorkspace, signIn, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+
+/** HTML5 drag and drop, as the browser fires it (Puppeteer's mouse doesn't start a native drag). */
+async function htmlDrag(page, from, to) {
+  await page.evaluate(
+    (f, t) => {
+      const src = document.querySelector(f);
+      const dst = document.querySelector(t);
+      const dataTransfer = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+      dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+      dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+      src.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+    },
+    from,
+    to,
+  );
+}
 
 describe('projects', () => {
   const browser = useBrowser();
@@ -123,6 +140,50 @@ describe('projects', () => {
     assert.equal(await page.$('[data-testid=projects-view-list]'), null);
   });
 
+  step('the lead drags a project to another stage and it stays; a member who is not the lead gets the toast (CD-564)', async () => {
+    const column = (stage) => `[data-testid=projects-column][data-stage="${stage}"]`;
+    const inColumn = (p, stage) => p.waitForFunction((sel) => document.querySelector(sel)?.innerText.includes('Service 2026'), {}, column(stage));
+    await waitForToastToClear(page).catch(() => {});
+    await htmlDrag(page, `${column('Planning')} [data-testid=project-card]`, column('In progress'));
+    await page.waitForFunction(() => /Service 2026 moved to In progress/.test(document.querySelector('.toast')?.textContent ?? ''));
+    await page.reload({ waitUntil: 'networkidle0' });
+    await inColumn(page, 'In progress');
+    assert.equal((await api(page, '/projects/' + projectId)).stageName, 'In progress');
+
+    // A member who isn't the lead: the card stays and the toast says who may move it.
+    const { token } = await api(page, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email('projects-member'), role: 'member' }) });
+    const member = await browser.person('projects-member');
+    await member.goto(`${BASE_URL}/invite/${token}`, { waitUntil: 'networkidle0' });
+    await signIn(member, email('projects-member'), 'Milo Member');
+    await clickButton(member, 'Accept and join');
+    await finishOnboarding(member);
+    await member.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await inColumn(member, 'In progress');
+    await htmlDrag(member, `${column('In progress')} [data-testid=project-card]`, column('Planning'));
+    await member.waitForFunction(() => /Only the project lead, owners and admins can move this project/.test(document.querySelector('.toast')?.textContent ?? ''));
+    await inColumn(member, 'In progress');
+    assert.equal((await api(page, '/projects/' + projectId)).stageName, 'In progress');
+
+    // Back to Planning for the steps after.
+    await waitForToastToClear(page).catch(() => {});
+    await htmlDrag(page, `${column('In progress')} [data-testid=project-card]`, column('Planning'));
+    assert.ok(await eventually(async () => (await api(page, '/projects/' + projectId)).stageName === 'Planning'));
+  });
+
+  step('a won opportunity without a project gets the hint; its button opens New project from that opportunity (CD-564)', async () => {
+    const [funnel] = await api(page, '/crm/funnels');
+    const deal = await api(page, '/crm/deals', { method: 'POST', body: JSON.stringify({ title: 'Acme maintenance', funnelId: funnel.id, companyId: acme.id }) });
+    await api(page, `/crm/deals/${deal.id}/move`, { method: 'POST', body: JSON.stringify({ stageId: funnel.stages.find((s) => s.isWon).id }) });
+    await page.goto(BASE_URL + '/projects', { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=won-without-project]');
+    assert.match(await page.$eval('[data-testid=won-without-project]', (el) => el.innerText), /1 won opportunity has no project yet: Acme, Acme maintenance/);
+    await click(page, '[data-testid=won-without-project-new]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-project-dialog] h2')?.textContent === 'New project from opportunity');
+    assert.match(await page.$eval('[data-testid=project-deal-summary]', (el) => el.textContent), /^Acme, Acme maintenance/);
+    await clickButton(page, 'Cancel');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=new-project-dialog]'));
+  });
+
   step('Ctrl/⌘K finds the project by its code', async () => {
     await page.keyboard.down('Control');
     await page.keyboard.press('k');
@@ -134,10 +195,11 @@ describe('projects', () => {
     await page.waitForFunction((id) => location.pathname === '/projects/' + id, {}, projectId);
   });
 
-  step('the project page (glass, CD-565): breadcrumb, meta line, right-hand cards, tabs', async () => {
+  step('the project page (glass, CD-565): breadcrumb, no meta line, right-hand cards, tabs, KPI tiles', async () => {
     await page.waitForSelector('[data-testid=project-page]');
-    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Acme/Service 2026');
-    assert.match(await page.$eval('[data-testid=project-meta]', (el) => el.textContent), /^AcmeOn track$/);
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Service 2026');
+    // No meta line under the name, and the status card is the stage bar only (Aleksandar's local check, CD-565).
+    for (const gone of ['project-meta', 'project-health-tag', 'project-progress', 'project-hours', 'project-lead-line', 'project-finish']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     // The tabs are Overview, Plan, Team, Report, Activity; Communication and Documents are gone (commented out).
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.getAttribute('data-testid'))), ['project-tab-overview', 'project-tab-plan', 'project-tab-team', 'project-tab-report', 'project-tab-activity']);
     // Details, Company, Opportunity and Contacts on the right; no Linked or Team card, no company select.
@@ -145,19 +207,37 @@ describe('projects', () => {
     for (const gone of ['project-linked', 'project-team-card', 'project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     assert.equal(await page.$eval('[data-testid=project-deal-title]', (el) => el.textContent), 'Acme service opportunity');
     assert.equal(await page.$eval('[data-testid=project-deal-tag]', (el) => el.textContent), 'Won');
+    // Overview: six KPI tiles instead of Coming up (Aleksandar's local check, CD-565); Health is one of them, in its tag colour.
+    assert.deepEqual(await page.$$eval('[data-testid=project-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Health', 'Progress', 'Hours used', 'Open tasks', 'Work orders', 'Days left']);
+    assert.equal(await page.$eval('[data-testid=kpi-health] .cp-kpi-value', (el) => `${el.textContent} ${el.className}`), 'On track cp-kpi-value ok');
+    assert.equal(await page.$('[data-testid=coming-up]'), null);
     // The open tab is kept in the URL.
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForFunction(() => location.search === '?tab=plan');
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.querySelector('[data-testid=project-tab-plan]')?.getAttribute('aria-selected') === 'true');
+    // Plan (round 3): the Tasks card and the Work orders card each carry their title and the same small secondary
+    // button in their head; no "[N] tasks" line, no count in the Work orders title.
+    await page.waitForSelector('[data-testid=project-work-orders] [data-testid=project-new-work-order]');
+    assert.deepEqual(
+      await page.$$eval('[data-testid=project-plan] .cp-card-head, [data-testid=project-work-orders] .cp-card-head', (els) => els.map((el) => [el.querySelector('h2').textContent, el.querySelector('button').className])),
+      [['Tasks', 'gs-btn small'], ['Work orders', 'gs-btn small']],
+    );
+    assert.equal(await page.$('[data-testid=plan-headline]'), null);
     await click(page, '[data-testid=project-tab-overview]');
   });
 
   step('the project page: health, cancel with a reason (Other takes a typed one), reopen', async () => {
     await chooseOption(page, '[data-testid=project-health]', 'At risk');
     assert.ok(await eventually(async () => (await api(page, '/projects/' + projectId)).health === 'at_risk'));
-    await page.waitForFunction(() => document.querySelector('[data-testid=project-health-tag]')?.textContent === 'At risk');
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-health] .cp-kpi-value')?.textContent === 'At risk');
     await waitForToastToClear(page).catch(() => {});
+    // Cancel project is in the ⋯ menu (Aleksandar's local check, CD-565): Cancel, a divider, Delete in red; the header keeps Complete.
+    assert.equal(await page.$('.cp-head [data-testid=cancel-project]'), null);
+    await click(page, '[data-testid=project-menu]');
+    await page.waitForSelector('.glm [data-testid=cancel-project]');
+    assert.deepEqual(await page.$$eval('.glm > *', (els) => els.map((el) => el.dataset.testid ?? el.getAttribute('role'))), ['cancel-project', 'separator', 'delete-project']);
+    assert.ok(await page.$eval('.glm [data-testid=delete-project]', (el) => el.classList.contains('red')));
     await click(page, '[data-testid=cancel-project]');
     await page.waitForSelector('[data-testid=cancel-reasons]');
     assert.ok(await page.$eval('[data-testid=confirm-cancel-project]', (el) => el.disabled), 'needs a reason');
@@ -168,6 +248,10 @@ describe('projects', () => {
     await page.waitForSelector('[data-testid=reopen-project]');
     await page.waitForFunction(() => document.querySelector('[data-testid=project-cancel-reason]')?.textContent === 'The client merged with another company');
     assert.equal(await page.$eval('[data-testid=project-closed-tag]', (el) => el.textContent), 'Cancelled');
+    // A closed project's ⋯ has Delete only; owners see it, Cancel is gone.
+    await click(page, '[data-testid=project-menu]');
+    assert.deepEqual(await page.$$eval('.glm [role=menuitem]', (els) => els.map((el) => el.dataset.testid)), ['delete-project']);
+    await page.keyboard.press('Escape');
     const cancelled = await api(page, '/projects/' + projectId);
     assert.equal(cancelled.status, 'cancelled');
     assert.equal(cancelled.cancelReason, 'The client merged with another company');
@@ -177,6 +261,7 @@ describe('projects', () => {
     await page.waitForSelector('[data-testid=complete-project]');
     assert.equal((await api(page, '/projects/' + projectId)).status, 'open');
     await waitForToastToClear(page).catch(() => {});
+    await click(page, '[data-testid=project-menu]');
     await click(page, '[data-testid=cancel-project]');
     await clickButton(page, 'Budget cut');
     await click(page, '[data-testid=confirm-cancel-project]');
@@ -198,10 +283,10 @@ describe('projects', () => {
     });
     assert.ok(p, 'saved');
     await page.waitForFunction(() => document.querySelector('[data-testid=project-value-text]')?.textContent === '€48,000');
-    // The status card: hours against the budget.
-    await page.waitForFunction(() => document.querySelector('[data-testid=project-hours]')?.textContent === 'Hours used0 of 120');
+    // The Hours used tile: hours against the budget.
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-hours] .cp-kpi-value')?.textContent === '0 of 120 h' && document.querySelector('[data-testid=kpi-hours] .cp-kpi-sub')?.textContent === '120 h left');
     // History left Overview: it is the Activity tab, "**Name** changed …".
-    assert.doesNotMatch(await page.$eval('[data-testid=project-overview]', (el) => el.innerText), /Health/);
+    assert.equal(await page.$('[data-testid=project-overview] [data-testid=change-row]'), null);
     await click(page, '[data-testid=project-tab-activity]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row] .cp-hist-text')].some((r) => /^Pia Projects changed Health: On track → At risk/.test(r.innerText)));
   });

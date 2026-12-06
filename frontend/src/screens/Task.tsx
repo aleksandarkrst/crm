@@ -2,26 +2,27 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChangeHistory } from '../components/ChangeHistory';
 import { DateRangePicker } from '../components/DateRangePicker';
+import { GlassMenu } from '../components/GlassMenu';
 import { RecordTabs } from '../components/GlassRecord';
 import { Icon } from '../components/icons';
 import { Screen } from '../components/Layout';
 import { ApiError } from '../lib/api';
+import { menuItems } from '../lib/menuGroups';
 import { paths } from '../lib/paths';
 import { type ApiTask, quarterHourError, TASK_STATUSES, taskId, type TaskPatch, tasksApi } from '../lib/tasksApi';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
-import { projectError, useProject, useProjects, useProjectTypes } from '../store/projects';
+import { projectError, useProject, useProjects } from '../store/projects';
 import { curOf, EMPTY, initialsOf, todayIso as todayInZone } from '../store/selectors';
 import { useStore } from '../store/store';
 import { activeAssignees, isLate, useTask } from '../store/tasks';
-import { type TaskTab, taskTabOf } from '../store/taskPage';
+import { estimateProblem, limitsProblem, roomLeft, type TaskTab, taskTabOf } from '../store/taskPage';
 import { useTaskTime } from '../store/timesheet';
 import { useTerms } from '../store/terms';
-import { DueTag, TaskTag } from './project/glass';
 import { NumberField, TextField } from './project/fields';
-import { Confirm, Dropdown, Modal, RowMenu, RemoveX } from './settings/parts';
+import { Confirm, Dropdown, Modal } from './settings/parts';
 import { assignedMessage, PeoplePicker, useTaskUpdate } from './task/parts';
 import { PeopleAndHours } from './task/PeopleAndHours';
-import { TaskChecklist, TaskComments, TaskFiles } from './task/TaskNotes';
+import { TaskChecklist, TaskComments } from './task/TaskNotes';
 import { TimeCard } from './timesheet/TimeCard';
 
 // CD-566: task dependencies are hidden until they are built (Aleksandar, 6 Dec). The Dependencies card, the
@@ -49,7 +50,9 @@ const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'people', label: 'People and hours' },
   { key: 'time', label: 'Time' },
-  { key: 'files', label: 'Files' },
+  // CD-566: the Files tab is hidden, as the Project page hides Documents (Aleksandar's local check, round 3). The
+  // code stays (`TaskFiles` in ./task/TaskNotes); deleting a task still deletes its files in the backend. It was:
+  //   { key: 'files', label: 'Files' },
   { key: 'comments', label: 'Comments' },
   { key: 'activity', label: 'Activity' },
 ] as const;
@@ -57,12 +60,12 @@ const TABS = [
 /**
  * A task's page (CD-283; the glass page since CD-566, boards T-Task, T-People, T-Time, T-Files,
  * T-Comments, T-Activity, T-AddPeople, T-Move, T-Delete), laid out as the Project page:
- * - "Tasks / [Project] / T-6", the name (inline), the project, the status and due tags; Mark done or
- *   Reopen and ⋯ (Move to another project, Delete task: the lead, owners and admins);
+ * - "Tasks / T-6" and the name (inline); Mark done or Reopen and ⋯ (Move to another project, Delete task:
+ *   the lead, owners and admins);
  * - the status card: To do / In progress / On hold / Done (On hold asks why first, then shows the
  *   reason in a red box);
- * - the tabs (kept in `?tab=`): Overview (Description, Checklist), People and hours, Time, Files,
- *   Comments, Activity; on the right Details, Project and Company.
+ * - the tabs (kept in `?tab=`): Overview (Description, Checklist), People and hours, Time, Comments,
+ *   Activity (Files hidden); on the right Details (Start, Due, Estimate), Project and Company.
  * Indirect managers see it read-only (`access: 'read'`); the API agrees.
  */
 export function Task() {
@@ -72,7 +75,6 @@ export function Task() {
   const navigate = useNavigate();
   const { data: task, error, set } = useTask(id);
   const { data: project } = useProject(task?.projectId);
-  const { data: types } = useProjectTypes();
   const { save, setStatus, dialog } = useTaskUpdate(set);
   const time = useTaskTime(id);
   const [params, setParams] = useSearchParams();
@@ -93,8 +95,6 @@ export function Task() {
   }
 
   const canEdit = task.access === 'act';
-  const stages = types?.find((t) => t.id === project?.projectTypeId)?.stages ?? [];
-  const people = activeAssignees(task);
   const today = todayInZone(s.workspace.timezone);
   const late = isLate(task, today);
   const me = s.team.find((m) => m.id === session.userId)?.employeeId ?? null;
@@ -148,11 +148,10 @@ export function Task() {
   const at = TASK_STATUSES.findIndex((x) => x.id === task.status);
   return (
     <Screen title={terms.Tasks} parent={{ label: terms.Tasks, to: paths.tasks }}>
-      <div className="cp op pj-page" data-testid="task-page">
+      <div className="cp op pj-page pj-task" data-testid="task-page">
         <nav aria-label="Breadcrumb" className="cp-crumb">
+          {/* "Tasks / T-6": the project is on the Project card (Aleksandar's local check). */}
           <Link to={paths.tasks}>{terms.Tasks}</Link>
-          <span aria-hidden="true">/</span>
-          <Link to={paths.project(task.projectId)}>{task.projectName}</Link>
           <span aria-hidden="true">/</span>
           <span className="cp-crumb-here">{taskId(task)}</span>
         </nav>
@@ -160,17 +159,8 @@ export function Task() {
         <header className="cp-head">
           <div className="cp-title">
             <TextField className="pj-title" testId="task-title" label={`${terms.Task} name`} value={task.name} disabled={!canEdit} required maxLength={200} onSave={(name) => update({ name })} />
-            <span className="op-meta" data-testid="task-meta">
-              <Link to={paths.project(task.projectId)} className="cp-link pj-meta-co">
-                {task.projectName}
-              </Link>
-              <TaskTag status={task.status} />
-              {task.dueDate && (
-                <span className={'gs-badge' + (late ? ' red' : '')} data-testid="task-due-tag">
-                  <DueTag task={task} today={today} />
-                </span>
-              )}
-            </span>
+            {/* No meta line under the name (Aleksandar's local check, round 2): the project is on the Project card,
+                the status in the status bar and the due date in Details. */}
           </div>
           <span className="cp-actions op-actions">
             {canEdit &&
@@ -184,15 +174,17 @@ export function Task() {
                   Mark done
                 </button>
               ))}
+            {/* ⋯ for the lead, owners and admins (Aleksandar's local check): the CRM's glass dropdown, Move to another
+                project, a divider, then Delete task in red. */}
             {task.canManage && (
-              <RowMenu
+              <GlassMenu
                 label="More actions"
-                buttonClass="gs-btn cl-more"
                 testId="task-menu"
-                items={[
-                  { label: `Move to another ${terms.project}`, onClick: () => setMoving(true), testId: 'move-task' },
-                  { label: `Delete ${terms.task}`, danger: true, onClick: askDelete, testId: 'delete-task' },
-                ]}
+                menuTestId="task-menu-sheet"
+                items={menuItems([
+                  [{ label: `Move to another ${terms.project}`, onClick: () => setMoving(true), testId: 'move-task' }],
+                  [{ label: `Delete ${terms.task}`, danger: true, onClick: askDelete, testId: 'delete-task' }],
+                ])}
               />
             )}
           </span>
@@ -247,11 +239,9 @@ export function Task() {
               ) : tab === 'time' ? (
                 <div className="pj-tab">
                   <TimeCard glass kind="task" target={{ taskId: task.id }} code={taskId(task)} card={time.data} error={time.error} reload={time.reload} today={today} />
-                  <p className="pj-foot">Each entry goes to the timesheet of the person who logs it. Draft and rejected days can be edited; submitted and approved ones are locked.</p>
+                  <p className="pj-foot">Submitted and approved days are locked.</p>
                 </div>
-              ) : tab === 'files' ? (
-                <TaskFiles task={task} />
-              ) : tab === 'comments' ? (
+              ) : /* Files is hidden (CD-566, round 3); it was: tab === 'files' ? <TaskFiles task={task} /> : */ tab === 'comments' ? (
                 <TaskComments task={task} />
               ) : (
                 <section className="gs-glass cp-card" data-testid="task-activity">
@@ -266,42 +256,17 @@ export function Task() {
               <div className="cp-card-head">
                 <h2>Details</h2>
               </div>
-              <SideRow label="Status">
-                <Dropdown label="Status" value={task.status} width="100%" disabled={!canEdit} testId="task-status-select" options={TASK_STATUSES.map((st) => ({ value: st.id, label: st.label }))} onChange={(v) => setStatus(task, v)} />
-              </SideRow>
-              <div className="cp-row pj-srow pj-assignees">
-                <span className="op-slabel pj-slabel">Assignees</span>
-                <span className="pj-chips" data-testid="task-assignees">
-                  {people.map((a) => (
-                    <span key={a.employeeId} className="pj-chip person-chip" data-employee={a.employeeId}>
-                      <span className="gs-face pj-face" aria-hidden="true">
-                        {initialsOf(a.name)}
-                      </span>
-                      {a.name}
-                      {a.formerMember && <span className="pj-muted"> (former member)</span>}
-                      {canEdit && <RemoveX label={`Take ${a.name} off the ${terms.task}`} onClick={() => void unassign(a.employeeId, a.name)} />}
-                    </span>
-                  ))}
-                  {canEdit && (
-                    <button type="button" className="cp-link pj-add-link" data-testid="add-assignee" onClick={() => setAdding(true)}>
-                      <Icon name="plus" size={12} />
-                      Add
-                    </button>
-                  )}
-                  {!people.length && !canEdit && <span className="pj-muted">Unassigned</span>}
-                </span>
-              </div>
-              <SideRow label="Stage">
-                <Dropdown
-                  label="Stage"
-                  value={task.stageId ?? ''}
-                  width="100%"
-                  disabled={!canEdit || !stages.length}
-                  testId="task-stage"
-                  options={[{ value: '', label: 'No stage' }, ...stages.map((st) => ({ value: st.id, label: st.name })), ...(task.stageId && !stages.some((st) => st.id === task.stageId) ? [{ value: task.stageId, label: task.stageName ?? EMPTY }] : [])]}
-                  onChange={(v) => void update({ stageId: v || null }, (t) => `${taskId(t)} moved to ${t.stageName ?? 'no stage'}`)}
-                />
-              </SideRow>
+              {/* No Status select (the status bar does it) and no Assignees chips or "+ Add" (the People and hours tab
+                  does it): Aleksandar's local check, round 3. */}
+              {/* CD-566: no Stage row (Aleksandar's local check). The task's stage is still set where it is today (New task,
+                  the project's Plan grouping); `stageId` and the API stay. It was:
+                <SideRow label="Stage">
+                  <Dropdown label="Stage" value={task.stageId ?? ''} width="100%" disabled={!canEdit || !stages.length} testId="task-stage"
+                    options={[{ value: '', label: 'No stage' }, ...stages.map((st) => ({ value: st.id, label: st.name })),
+                      ...(task.stageId && !stages.some((st) => st.id === task.stageId) ? [{ value: task.stageId, label: task.stageName ?? EMPTY }] : [])]}
+                    onChange={(v) => void update({ stageId: v || null }, (t) => `${taskId(t)} moved to ${t.stageName ?? 'no stage'}`)} />
+                </SideRow>
+                with `const stages = types?.find((t) => t.id === project?.projectTypeId)?.stages ?? [];` and useProjectTypes(). */}
               <SideRow label="Start">
                 {canEdit ? (
                   <DateRangePicker glass single label="Start" value={task.startDate ? { from: task.startDate, to: task.startDate } : null} month={(task.startDate ?? today).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => void update({ startDate: r.from })} onClear={() => void update({ startDate: null })} testId="task-start" />
@@ -319,7 +284,16 @@ export function Task() {
                 </span>
               </SideRow>
               <SideRow label="Estimate, h">
-                <NumberField className="gs-input s" label="Estimate in hours" testId="task-estimate" value={task.estimateHours == null ? null : String(task.estimateHours)} disabled={!canEdit} step={0.25} placeholder="Not set" onSave={(estimateHours) => update({ estimateHours })} />
+                <NumberField className="gs-input s" label="Estimate in hours" testId="task-estimate" value={task.estimateHours == null ? null : String(task.estimateHours)} disabled={!canEdit} step={0.25} placeholder="Not set"
+                  onSave={async (estimateHours) => {
+                    const problem = estimateProblem(estimateHours, task.estimateHours, activeAssignees(task).map((a) => a.hourLimit));
+                    if (problem) {
+                      flash(problem, 7000, true);
+                      return false;
+                    }
+                    return update({ estimateHours });
+                  }}
+                />
               </SideRow>
             </div>
             <div className="gs-glass cp-card" data-testid="task-project-card">
@@ -373,7 +347,7 @@ export function Task() {
       {deleting === 'ask' && (
         <Confirm
           title={`Delete ${taskId(task)}?`}
-          text={`${task.name}, its checklist, comments, files and history are deleted. The ${terms.project} is kept. Only the ${terms.project} lead, owners and admins can delete ${terms.aTask}.`}
+          text={`${task.name}, its checklist, comments and activity are deleted.`}
           confirmLabel={`Delete ${terms.task}`}
           onConfirm={() => void remove()}
           onCancel={() => setDeleting(null)}
@@ -426,10 +400,15 @@ function AssignDialog({ task, onClose, onAssign }: { task: ApiTask; onClose: () 
   const taken = new Set(activeAssignees(task).map((a) => a.employeeId));
   const picked = new Set(names.keys());
   const errors = Object.fromEntries([...names.keys()].map((id) => [id, limits[id]?.trim() ? quarterHourError(Number(limits[id])) : null]));
-  const invalid = Object.values(errors).some(Boolean);
-  const terms = useTerms();
+  const before = activeAssignees(task).map((a) => a.hourLimit);
+  const typed = [...names.keys()].map((id) => (limits[id]?.trim() && !errors[id] ? Number(limits[id]) : null));
+  const overEstimate = limitsProblem(task.estimateHours, before, [...before, ...typed]);
+  const room = roomLeft(task.estimateHours, [...before, ...typed]);
+  const invalid = Object.values(errors).some(Boolean) || !!overEstimate;
+  // One line under a limit (Aleksandar's local check, round 3): its error, or under the last one the room left.
+  const fieldError = (id: string) => errors[id] ?? (overEstimate && limits[id]?.trim() ? overEstimate : null);
   return (
-    <Modal title={`Assign people to ${taskId(task)}`} desc={`People with an account get an email. Everyone assigned can log time on the ${terms.task}.`} onClose={onClose} wide testId="assign-dialog">
+    <Modal title={`Assign people to ${taskId(task)}`} onClose={onClose} wide testId="assign-dialog">
       <PeoplePicker
         projectId={task.projectId}
         taken={taken}
@@ -448,10 +427,19 @@ function AssignDialog({ task, onClose, onAssign }: { task: ApiTask; onClose: () 
           {[...names].map(([id, name]) => (
             <label key={id} className="gs-label">
               <span>Hour limit for {name}</span>
-              <input className="gs-input" type="number" min={0.25} step={0.25} placeholder="No limit" aria-invalid={!!errors[id]} value={limits[id] ?? ''} onChange={(e) => setLimits((cur) => ({ ...cur, [id]: e.target.value }))} data-testid="assign-limit" />
-              <span className={errors[id] ? 'gs-error' : 'gs-sub'}>{errors[id] ?? 'Empty means no limit. Use quarter hours, for example 7.5 or 7.25.'}</span>
+              <input className="gs-input pj-num" type="number" min={0.25} step={0.25} placeholder="No limit" aria-invalid={!!fieldError(id)} value={limits[id] ?? ''} onChange={(e) => setLimits((cur) => ({ ...cur, [id]: e.target.value }))} data-testid="assign-limit" />
+              {fieldError(id) && (
+                <span className="gs-error" data-testid="assign-limit-help">
+                  {fieldError(id)}
+                </span>
+              )}
             </label>
           ))}
+          {room && !invalid && (
+            <span className="gs-sub" data-testid="assign-room">
+              {room}
+            </span>
+          )}
         </div>
       )}
       <div className="gs-sheet-actions">
