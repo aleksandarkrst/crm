@@ -11,7 +11,7 @@ import { menuItems } from '../lib/menuGroups';
 import { paths } from '../lib/paths';
 import { type ApiTask, quarterHourError, TASK_STATUSES, taskId, type TaskPatch, tasksApi } from '../lib/tasksApi';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
-import { projectError, useProject, useProjects, useProjectTypes } from '../store/projects';
+import { projectError, useProject, useProjects } from '../store/projects';
 import { curOf, EMPTY, initialsOf, todayIso as todayInZone } from '../store/selectors';
 import { useStore } from '../store/store';
 import { activeAssignees, isLate, useTask } from '../store/tasks';
@@ -65,7 +65,7 @@ const TABS = [
  * - the status card: To do / In progress / On hold / Done (On hold asks why first, then shows the
  *   reason in a red box);
  * - the tabs (kept in `?tab=`): Overview (Description, Checklist), People and hours, Time, Comments,
- *   Activity (Files hidden); on the right Details (Stage, Start, Due, Estimate), Project and Company.
+ *   Activity (Files hidden); on the right Details (Start, Due, Estimate), Project and Company.
  * Indirect managers see it read-only (`access: 'read'`); the API agrees.
  */
 export function Task() {
@@ -75,7 +75,6 @@ export function Task() {
   const navigate = useNavigate();
   const { data: task, error, set } = useTask(id);
   const { data: project } = useProject(task?.projectId);
-  const { data: types } = useProjectTypes();
   const { save, setStatus, dialog } = useTaskUpdate(set);
   const time = useTaskTime(id);
   const [params, setParams] = useSearchParams();
@@ -96,7 +95,6 @@ export function Task() {
   }
 
   const canEdit = task.access === 'act';
-  const stages = types?.find((t) => t.id === project?.projectTypeId)?.stages ?? [];
   const today = todayInZone(s.workspace.timezone);
   const late = isLate(task, today);
   const me = s.team.find((m) => m.id === session.userId)?.employeeId ?? null;
@@ -260,17 +258,15 @@ export function Task() {
               </div>
               {/* No Status select (the status bar does it) and no Assignees chips or "+ Add" (the People and hours tab
                   does it): Aleksandar's local check, round 3. */}
-              <SideRow label="Stage">
-                <Dropdown
-                  label="Stage"
-                  value={task.stageId ?? ''}
-                  width="100%"
-                  disabled={!canEdit || !stages.length}
-                  testId="task-stage"
-                  options={[{ value: '', label: 'No stage' }, ...stages.map((st) => ({ value: st.id, label: st.name })), ...(task.stageId && !stages.some((st) => st.id === task.stageId) ? [{ value: task.stageId, label: task.stageName ?? EMPTY }] : [])]}
-                  onChange={(v) => void update({ stageId: v || null }, (t) => `${taskId(t)} moved to ${t.stageName ?? 'no stage'}`)}
-                />
-              </SideRow>
+              {/* CD-566: no Stage row (Aleksandar's local check). The task's stage is still set where it is today (New task,
+                  the project's Plan grouping); `stageId` and the API stay. It was:
+                <SideRow label="Stage">
+                  <Dropdown label="Stage" value={task.stageId ?? ''} width="100%" disabled={!canEdit || !stages.length} testId="task-stage"
+                    options={[{ value: '', label: 'No stage' }, ...stages.map((st) => ({ value: st.id, label: st.name })),
+                      ...(task.stageId && !stages.some((st) => st.id === task.stageId) ? [{ value: task.stageId, label: task.stageName ?? EMPTY }] : [])]}
+                    onChange={(v) => void update({ stageId: v || null }, (t) => `${taskId(t)} moved to ${t.stageName ?? 'no stage'}`)} />
+                </SideRow>
+                with `const stages = types?.find((t) => t.id === project?.projectTypeId)?.stages ?? [];` and useProjectTypes(). */}
               <SideRow label="Start">
                 {canEdit ? (
                   <DateRangePicker glass single label="Start" value={task.startDate ? { from: task.startDate, to: task.startDate } : null} month={(task.startDate ?? today).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => void update({ startDate: r.from })} onClear={() => void update({ startDate: null })} testId="task-start" />

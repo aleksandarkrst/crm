@@ -120,6 +120,9 @@ describe('tasks', () => {
     // Details has no Status select (the status bar) and no Assignees (People and hours), round 3.
     assert.equal(await page.$('[data-testid=task-details] [data-testid=task-status-select]'), null);
     assert.equal(await page.$('[data-testid=task-assignees]'), null);
+    // Nor Stage (CD-566): Details is Start, Due and Estimate.
+    assert.equal(await page.$('[data-testid=task-stage]'), null);
+    assert.deepEqual(await page.$$eval('[data-testid=task-details] .pj-slabel', (els) => els.map((el) => el.textContent)), ['Start', 'Due', 'Estimate, h']);
     for (const card of ['task-details', 'task-project-card', 'task-company-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
     await page.$eval('[data-testid=task-title]', (el) => el.select());
     await page.type('[data-testid=task-title]', 'Survey report and unit sizing');

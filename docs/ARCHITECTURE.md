@@ -1638,7 +1638,7 @@ no time until it is reopened (the lock on time entries).
     and taken off here; the limit edit shows its error or the room left on a row under the person), Time (the glass
     TimeCard), Comments, Activity (the History, "System" for no person, "Waits for" rows left out). **The Files tab is
     hidden** (local check, round 3, as the Project page hides Documents): `TaskFiles` stays, commented out, and
-    `?tab=files` opens Overview. On the right Details (Stage, Start, Due, Estimate: no Status select, the status bar
+    `?tab=files` opens Overview. On the right Details (Start, Due, Estimate: no Stage row, the stage is set by New task and the Plan; no Status select, the status bar
     does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
     wrap and the four status steps shrink to fit (`.pj-task`). Delete says "[name], its checklist, comments and activity are deleted.";
     People and hours has fixed column widths (a limit being edited moves nothing); the Time card says "[logged] of
