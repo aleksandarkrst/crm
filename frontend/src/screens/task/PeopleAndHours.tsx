@@ -58,7 +58,7 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
       <section className="gs-glass cl-card" data-testid="people-hours">
         {head}
         <div className="cl-scroll pj-fit">
-          <table className="cl-table pj-table pj-hours">
+          <table className={'cl-table pj-table pj-hours' + (canEdit ? '' : ' pj-hours-ro')}>
             {/* Fixed widths, so opening a limit for editing moves nothing (CD-566 local check). */}
             <colgroup>
               <col />

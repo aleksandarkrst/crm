@@ -161,4 +161,57 @@ describe('task limits', () => {
     }
     await page.setViewport(before);
   });
+
+  step('a long name breaks only between words, never inside one, from 1024 px up (CD-566 staging QA)', async () => {
+    // At 1280 px "Aleksandar Krstic" broke as "Aleksand / ar Krstic". A Serbian name with a long surname and a long job
+    // title: every word of the name stays on one line, and the name and the title stay inside the Person cell (not cut,
+    // not over the Limit column). A name of one word longer than the column (an invite named after its email, the
+    // reviewer on #281) may wrap inside the word, but stays inside the cell too.
+    await api(page, `/people/employees/${crew}`, { method: 'PATCH', body: JSON.stringify({ firstName: 'Aleksandar', lastName: 'Radosavljević', jobTitle: 'Senior infrastructure project coordinator' }) });
+    await api(page, `/people/employees/${me}`, { method: 'PATCH', body: JSON.stringify({ firstName: 'Aleksandarkrstic1987', lastName: 'Aleksandarkrstic1987' }) });
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
+    await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"] b`)?.textContent.startsWith('Aleksandar Radosavljević'), {}, crew);
+    await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"] b`)?.textContent.startsWith('Aleksandarkrstic1987'), {}, me);
+    const wrong = () =>
+      page.$$eval('[data-testid=people-hours] [data-testid=hours-row]', (rows) =>
+        rows.flatMap((row) => {
+          const td = row.querySelector('td');
+          const b = td.querySelector('b');
+          const sub = td.querySelector('.cp-sub');
+          const style = getComputedStyle(td);
+          const cell = td.getBoundingClientRect();
+          const left = cell.left + parseFloat(style.paddingLeft) - 1;
+          const right = cell.right - parseFloat(style.paddingRight) + 1;
+          const outside = (r) => r.width > 0 && (r.left < left || r.right > right);
+          // A word's own width on one line, to tell a name word that fits the cell from one that can't.
+          const probe = document.createElement('span');
+          probe.style.cssText = `position: absolute; white-space: nowrap; font: ${getComputedStyle(b).font}`;
+          document.body.append(probe);
+          const text = b.firstChild;
+          const out = [];
+          let at = 0;
+          for (const word of text.textContent.split(' ')) {
+            const range = document.createRange();
+            range.setStart(text, at);
+            range.setEnd(text, at + word.length);
+            const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+            probe.textContent = word;
+            // The name's room: from its left edge (after the face) to the cell's right padding.
+            const fits = probe.getBoundingClientRect().width <= right - b.getBoundingClientRect().left - 1;
+            if (lines.size > 1 && (fits || word === 'Radosavljević')) out.push(`${word} broken`);
+            if (outside(range.getBoundingClientRect())) out.push(`${word} cut`);
+            at += word.length + 1;
+          }
+          probe.remove();
+          if (sub.textContent && outside(sub.getBoundingClientRect())) out.push(`${sub.textContent} cut`);
+          return out;
+        }),
+      );
+    const before = page.viewport();
+    for (const width of [1024, 1100, 1181, 1200, 1240, 1270, 1280, 1366, 1400, 1440, 1600]) {
+      await page.setViewport({ width, height: 900 });
+      assert.deepEqual(await wrong(), [], `${width} px`);
+    }
+    await page.setViewport(before);
+  });
 });
