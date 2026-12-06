@@ -47,6 +47,12 @@ export interface ApiWorkOrder {
   scheduledStart: string | null;
   durationHours: number;
   location: string | null;
+  /** Who to ask for on site (CD-569): one of the company's contacts. */
+  siteContactId: string | null;
+  siteContactName: string | null;
+  siteContactJobTitle: string | null;
+  /** Who created it (the Details card's Created row, CD-569). */
+  createdByName: string | null;
   workPlace: WorkOrderPlace;
   equipment: string | null;
   job: string | null;
@@ -95,6 +101,7 @@ export type WorkOrderPatch = Partial<{
   scheduledStart: string | null;
   durationHours: number;
   location: string | null;
+  siteContactId: string | null;
   equipment: string | null;
   job: string | null;
   workPlace: WorkOrderPlace;

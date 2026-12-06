@@ -61,3 +61,23 @@ export function workOrderCompanies(orders: readonly ApiWorkOrder[]): FilterOptio
 
 /** New work order's rule for the schedule: both the date and the start, or neither. */
 export const scheduleProblem = (date: string, start: string): string | null => (!!date !== !!start ? 'Set both the date and the start, or neither.' : null);
+
+/** The work order page's status tag (CD-569): the list's column hues. */
+export const WO_TAG: Record<WorkOrderStatus, string> = { unscheduled: '', scheduled: 'teal', in_progress: 'blue', on_hold: 'red', completed: 'ok' };
+
+/** "15.10.2026": the work order page's dates. */
+export const dotDate = (iso: string): string => {
+  const d = iso.slice(0, 10);
+  return `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+};
+
+/** The Completed notice: "Completed on 15.10.2026. Reopen it to change it." (or "It can no longer be changed." for others). */
+export function completedNotice(completedAt: string | null, canSetStatus: boolean): string {
+  return `Completed${completedAt ? ` on ${dotDate(completedAt)}` : ''}. ${canSetStatus ? 'Reopen it to change it.' : 'It can no longer be changed.'}`;
+}
+
+/** The Details card's Created row: "14.10.2026, Ana Petrović" (the date alone without a name). */
+export const createdText = (createdAt: string, by: string | null): string => [dotDate(createdAt), by].filter(Boolean).join(', ');
+
+/** A time entry's span with "to": "10:00 to 11:30" (CD-569, no arrow). */
+export const spanText = (start: string, end: string): string => `${start} to ${end}`;

@@ -56,3 +56,14 @@ describe('the filter row', () => {
     );
   });
 });
+
+describe('the work order page (CD-569)', () => {
+  it('writes the completed notice, the created row and time spans', async () => {
+    const { completedNotice, createdText, spanText } = await import('../src/store/workOrderBoard.ts');
+    assert.equal(completedNotice('2026-10-15T09:40:00Z', true), 'Completed on 15.10.2026. Reopen it to change it.');
+    assert.equal(completedNotice(null, false), 'Completed. It can no longer be changed.');
+    assert.equal(createdText('2026-10-14T08:00:00Z', 'Ana Petrović'), '14.10.2026, Ana Petrović');
+    assert.equal(createdText('2026-10-14T08:00:00Z', null), '14.10.2026');
+    assert.equal(spanText('10:00', '11:30'), '10:00 to 11:30');
+  });
+});

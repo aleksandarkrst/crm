@@ -67,7 +67,9 @@ function EntryRow({ entry, span, format, onSave, onRemove, glass }: { entry: Api
     }
     if (await onSave(patch)) setEditing(false);
   };
-  const when = `${dayLabel(entry.date)}, ${entry.name}${entry.startTime ? `, ${entry.startTime} → ${entry.endTime}` : ''}`;
+  // The glass card says "10:00 to 11:30" (CD-569).
+  const span_ = (a: string | null, b: string | null) => (glass ? `${a} to ${b}` : `${a} → ${b}`);
+  const when = `${dayLabel(entry.date)}, ${entry.name}${entry.startTime ? `, ${span_(entry.startTime, entry.endTime)}` : ''}`;
   const field = glass ? 'gs-input s' : 'box-input';
   const locked = entry.dayStatus === 'submitted' ? 'Submitted' : entry.dayStatus === 'approved' ? 'Approved' : null;
   return (
@@ -106,7 +108,7 @@ function EntryRow({ entry, span, format, onSave, onRemove, glass }: { entry: Api
       ) : (
         <>
           <span className="time-entry-text">
-            <span className="time-entry-note">{entry.note || (entry.startTime ? `${entry.startTime} → ${entry.endTime}` : glass ? '-' : '—')}</span>
+            <span className="time-entry-note">{entry.note || (entry.startTime ? span_(entry.startTime, entry.endTime) : glass ? '-' : '—')}</span>
             <span className="time-entry-when">{when}</span>
           </span>
           <span style={{ fontWeight: 600 }}>{h(entry.minutes)}</span>

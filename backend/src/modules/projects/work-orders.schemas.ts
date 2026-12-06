@@ -55,6 +55,8 @@ export const UpdateWorkOrder = nonEmptyPatch(
       scheduledStart: startTime.nullable(),
       durationHours: duration,
       location: text(300),
+      // One of the company's contacts, or null to clear it (CD-569).
+      siteContactId: z.uuid().nullable(),
       equipment: text(300),
       job: text(10_000),
       workPlace: z.enum(WORK_ORDER_PLACES),

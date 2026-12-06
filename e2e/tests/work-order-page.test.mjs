@@ -1,9 +1,9 @@
-// The work order page (CD-266, design v2 §6): opened from the list; header with the meta line, Put
+// The work order page (CD-266; the glass page with tabs since CD-569): opened from the list; header with the meta line, Put
 // on hold (reason), Mark completed (locks the order, CD-148) and Reopen; Details; Schedule with technicians (Service and Both
 // only, one lead); the shared checklist; Report and sign-off (needs the customer's name); history.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 describe('work order page', () => {
   const browser = useBrowser();
@@ -27,14 +27,18 @@ describe('work order page', () => {
     });
   });
 
-  step('opens from the list: crumb, meta line and the status bar', async () => {
+  step('opens from the list: crumb, meta line and the status bar (the glass page, CD-569)', async () => {
     await page.goto(BASE_URL + '/work-orders', { waitUntil: 'networkidle0' });
     // The whole card is the link (CD-568).
     await click(page, `a[data-testid=work-order-card][data-work-order="WO-${order.number}"]`);
     await page.waitForSelector('[data-testid=work-order-page]');
-    assert.match(await page.$eval('.deal-crumb', (el) => el.textContent), new RegExp(`Work orders→WO-${order.number}`));
-    assert.match(await page.$eval('[data-testid=work-order-meta]', (el) => el.textContent), /Northwind Logistics · Willa Works · Wed 4 Nov, 08:00–16:00/);
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), `Work orders/WO-${order.number}`);
+    assert.equal(await page.$eval('[data-testid=work-order-meta]', (el) => el.textContent), `Northwind LogisticsScheduledRepair, WO-${order.number}`);
     assert.equal(await page.$eval('[data-testid=work-order-status-bar] .current', (el) => el.textContent), 'Scheduled');
+    // The tabs, Job first; Details, Project and Site contact on the right, no Company card.
+    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Job', 'Schedule', 'Report and sign-off', 'Time', 'Activity']);
+    for (const card of ['work-order-details', 'work-order-project-card', 'work-order-site-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
+    assert.match(await page.$eval('[data-testid=work-order-created]', (el) => el.textContent), /^\d\d\.\d\d\.\d{4}, Willa Works$/);
   });
 
   step('Put on hold asks why; Mark completed, then Reopen', async () => {
@@ -47,7 +51,7 @@ describe('work order page', () => {
     await page.waitForSelector('[data-testid=reopen-work-order]');
     assert.equal((await api(page, '/work-orders/' + order.id)).status, 'completed');
     // CD-148: Completed locks the order until it is reopened.
-    assert.match(await page.$eval('[data-testid=work-order-locked]', (el) => el.textContent), /Completed on .*\. Reopen it to change it\./);
+    assert.match(await page.$eval('[data-testid=work-order-locked]', (el) => el.textContent), /^Completed on \d\d\.\d\d\.\d{4}\. Reopen it to change it\.$/);
     assert.ok(await page.$eval('[data-testid=work-order-equipment]', (el) => el.disabled));
     await click(page, '[data-testid=reopen-work-order]');
     await page.waitForFunction(() => document.querySelector('[data-testid=work-order-status-bar] .current')?.textContent === 'In progress');
@@ -55,7 +59,7 @@ describe('work order page', () => {
   });
 
   step('Details: where, equipment', async () => {
-    await setValue(page, '[data-testid=work-order-place]', 'workshop');
+    await chooseOption(page, '[data-testid=work-order-place]', 'In the workshop');
     await page.$eval('[data-testid=work-order-equipment]', (el) => el.focus());
     await page.type('[data-testid=work-order-equipment]', '3 × split unit 3.5 kW');
     await page.keyboard.press('Enter');
@@ -65,28 +69,43 @@ describe('work order page', () => {
     }));
   });
 
-  step('Details: a site address links to Google Maps (CD-377)', async () => {
+  step('Site contact: the site links to Google Maps (CD-377); a contact of the company is picked (CD-569)', async () => {
     assert.equal(await page.$('[data-testid=work-order-site-map]'), null, 'no Map link without a site');
     await api(page, '/work-orders/' + order.id, { method: 'PATCH', body: JSON.stringify({ location: 'Bulevar Mihajla Pupina 10, Beograd' }) });
+    await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ companyId: order.companyId, fullName: 'Sara Site', jobTitle: 'Facility manager' }) });
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=work-order-site-map]');
     const map = await page.$eval('[data-testid=work-order-site-map]', (el) => ({ text: el.innerText.trim(), href: el.getAttribute('href'), target: el.target }));
-    // The site itself is the link (CD-516).
-    assert.deepEqual(map, { text: 'Bulevar Mihajla Pupina 10, Beograd', href: 'https://www.google.com/maps/search/?api=1&query=Bulevar%20Mihajla%20Pupina%2010%2C%20Beograd', target: '_blank' });
+    assert.deepEqual(map, { text: 'Map', href: 'https://www.google.com/maps/search/?api=1&query=Bulevar%20Mihajla%20Pupina%2010%2C%20Beograd', target: '_blank' });
+    assert.match(await page.$eval('[data-testid=work-order-site-card]', (el) => el.textContent), /No site contact yet\./);
+    await click(page, '[data-testid=work-order-site-contact-change]');
+    await click(page, '[data-testid=site-contact-option]::-p-text(Sara Site)');
+    await page.waitForFunction(() => document.querySelector('[data-testid=work-order-site-contact]')?.textContent.includes('Sara Site'));
+    assert.match(await page.$eval('[data-testid=work-order-site-contact]', (el) => el.textContent), /Facility manager, Northwind Logistics/);
+    assert.ok((await api(page, '/work-orders/' + order.id)).siteContactId, 'saved');
   });
 
   step('Schedule: add a technician (Service people only) and make them the lead', async () => {
     await waitForToastToClear(page);
+    await click(page, '[data-testid=work-order-tab-schedule]');
+    await page.waitForSelector('[data-testid=add-technician]');
     await click(page, '[data-testid=add-technician]');
     await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${crew}"]`);
     await click(page, `[data-testid=assign-list] label[data-employee="${crew}"] input`);
     await click(page, '[data-testid=add-technician-submit]');
-    await page.waitForSelector(`[data-testid=work-order-technicians] [data-employee="${crew}"]`);
-    await click(page, `[data-testid=work-order-technicians] [data-employee="${crew}"] .chip-action`);
+    const chip = `[data-testid=work-order-technicians] [data-employee="${crew}"]`;
+    await page.waitForSelector(chip);
+    // "Make lead" shows on hover (the lead isn't tagged, Aleksandar, 6 Dec).
+    await page.hover(chip);
+    await click(page, `${chip} .pj-make-lead`);
     assert.ok(await eventually(async () => (await api(page, '/work-orders/' + order.id)).technicians.find((t) => t.isLead)?.employeeId === crew));
+    // The lead comes first.
+    await page.waitForFunction((id) => document.querySelector('[data-testid=work-order-technicians] [data-employee]')?.getAttribute('data-employee') === id, {}, crew);
   });
 
   step('the checklist works as on tasks', async () => {
+    await click(page, '[data-testid=work-order-tab-job]');
+    await page.waitForSelector('[data-testid=checklist-input]');
     await page.type('[data-testid=checklist-input]', 'Check the refrigerant');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '0 of 1 done');
@@ -95,6 +114,8 @@ describe('work order page', () => {
   });
 
   step("Report and sign-off: the customer's name first, then sign off and undo", async () => {
+    await click(page, '[data-testid=work-order-tab-report]');
+    await page.waitForSelector('[data-testid=sign-off]');
     assert.ok(await page.$eval('[data-testid=sign-off]', (el) => el.disabled), 'no name, no sign-off');
     await page.$eval('[data-testid=work-order-customer]', (el) => el.focus());
     await page.type('[data-testid=work-order-customer]', 'Petra Customer');
@@ -102,12 +123,13 @@ describe('work order page', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=sign-off]')?.disabled);
     await click(page, '[data-testid=sign-off]');
     await page.waitForSelector('[data-testid=signed-off]');
-    assert.match(await page.$eval('[data-testid=signed-off]', (el) => el.textContent), /Signed off by Petra Customer/);
+    assert.match(await page.$eval('[data-testid=signed-off]', (el) => el.textContent), /Signed off by Petra Customer on .*, recorded by Willa Works/);
     await click(page, '[data-testid=signed-off] button');
     await page.waitForSelector('[data-testid=sign-off]');
   });
 
-  step('the history names the changes', async () => {
+  step('the Activity tab names the changes', async () => {
+    await click(page, '[data-testid=work-order-tab-activity]');
     await page.waitForFunction(() => {
       const rows = [...document.querySelectorAll('[data-testid=change-row]')].map((r) => r.textContent);
       return rows.some((t) => t.includes('Where: At the customer → In the workshop')) && rows.some((t) => t.includes('leads the work order now'));

@@ -1728,6 +1728,18 @@ no time until it is reopened (the lock on time entries).
   "+" → Work order, W). Dragging a card changes the status; On hold asks why (the glass HoldDialog,
   shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
+  - **Glass since CD-569** (boards W-Order*, W-Hold, W-AddTech), laid out as the Project page: "Work orders /
+    [Project] / WO-n", the title, the company, the status tag (the list's hues), Urgent and "[Type], WO-n";
+    Put on hold and Mark completed (or Reopen), ⋯ Delete (a glass confirm); the status bar with the On
+    hold box or "Completed on dd.mm.yyyy. Reopen it to change it.". Tabs, kept in `?tab=` (Job by
+    default): Job (the job and the checklist), Schedule (technicians, the lead first and untagged with
+    "Make lead" on hover; a dd.mm.yyyy date and a typed start; the duration), Report and sign-off, Time
+    (the glass TimeCard, "10:00 to 11:30"), Activity (the History). On the right Details (Number, Type,
+    Priority, Project, Where, Equipment, Created with `createdByName`), the Project card (stage and lead)
+    and **Site contact**: `work_orders.site_contact_id` (`drizzle/0136`, composite FK to `contacts`, ON DELETE
+    SET NULL of that column only), one of the work order's company's contacts (400 otherwise), picked
+    with "Change"; the response carries `siteContactName` and `siteContactJobTitle`; under it the site
+    address with its Map link. No Company card (the company is in the meta line).
   - Header: crumb "Work orders → (project) → WO-1044", title inline, the meta line (company · project
     · stage · technicians · "Wed 4 Nov, 08:00–16:00"), Put on hold (the shared reason dialog), Mark
     completed or Reopen, the status bar, and the On hold reason in a red box.

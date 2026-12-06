@@ -82,7 +82,8 @@ describe('time cards', () => {
   });
 
   step('Track time on the work order: entries follow each other from its start', async () => {
-    await page.goto(BASE_URL + '/work-orders/' + order.id, { waitUntil: 'networkidle0' });
+    // Time is a tab of the work order page since CD-569.
+    await page.goto(BASE_URL + '/work-orders/' + order.id + '?tab=time', { waitUntil: 'networkidle0' });
     await page.waitForSelector(`${card} [data-testid=time-logged]`);
     assert.equal(await logged(), '0 hof 2 h planned');
     await logTime('1.5', 'Replaced the pressure hose');
@@ -91,8 +92,8 @@ describe('time cards', () => {
     await logTime('1', '');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=time-entry]').length === 2);
     const entries = await page.$$eval('[data-testid=time-entry]', (els) => els.map((el) => el.textContent));
-    assert.match(entries[0], /10:30 → 11:30/);
-    assert.match(entries[1], /09:00 → 10:30/);
+    assert.match(entries[0], /10:30 to 11:30/);
+    assert.match(entries[1], /09:00 to 10:30/);
     assert.equal(await page.$eval('[data-testid=time-line]', (el) => el.textContent), '0.5 h over the planned time');
     await waitForToastToClear(page);
   });
