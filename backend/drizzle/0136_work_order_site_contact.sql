@@ -1,0 +1,2 @@
+ALTER TABLE "work_orders" ADD COLUMN "site_contact_id" uuid;--> statement-breakpoint
+ALTER TABLE "work_orders" ADD CONSTRAINT "work_orders_site_contact_fk" FOREIGN KEY ("tenant_id","site_contact_id") REFERENCES "public"."contacts"("tenant_id","id") ON DELETE set null ("site_contact_id") ON UPDATE no action;

@@ -4,7 +4,7 @@ import { AuditService } from '../../shared/audit/audit.service';
 import { hasRole, type TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { companies, employees, MAX_TASK_CHECKLIST_ITEMS, projects, recordChanges, users, workOrderChecklistItems, workOrderCounters, workOrders, workOrderTechnicians } from '../../shared/database/schema';
+import { companies, contacts, employees, MAX_TASK_CHECKLIST_ITEMS, projects, recordChanges, users, workOrderChecklistItems, workOrderCounters, workOrders, workOrderTechnicians } from '../../shared/database/schema';
 import { PeopleAccess } from '../people';
 import type { TaskHistoryEntry } from './tasks.service';
 import { timeEntriesOf } from './time-entries';
@@ -40,6 +40,10 @@ const columns = {
   scheduledStart: sql<string | null>`to_char(${workOrders.scheduledStart}, 'HH24:MI')`,
   durationHours: workOrders.durationHours,
   location: workOrders.location,
+  // Who to ask for on site (CD-569): one of the company's contacts.
+  siteContactId: workOrders.siteContactId,
+  siteContactName: sql<string | null>`(select c.full_name from contacts c where c.id = "work_orders"."site_contact_id")`,
+  siteContactJobTitle: sql<string | null>`(select c.job_title from contacts c where c.id = "work_orders"."site_contact_id")`,
   equipment: workOrders.equipment,
   job: workOrders.job,
   workPlace: workOrders.workPlace,
@@ -50,6 +54,8 @@ const columns = {
   signedOffByName: sql<string | null>`(select coalesce(u.display_name, u.email) from users u where u.id = "work_orders"."signed_off_by_user_id")`,
   completedAt: workOrders.completedAt,
   createdByUserId: workOrders.createdByUserId,
+  // The Details card's "Created" row (CD-569): who created it, read only.
+  createdByName: sql<string | null>`(select coalesce(u.display_name, u.email) from users u where u.id = "work_orders"."created_by_user_id")`,
   createdAt: workOrders.createdAt,
   version: workOrders.updatedAt,
   technicians: techniciansJson,
@@ -181,6 +187,7 @@ export class WorkOrdersService {
           if (!input.status || input.status === 'completed' || others.length) throw new ConflictException('This work order is completed. Reopen it to change it.');
         }
         if (input.projectId) await this.checkProject(tx, input.projectId, row.companyId);
+        if (input.siteContactId) await this.checkContact(tx, input.siteContactId, row.companyId);
 
         const technicianIds = input.technicianIds ? [...new Set(input.technicianIds)] : row.technicians.map((t) => t.employeeId);
         if (input.technicianIds) await this.checkTechnicians(tx, technicianIds);
@@ -223,6 +230,7 @@ export class WorkOrdersService {
             scheduledStart: start,
             durationHours: input.durationHours,
             location: input.location,
+            siteContactId: input.siteContactId,
             equipment: input.equipment,
             job: input.job,
             workPlace: input.workPlace,
@@ -291,6 +299,13 @@ export class WorkOrdersService {
   private async checkCompany(tx: Tx, companyId: string) {
     const [c] = await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId));
     if (!c) throw new BadRequestException('Company not found');
+  }
+
+  /** The site contact is one of the work order's company's contacts (CD-569). */
+  private async checkContact(tx: Tx, contactId: string, companyId: string) {
+    const [c] = await tx.select({ companyId: contacts.companyId }).from(contacts).where(eq(contacts.id, contactId));
+    if (!c) throw new BadRequestException('Contact not found');
+    if (c.companyId !== companyId) throw new BadRequestException('The site contact must be one of the company\'s contacts');
   }
 
   private async checkProject(tx: Tx, projectId: string, companyId: string) {

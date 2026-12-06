@@ -56,3 +56,24 @@ describe('the filter row', () => {
     );
   });
 });
+
+describe('the work order page (CD-569)', () => {
+  it('writes the completed notice, the created row and time spans', async () => {
+    const { completedNotice, createdText, spanText } = await import('../src/store/workOrderBoard.ts');
+    assert.equal(completedNotice('2026-10-15T09:40:00Z', true), 'Completed on 15.10.2026. Reopen it to change it.');
+    assert.equal(completedNotice(null, false), 'Completed. It can no longer be changed.');
+    assert.equal(createdText('2026-10-14T08:00:00Z', 'Ana Petrović'), '14.10.2026, Ana Petrović');
+    assert.equal(createdText('2026-10-14T08:00:00Z', null), '14.10.2026');
+    // The workspace's calendar day, not the UTC one (Bugbot on #275).
+    assert.equal(createdText('2026-10-14T23:30:00Z', null, 'Europe/Belgrade'), '15.10.2026');
+    assert.equal(completedNotice('2026-10-14T23:30:00Z', true, 'Europe/Belgrade'), 'Completed on 15.10.2026. Reopen it to change it.');
+    assert.equal(spanText('10:00', '11:30'), '10:00 to 11:30');
+  });
+
+  it('defaults the customer who signs to the site contact, and keeps a typed name', async () => {
+    const { customerOf } = await import('../src/store/workOrderBoard.ts');
+    assert.equal(customerOf({ customerName: null, siteContactName: 'Sara Site' }), 'Sara Site');
+    assert.equal(customerOf({ customerName: 'Petra Customer', siteContactName: 'Sara Site' }), 'Petra Customer');
+    assert.equal(customerOf({ customerName: '  ', siteContactName: null }), '');
+  });
+});

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, numeric, pgTable, primaryKey, text, time, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { companies, deals } from './crm';
+import { companies, contacts, deals } from './crm';
 import { employees } from './people';
 import { tenants, users } from './platform';
 
@@ -462,6 +462,8 @@ export const workOrders = pgTable(
     durationHours: numeric('duration_hours', { precision: 5, scale: 2, mode: 'number' }).notNull().default(2),
     /** The site (address or name) at the customer. */
     location: text('location'),
+    /** Who to ask for on site (CD-569): one of the work order's company's contacts; cleared when the contact goes. */
+    siteContactId: uuid('site_contact_id'),
     /** At the customer or in the workshop (CD-266). */
     workPlace: text('work_place', { enum: WORK_ORDER_PLACES }).notNull().default('customer'),
     equipment: text('equipment'),
@@ -483,6 +485,7 @@ export const workOrders = pgTable(
     index('work_orders_tenant_company_idx').on(t.tenantId, t.companyId),
     foreignKey({ columns: [t.tenantId, t.companyId], foreignColumns: [companies.tenantId, companies.id], name: 'work_orders_company_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.tenantId, t.projectId], foreignColumns: [projects.tenantId, projects.id], name: 'work_orders_project_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.tenantId, t.siteContactId], foreignColumns: [contacts.tenantId, contacts.id], name: 'work_orders_site_contact_fk' }).onDelete('set null'),
     check('work_orders_title_ck', sql`length(btrim(${t.title})) between 1 and 200`),
     check('work_orders_status_ck', sql`${t.status} in ('unscheduled', 'scheduled', 'in_progress', 'on_hold', 'completed')`),
     check('work_orders_type_ck', sql`${t.type} in ('installation', 'repair', 'maintenance', 'inspection')`),

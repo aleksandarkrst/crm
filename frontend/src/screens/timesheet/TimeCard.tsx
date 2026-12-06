@@ -67,7 +67,9 @@ function EntryRow({ entry, span, format, onSave, onRemove, glass }: { entry: Api
     }
     if (await onSave(patch)) setEditing(false);
   };
-  const when = `${dayLabel(entry.date)}, ${entry.name}${entry.startTime ? `, ${entry.startTime} → ${entry.endTime}` : ''}`;
+  // The glass card says "10:00 to 11:30" (CD-569).
+  const span_ = (a: string | null, b: string | null) => (glass ? `${a} to ${b}` : `${a} → ${b}`);
+  const when = `${dayLabel(entry.date)}, ${entry.name}${entry.startTime ? `, ${span_(entry.startTime, entry.endTime)}` : ''}`;
   const field = glass ? 'gs-input s' : 'box-input';
   const locked = entry.dayStatus === 'submitted' ? 'Submitted' : entry.dayStatus === 'approved' ? 'Approved' : null;
   return (
@@ -106,7 +108,7 @@ function EntryRow({ entry, span, format, onSave, onRemove, glass }: { entry: Api
       ) : (
         <>
           <span className="time-entry-text">
-            <span className="time-entry-note">{entry.note || (entry.startTime ? `${entry.startTime} → ${entry.endTime}` : glass ? '-' : '—')}</span>
+            <span className="time-entry-note">{entry.note || (entry.startTime ? span_(entry.startTime, entry.endTime) : glass ? '-' : '—')}</span>
             <span className="time-entry-when">{when}</span>
           </span>
           <span style={{ fontWeight: 600 }}>{h(entry.minutes)}</span>
@@ -244,7 +246,9 @@ export function TimeCard({
               <span className="time-bar">
                 <span style={{ width: `${pct}%`, background: over ? 'var(--danger)' : 'var(--brand)' }} />
               </span>
-              {line && (
+              {/* The glass task card says it once (CD-566): only "[n] over" in red; the glass work order card has no line at all (CD-569):
+                 "3 h of 2 h planned", red when over, and the bar. */}
+              {line && !(glass && kind === 'work_order') && (
                 <span style={{ fontSize: 12.5, color: glass && over ? 'var(--gs-danger)' : 'var(--text-2)', fontWeight: glass && over ? 600 : undefined }} data-testid="time-line">
                   {line}
                 </span>
