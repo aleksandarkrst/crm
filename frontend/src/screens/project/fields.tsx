@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { titleToSave } from '../../store/projectPage';
 
 /** Inline fields of the record pages (project, task): ghost inputs that save on blur. */
 
@@ -175,8 +176,9 @@ export function TitleField({
     };
   }, [draft]);
   const commit = async () => {
-    const next = draft.replace(/\s+/g, ' ').trim();
-    if (next === value.trim() || !next) return setDraft(value);
+    // Nothing to save when emptied or when only the spacing differs from the saved name (store/projectPage.ts).
+    const next = titleToSave(draft, value);
+    if (next === null) return setDraft(value);
     if (!(await onSave(next))) setDraft(value);
   };
   return (
@@ -189,6 +191,7 @@ export function TitleField({
       value={draft}
       disabled={disabled}
       aria-required="true"
+      enterKeyHint="done"
       maxLength={maxLength}
       onChange={(e) => setDraft(e.target.value.replace(/[\r\n]+/g, ' '))}
       onBlur={() => void commit()}

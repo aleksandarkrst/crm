@@ -4,7 +4,7 @@
 // stays required; the read-only title (a member) wraps too.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, clickButton, createReadyCompany, email, eventually, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, clickButton, createReadyCompany, email, eventually, finishOnboarding, newUserWithWorkspace, setValue, signIn, sleep, steps, useBrowser } from '../lib/harness.mjs';
 
 const LONG = 'TEST-QA1204-Projekat Šćepan đak čćž, rekonstrukcija ventilacije';
 const TASK = 'TEST-QA1204-Zadatak čćšžđ, montaža spoljnih jedinica na krovu';
@@ -70,7 +70,7 @@ describe('record titles at phone width', () => {
     await assertWraps(page, '[data-testid=project-title]', 'project title (owner)');
   });
 
-  step('it still saves on leaving it and on Enter, stays one line of text and is required', async () => {
+  step("it still saves on leaving it and on Enter, stays one line of text, is required, Escape undoes and spacing alone is no change", async () => {
     const title = '[data-testid=project-title]';
     const renamed = LONG + ', faza 2';
     await page.focus(title);
@@ -93,6 +93,26 @@ describe('record titles at phone width', () => {
     await page.$eval(title, (el) => el.blur());
     await page.waitForFunction((sel, name) => document.querySelector(sel).value === name, {}, title, renamed + ' A');
     assert.equal((await api(page, '/projects/' + project.id)).name, renamed + ' A');
+
+    // Escape puts the saved name back; leaving it then saves nothing.
+    await page.focus(title);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' typo');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((sel, name) => document.querySelector(sel).value === name, {}, title, renamed + ' A');
+    await page.$eval(title, (el) => el.blur());
+
+    // A saved name with a double space (made elsewhere): focusing and leaving it is not a rename (review of #277).
+    const spaced = 'Klima  Beograd, faza 2';
+    const before = await api(page, '/projects/' + project.id, { method: 'PATCH', body: JSON.stringify({ name: spaced }) });
+    assert.equal(before.name, spaced, 'the API keeps the double space, so the check below means something');
+    await page.reload({ waitUntil: 'networkidle0' });
+    await page.waitForFunction((sel, name) => document.querySelector(sel)?.value === name, {}, title, spaced);
+    await page.focus(title);
+    await page.$eval(title, (el) => el.blur());
+    await sleep(1_500);
+    const after = await api(page, '/projects/' + project.id);
+    assert.deepEqual([after.name, after.updatedAt], [spaced, before.updatedAt], 'no save without a real change');
 
     await api(page, '/projects/' + project.id, { method: 'PATCH', body: JSON.stringify({ name: LONG }) });
   });
