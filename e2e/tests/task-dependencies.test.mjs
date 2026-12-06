@@ -45,17 +45,14 @@ describe('task dependencies', () => {
     assert.equal(await page.$eval('[data-task="T-2"] [data-testid=card-waits]', (el) => getComputedStyle(el).color), 'rgb(180, 83, 27)');
   });
 
-  step('the Plan table shows Depends on; the Gantt draws the arrow and the early start', async () => {
+  // CD-565: dependencies are hidden on the Plan (no Depends on column) and the Gantt is commented out
+  // (Aleksandar, 6 Dec); its arrow and early-start warning come back with it.
+  step('the Plan table has no Depends on column and no Gantt', async () => {
     await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForSelector('[data-testid=plan-row]');
-    assert.deepEqual(await page.$$eval('[data-testid=plan-depends]', (els) => els.map((el) => el.textContent.trim())), ['—', 'T-1']);
-    await waitForToastToClear(page);
-    await click(page, '[data-testid=plan-view-gantt]');
-    await page.waitForSelector('[data-testid=plan-gantt]');
-    assert.equal((await page.$$('[data-testid=gantt-bar]')).length, 2);
-    assert.equal((await page.$$('[data-testid=gantt-arrow]')).length, 1);
-    assert.equal(await page.$eval('[data-task="T-2"] [data-testid=gantt-warning]', (el) => el.textContent), 'Starts before T-1 is due (12 Oct)');
-    assert.equal(await page.$('[data-task="T-1"] [data-testid=gantt-warning]'), null);
+    assert.equal((await page.$$('[data-testid=plan-row]')).length, 2);
+    assert.equal(await page.$('[data-testid=plan-depends]'), null);
+    assert.equal(await page.$('[data-testid=plan-view-gantt]'), null);
   });
 });

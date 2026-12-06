@@ -1,26 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, ModalHeader } from '../../components/ui';
+import { Icon } from '../../components/icons';
 import { type ApiDirectoryRow, orgApi } from '../../lib/orgApi';
 import { type ApiProjectMember, projectsApi } from '../../lib/projectsApi';
+import { loadOf } from '../../store/projectPage';
 import { projectError } from '../../store/projects';
-import { initialsOf } from '../../store/selectors';
+import { EMPTY, initialsOf } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { useTerms } from '../../store/terms';
+import { Dropdown, Modal, RemoveX } from '../settings/parts';
 
 /** The hours-a-week choices (design v2). */
 const HOURS = [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40];
 
-/** "32 h of 40 h", the share, and red over 100 % (design v2: "Load, all projects"). */
-function load(m: ApiProjectMember) {
-  const pct = m.weeklyHours > 0 ? Math.round((m.loadHours / m.weeklyHours) * 100) : 0;
-  return { text: `${m.loadHours} h of ${m.weeklyHours} h · ${pct}%`, pct, over: pct > 100 };
-}
-
 /**
- * The Team tab (CD-271, design v2 §2): people from the org chart with their role on the project, the
- * hours a week they give it, and their load across every open project. The lead, owners and admins
- * add and remove people and change roles and hours; everyone else reads it. "Open" and "Remaining"
- * (their tasks) come with project tasks (CD-146).
+ * The Team tab (CD-271; the glass table since CD-565, board PR-Team): people from the org chart with
+ * their role on the project, the hours a week they give it, and their load across every open project
+ * ("36 h of 40 h, 90%", red over 100 %). The lead, owners and admins add and remove people and change
+ * roles and hours; everyone else reads it.
  */
 export function ProjectTeam({ projectId, team, canEdit, onChange }: { projectId: string; team: ApiProjectMember[] | null; canEdit: boolean; onChange: (team: ApiProjectMember[]) => void }) {
   const { flash } = useStore();
@@ -32,96 +28,99 @@ export function ProjectTeam({ projectId, team, canEdit, onChange }: { projectId:
       onChange(await change());
       if (done) flash(done);
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 7000, true);
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="project-team">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.45, flex: '1 1 280px' }}>People come from the org chart in Employees. Load adds up weekly hours across all open projects.</span>
+    <div className="pj-tab" data-testid="project-team">
+      <div className="pj-toolrow">
+        <span className="pj-muted">People come from the org chart in Employees. Load adds up weekly hours across all open {terms.projects}.</span>
         {canEdit && (
-          <button type="button" className="btn btn-primary" data-testid="add-people" onClick={() => setAdding(true)}>
-            Add people
-          </button>
+          <span className="pj-toolrow-actions">
+            <button type="button" className="gs-btn primary" data-testid="add-people" onClick={() => setAdding(true)}>
+              Add people
+            </button>
+          </span>
         )}
       </div>
-      <div className="pipeline-table">
-        <div className="team-table-inner">
-          <div className="table-head caps">
-            <span>Person</span>
-            <span>Team</span>
-            <span>{terms.Project} role</span>
-            <span>Hours / week</span>
-            <span>Load, all projects</span>
-            <span />
+      <section className="gs-glass cl-card">
+        {!team ? (
+          <div className="cl-empty">Loading the team</div>
+        ) : team.length === 0 ? (
+          <div className="cl-empty">No one is on this {terms.project} yet.</div>
+        ) : (
+          <div className="cl-scroll">
+            <table className="cl-table pj-table pj-team">
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  <th>Team</th>
+                  <th>{terms.Project} role</th>
+                  <th>Hours a week</th>
+                  <th>Load, all {terms.projects}</th>
+                  {canEdit && <th aria-label="Remove" />}
+                </tr>
+              </thead>
+              <tbody>
+                {team.map((m) => {
+                  const l = loadOf(m);
+                  return (
+                    <tr key={m.employeeId} data-testid="team-row" data-employee={m.employeeId}>
+                      <td>
+                        <span className="pj-person">
+                          <span className="gs-face pj-face" aria-hidden="true">
+                            {initialsOf(m.name)}
+                          </span>
+                          <span className="cp-contact-text">
+                            <b>{m.name}</b>
+                            <span className="cp-sub">{m.active ? (m.jobTitle ?? '') : 'Left the company'}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="pj-muted">{m.team ?? EMPTY}</td>
+                      <td>{canEdit ? <RoleField value={m.role ?? ''} onSave={(role) => void save(() => projectsApi.updateMember(projectId, m.employeeId, { role: role || null }))} /> : <span>{m.role || EMPTY}</span>}</td>
+                      <td>
+                        {canEdit ? (
+                          <Dropdown
+                            label="Hours a week"
+                            value={String(m.hoursPerWeek)}
+                            width={96}
+                            testId="team-hours"
+                            options={[...new Set([...HOURS, m.hoursPerWeek])].sort((a, b) => a - b).map((h) => ({ value: String(h), label: `${h} h` }))}
+                            onChange={(v) => void save(() => projectsApi.updateMember(projectId, m.employeeId, { hoursPerWeek: Number(v) }))}
+                          />
+                        ) : (
+                          <span>{m.hoursPerWeek} h</span>
+                        )}
+                      </td>
+                      <td>
+                        <span className={'pj-load' + (l.over ? ' over' : '')} data-testid="team-load">
+                          <span>{l.text}</span>
+                          <span className="pj-bar" aria-hidden="true">
+                            <span style={{ width: `${Math.min(100, l.pct)}%` }} />
+                          </span>
+                        </span>
+                      </td>
+                      {canEdit && (
+                        <td className="pj-x-cell">
+                          <RemoveX label={`Remove ${m.name} from the ${terms.project}`} onClick={() => void save(() => projectsApi.removeMember(projectId, m.employeeId), `${m.name} removed from the ${terms.project}`)} />
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-          {!team ? (
-            <div className="pipeline-table-empty">Loading the team</div>
-          ) : team.length === 0 ? (
-            <div className="pipeline-table-empty">No one is on this project yet.</div>
-          ) : (
-            team.map((m) => {
-              const l = load(m);
-              return (
-                <div key={m.employeeId} className="table-row" data-testid="team-row" data-employee={m.employeeId} style={{ paddingTop: 8, paddingBottom: 8 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                    <span className="avatar" style={{ width: 28, height: 28, flex: '0 0 28px', fontSize: 10.5, fontWeight: 600 }}>
-                      {initialsOf(m.name)}
-                    </span>
-                    <span className="pt-cell">
-                      <span className="pt-main" style={{ fontWeight: 600 }}>
-                        {m.name}
-                      </span>
-                      <span className="pt-sub">{m.active ? (m.jobTitle ?? '') : 'Left the company'}</span>
-                    </span>
-                  </span>
-                  <span className="pt-main" style={{ color: 'var(--text-2)' }}>
-                    {m.team ?? '—'}
-                  </span>
-                  <RoleField value={m.role ?? ''} disabled={!canEdit} onSave={(role) => void save(() => projectsApi.updateMember(projectId, m.employeeId, { role: role || null }))} />
-                  <select
-                    className="ghost ghost-sm"
-                    aria-label="Hours per week"
-                    value={m.hoursPerWeek}
-                    disabled={!canEdit}
-                    onChange={(e) => void save(() => projectsApi.updateMember(projectId, m.employeeId, { hoursPerWeek: Number(e.target.value) }))}
-                  >
-                    {[...new Set([...HOURS, m.hoursPerWeek])]
-                      .sort((a, b) => a - b)
-                      .map((h) => (
-                        <option key={h} value={h}>
-                          {h} h
-                        </option>
-                      ))}
-                  </select>
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="team-load">
-                    <span style={{ fontSize: 12.5, color: l.over ? 'var(--danger)' : 'var(--text-2)' }}>{l.text}</span>
-                    <span style={{ height: 4, borderRadius: 2, background: 'var(--chip)', overflow: 'hidden' }}>
-                      <span style={{ display: 'block', width: `${Math.min(100, l.pct)}%`, height: '100%', background: l.over ? 'var(--danger)' : 'var(--brand)' }} />
-                    </span>
-                  </span>
-                  {canEdit ? (
-                    <button type="button" className="icon-btn" aria-label="Remove from project" title="Remove from project" onClick={() => void save(() => projectsApi.removeMember(projectId, m.employeeId), `${m.name} removed from the project`)}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                        <path d="M6 6l12 12M18 6 6 18" />
-                      </svg>
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+        )}
+      </section>
       {adding && (
         <AddPeopleDialog
           taken={new Set((team ?? []).map((m) => m.employeeId))}
           onClose={() => setAdding(false)}
           onAdd={async (ids) => {
-            await save(() => projectsApi.addMembers(projectId, ids), ids.length === 1 ? 'Added to the project' : `${ids.length} people added to the project`);
+            await save(() => projectsApi.addMembers(projectId, ids), ids.length === 1 ? `Added to the ${terms.project}` : `${ids.length} people added to the ${terms.project}`);
             setAdding(false);
           }}
         />
@@ -130,31 +129,35 @@ export function ProjectTeam({ projectId, team, canEdit, onChange }: { projectId:
   );
 }
 
-function RoleField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => void }) {
+/** The role on the project: saves on blur or Enter; Escape puts the saved value back. */
+function RoleField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
   const terms = useTerms();
   useEffect(() => setDraft(value), [value]);
   return (
     <input
-      className="ghost ghost-sm"
+      className="gs-input s pj-role"
       aria-label={`${terms.Project} role`}
-      placeholder="Role on this project"
+      placeholder={`Role on this ${terms.project}`}
       value={draft}
-      disabled={disabled}
       maxLength={100}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft.trim() !== value && onSave(draft.trim())}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
-        if (e.key === 'Escape') setDraft(value);
+        if (e.key === 'Escape') {
+          // Only the field is undone, not the page around it.
+          e.stopPropagation();
+          setDraft(value);
+        }
       }}
-      style={{ minWidth: 0 }}
     />
   );
 }
 
-/** "Add people": active employees not on the team yet, searchable, several at once. */
+/** "Add people" (glass since CD-565): active employees not on the team yet, searchable, several at once. */
 function AddPeopleDialog({ taken, onClose, onAdd }: { taken: Set<string>; onClose: () => void; onAdd: (ids: string[]) => Promise<void> }) {
+  const terms = useTerms();
   const [people, setPeople] = useState<ApiDirectoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -179,38 +182,42 @@ function AddPeopleDialog({ taken, onClose, onAdd }: { taken: Set<string>; onClos
     });
 
   return (
-    <Modal maxWidth={520} onBackdrop={onClose}>
-      <ModalHeader title="Add people" sub="Pick people from the org chart. Set their role and hours a week on the Team tab." />
-      <input className="form-input" autoFocus placeholder="Search by name, job title or team" value={q} onChange={(e) => setQ(e.target.value)} data-testid="add-people-search" />
-      <div style={{ display: 'flex', flexDirection: 'column', maxHeight: 320, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10 }} data-testid="add-people-list">
+    <Modal title="Add people" desc="Pick people from the org chart. Set their role and hours a week on the Team tab." onClose={onClose} testId="add-people-dialog">
+      <input className="gs-input" autoFocus placeholder="Search by name, job title or team" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} data-testid="add-people-search" />
+      <div className="gs-glass pj-pick-list" data-testid="add-people-list">
         {error ? (
-          <div className="hint-box">{error}</div>
+          <div className="cp-empty gs-error">{error}</div>
         ) : !people ? (
-          <div style={{ padding: 14, fontSize: 13, color: 'var(--text-2)' }}>Loading people</div>
+          <div className="cp-empty">Loading people</div>
         ) : shown.length === 0 ? (
-          <div style={{ padding: 14, fontSize: 13, color: 'var(--text-2)' }}>{taken.size && !q ? 'Everyone is on this project already.' : 'No one matches.'}</div>
+          <div className="cp-empty">{taken.size && !q ? `Everyone is on this ${terms.project} already.` : 'No one matches.'}</div>
         ) : (
-          shown.map((p) => (
-            <label key={p.id} data-employee={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--divider)', cursor: 'pointer' }}>
-              <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
-              <span className="avatar" style={{ width: 26, height: 26, flex: '0 0 26px', fontSize: 10, fontWeight: 600 }}>
-                {initialsOf(p.fullName)}
-              </span>
-              <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <span style={{ fontSize: 13.5, fontWeight: 500 }}>{p.fullName}</span>
-                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>{[p.jobTitle, p.unitName].filter(Boolean).join(' · ')}</span>
-              </span>
-            </label>
-          ))
+          shown.map((p) => {
+            const on = picked.has(p.id);
+            return (
+              <button key={p.id} type="button" className={'pj-pick' + (on ? ' on' : '')} role="checkbox" aria-checked={on} data-employee={p.id} onClick={() => toggle(p.id)}>
+                <span className="pj-pick-box" aria-hidden="true">
+                  <Icon name="check" size={12} />
+                </span>
+                <span className="gs-face pj-face" aria-hidden="true">
+                  {initialsOf(p.fullName)}
+                </span>
+                <span className="cp-contact-text">
+                  <b>{p.fullName}</b>
+                  <span className="cp-sub">{[p.jobTitle, p.unitName].filter(Boolean).join(', ')}</span>
+                </span>
+              </button>
+            );
+          })
         )}
       </div>
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={onClose}>
           Cancel
         </button>
         <button
           type="button"
-          className={picked.size && !saving ? 'btn btn-primary' : 'btn btn-disabled'}
+          className="gs-btn primary"
           disabled={!picked.size || saving}
           data-testid="add-people-submit"
           onClick={async () => {
@@ -219,7 +226,7 @@ function AddPeopleDialog({ taken, onClose, onAdd }: { taken: Set<string>; onClos
             setSaving(false);
           }}
         >
-          {picked.size > 1 ? `Add ${picked.size} people` : 'Add to project'}
+          {picked.size > 1 ? `Add ${picked.size} people` : `Add to ${terms.project}`}
         </button>
       </div>
     </Modal>

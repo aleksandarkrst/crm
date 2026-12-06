@@ -32,7 +32,8 @@ describe('project report', () => {
     const stage = await page.$eval('[data-testid=report-stage]', (el) => [...el.children].map((c) => c.textContent));
     assert.deepEqual(stage.slice(1, 5), ['0 / 1', '10 h', '4 h', '6 h']);
     const person = await page.$eval('[data-testid=report-person]', (el) => [...el.children].map((c) => c.textContent));
-    assert.deepEqual(person.slice(1, 7), ['1', '0', '10 h', '4 h', '6 h', '—']);
+    // An empty cell is the house "-" (CD-565, glass tables).
+    assert.deepEqual(person.slice(1, 7), ['1', '0', '10 h', '4 h', '6 h', '-']);
   });
 
   step('Reports · Workload: the remaining 6 h this week, with the project code', async () => {

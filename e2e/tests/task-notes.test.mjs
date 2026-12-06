@@ -50,10 +50,10 @@ describe('task notes', () => {
     await input.uploadFile(path);
     await page.waitForSelector('[data-testid=task-file]');
     assert.match(await page.$eval('[data-testid=task-file] .file-tile', (el) => el.textContent), /PDF/);
-    await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
-    await click(page, '[data-testid=project-tab-documents]');
-    await page.waitForSelector('[data-testid=file-task-link]');
-    assert.equal(await page.$eval('[data-testid=file-task-link]', (el) => el.textContent), 'T-1');
+    // The project's Documents tab is commented out (CD-565): the file is the project's, linked to T-1.
+    const files = await api(page, '/projects/' + project.id + '/files');
+    assert.equal(files.length, 1);
+    assert.equal(files[0].taskId, task.id);
   });
 
   step('comments: the empty text, post one, delete it', async () => {

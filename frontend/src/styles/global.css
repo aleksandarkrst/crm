@@ -2616,6 +2616,104 @@ body.pj-mod .gs-btn.primary:hover { background: var(--gs-green-500); }
 @media (max-width: 560px) {
   .np-row.two, .np-row.three { grid-template-columns: minmax(0, 1fr); }
 }
+/* The Project page (CD-565, boards PR-*), laid out as the Opportunity page (.cp, .op-*): blue stages, the summary line, glass tables. */
+body.pj-mod .op-stg.done { background: var(--pj-done-bg); color: var(--gs-green); }
+/* Green tags stay green in the blue module (Won, Client, Primary). */
+body.pj-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); }
+body.pj-mod .gs-main { --pj-done-bg: #DCE6FA; }
+.pj-muted { color: var(--gs-text-2); }
+.cp-card-head .pj-muted { font-size: 12.5px; }
+.pj-red { color: var(--gs-danger) !important; font-weight: 600; }
+.pj-title { width: 100%; box-sizing: border-box; margin: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); }
+input.pj-title:hover { background: var(--ov-fill); }
+input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
+.pj-meta-co { font-weight: 600; }
+.gs-badge.pj-closed-tag { height: 26px; padding: 0 12px; font-size: 12.5px; }
+.pj-reason { align-self: center; font-size: 13px; }
+.cp-actions.op-actions { align-items: center; flex-wrap: wrap; }
+.pj-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; font-size: 13.5px; }
+.pj-sum-part { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.pj-sum-part b { font-weight: 600; }
+.pj-bar.pj-bar-6 { flex: none; width: 120px; height: 6px; }
+.pj-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pj-toolrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 4px; font-size: 13px; }
+.pj-toolrow > .pj-muted { flex: 1 1 260px; min-width: 0; line-height: 18px; }
+.pj-toolrow-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* Glass tables: the CRM list table, a little tighter; the Plan's stage bands. */
+.pj-table td, .pj-table th { white-space: nowrap; }
+.pj-table td:nth-child(2) { white-space: normal; }
+.pj-plan { min-width: 760px; }
+.pj-wo { min-width: 720px; }
+.pj-team { min-width: 760px; }
+.pj-report { min-width: 720px; }
+.pj-band td { height: 38px; padding-top: 8px; padding-bottom: 6px; background: var(--gs-drop-faint); font-size: 13px; }
+.pj-band td b { font-weight: 600; }
+.gs a.pj-strong-link, .pj-strong-link { font-weight: 600; color: var(--gs-ink); }
+.gs a.pj-strong-link:hover, .pj-strong-link:hover { color: var(--gs-green); }
+.pj-urgent { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: var(--gs-danger); }
+.pj-faces { display: inline-flex; align-items: center; }
+.pj-faces .gs-face { box-shadow: 0 0 0 2px var(--white); }
+.pj-faces .gs-face + .gs-face { margin-left: -6px; }
+.pj-faces-more { margin-left: 4px; font-size: 11.5px; color: var(--gs-text-2); }
+/* A task's status tag: To do grey, In progress blue, On hold red, Done green; a dot before the label. */
+.pj-tst { gap: 5px; }
+.pj-tst-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--gs-faint); }
+.pj-tst.progress { background: var(--gs-blue-bg); color: var(--gs-blue); }
+.pj-tst.progress .pj-tst-dot { background: var(--gs-blue); }
+.pj-tst.hold { background: var(--gs-danger-soft); color: var(--gs-danger-dark); }
+.pj-tst.hold .pj-tst-dot { background: var(--gs-danger); }
+.pj-tst.done { background: var(--pj-done-tag-bg); color: var(--pj-done-tag); }
+.pj-tst.done .pj-tst-dot { background: var(--pj-done-tag); }
+.gs, .gs-tokens { --pj-done-tag-bg: #E8F5EE; --pj-done-tag: #1E7A4C; }
+.pj-due { font-size: 12.5px; color: var(--gs-text-2); white-space: nowrap; }
+.pj-due.late { color: var(--gs-danger); font-weight: 600; }
+.pj-due.muted { color: var(--gs-muted); }
+.pj-coming { width: 100%; min-height: 56px; flex-wrap: nowrap; border-left: 0; border-right: 0; border-bottom: 0; background: transparent; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.pj-coming:hover { background: rgba(255, 255, 255, 0.5); }
+.pj-coming .cp-contact-text b { font-size: 13.5px; }
+.pj-coming-due { flex: none; min-width: 92px; text-align: right; }
+.pj-wo-status { display: inline-flex; align-items: center; gap: 6px; }
+.pj-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+.pj-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.pj-person .gs-face { width: 28px; height: 28px; font-size: 10.5px; }
+.pj-role { min-width: 160px; }
+.pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 150px; font-size: 12.5px; color: var(--gs-text-2); }
+.pj-load .pj-bar { flex: none; width: 100%; }
+.pj-load.over { color: var(--gs-danger); font-weight: 600; }
+.pj-load.over .pj-bar > span { background: var(--gs-danger); }
+.pj-x-cell { width: 36px; text-align: right; }
+.pj-meter { display: inline-flex; align-items: center; gap: 8px; min-width: 140px; }
+.pj-meter .pj-bar { height: 6px; }
+.pj-meter > span:last-child { width: 36px; text-align: right; font-size: 12.5px; color: var(--gs-text-2); }
+.pj-hintbox { padding: 12px 16px; border-radius: 14px; background: var(--gs-green-wash); box-shadow: inset 0 0 0 1px var(--pj-ring, var(--gs-outline)); font-size: 13.5px; line-height: 20px; color: var(--gs-ink); }
+.pj-tab > .pj-foot { margin: 0; }
+/* The side cards: a 120 px label, the field on the right. */
+.pj-srow .pj-slabel { flex: 0 0 120px; font-size: 13.5px; }
+.pj-srow.top { align-items: flex-start; }
+.pj-sval .gs-input.s, .pj-sval .gs-dd, .pj-sval .drp { width: 100%; max-width: 200px; }
+.pj-sval textarea.gs-input.pj-desc { max-width: none; min-height: 72px; text-align: left; }
+.pj-value { display: inline-flex; align-items: center; gap: 8px; width: 100%; max-width: 200px; justify-content: flex-end; }
+.pj-value .gs-input { flex: 1; min-width: 0; }
+.pj-value .pj-muted { font-size: 12.5px; white-space: nowrap; }
+.cp-link.pj-change { border: 0; background: transparent; padding: 0; font: inherit; font-size: 13px; cursor: pointer; }
+/* The cancel reasons: pills, the picked one filled blue. */
+.pj-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pj-pill { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ov-fill); box-shadow: inset 0 0 0 1px var(--gs-outline); font: inherit; font-size: 13px; font-weight: 500; color: var(--gs-ink); cursor: pointer; }
+.pj-pill:hover { background: var(--white); }
+.pj-pill.on { background: var(--gs-green); color: var(--white); box-shadow: none; }
+/* Add people: a scrolling list of people with a check box each. */
+.pj-pick-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; border-radius: 14px; }
+.pj-pick { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 0; border-top: 1px solid var(--gs-divider); background: transparent; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.pj-pick:first-child { border-top: 0; }
+.pj-pick:hover { background: rgba(255, 255, 255, 0.6); }
+.pj-pick .gs-face { width: 26px; height: 26px; font-size: 10px; }
+.pj-pick-box { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); display: inline-flex; align-items: center; justify-content: center; color: transparent; background: var(--white); }
+.pj-pick.on .pj-pick-box { background: var(--gs-green); box-shadow: none; color: var(--white); }
+@media (max-width: 560px) {
+  .pj-summary { flex-direction: column; align-items: flex-start; }
+  .pj-title { font-size: 24px; line-height: 30px; }
+  .pj-coming { flex-wrap: wrap; }
+}
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .op-title { width: 100%; min-width: 0; margin: 0 0 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); text-overflow: ellipsis; }

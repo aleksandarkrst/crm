@@ -96,8 +96,11 @@ export const projects = pgTable(
     projectTypeId: uuid('project_type_id').notNull(),
     stageId: uuid('stage_id').notNull(),
     status: text('status', { enum: PROJECT_STATUSES }).notNull().default('open'),
-    /** Why it was cancelled (set with status `cancelled`, cleared on reopen). */
-    cancelReason: text('cancel_reason', { enum: PROJECT_CANCEL_REASONS }),
+    /**
+     * Why it was cancelled (set with status `cancelled`, cleared on reopen): one of PROJECT_CANCEL_REASONS, or
+     * the reason typed for Other (CD-565, up to 200 characters). Plain text in the database, so no migration.
+     */
+    cancelReason: text('cancel_reason'),
     /** Spec 3.2: optional, up to 20 characters, unique among open projects; shown before the name in pickers. */
     code: text('code'),
     description: text('description'),

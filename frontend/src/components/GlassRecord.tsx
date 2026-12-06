@@ -54,7 +54,7 @@ export function RecordKpis({ kpis, testId, className = '' }: { kpis: Kpi[]; test
  * Opportunity page, CD-536), the selected tab is scrolled into it, on opening and on every change; only the bar
  * scrolls, never the page.
  */
-export function RecordTabs<T extends string>({ label, tabs, tab, counts, onTab }: { label: string; tabs: readonly { key: T; label: string }[]; tab: T; counts: Partial<Record<T, string>>; onTab: (t: T) => void }) {
+export function RecordTabs<T extends string>({ label, tabs, tab, counts, onTab, testPrefix = 'tab-' }: { label: string; tabs: readonly { key: T; label: string }[]; tab: T; counts: Partial<Record<T, string>>; onTab: (t: T) => void; /** The tabs' test ids (the Project page keeps its `project-tab-`, CD-565). */ testPrefix?: string }) {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
@@ -68,7 +68,7 @@ export function RecordTabs<T extends string>({ label, tabs, tab, counts, onTab }
   return (
     <div ref={bar} className="gs-seg cp-tabs" role="tablist" aria-label={label}>
       {tabs.map((t) => (
-        <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} data-testid={`tab-${t.key}`} onClick={() => onTab(t.key)}>
+        <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} data-testid={`${testPrefix}${t.key}`} onClick={() => onTab(t.key)}>
           {t.label}
           {counts[t.key] !== undefined && <span className="cp-tab-n">{counts[t.key]}</span>}
         </button>

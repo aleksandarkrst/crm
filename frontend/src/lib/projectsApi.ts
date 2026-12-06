@@ -28,7 +28,8 @@ export type ApiProjectStatus = 'open' | 'completed' | 'cancelled';
 export type ApiProjectHealth = 'on_track' | 'at_risk' | 'off_track';
 /** The Cancel project dialog's reasons (design v2 §2). */
 export const PROJECT_CANCEL_REASONS = ['Client cancelled', 'Budget cut', 'Scope moved to another project', 'Other'] as const;
-export type ApiProjectCancelReason = (typeof PROJECT_CANCEL_REASONS)[number];
+/** One of PROJECT_CANCEL_REASONS, or the reason typed for Other (CD-565, up to 200 characters). */
+export type ApiProjectCancelReason = string;
 
 export interface ApiProject {
   id: string;

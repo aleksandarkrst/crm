@@ -1,160 +1,151 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import type { ApiProjectStage } from '../../lib/projectsApi';
+import { Link, useNavigate } from 'react-router-dom';
 import { paths } from '../../lib/paths';
-import { type ApiTask, TASK_STATUSES, taskId, type TaskStatus } from '../../lib/tasksApi';
+import { type ApiTask, taskId } from '../../lib/tasksApi';
+import { comingUp, comingUpSub, countLine, planBands, planHeadline } from '../../store/projectPage';
+import type { ApiProjectStage } from '../../lib/projectsApi';
 import { useStore } from '../../store/store';
-import { activeAssignees, dueText, hours } from '../../store/tasks';
-import { AvatarStack, DueLabel, TaskBoard, TaskStatusBadge, useTaskUpdate } from '../task/parts';
-import { ProjectGantt } from './ProjectGantt';
+import { EMPTY } from '../../store/selectors';
+import { activeAssignees, dueText } from '../../store/tasks';
 import { useTerms } from '../../store/terms';
-
-type View = 'table' | 'kanban' | 'gantt';
-const NO_STAGE = 'none';
+import { DueTag, Faces, TaskTag } from './glass';
 
 /**
- * A project's Plan tab (CD-283, design v2 §2): its tasks as a Table grouped by stage (bands with
- * the count and estimate) or a Kanban by status or by stage; dropping a card changes that. "New
- * task" opens the dialog with the project fixed. Gantt: bars from start to due with the
- * dependencies as arrows (CD-269).
+ * A project's Plan tab (CD-283; the glass table since CD-565, board PR-Plan-Table): "[N] tasks, [H] h
+ * estimated", New work order and New task (the shared dialogs with the project locked), then one
+ * table of the tasks grouped in stage bands (the type's order, "No stage" last), by number inside a
+ * band. A row opens the Task page. The Plan is a table only (Aleksandar, 6 Dec): no view switch.
+ *
+ * CD-565: the Kanban (by task status or by project stage, with its "Columns" select) and the Gantt
+ * (ProjectGantt.tsx) are commented out, not deleted (Aleksandar, 6 Dec), and so is the Depends on
+ * column (task dependencies are hidden, CD-566). They were:
+ *
+ *   {view === 'gantt' ? (
+ *     <ProjectGantt tasks={all} bands={stageColumns.map((c) => ({ ...c, tasks: all.filter((t) => (t.stageId ?? NO_STAGE) === c.id) })).filter((b) => b.tasks.length)} />
+ *   ) : view === 'kanban' ? (
+ *     by === 'status' ? (
+ *       <TaskBoard tasks={all} columns={TASK_STATUSES} columnOf={(t) => t.status} onDrop={(t, status) => setStatus(t, status as TaskStatus)} showProject={false} />
+ *     ) : (
+ *       <TaskBoard tasks={all} columns={stageColumns} columnOf={(t) => t.stageId ?? NO_STAGE}
+ *         onDrop={(t, stageId) => void save(t, { stageId: stageId === NO_STAGE ? null : stageId }, (x) => `${taskId(x)} moved to ${x.stageName ?? 'no stage'}`)} showProject={false} />
+ *     )
+ *   ) : ( …the table… )}
+ *   // the view switch: Table / Kanban / Gantt (`plan-view-*`), and in Kanban the select `plan-columns`
+ *   //   ("By task status", "By project stage"); `useTaskUpdate` saved the drops.
+ *   // the Depends on cell: <span data-testid="plan-depends">{t.waitsFor ? taskId(t.waitsFor) : '—'}</span>
  */
-export function ProjectPlan({ projectId, tasks, stages, canAdd, onChange }: { projectId: string; tasks: ApiTask[] | null; stages: ApiProjectStage[]; canAdd: boolean; onChange: (tasks: ApiTask[]) => void }) {
+export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks, canAddOrders }: { projectId: string; tasks: ApiTask[] | null; stages: ApiProjectStage[]; today: string; canAddTasks: boolean; canAddOrders: boolean }) {
   const { set } = useStore();
   const terms = useTerms();
   const navigate = useNavigate();
-  const [view, setView] = useState<View>('table');
-  const [by, setBy] = useState<'status' | 'stage'>('status');
-  const replace = (t: ApiTask) => onChange((tasks ?? []).map((x) => (x.id === t.id ? t : x)));
-  const { save, setStatus, dialog } = useTaskUpdate(replace);
-  // A plan reads in order: T-1 before T-2 (the API lists the newest first).
-  const all = [...(tasks ?? [])].sort((a, b) => a.number - b.number);
-  const stageColumns = [...stages.map((st) => ({ id: st.id, label: st.name })), ...(all.some((t) => !t.stageId) ? [{ id: NO_STAGE, label: 'No stage' }] : [])];
-
+  const bands = planBands(tasks ?? [], stages);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="project-plan">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <div className="view-toggle" role="group" aria-label="View">
-          {(['table', 'kanban', 'gantt'] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} data-testid={`plan-view-${v}`} onClick={() => setView(v)} style={{ padding: '0 10px', width: 'auto', fontSize: 12.5 }}>
-              {v === 'table' ? 'Table' : v === 'kanban' ? 'Kanban' : 'Gantt'}
+    <div className="pj-tab" data-testid="project-plan">
+      <div className="pj-toolrow">
+        <span className="pj-muted" data-testid="plan-headline">
+          {tasks ? planHeadline(tasks, terms) : ''}
+        </span>
+        <span className="pj-toolrow-actions">
+          {canAddOrders && (
+            <button type="button" className="gs-btn" data-testid="project-new-work-order" onClick={() => set({ newWorkOrder: { projectId } })}>
+              New work order
             </button>
-          ))}
-        </div>
-        {view === 'kanban' && (
-          <select className="ghost ghost-sm" aria-label="Columns" data-testid="plan-columns" value={by} onChange={(e) => setBy(e.target.value as 'status' | 'stage')} style={{ width: 'auto' }}>
-            <option value="status">By {terms.task} status</option>
-            <option value="stage">By project stage</option>
-          </select>
-        )}
-        {canAdd && (
-          <button type="button" className="btn btn-primary" data-testid="plan-new-task" onClick={() => set({ newTask: { projectId } })} style={{ marginLeft: 'auto', fontSize: 13, padding: '8px 14px' }}>
-            New {terms.task}
-          </button>
-        )}
+          )}
+          {canAddTasks && (
+            <button type="button" className="gs-btn primary" data-testid="plan-new-task" onClick={() => set({ newTask: { projectId } })}>
+              New {terms.task}
+            </button>
+          )}
+        </span>
       </div>
-      {!tasks ? (
-        <div className="hint-box">Loading tasks</div>
-      ) : view === 'gantt' ? (
-        <ProjectGantt tasks={all} bands={stageColumns.map((c) => ({ ...c, tasks: all.filter((t) => (t.stageId ?? NO_STAGE) === c.id) })).filter((b) => b.tasks.length)} />
-      ) : view === 'kanban' ? (
-        by === 'status' ? (
-          <TaskBoard tasks={all} columns={TASK_STATUSES} columnOf={(t) => t.status} onDrop={(t, status) => setStatus(t, status as TaskStatus)} showProject={false} />
-        ) : (
-          <TaskBoard
-            tasks={all}
-            columns={stageColumns}
-            columnOf={(t) => t.stageId ?? NO_STAGE}
-            onDrop={(t, stageId) => void save(t, { stageId: stageId === NO_STAGE ? null : stageId }, (x) => `${taskId(x)} moved to ${x.stageName ?? 'no stage'}`)}
-            showProject={false}
-          />
-        )
-      ) : (
-        <div className="pipeline-table" data-testid="plan-table">
-          <div className="plan-table-inner">
-            <div className="table-head caps">
-              <span>ID</span>
-              <span>{terms.Task}</span>
-              <span>Assignees</span>
-              <span>Est. h</span>
-              <span>Start</span>
-              <span>Due</span>
-              <span>Depends on</span>
-              <span>Status</span>
-            </div>
-            {all.length === 0 && <div className="pipeline-table-empty">No {terms.tasks} yet. Add the first one with New {terms.task}.</div>}
-            {stageColumns.map((col) => {
-              const rows = all.filter((t) => (t.stageId ?? NO_STAGE) === col.id);
-              if (!rows.length) return null;
-              const est = rows.reduce((a, t) => a + (t.estimateHours ?? 0), 0);
-              return (
-                <div key={col.id} data-testid="plan-band" data-stage={col.label}>
-                  <div className="table-band">
-                    <span style={{ fontWeight: 600 }}>{col.label}</span>
-                    <span style={{ color: 'var(--text-2)' }}>
-                      {rows.length} {rows.length === 1 ? terms.task : terms.tasks}
-                      {est ? ` · ${hours(est)}` : ''}
-                    </span>
-                  </div>
-                  {rows.map((t) => (
-                    <div key={t.id} className="table-row clickable" data-testid="plan-row" onClick={() => navigate(paths.task(t.id))}>
-                      <span style={{ color: 'var(--text-2)' }}>{taskId(t)}</span>
-                      <span className="pt-main" style={{ fontWeight: 600 }}>
-                        {t.name}
-                      </span>
-                      <span>
-                        <AvatarStack names={activeAssignees(t).map((a) => a.name)} size={22} />
-                      </span>
-                      <span style={{ color: 'var(--text-2)' }}>{t.estimateHours ?? '—'}</span>
-                      <span style={{ color: 'var(--text-2)' }}>{dueText(t.startDate) ?? '—'}</span>
-                      <span>{t.dueDate ? <DueLabel task={t} /> : '—'}</span>
-                      <span style={{ color: 'var(--text-2)' }} data-testid="plan-depends">
-                        {t.waitsFor ? taskId(t.waitsFor) : '—'}
-                      </span>
-                      <span>
-                        <TaskStatusBadge status={t.status} />
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
+      <section className="gs-glass cl-card">
+        {!tasks ? (
+          <div className="cl-empty">Loading {terms.tasks}</div>
+        ) : tasks.length === 0 ? (
+          <div className="cl-empty" data-testid="plan-empty">
+            No {terms.tasks} yet. Add the first one with New {terms.task}.
           </div>
-        </div>
-      )}
-      {dialog}
+        ) : (
+          <div className="cl-scroll">
+            <table className="cl-table pj-table pj-plan" data-testid="plan-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>{terms.Task}</th>
+                  <th>Assignees</th>
+                  <th className="num">Est. h</th>
+                  <th>Start</th>
+                  <th>Due</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              {bands.map((b) => (
+                <tbody key={b.id} data-testid="plan-band" data-stage={b.label}>
+                  <tr className="pj-band">
+                    <td colSpan={7}>
+                      <b>{b.label}</b> <span className="pj-muted">{countLine(b.tasks.length, b.estimate, terms)}</span>
+                    </td>
+                  </tr>
+                  {b.tasks.map((t) => (
+                    <tr key={t.id} className="cl-row" data-testid="plan-row" onClick={() => navigate(paths.task(t.id))}>
+                      <td className="pj-muted kl-nw">{taskId(t)}</td>
+                      <td>
+                        {/* The row opens the task; the link is there for keyboards and a new tab. */}
+                        <Link to={paths.task(t.id)} className="pj-strong-link" onClick={(e) => e.stopPropagation()}>
+                          {t.name}
+                        </Link>
+                      </td>
+                      <td>
+                        <Faces names={activeAssignees(t).map((a) => a.name)} empty="-" />
+                      </td>
+                      <td className="num">{t.estimateHours ?? EMPTY}</td>
+                      <td className="pj-muted kl-nw">{dueText(t.startDate) ?? EMPTY}</td>
+                      <td className="kl-nw">{t.dueDate || t.status === 'done' ? <DueTag task={t} today={today} done /> : <span className="pj-muted">{EMPTY}</span>}</td>
+                      <td className="kl-nw">
+                        <TaskTag status={t.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
-/** The Overview's "Coming up" (design v2 §2): the next open tasks by due date (undated last). */
-export function ComingUp({ tasks }: { tasks: ApiTask[] | null }) {
+/** The Overview's "Coming up" (CD-565, board PR-Overview): up to five open tasks by due date (undated last), a row opens the Task page. */
+export function ComingUp({ tasks, today }: { tasks: ApiTask[] | null; today: string }) {
+  const terms = useTerms();
   const navigate = useNavigate();
-  const next = (tasks ?? [])
-    .filter((t) => t.status !== 'done')
-    .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.number - b.number)
-    .slice(0, 5);
+  const next = comingUp(tasks ?? []);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} data-testid="coming-up">
-      <span className="caps">Coming up</span>
+    <section className="gs-glass cp-card" data-testid="coming-up">
+      <div className="cp-card-head">
+        <h2>Coming up</h2>
+        <span className="pj-muted">The next open {terms.tasks} by due date</span>
+      </div>
       {!tasks ? (
-        <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Loading tasks</span>
+        <div className="cp-empty">Loading {terms.tasks}</div>
       ) : next.length === 0 ? (
-        <span style={{ fontSize: 13, color: 'var(--text-2)' }}>No open tasks. Add them on the Plan tab.</span>
+        <div className="cp-empty">No open {terms.tasks}. Add them on the Plan tab.</div>
       ) : (
         next.map((t) => (
-          <button key={t.id} type="button" className="coming-row" data-testid="coming-up-row" onClick={() => navigate(paths.task(t.id))}>
-            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, textAlign: 'left' }}>
-              <span className="pt-main" style={{ fontWeight: 600 }}>
-                {taskId(t)} · {t.name}
-              </span>
-              <span className="pt-sub">{[t.stageName, t.estimateHours != null ? hours(t.estimateHours) : null].filter(Boolean).join(' · ') || 'No stage'}</span>
+          <button key={t.id} type="button" className="cp-row pj-coming" data-testid="coming-up-row" onClick={() => navigate(paths.task(t.id))}>
+            <span className="cp-contact-text">
+              <b>
+                {taskId(t)}, {t.name}
+              </b>
+              <span className="cp-sub">{comingUpSub(t)}</span>
             </span>
-            <AvatarStack names={activeAssignees(t).map((a) => a.name)} size={22} />
-            <span style={{ minWidth: 86, textAlign: 'right' }}>{t.dueDate ? <DueLabel task={t} /> : <span style={{ fontSize: 12, color: 'var(--muted)' }}>No due date</span>}</span>
+            <Faces names={activeAssignees(t).map((a) => a.name)} />
+            <span className="pj-coming-due">
+              <DueTag task={t} today={today} />
+            </span>
           </button>
         ))
       )}
-    </div>
+    </section>
   );
 }
-

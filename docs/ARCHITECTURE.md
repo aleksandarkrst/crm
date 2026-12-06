@@ -1531,13 +1531,31 @@ no time until it is reopened (the lock on time entries).
     than the lead, owners and admins. The other v2 tabs (Plan, Team, Communication, Documents,
     Report), "Coming up", the file drop, the Team card and progress come with tasks, teams and
     project documents (CD-146, CD-147, CD-271). Board cards and column heads show the value.
+    **Glass since CD-565** (boards PR-*; `screens/Project.tsx`, pure helpers in `store/projectPage.ts`,
+    shared glass parts in `screens/project/glass.tsx`), laid out as the Opportunity page: the
+    breadcrumb "Projects / [Company] / [Project]", the name (inline for the lead, owners and admins),
+    the company and the health tag (no Open tag; a closed project shows Completed or a red Cancelled
+    first), Cancel project and Complete or, closed, the larger tag (a cancelled one with its reason)
+    and Reopen, then ⋯ → Delete project (owners and admins, a glass confirm). The status card: the
+    stage bar (done stages light blue, the current one blue) and "Progress, by estimate" (the
+    report's done-by-estimate), "Hours used [logged] of [budget]" (red over it; "[logged] h"
+    without a budget), "[Lead] leads it", "Finish [date]". The tabs, kept in `?tab=` (Overview by
+    default): Overview (Coming up: five open tasks by due date), Plan (a table only, stage bands,
+    New work order and New task with the project locked, the Work orders card under it), Team,
+    Report and Activity (the old History, as "**Name** changed …", the system as "Pultly"). On the
+    right Details, Company (Open, no way to change the company), Opportunity ("Change" for the
+    lead, owners and admins; Won, Open or Lost) and Contacts (the opportunity's, read only, the
+    primary one first and tagged). Commented out, not deleted (Aleksandar, 6 Dec): Communication,
+    Documents and Overview's drop zone, the Plan's Kanban and Gantt, the Depends on column, the
+    company select. Cancel's Other takes a typed reason (required, up to 200 characters): the API's
+    `cancelReason` is a preset or that text (`cancel_reason` was already plain text; no migration).
   - **Team tab** (CD-271, `screens/project/ProjectTeam.tsx`; `project_members`, RLS in
     `drizzle/0058`): people from the org chart with their project role and hours a week, and their
-    load ("24 h of 40 h · 60%", red over 100 %): every open project's hours against their weekly
+    load ("24 h of 40 h, 60%", red over 100 %): every open project's hours against their weekly
     hours. "Add people" picks active employees (several at once). The lead, owners and admins change
     it (`GET/POST /api/projects/:id/members`, `PUT/DELETE …/members/:employeeId`, each answering
-    with the whole team; 403 for others). The left column's Team card lists them with "Manage". The
-    design's Open and Remaining columns (their tasks) come with CD-146.
+    with the whole team; 403 for others). The design's Open and Remaining columns (their tasks) come
+    with CD-146. Since CD-565 the side Team card is gone (the tab holds the team).
   - **Documents tab** (CD-271, `screens/project/ProjectDocuments.tsx`; `project_files`, RLS in
     `drizzle/0060`): folders (Contract, Brief, Design, Client material, Deliverable) as filters with
     counts, a drop zone ("Drop files here to add them to this project, or Upload"), and the files

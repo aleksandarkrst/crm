@@ -20,6 +20,7 @@ export function NumberField({
   disabled,
   step,
   placeholder,
+  className = 'ghost ghost-sm',
 }: {
   value: string | null;
   onSave: (v: number | null) => Promise<boolean>;
@@ -28,6 +29,8 @@ export function NumberField({
   disabled?: boolean;
   step: number;
   placeholder?: string;
+  /** The glass pages pass `gs-input s` (CD-565). */
+  className?: string;
 }) {
   const shown = value == null ? '' : String(Number(value));
   const [draft, setDraft] = useState(shown);
@@ -41,7 +44,7 @@ export function NumberField({
   };
   return (
     <input
-      className="ghost ghost-sm"
+      className={className}
       type="number"
       min={0}
       step={step}
