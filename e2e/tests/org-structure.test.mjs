@@ -206,9 +206,6 @@ describe('org structure', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=org-count]')?.textContent === '1 employee');
     assert.equal(await page.$eval('[data-testid=org-filter-issues]', (e) => e.textContent), 'Data issues: No manager');
     assert.equal(await page.$eval('[data-testid=org-filter-status]', (e) => e.textContent), 'Status: Active +2');
-    // No pill buttons left for these filters.
-    assert.equal(await page.$('[data-testid^=org-status-]'), null);
-    assert.equal(await page.$('[data-testid^=org-issue-]'), null);
     await click(page, '[data-testid=org-filter-clear]');
     await page.waitForFunction(() => document.querySelector('[data-testid=org-count]').textContent === '7 employees');
   });

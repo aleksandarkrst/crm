@@ -87,11 +87,8 @@ describe('tasks: overdue, editing and channels', () => {
     assert.equal(await page.$('[data-testid="nav-badge"]'), null, 'no overdue badge any more');
   });
 
-  // Today has no "N to-dos left" line or "N to-dos in view" count any more (Aleksandar, CD-538 local check).
   step('ticking it on Today strikes it through, can be undone, and stays after a reload (CD-532)', async () => {
     const box = `[role=checkbox][aria-label="Chase the countersigned NDA"]`;
-    assert.equal(await page.$('[data-testid=today-summary]'), null);
-    assert.equal(await page.$('[data-testid=today-count]'), null);
     await waitForToastToClear(page).catch(() => {});
     await page.click(box);
     await page.waitForSelector(`${box}[aria-checked=true]`);

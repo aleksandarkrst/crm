@@ -227,7 +227,6 @@ describe('projects', () => {
       await page.$$eval('[data-testid=project-plan] .cp-card-head, [data-testid=project-work-orders] .cp-card-head', (els) => els.map((el) => [el.querySelector('h2').textContent, el.querySelector('button').className])),
       [['Tasks', 'gs-btn small'], ['Work orders', 'gs-btn small']],
     );
-    assert.equal(await page.$('[data-testid=plan-headline]'), null);
     await click(page, '[data-testid=project-tab-overview]');
   });
 

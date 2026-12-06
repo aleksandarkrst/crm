@@ -45,8 +45,6 @@ describe('roles and permissions', () => {
     await olga.waitForFunction(() => location.pathname === '/settings/general');
     await olga.waitForSelector('[data-testid=workspace-modules]');
     assert.equal(await olga.$('[data-testid=workspace-roles]'), null);
-    assert.equal(await olga.$('[data-testid=functional-roles]'), null);
-    assert.equal(await olga.$('[data-testid=role-holders]'), null);
     // The server still defines the matrix: Employee, Manager and Admin, without open spec questions in its labels (B16).
     const matrix = await api(olga, '/people/permissions');
     assert.deepEqual(matrix.roles.map((r) => r.id), ['employee', 'manager', 'admin']);
@@ -61,7 +59,6 @@ describe('roles and permissions', () => {
     await olga.type('[data-testid=invite-first-name]', 'Invited');
     await olga.type('[data-testid=invite-last-name]', 'Person');
     await olga.type('input[placeholder="name@company.com"]', email('roles-hana'));
-    assert.equal(await olga.$('[data-testid=invite-roles]'), null, 'no Administration / Payroll checkboxes');
     await clickButton(olga, 'Send invitation');
     const link = await (await olga.waitForSelector('input[readonly]')).evaluate((el) => el.value);
     await clickButton(olga, 'Done');

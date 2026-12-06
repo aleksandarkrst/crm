@@ -38,13 +38,14 @@ describe('task dependencies', () => {
     assert.equal(t.dependencies.waitsFor.id, survey.id);
     await page.goto(BASE_URL + '/tasks/' + install.id, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=task-details]');
-    for (const gone of ['task-waits-for', 'task-dependencies', 'deps-waits-for', 'deps-blocks']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
+    // By what the page says, not by test ids the app no longer renders (CD-575).
+    assert.doesNotMatch(await page.$eval('[data-testid=task-page]', (el) => el.innerText), /Waits for|Dependencies|Blocks/);
     await click(page, '[data-testid=task-tab-activity]');
     await page.waitForSelector('[data-testid=change-history]');
     assert.ok(await page.$$eval('[data-testid=change-row]', (rows) => rows.every((r) => !r.textContent.includes('Waits for'))), 'no Waits for rows');
     await page.goto(BASE_URL + '/tasks', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-task="T-2"]');
-    assert.equal(await page.$('[data-task="T-2"] [data-testid=card-waits]'), null);
+    assert.doesNotMatch(await page.$eval('[data-task="T-2"]', (el) => el.innerText), /waits for/i);
   });
 
   // CD-565: dependencies are hidden on the Plan (no Depends on column) and the Gantt is commented out
@@ -54,8 +55,8 @@ describe('task dependencies', () => {
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForSelector('[data-testid=plan-row]');
     assert.equal((await page.$$('[data-testid=plan-row]')).length, 2);
-    assert.equal(await page.$('[data-testid=plan-depends]'), null);
-    assert.equal(await page.$('[data-testid=plan-view-gantt]'), null);
+    const plan = await page.$eval('[data-testid=project-plan]', (el) => el.innerText);
+    assert.doesNotMatch(plan, /Depends on|Gantt/);
   });
 
   // The steps that drove the dependency UI before it was hidden (CD-269), kept for when it comes back.

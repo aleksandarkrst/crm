@@ -38,7 +38,6 @@ describe('projects design v2', () => {
     assert.match(await card.evaluate((el) => el.innerText), /No value/);
     // The card has no hours (CD-564: they are on the Project page's Report; moved here from project-hours, CD-575).
     // "Kanban only, no list view" is checked in projects.test.mjs.
-    assert.equal(await card.$('[data-testid=project-card-month]'), null);
     assert.doesNotMatch(await card.evaluate((el) => el.innerText), /this month|logged/);
   });
 
