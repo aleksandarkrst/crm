@@ -19,7 +19,7 @@ import { useStore } from '../store/store';
 import { useTasks } from '../store/tasks';
 import { useTerms } from '../store/terms';
 import { projectValue } from './lead/DealProjects';
-import { NumberField, TextField } from './project/fields';
+import { NumberField, TextField, TitleField } from './project/fields';
 import { ProjectReport } from './project/ProjectReport';
 import { ProjectPlan } from './project/ProjectPlan';
 import { ProjectWorkOrders } from './project/ProjectWorkOrders';
@@ -153,7 +153,8 @@ export function Project() {
         <header className="cp-head">
           <div className="cp-title">
             {canEdit ? (
-              <TextField className="pj-title" testId="project-title" label={`${t.Project} name`} value={project.name} required maxLength={200} onSave={(name) => update({ name })} />
+              // Wraps at phone width instead of being cut (CD-565 QA on staging).
+              <TitleField testId="project-title" label={`${t.Project} name`} value={project.name} onSave={(name) => update({ name })} />
             ) : (
               <h1 className="pj-title" data-testid="project-title-text">
                 {project.name}

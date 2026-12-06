@@ -57,14 +57,14 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
     <div className="pj-tab">
       <section className="gs-glass cl-card" data-testid="people-hours">
         {head}
-        <div className="cl-scroll">
+        <div className="cl-scroll pj-fit">
           <table className="cl-table pj-table pj-hours">
             {/* Fixed widths, so opening a limit for editing moves nothing (CD-566 local check). */}
             <colgroup>
               <col />
               <col className="pj-hc-limit" />
               <col className="pj-hc-num" />
-              <col className="pj-hc-num" />
+              <col className="pj-hc-num pj-hc-appr" />
               <col className="pj-hc-rem" />
               <col className="pj-hc-used" />
               {canEdit && <col className="pj-hc-x" />}
@@ -74,7 +74,7 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
                 <th>Person</th>
                 <th>Limit</th>
                 <th className="num">Logged</th>
-                <th className="num">Approved</th>
+                <th className="num pj-c-appr">Approved</th>
                 <th className="num">Remaining</th>
                 <th>Used</th>
                 {canEdit && <th aria-label="Take off" />}
@@ -116,7 +116,7 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
                   {r.visible ? (
                     <>
                       <td className="num">{h(r.logged)}</td>
-                      <td className="num">{h(r.approved)}</td>
+                      <td className="num pj-c-appr">{h(r.approved)}</td>
                       <td className={'num' + (r.over ? ' pj-red' : '')} data-testid="hours-remaining">
                         {r.remaining == null ? '' : r.remaining < 0 ? `${h(-r.remaining)} over` : h(r.remaining)}
                       </td>
@@ -145,7 +145,7 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
                 </td>
                 <td>{total.taskLimit != null ? h(total.taskLimit) : ''}</td>
                 <td className="num">{h(total.logged)}</td>
-                <td className="num">{h(total.approved)}</td>
+                <td className="num pj-c-appr">{h(total.approved)}</td>
                 {total.someWithoutLimit ? (
                   <td colSpan={canEdit ? 3 : 2} className="pj-muted">
                     Some people have no limit

@@ -1544,7 +1544,9 @@ no time until it is reopened (the lock on time entries).
     **Glass since CD-565** (boards PR-*; `screens/Project.tsx`, pure helpers in `store/projectPage.ts`,
     shared glass parts in `screens/project/glass.tsx`), laid out as the Opportunity page: the
     breadcrumb "Projects / [Project]", the name (inline for the lead, owners and admins) with no
-    meta line under it, Complete or, closed, the larger tag (a cancelled one with its reason) and
+    meta line under it (the name wraps onto more lines at phone width instead of being cut, CD-565 QA on staging:
+    the inline name is `TitleField` in `screens/project/fields.tsx`, a text box as tall as its lines that saves on
+    leaving it or Enter, never takes a line break and can't be emptied; the read-only name an `h1`), Complete or, closed, the larger tag (a cancelled one with its reason) and
     Reopen, then the ⋯ (`components/GlassMenu.tsx`, the CRM glass dropdown shared with the Task and Work order pages, built from groups by `lib/menuGroups.ts`): Cancel
     project (the lead, owners and admins, open only), a divider, Delete project (owners and admins, a
     glass confirm); no ⋯ for anyone with neither. The status card is the stage bar only (done stages
@@ -1650,7 +1652,7 @@ no time until it is reopened (the lock on time entries).
     company), Description and History (`GET /api/tasks/:id/history`). "⋯" moves it to another
     project or deletes it (the lead, owners and admins). Read-only for indirect managers.
     **Glass since CD-566** (boards T-*; `screens/Task.tsx`, `screens/task/*`, `store/taskPage.ts`), laid out
-    as the Project page: "Tasks / T-12" and the name, with no meta line (the project is on the Project card, the status in
+    as the Project page: "Tasks / T-12" and the name (the Project page's wrapping `TitleField`, disabled when read-only), with no meta line (the project is on the Project card, the status in
     the status bar, the due date in Details; Aleksandar's local check);
     Mark done or Reopen and ⋯ (`components/GlassMenu.tsx`: Move to another project, a divider, Delete task in red: a glass confirm, or "T-12 can't
     be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
@@ -1661,7 +1663,11 @@ no time until it is reopened (the lock on time entries).
     `?tab=files` opens Overview. On the right Details (Start, Due, Estimate: no Stage row, the stage is set by New task and the Plan; no Status select, the status bar
     does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
     wrap and the four status steps shrink to fit (`.pj-task`). Delete says "[name], its checklist, comments and activity are deleted.";
-    People and hours has fixed column widths (a limit being edited moves nothing); the Time card says "[logged] of
+    People and hours has fixed column widths (a limit being edited moves nothing) and fits its card from 1024 px up
+    (staging QA): names wrap, and a container query on the card (`.pj-fit`) tightens the columns below 700 px,
+    takes Approved to zero width only below 580 px (windows of about 1181 to 1270 px; every column shows at 1024, 1280
+    and 1366 px) and drops the faces below 540 px; phones scroll inside the card. Read-only access gets "You can see
+    this [task] but not change it" in the workspace's word from the page and the API. The Time card says "[logged] of
     [estimate] logged" once, with "[n] over" in red only when over; Add people shows a group header only with two
     groups; Projects checkboxes are the module blue. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
     with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
@@ -1672,10 +1678,12 @@ no time until it is reopened (the lock on time entries).
     don't count; without an estimate any limits go. Assigning with limits and changing a limit are refused
     (400 "Limits add up to [x] h, more than the [y] h estimate.") when they raise the total past the estimate, and an
     estimate below the limits set is refused ("The limits on this task add up to [x] h. Lower them first, or keep
-    the estimate at [x] h or more."); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
+    the estimate at [x] h or more.", in the workspace's word for a task: the API reads `tenants.task_term` through
+    `projects/terms.ts` `taskWord` only when it refuses); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
     `store/taskPage.ts`. Tasks that broke the rule before stay as they are; a change that doesn't raise the total goes.
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
-    the person's own words), then the page shows the reason in a red box, editable.
+    the person's own words), then the page shows the reason in a red box, editable. The dialog's text and the
+    read-only toast use the workspace's word for a task (`store/taskBoard.ts` `holdDesc`, `cannotChangeText`).
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,
     Estimate (quarter hours, checked before sending), Assignees. The glass sheet since CD-567 (board
     T-New): projects as "[project], [company]", Start, Due (the due date can't be before the start)
@@ -1759,16 +1767,16 @@ no time until it is reopened (the lock on time entries).
   shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
   - **Glass since CD-569** (boards W-Order*, W-Hold, W-AddTech), laid out as the Project page: "Work orders /
-    WO-n" and the title (it wraps at narrow widths), with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
+    WO-n" and the title (it wraps at narrow widths: the Project page's `TitleField`), with no meta line (the status bar has the status, Details the priority); Mark completed (or Reopen)
     and the ⋯ menu with "Delete work order" in red (a glass confirm). No Put on hold button: the status
     bar's On hold step opens the hold dialog; under the bar the On hold box or "Completed on dd.mm.yyyy.
     Reopen it to change it.". The ⋯ menu and the project, site contact and customer pickers are
     `components/GlassMenu.tsx`, the CRM glass dropdown (Aleksandar's local checks, 6 Dec). Below 600 px the five
     steps shrink to fit with whole labels and the tabs wrap. Tabs, kept in `?tab=` (Job by
     default): Job (the job and the checklist), Schedule (technicians, the first one leads, untagged and
-    with no control to change it; a dd.mm.yyyy date and a typed start; the duration in hours; the values at one
+    with no control to change it; a dd.mm.yyyy date, read only too, and a typed start; the duration in hours; the values at one
     left edge; Add technicians says "Everyone is already on this work order." when no one is left), Report and
-    sign-off, Time (the glass TimeCard, "10:00 to 11:30", one line "3 h of 2 h planned" and the bar, no
+    sign-off, Time (the glass TimeCard, "10:00 to 11:30", one line "3 h of 2 h planned" and the bar, both red when over, no
     "left of the planned time" line), Activity (the History). On the right Details (Number, Type,
     Priority, Where, Equipment, Created with `createdByName`), the Project card (stage and lead; the project is
     set only here, with "Change": "No project", then the company's open projects) and **Site contact**: `work_orders.site_contact_id` (`drizzle/0136`, composite FK to `contacts`, ON DELETE
@@ -1783,7 +1791,7 @@ no time until it is reopened (the lock on time entries).
   - Details: company, project (the company's), where (`work_place`: at the customer / in the
     workshop), site (`location`), type, priority, equipment. Job. Schedule: technicians (Service and
     Both only; the first leads), date, start, duration.
-  - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`).
+  - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`; the Add field clears on Enter and adds are saved one after another, `store/checklistAdds.ts`; after a refusal the adds queued behind it are not sent, the first text not added goes back in the field and the rest are listed under it, and Enter sends them again).
   - Report and sign-off: what was done, materials, the customer who signs, picked from the company's contacts
     (or New contact) and the site contact until another is picked (`customerOf`); it is still stored as the
     name in `customer_name` (no migration, names typed before stay readable); "Customer signs off" records

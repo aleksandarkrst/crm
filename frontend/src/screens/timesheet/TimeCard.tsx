@@ -166,10 +166,10 @@ export function TimeCard({
   const [busy, setBusy] = useState(false);
   const span = kind === 'work_order';
 
-  const run = async (work: () => Promise<unknown>, message: string) => {
+  const run = async <T,>(work: () => Promise<T>, message: string | ((result: T) => string)) => {
     try {
-      await work();
-      flash(message);
+      const result = await work();
+      flash(typeof message === 'function' ? message(result) : message);
       await reload();
       return true;
     } catch (err) {
@@ -244,7 +244,7 @@ export function TimeCard({
           {planned !== null && (
             <>
               <span className="time-bar">
-                <span style={{ width: `${pct}%`, background: over ? 'var(--danger)' : 'var(--brand)' }} />
+                <span className={over ? 'over' : undefined} style={{ width: `${pct}%`, background: over ? 'var(--danger)' : 'var(--brand)' }} />
               </span>
               {/* The glass task card says it once (CD-566): only "[n] over" in red; the glass work order card has no line at all (CD-569):
                  "3 h of 2 h planned", red when over, and the bar. */}
@@ -270,7 +270,8 @@ export function TimeCard({
                 span={span}
                 format={format}
                 glass={glass}
-                onSave={(patch) => run(() => entriesApi.update(e.id, patch), `Time entry updated, ${h(patch.minutes ?? e.minutes)}`)}
+                // The saved entry's hours: a Start and End edit sends no minutes, the API works them out (QA on staging, CD-569).
+                onSave={(patch) => run(() => entriesApi.update(e.id, patch), (saved) => `Time entry updated, ${h(saved.minutes)}`)}
                 onRemove={() => void run(() => entriesApi.remove(e.id), span ? `Time entry removed from ${code}.` : `${h(e.minutes)} removed from ${code}.`)}
               />
             ))}

@@ -28,6 +28,8 @@ describe('hour limits against the estimate (CD-566)', () => {
     assert.equal(roomLeft(1, [1, 0.5]), 'Limits add up to 1.5 h, more than the 1 h estimate.');
     assert.equal(estimateProblem(1.5, 4, [1, 0.75]), 'The limits on this task add up to 1.75 h. Lower them first, or keep the estimate at 1.75 h or more.');
     assert.equal(estimateProblem(5, 4, [1]), null);
+    // The workspace's word for a task, the API's words exactly (backend task-limit-rule.spec.ts; CD-566 QA).
+    assert.equal(estimateProblem(1.5, 4, [1, 0.75], 'job'), 'The limits on this job add up to 1.75 h. Lower them first, or keep the estimate at 1.75 h or more.');
   });
 });
 
