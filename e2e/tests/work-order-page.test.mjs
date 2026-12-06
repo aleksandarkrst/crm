@@ -29,7 +29,8 @@ describe('work order page', () => {
 
   step('opens from the list: crumb, meta line and the status bar', async () => {
     await page.goto(BASE_URL + '/work-orders', { waitUntil: 'networkidle0' });
-    await click(page, `[data-work-order="WO-${order.number}"] a`);
+    // The whole card is the link (CD-568).
+    await click(page, `a[data-testid=work-order-card][data-work-order="WO-${order.number}"]`);
     await page.waitForSelector('[data-testid=work-order-page]');
     assert.match(await page.$eval('.deal-crumb', (el) => el.textContent), new RegExp(`Work orders→WO-${order.number}`));
     assert.match(await page.$eval('[data-testid=work-order-meta]', (el) => el.textContent), /Northwind Logistics · Willa Works · Wed 4 Nov, 08:00–16:00/);

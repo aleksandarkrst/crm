@@ -46,7 +46,8 @@ describe('projects design v2', () => {
     const row = await page.waitForSelector(`[data-testid=project-work-order-row][data-work-order="WO-${order.number}"]`);
     assert.match(await row.evaluate((el) => el.innerText), /Install the units[\s\S]*Assign later[\s\S]*Unscheduled/);
     await click(page, '[data-testid=project-new-work-order]');
-    await page.waitForFunction(() => document.querySelector('[data-testid=new-work-order-dialog]')?.innerText.includes('Service 2026'));
+    // The glass sheet (CD-568): the project fixed, "[project], [company]".
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-work-order-dialog] [data-testid=work-order-project]')?.value === 'Service 2026, Northwind');
     await page.keyboard.press('Escape');
   });
 
