@@ -89,10 +89,11 @@ export function opportunityLine(o: { value: string; outcome: 'open' | 'won' | 'l
   return [o.value, middle, o.owner].filter(Boolean).join(', ');
 }
 
-/** The project tabs (CD-565); the open one is kept in the URL (`?tab=`), Overview by default. */
+/** The project tabs (CD-565); the open one is kept in the URL (`?tab=`), Overview by default; the old `?tab=history` opens Activity. */
 export const PROJECT_TABS = ['overview', 'plan', 'team', 'report', 'activity'] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
-export const tabOf = (param: string | null): ProjectTab => (PROJECT_TABS as readonly string[]).includes(param ?? '') ? (param as ProjectTab) : 'overview';
+export const tabOf = (param: string | null): ProjectTab =>
+  param === 'history' ? 'activity' : (PROJECT_TABS as readonly string[]).includes(param ?? '') ? (param as ProjectTab) : 'overview';
 
 /** Days from `from` to `to` (ISO dates), negative when `to` is earlier. */
 const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86_400_000);

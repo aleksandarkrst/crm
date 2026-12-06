@@ -77,6 +77,8 @@ describe('the status card, Team and cancel', () => {
     assert.equal(tabOf('plan'), 'plan');
     assert.equal(tabOf('documents'), 'overview');
     assert.equal(tabOf(null), 'overview');
+    // The old History tab's links open Activity (Bugbot on #271).
+    assert.equal(tabOf('history'), 'activity');
   });
 });
 
