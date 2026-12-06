@@ -19,10 +19,13 @@ export function limitsProblem(estimate: number | null, before: readonly (number 
   return `Limits add up to ${h(total)} h, more than the ${h(estimate)} h estimate.`;
 }
 
-/** "0.25 h left to share" under the limits; null without an estimate. */
+/** "0.25 h left to share" under the limits; null without an estimate. Limits already over it (a task from before
+ *  the rule) say so in the error's words rather than "0 h left" (Bugbot on #272). */
 export function roomLeft(estimate: number | null, limits: readonly (number | null)[]): string | null {
   if (estimate == null) return null;
-  return `${h(Math.max(0, estimate - limitsTotal(limits)))} h left to share`;
+  const total = limitsTotal(limits);
+  if (total > estimate + 1e-9) return `Limits add up to ${h(total)} h, more than the ${h(estimate)} h estimate.`;
+  return `${h(estimate - total)} h left to share`;
 }
 
 /** An estimate below the limits already set is refused; raising or clearing it always goes. */
