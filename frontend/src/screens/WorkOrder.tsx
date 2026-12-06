@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChangeHistory } from '../components/ChangeHistory';
 import { CompanyContactDialog } from '../components/CompanyContactDialog';
@@ -33,7 +33,7 @@ import { useWorkOrderTime } from '../store/timesheet';
 import { useTerms } from '../store/terms';
 import { completedNotice, createdText, customerOf, dotDate } from '../store/workOrderBoard';
 import { useWorkOrder, useWorkOrderChecklist } from '../store/workOrders';
-import { NumberField, TextField } from './project/fields';
+import { NumberField, TextField, TitleField } from './project/fields';
 import { Confirm, Dropdown, Modal, RemoveX } from './settings/parts';
 import { PeoplePicker } from './task/parts';
 import { ChecklistCard } from './task/TaskNotes';
@@ -153,7 +153,8 @@ export function WorkOrder() {
         <header className="cp-head">
           <div className="cp-title">
             {/* No meta line under the title (Aleksandar's local check, round 2, 6 Dec): the status bar shows the status, Details the priority. */}
-            <TitleField value={order.title} disabled={!canEdit} onSave={(title) => save({ title })} />
+            {/* The record title shared with the Project and Task pages: wraps instead of being cut (round 3, CD-565 QA). */}
+            <TitleField testId="work-order-title" label="Title" value={order.title} disabled={!canEdit} onSave={(title) => save({ title })} />
           </div>
           <span className="cp-actions op-actions">
             {canSetStatus &&
@@ -522,55 +523,6 @@ export function WorkOrder() {
       )}
       {deleting && <Confirm title={`Delete ${ref}?`} text={`${order.title}, its checklist and history are deleted.`} confirmLabel="Delete work order" onConfirm={() => void remove()} onCancel={() => setDeleting(false)} testId="glass-confirm" />}
     </Screen>
-  );
-}
-
-/**
- * The title, edited in place (required, max 200): a one-line text that wraps onto more lines instead of being cut at
- * narrow widths (Aleksandar's local check, round 3). Enter or leaving it saves; Escape puts the saved title back.
- */
-function TitleField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => Promise<boolean> }) {
-  const [draft, setDraft] = useState(value);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => setDraft(value), [value]);
-  // As tall as its lines: measured after every change and when the width changes.
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const fit = () => {
-      el.style.height = 'auto';
-      el.style.height = el.scrollHeight + 'px';
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [draft]);
-  const commit = async () => {
-    const next = draft.replace(/\s+/g, ' ').trim();
-    if (next === value.trim() || !next) return setDraft(value);
-    if (!(await onSave(next))) setDraft(value);
-  };
-  return (
-    <textarea
-      ref={box}
-      rows={1}
-      className="pj-title pj-title-wrap"
-      aria-label="Title"
-      data-testid="work-order-title"
-      value={draft}
-      disabled={disabled}
-      maxLength={200}
-      onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
-      onBlur={() => void commit()}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-        if (e.key === 'Escape') setDraft(value);
-      }}
-    />
   );
 }
 

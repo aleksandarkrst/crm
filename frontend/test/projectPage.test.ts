@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiTask } from '../src/lib/tasksApi.ts';
-import { cancelReasonOf, comingUp, comingUpSub, dueLabel, loadOf, longDay, opportunityLine, planBands, tabOf } from '../src/store/projectPage.ts';
+import { cancelReasonOf, comingUp, comingUpSub, dueLabel, loadOf, longDay, opportunityLine, planBands, tabOf, titleToSave } from '../src/store/projectPage.ts';
 
 const task = (number: number, over: Partial<ApiTask> = {}): ApiTask => ({ id: 't' + number, number, name: 'T' + number, status: 'todo', dueDate: null, stageId: null, stageName: null, estimateHours: null, ...over }) as ApiTask;
 const words = { task: 'task', tasks: 'tasks' };
@@ -127,5 +127,21 @@ describe('the Overview KPIs (CD-565, local check)', () => {
     assert.deepEqual(weekOf('2026-12-06'), { start: '2026-11-30', end: '2026-12-06' });
     const k = projectKpis({ ...base, tasks: [], workOrders: [{ status: 'scheduled', scheduledDate: '2026-12-02' }, { status: 'unscheduled', scheduledDate: null }, { status: 'completed', scheduledDate: '2026-12-03' }] });
     assert.deepEqual([tile(k, 'work-orders').value, tile(k, 'work-orders').sub], ['2', '1 scheduled this week']);
+  });
+});
+
+describe('titleToSave (the record title field)', () => {
+  it('saves a real change, squeezed and trimmed', () => {
+    assert.equal(titleToSave('  Klima   Novi Sad ', 'Klima Beograd'), 'Klima Novi Sad');
+    assert.equal(titleToSave('Klima\nBeograd 2', 'Klima Beograd'), 'Klima Beograd 2');
+  });
+  it('saves nothing when only the spacing differs from the saved name (review of #277)', () => {
+    assert.equal(titleToSave('Klima  Beograd', 'Klima  Beograd'), null);
+    assert.equal(titleToSave('Klima Beograd', 'Klima  Beograd'), null);
+    assert.equal(titleToSave(' Klima Beograd ', 'Klima Beograd'), null);
+  });
+  it('saves nothing when emptied: the name is required', () => {
+    assert.equal(titleToSave('', 'Klima Beograd'), null);
+    assert.equal(titleToSave('   ', 'Klima Beograd'), null);
   });
 });

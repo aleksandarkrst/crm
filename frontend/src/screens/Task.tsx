@@ -18,7 +18,7 @@ import { activeAssignees, isLate, useTask } from '../store/tasks';
 import { estimateProblem, limitsProblem, roomLeft, type TaskTab, taskTabOf } from '../store/taskPage';
 import { useTaskTime } from '../store/timesheet';
 import { useTerms } from '../store/terms';
-import { NumberField, TextField } from './project/fields';
+import { NumberField, TextField, TitleField } from './project/fields';
 import { Confirm, Dropdown, Modal } from './settings/parts';
 import { assignedMessage, PeoplePicker, useTaskUpdate } from './task/parts';
 import { PeopleAndHours } from './task/PeopleAndHours';
@@ -168,7 +168,8 @@ export function Task() {
 
         <header className="cp-head">
           <div className="cp-title">
-            <TextField className="pj-title" testId="task-title" label={`${terms.Task} name`} value={task.name} disabled={!canEdit} required maxLength={200} onSave={(name) => update({ name })} />
+            {/* Wraps at phone width instead of being cut, read-only too (CD-565 QA on staging). */}
+            <TitleField testId="task-title" label={`${terms.Task} name`} value={task.name} disabled={!canEdit} onSave={(name) => update({ name })} />
             {/* No meta line under the name (Aleksandar's local check, round 2): the project is on the Project card,
                 the status in the status bar and the due date in Details. */}
           </div>
