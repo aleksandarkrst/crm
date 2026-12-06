@@ -16,8 +16,7 @@ export const hoursNum = (n: number): string => String(Number(n.toFixed(2)));
  * A task's due label: "Due 23 Oct", "Late, 25 Sep" (red) once the date is before today (the
  * workspace's), "No due date" without one. On the Plan a done task reads "Done" (`doneAsDone`).
  */
-export function dueLabel(t: Pick<ApiTask, 'dueDate' | 'status'>, today: string, doneAsDone = false): { text: string; tone: 'late' | 'muted' | '' } {
-  if (doneAsDone && t.status === 'done') return { text: 'Done', tone: 'muted' };
+export function dueLabel(t: Pick<ApiTask, 'dueDate' | 'status'>, today: string): { text: string; tone: 'late' | 'muted' | '' } {
   if (!t.dueDate) return { text: 'No due date', tone: 'muted' };
   const day = shortDay(t.dueDate);
   return t.status !== 'done' && t.dueDate < today ? { text: `Late, ${day}`, tone: 'late' } : { text: `Due ${day}`, tone: '' };
@@ -56,11 +55,6 @@ export function planBands(tasks: readonly ApiTask[], stages: readonly Pick<ApiPr
     .filter((b) => b.tasks.length > 0);
 }
 
-/** "3 tasks, 24 h" (the hours only with estimates). */
-export function countLine(n: number, estimate: number, words: { task: string; tasks: string }): string {
-  const count = `${n} ${n === 1 ? words.task : words.tasks}`;
-  return estimate ? `${count}, ${hoursNum(estimate)} h` : count;
-}
 
 /** The status tag's class and label (colours in CSS: To do grey, In progress blue, On hold red, Done green). */
 export const TASK_TAG: Record<TaskStatus, { label: string; tone: string }> = {
@@ -155,7 +149,7 @@ export function projectKpis(input: {
   return [
     // Health is changed in Details; the data keeps no date for its last change.
     { label: 'Health', value: health.label, sub: 'Set in Details', valueTone: health.tone === 'grey' ? undefined : health.tone, testId: 'kpi-health' },
-    // Done tasks of all, the Projects Kanban card's number (Aleksandar's local check, round 3), not the Report's by estimate.
+    // Done tasks of all, the Projects Kanban card's number (Aleksandar's local check, round 3); the Report counts the same way.
     { label: 'Progress', value: tasks.length ? `${progressPct({ total: tasks.length, done, next: null })}%` : '-', sub: tasks.length ? `${done} of ${tasks.length} ${words.tasks} done` : `No ${words.tasks} yet`, testId: 'kpi-progress' },
     {
       label: 'Hours used',

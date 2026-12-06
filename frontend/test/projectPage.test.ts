@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiTask } from '../src/lib/tasksApi.ts';
-import { cancelReasonOf, comingUp, comingUpSub, countLine, dueLabel, loadOf, longDay, opportunityLine, planBands, tabOf } from '../src/store/projectPage.ts';
+import { cancelReasonOf, comingUp, comingUpSub, dueLabel, loadOf, longDay, opportunityLine, planBands, tabOf } from '../src/store/projectPage.ts';
 
 const task = (number: number, over: Partial<ApiTask> = {}): ApiTask => ({ id: 't' + number, number, name: 'T' + number, status: 'todo', dueDate: null, stageId: null, stageName: null, estimateHours: null, ...over }) as ApiTask;
 const words = { task: 'task', tasks: 'tasks' };
@@ -14,9 +14,8 @@ describe('due labels', () => {
     assert.deepEqual(dueLabel({ dueDate: '2026-11-25', status: 'in_progress' }, today), { text: 'Late, 25 Nov', tone: 'late' });
     assert.deepEqual(dueLabel({ dueDate: null, status: 'todo' }, today), { text: 'No due date', tone: 'muted' });
   });
-  it('is never late for a done task, and reads Done on the Plan', () => {
-    assert.equal(dueLabel({ dueDate: '2026-11-25', status: 'done' }, today).tone, '');
-    assert.deepEqual(dueLabel({ dueDate: '2026-11-25', status: 'done' }, today, true), { text: 'Done', tone: 'muted' });
+  it('is never late for a done task, which shows its due date (the Plan, CD-565 approval)', () => {
+    assert.deepEqual(dueLabel({ dueDate: '2026-11-25', status: 'done' }, today), { text: 'Due 25 Nov', tone: '' });
   });
 });
 
@@ -52,10 +51,6 @@ describe('the Plan', () => {
         ['No stage', [2, 5], 0],
       ],
     );
-  });
-  it('counts tasks and estimated hours, without a middle dot', () => {
-    assert.equal(countLine(1, 0, words), '1 task');
-    assert.equal(countLine(3, 6.5, words), '3 tasks, 6.5 h');
   });
 });
 

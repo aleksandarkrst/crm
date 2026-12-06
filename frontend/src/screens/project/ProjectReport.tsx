@@ -1,4 +1,5 @@
 import type { ApiProjectReport } from '../../lib/projectsApi';
+import { progressPct } from '../../store/projectBoard';
 import { useProjectReport } from '../../store/projects';
 import { EMPTY, initialsOf } from '../../store/selectors';
 import { dueText, hours } from '../../store/tasks';
@@ -6,7 +7,7 @@ import { useTerms } from '../../store/terms';
 
 /**
  * A project's Report tab (CD-261, design v2 §2 `#project-report`): a summary line, "By stage"
- * (Stage, Tasks, Estimate, Logged, Remaining, Done by estimate, Due) and "By person" (Person, Open,
+ * (Stage, Tasks done, Estimate, Logged, Remaining, Done, Due) and "By person" (Person, Open,
  * Overdue, Estimate, Logged, Remaining, vs estimate). Hours compare with estimates; a task's
  * estimate is shared by its people, logged hours are each person's own (the API computes it).
  */
@@ -15,12 +16,15 @@ import { useTerms } from '../../store/terms';
 const h = (minutes: number) => hours(minutes / 60)!;
 const num = (minutes: number) => String(Number((minutes / 60).toFixed(2)));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Done tasks of all, in %: the Projects card's number. */
+const donePct = (r: { tasks: number; doneTasks: number }) => progressPct({ total: r.tasks, done: r.doneTasks, next: null });
 
-/** "40% done by estimate. 14 of 20 hours logged against a budget of 100 hours; 8 hours remaining. …" */
+/** "33% done, 2 of 6 tasks. 14 of 20 hours logged against a budget of 100 hours; 8 hours remaining. …" */
 export function reportSummary(r: ApiProjectReport, words: { task: string; tasks: string }, endDate: string | null): string {
   const s = r.summary;
   const parts = [
-    `${s.donePercent}% done by estimate.`,
+    // Progress is done tasks of all, as on the Overview tile and the Projects card (Aleksandar's approval, CD-565).
+    `${donePct(s)}% done, ${s.doneTasks} of ${plural(s.tasks, words.task, words.tasks)}.`,
     s.budgetMinutes != null
       ? `${num(s.loggedMinutes)} of ${num(s.estimateMinutes)} hours logged against a budget of ${num(s.budgetMinutes)} hours; ${num(s.remainingMinutes)} hours remaining.`
       : `${num(s.loggedMinutes)} of ${num(s.estimateMinutes)} hours logged; ${num(s.remainingMinutes)} hours remaining.`,
@@ -75,7 +79,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                 <th className="num">Estimate</th>
                 <th className="num">Logged</th>
                 <th className="num pj-c-rem">Remaining</th>
-                <th>Done, by estimate</th>
+                <th>Done</th>
                 <th>Due</th>
               </tr>
             </thead>
@@ -94,9 +98,9 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                   <td>
                     <span className="pj-meter">
                       <span className="pj-bar" aria-hidden="true">
-                        <span style={{ width: `${r.donePercent}%` }} />
+                        <span style={{ width: `${donePct(r)}%` }} />
                       </span>
-                      <span>{r.donePercent}%</span>
+                      <span>{donePct(r)}%</span>
                     </span>
                   </td>
                   <td className={'kl-nw' + (r.lateTasks ? ' pj-red' : ' pj-muted')}>{dueText(r.dueDate) ?? EMPTY}</td>

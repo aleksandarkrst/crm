@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { paths } from '../../lib/paths';
 import { type ApiTask, taskId } from '../../lib/tasksApi';
-import { comingUp, comingUpSub, countLine, planBands } from '../../store/projectPage';
+import { comingUp, comingUpSub, planBands } from '../../store/projectPage';
 import type { ApiProjectStage } from '../../lib/projectsApi';
 import { useStore } from '../../store/store';
 import { EMPTY } from '../../store/selectors';
@@ -75,7 +75,8 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { 
                 <tbody key={b.id} data-testid="plan-band" data-stage={b.label}>
                   <tr className="pj-band">
                     <td colSpan={7}>
-                      <b>{b.label}</b> <span className="pj-muted">{countLine(b.tasks.length, b.estimate, terms)}</span>
+                      {/* The stage alone, no count (Aleksandar's approval, CD-565). */}
+                      <b>{b.label}</b>
                     </td>
                   </tr>
                   {b.tasks.map((t) => (
@@ -92,7 +93,8 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { 
                       </td>
                       <td className="num">{t.estimateHours ?? EMPTY}</td>
                       <td className="pj-muted kl-nw pj-c-start">{dueText(t.startDate) ?? EMPTY}</td>
-                      <td className="kl-nw">{t.dueDate || t.status === 'done' ? <DueTag task={t} today={today} done /> : <span className="pj-muted">{EMPTY}</span>}</td>
+                      {/* A finished task shows its due date too; Status already says Done (Aleksandar's approval, CD-565). */}
+                      <td className="kl-nw">{t.dueDate ? <DueTag task={t} today={today} /> : <span className="pj-muted">{EMPTY}</span>}</td>
                       <td className="kl-nw">
                         <TaskTag status={t.status} />
                       </td>

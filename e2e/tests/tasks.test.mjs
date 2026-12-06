@@ -147,6 +147,8 @@ describe('tasks', () => {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=plan-row]').length === 2);
     assert.equal(await page.$eval('[data-testid=project-tab-plan]', (el) => el.textContent), 'Plan2');
     assert.deepEqual(await page.$$eval('[data-testid=plan-band]', (els) => els.map((el) => el.getAttribute('data-stage'))), ['Planning']);
+    // The band row is the stage alone, no count (CD-565 approval).
+    assert.equal(await page.$eval('[data-testid=plan-band] .pj-band', (el) => el.textContent), 'Planning');
     // The Plan is a table only (CD-565): no view switch, no Kanban or Gantt. A task's stage changes on its
     // page; here through the API, and the plan shows it in its band without a reload.
     assert.equal(await page.$('[data-testid=plan-view-kanban]'), null);
