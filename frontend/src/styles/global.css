@@ -2655,9 +2655,11 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 /* Glass tables: the CRM list table, a little tighter; the Plan's stage bands. */
 .pj-table td, .pj-table th { white-space: nowrap; }
 .pj-table td:nth-child(2) { white-space: normal; }
-.pj-plan { min-width: 760px; }
-.pj-wo { min-width: 720px; }
-.pj-team { min-width: 760px; }
+/* Fitted to the card (Aleksandar's local check, round 3): no sideways scroll at 1440 px; names wrap. Narrower, they scroll inside the card. */
+.pj-plan { min-width: 560px; }
+.pj-wo { min-width: 600px; }
+.pj-team { min-width: 620px; }
+.pj-team td:first-child { white-space: normal; }
 .pj-report { min-width: 720px; }
 .pj-band td { height: 38px; padding-top: 8px; padding-bottom: 6px; background: var(--gs-drop-faint); font-size: 13px; }
 .pj-band td b { font-weight: 600; }
@@ -2689,8 +2691,8 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 .pj-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .pj-person .gs-face { width: 28px; height: 28px; font-size: 10.5px; }
-.pj-role { min-width: 160px; }
-.pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 150px; font-size: 12.5px; color: var(--gs-text-2); }
+.pj-role { min-width: 120px; }
+.pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 128px; font-size: 12.5px; color: var(--gs-text-2); }
 .pj-load .pj-bar { flex: none; width: 100%; }
 .pj-load.over { color: var(--gs-danger); font-weight: 600; }
 .pj-load.over .pj-bar > span { background: var(--gs-danger); }
@@ -2724,6 +2726,9 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-pick.on .pj-pick-box { background: var(--gs-green); box-shadow: none; color: var(--white); }
 @media (max-width: 560px) {
   .pj-title { font-size: 24px; line-height: 30px; }
+  /* The record tabs of every Projects page (Project, Task, Work order) wrap at phone width instead of scrolling
+     sideways, so the last tab is never cut off (Aleksandar's local check, CD-565 round 3; one rule for CD-566 and CD-569). */
+  body.pj-mod .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
   .pj-coming { flex-wrap: wrap; }
 }
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */

@@ -18,7 +18,8 @@ export function ProjectWorkOrders({ projectId, canAdd }: { projectId: string; ca
   return (
     <section className="gs-glass cl-card" data-testid="project-work-orders">
       <div className="cp-card-head">
-        <h2>{orders?.length ? `Work orders, ${orders.length}` : 'Work orders'}</h2>
+        {/* No count in the title (Aleksandar's local check, round 3). */}
+        <h2>Work orders</h2>
         {canAdd && (
           <button type="button" className="gs-btn small" data-testid="project-new-work-order" onClick={() => set({ newWorkOrder: { projectId } })}>
             New work order

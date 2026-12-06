@@ -1540,11 +1540,14 @@ no time until it is reopened (the lock on time entries).
     glass confirm); no ⋯ for anyone with neither. The status card is the stage bar only (done stages
     light blue, the current one blue; no card without stages). The tabs, kept in `?tab=` (Overview by
     default): Overview (six KPI tiles, `projectKpis`: Health in its tag colour, "Set in Details";
-    Progress by estimate, "[done] of [n] tasks done"; Hours used "[logged] of [budget] h", red over it,
+    Progress as done tasks of all, the Kanban card's `progressPct` (the Report alone counts by estimate),
+    "[done] of [n] tasks done"; Hours used "[logged] of [budget] h", red over it,
     "[n] h left" or "over"; Open tasks, "[n] overdue" in red; Work orders open, "[n] scheduled this
     week"; Days left, "Finish [date]" or "Late by [n] days" in red; Coming up is commented out), Plan
-    (a table only, stage bands, New task with the project locked; New work order on the Work orders
-    card under it; both secondary), Team,
+    (a Tasks card, a table only in stage bands, and the Work orders card under it, each with its title
+    and the same small secondary button in its head: New task with the project locked, New work order;
+    no count line; the Plan, Work orders and Team tables fit the card at 1440 px; at phone width the
+    tabs wrap, one rule for every Projects record page: `body.pj-mod .op-main .cp-tabs`), Team,
     Report and Activity (the old History, as "**Name** changed …", the system as "Pultly"). On the
     right Details, Company (Open, no way to change the company), Opportunity ("Change" for the
     lead, owners and admins; Won, Open or Lost) and Contacts (the opportunity's, read only, the

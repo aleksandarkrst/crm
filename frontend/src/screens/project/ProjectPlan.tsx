@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { paths } from '../../lib/paths';
 import { type ApiTask, taskId } from '../../lib/tasksApi';
-import { comingUp, comingUpSub, countLine, planBands, planHeadline } from '../../store/projectPage';
+import { comingUp, comingUpSub, countLine, planBands } from '../../store/projectPage';
 import type { ApiProjectStage } from '../../lib/projectsApi';
 import { useStore } from '../../store/store';
 import { EMPTY } from '../../store/selectors';
@@ -10,8 +10,8 @@ import { useTerms } from '../../store/terms';
 import { DueTag, Faces, TaskTag } from './glass';
 
 /**
- * A project's Plan tab (CD-283; the glass table since CD-565, board PR-Plan-Table): "[N] tasks, [H] h
- * estimated" and New task (the shared dialog with the project locked; New work order is on the Work orders card), then one
+ * A project's Plan tab (CD-283; the glass table since CD-565, board PR-Plan-Table): a Tasks card with New task in
+ * its head (the shared dialog with the project locked), as the Work orders card under it has New work order; the
  * table of the tasks grouped in stage bands (the type's order, "No stage" last), by number inside a
  * band. A row opens the Task page. The Plan is a table only (Aleksandar, 6 Dec): no view switch.
  *
@@ -40,20 +40,17 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { 
   const bands = planBands(tasks ?? [], stages);
   return (
     <div className="pj-tab" data-testid="project-plan">
-      <div className="pj-toolrow">
-        <span className="pj-muted" data-testid="plan-headline">
-          {tasks ? planHeadline(tasks, terms) : ''}
-        </span>
-        <span className="pj-toolrow-actions">
-          {/* Both secondary (Aleksandar's local check, CD-565); New work order is in the Work orders card's header. */}
+      {/* Laid out as the Work orders card (Aleksandar's local check, round 3): "Tasks" and New task (secondary, small) in
+          the card's head, the same button in the same place as New work order; no "[N] tasks" line or toolbar above. */}
+      <section className="gs-glass cl-card" data-testid="plan-card">
+        <div className="cp-card-head">
+          <h2>{terms.Tasks}</h2>
           {canAddTasks && (
-            <button type="button" className="gs-btn" data-testid="plan-new-task" onClick={() => set({ newTask: { projectId } })}>
+            <button type="button" className="gs-btn small" data-testid="plan-new-task" onClick={() => set({ newTask: { projectId } })}>
               New {terms.task}
             </button>
           )}
-        </span>
-      </div>
-      <section className="gs-glass cl-card">
+        </div>
         {!tasks ? (
           <div className="cl-empty">Loading {terms.tasks}</div>
         ) : tasks.length === 0 ? (

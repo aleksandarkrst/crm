@@ -155,6 +155,14 @@ describe('projects', () => {
     await page.waitForFunction(() => location.search === '?tab=plan');
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.querySelector('[data-testid=project-tab-plan]')?.getAttribute('aria-selected') === 'true');
+    // Plan (round 3): the Tasks card and the Work orders card each carry their title and the same small secondary
+    // button in their head; no "[N] tasks" line, no count in the Work orders title.
+    await page.waitForSelector('[data-testid=project-work-orders] [data-testid=project-new-work-order]');
+    assert.deepEqual(
+      await page.$$eval('[data-testid=project-plan] .cp-card-head, [data-testid=project-work-orders] .cp-card-head', (els) => els.map((el) => [el.querySelector('h2').textContent, el.querySelector('button').className])),
+      [['Tasks', 'gs-btn small'], ['Work orders', 'gs-btn small']],
+    );
+    assert.equal(await page.$('[data-testid=plan-headline]'), null);
     await click(page, '[data-testid=project-tab-overview]');
   });
 
