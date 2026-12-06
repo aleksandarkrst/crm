@@ -1,7 +1,8 @@
 // The Project page (CD-565, boards PR-Overview, PR-Plan-Table, PR-Team, PR-Report, PR-Activity). Pure
 // (no React, no store), so it is unit tested with node: imports carry their .ts extension.
-import type { ApiProjectMember, ApiProjectStage } from '../lib/projectsApi.ts';
+import type { ApiProjectHealth, ApiProjectMember, ApiProjectStage } from '../lib/projectsApi.ts';
 import type { ApiTask, TaskStatus } from '../lib/tasksApi.ts';
+import { projectTag } from './projectBoard.ts';
 
 /** "23 Oct": a task's dates (day without a leading zero). */
 export const shortDay = (iso: string): string => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -82,15 +83,6 @@ export function loadOf(m: Pick<ApiProjectMember, 'loadHours' | 'weeklyHours'>): 
   return { text: `${hoursNum(m.loadHours)} h of ${hoursNum(m.weeklyHours)} h, ${pct}%`, pct, over: pct > 100 };
 }
 
-/**
- * The status card's hours: "96 of 640" against the budget (red over it), or "96 h" without one. `fmt`
- * writes minutes as the workspace does ("41.5" or "41:30").
- */
-export function hoursUsed(loggedMinutes: number, budgetHours: string | number | null, fmt: (minutes: number) => string): { text: string; over: boolean } {
-  if (budgetHours == null) return { text: `${fmt(loggedMinutes)} h`, over: false };
-  const budget = Math.round(Number(budgetHours) * 60);
-  return { text: `${fmt(loggedMinutes)} of ${fmt(budget)}`, over: loggedMinutes > budget };
-}
 
 /** The cancel reasons; "Other" takes a typed reason (CD-565: required, 200 characters at most). */
 export const CANCEL_PRESETS = ['Client cancelled', 'Budget cut', 'Scope moved to another project'] as const;
@@ -132,18 +124,19 @@ export interface KpiTile {
   label: string;
   value: string;
   sub: string;
-  /** The value in red (hours over budget, a late project). */
-  valueRed?: boolean;
-  /** The note in red (overdue tasks). */
+  /** The value in a tag colour: red over budget, the health's own colour. */
+  valueTone?: 'ok' | 'amber' | 'red';
+  /** The note in red (overdue tasks, a late project). */
   red?: boolean;
   testId: string;
 }
 
 /**
- * The Overview's KPI tiles (CD-565, Aleksandar's local check): Progress, Hours used, Open tasks, Work orders and
- * Days left, from what the page already reads. `fmt` writes minutes as the workspace does.
+ * The Overview's KPI tiles (CD-565, Aleksandar's local check): Health, Progress, Hours used, Open tasks, Work orders
+ * and Days left, from what the page already reads (they replace the header's health tag and the status card's summary). `fmt` writes minutes as the workspace does.
  */
 export function projectKpis(input: {
+  health: ApiProjectHealth;
   donePercent: number | null;
   tasks: readonly Pick<ApiTask, 'status' | 'dueDate'>[];
   loggedMinutes: number;
@@ -166,22 +159,26 @@ export function projectKpis(input: {
   const thisWeek = openOrders.filter((w) => !!w.scheduledDate && w.scheduledDate >= week.start && w.scheduledDate <= week.end).length;
   const days = input.endDate ? daysBetween(today, input.endDate) : null;
   const late = days != null && days < 0 && input.open;
+  const health = projectTag({ status: 'open', health: input.health });
   return [
+    // Health is changed in Details; the data keeps no date for its last change.
+    { label: 'Health', value: health.label, sub: 'Set in Details', valueTone: health.tone === 'grey' ? undefined : health.tone, testId: 'kpi-health' },
     { label: 'Progress', value: tasks.length ? `${input.donePercent ?? 0}%` : '-', sub: tasks.length ? `${done} of ${tasks.length} ${words.tasks} done` : `No ${words.tasks} yet`, testId: 'kpi-progress' },
     {
       label: 'Hours used',
       value: budget == null ? `${fmt(input.loggedMinutes)} h` : `${fmt(input.loggedMinutes)} of ${fmt(budget)} h`,
       sub: left == null ? 'No budget' : left >= 0 ? `${fmt(left)} h left` : `${fmt(-left)} h over`,
-      valueRed: left != null && left < 0,
+      valueTone: left != null && left < 0 ? 'red' : undefined,
       testId: 'kpi-hours',
     },
     { label: `Open ${words.tasks}`, value: String(openTasks.length), sub: overdue ? `${overdue} overdue` : 'None overdue', red: overdue > 0, testId: 'kpi-open-tasks' },
     { label: 'Work orders', value: String(openOrders.length), sub: `${thisWeek} scheduled this week`, testId: 'kpi-work-orders' },
     {
       label: 'Days left',
-      value: days == null ? '-' : late ? `Late by ${-days} ${-days === 1 ? 'day' : 'days'}` : String(Math.max(days, 0)),
-      sub: input.endDate ? `Finish ${longDay(input.endDate)}` : 'No end date',
-      valueRed: late,
+      // A late open project has no days left, and its note says by how much, in red (Aleksandar's local check).
+      value: days == null ? '-' : String(Math.max(days, 0)),
+      sub: late ? `Late by ${-days} ${-days === 1 ? 'day' : 'days'}` : input.endDate ? `Finish ${longDay(input.endDate)}` : 'No end date',
+      red: late,
       testId: 'kpi-days-left',
     },
   ];

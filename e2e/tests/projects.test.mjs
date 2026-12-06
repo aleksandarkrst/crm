@@ -134,10 +134,11 @@ describe('projects', () => {
     await page.waitForFunction((id) => location.pathname === '/projects/' + id, {}, projectId);
   });
 
-  step('the project page (glass, CD-565): breadcrumb, meta line, right-hand cards, tabs', async () => {
+  step('the project page (glass, CD-565): breadcrumb, no meta line, right-hand cards, tabs, KPI tiles', async () => {
     await page.waitForSelector('[data-testid=project-page]');
     assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Service 2026');
-    assert.match(await page.$eval('[data-testid=project-meta]', (el) => el.textContent), /^AcmeOn track$/);
+    // No meta line under the name, and the status card is the stage bar only (Aleksandar's local check, CD-565).
+    for (const gone of ['project-meta', 'project-health-tag', 'project-progress', 'project-hours', 'project-lead-line', 'project-finish']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     // The tabs are Overview, Plan, Team, Report, Activity; Communication and Documents are gone (commented out).
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.getAttribute('data-testid'))), ['project-tab-overview', 'project-tab-plan', 'project-tab-team', 'project-tab-report', 'project-tab-activity']);
     // Details, Company, Opportunity and Contacts on the right; no Linked or Team card, no company select.
@@ -145,8 +146,9 @@ describe('projects', () => {
     for (const gone of ['project-linked', 'project-team-card', 'project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     assert.equal(await page.$eval('[data-testid=project-deal-title]', (el) => el.textContent), 'Acme service opportunity');
     assert.equal(await page.$eval('[data-testid=project-deal-tag]', (el) => el.textContent), 'Won');
-    // Overview: five KPI tiles instead of Coming up (Aleksandar's local check, CD-565).
-    assert.deepEqual(await page.$$eval('[data-testid=project-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Progress', 'Hours used', 'Open tasks', 'Work orders', 'Days left']);
+    // Overview: six KPI tiles instead of Coming up (Aleksandar's local check, CD-565); Health is one of them, in its tag colour.
+    assert.deepEqual(await page.$$eval('[data-testid=project-kpis] .cp-kpi-label', (els) => els.map((el) => el.textContent)), ['Health', 'Progress', 'Hours used', 'Open tasks', 'Work orders', 'Days left']);
+    assert.equal(await page.$eval('[data-testid=kpi-health] .cp-kpi-value', (el) => `${el.textContent} ${el.className}`), 'On track cp-kpi-value ok');
     assert.equal(await page.$('[data-testid=coming-up]'), null);
     // The open tab is kept in the URL.
     await click(page, '[data-testid=project-tab-plan]');
@@ -159,10 +161,14 @@ describe('projects', () => {
   step('the project page: health, cancel with a reason (Other takes a typed one), reopen', async () => {
     await chooseOption(page, '[data-testid=project-health]', 'At risk');
     assert.ok(await eventually(async () => (await api(page, '/projects/' + projectId)).health === 'at_risk'));
-    await page.waitForFunction(() => document.querySelector('[data-testid=project-health-tag]')?.textContent === 'At risk');
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-health] .cp-kpi-value')?.textContent === 'At risk');
     await waitForToastToClear(page).catch(() => {});
-    // Cancel project is in the ⋯ menu (Aleksandar's local check, CD-565).
+    // Cancel project is in the ⋯ menu (Aleksandar's local check, CD-565): Cancel, a divider, Delete in red; the header keeps Complete.
+    assert.equal(await page.$('.cp-head [data-testid=cancel-project]'), null);
     await click(page, '[data-testid=project-menu]');
+    await page.waitForSelector('.gs-menu [data-testid=cancel-project]');
+    assert.deepEqual(await page.$$eval('.gs-menu > *', (els) => els.map((el) => el.dataset.testid ?? el.getAttribute('role'))), ['cancel-project', 'separator', 'delete-project']);
+    assert.ok(await page.$eval('.gs-menu [data-testid=delete-project]', (el) => el.classList.contains('red')));
     await click(page, '[data-testid=cancel-project]');
     await page.waitForSelector('[data-testid=cancel-reasons]');
     assert.ok(await page.$eval('[data-testid=confirm-cancel-project]', (el) => el.disabled), 'needs a reason');
@@ -208,10 +214,10 @@ describe('projects', () => {
     });
     assert.ok(p, 'saved');
     await page.waitForFunction(() => document.querySelector('[data-testid=project-value-text]')?.textContent === '€48,000');
-    // The status card: hours against the budget.
-    await page.waitForFunction(() => document.querySelector('[data-testid=project-hours]')?.textContent === 'Hours used0 of 120');
+    // The Hours used tile: hours against the budget.
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-hours] .cp-kpi-value')?.textContent === '0 of 120 h' && document.querySelector('[data-testid=kpi-hours] .cp-kpi-sub')?.textContent === '120 h left');
     // History left Overview: it is the Activity tab, "**Name** changed …".
-    assert.doesNotMatch(await page.$eval('[data-testid=project-overview]', (el) => el.innerText), /Health/);
+    assert.equal(await page.$('[data-testid=project-overview] [data-testid=change-row]'), null);
     await click(page, '[data-testid=project-tab-activity]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row] .cp-hist-text')].some((r) => /^Pia Projects changed Health: On track → At risk/.test(r.innerText)));
   });

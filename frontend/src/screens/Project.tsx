@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChangeHistory } from '../components/ChangeHistory';
 import { DateRangePicker } from '../components/DateRangePicker';
+import { GlassMenu } from '../components/GlassMenu';
 import { RecordKpis, RecordTabs } from '../components/GlassRecord';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { type ApiProject, type ApiProjectHealth, type ProjectPatch, projectsApi } from '../lib/projectsApi';
 import { shortHours } from '../lib/timesheetApi';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
-import { HEALTH_LABEL, projectTag } from '../store/projectBoard';
-import { CANCEL_PRESETS, cancelReasonOf, hoursUsed, longDay, OTHER_MAX, opportunityLine, projectKpis, type ProjectTab, tabOf } from '../store/projectPage';
+import { HEALTH_LABEL } from '../store/projectBoard';
+import { CANCEL_PRESETS, cancelReasonOf, longDay, OTHER_MAX, opportunityLine, projectKpis, type ProjectTab, tabOf } from '../store/projectPage';
 import { useWorkOrders } from '../store/workOrders';
 import { projectError, useProject, useProjectMembers, useProjectReport, useProjectTypes } from '../store/projects';
 import { contactsForLead, curOf, EMPTY, initialsOf, memberLabels, ownerOf, stageOf, todayIso } from '../store/selectors';
@@ -60,12 +61,12 @@ const TABS = [
 /**
  * A project's page (CD-234; the glass page since CD-565, boards PR-Overview, PR-Plan-Table, PR-Team,
  * PR-Report, PR-Activity, PR-Cancel, PR-Closed, PR-Delete), laid out as the Opportunity page:
- * - the breadcrumb "Projects / Project", the name (inline for the lead, owners and admins),
- *   the company and the health tag (a closed one shows Completed or Cancelled first), and Complete /
- *   Complete or the closed tag with Reopen, then ⋯ (Cancel project for the lead, owners and admins; Delete
- *   project for owners and admins);
- * - the status card: the stage bar and "Progress, by estimate", "Hours used", the lead, "Finish";
- * - the tabs (the open one in `?tab=`): Overview (five KPI tiles), Plan, Team, Report, Activity;
+ * - the breadcrumb "Projects / Project", the name (inline for the lead, owners and admins) with no meta line
+ *   under it, and Complete or the closed tag with Reopen, then ⋯ (Cancel project for the lead, owners and
+ *   admins; Delete project for owners and admins);
+ * - the status card: the stage bar only (no card when the type has no stages);
+ * - the tabs (the open one in `?tab=`): Overview (six KPI tiles: Health, Progress, Hours used, Open tasks,
+ *   Work orders, Days left), Plan, Team, Report, Activity;
  * - on the right Details, Company, Opportunity and Contacts.
  * The lead, owners and admins change it; everyone else sees it read-only (the API agrees).
  */
@@ -136,16 +137,14 @@ export function Project() {
     }
   };
 
-  const health = projectTag({ status: 'open', health: project.health });
   const fmt = (minutes: number) => shortHours(minutes, s.workspace.timesheet.timeFormat);
-  const used = hoursUsed(project.loggedMinutes, project.budgetHours, fmt);
   const counts: Partial<Record<ProjectTab, string>> = { plan: tasks ? String(tasks.length) : undefined, team: team ? String(team.length) : undefined };
 
   return (
     <Screen title={t.Project} parent={{ label: t.Projects, to: paths.projects }}>
       <div className="cp op pj-page" data-testid="project-page">
         <nav aria-label="Breadcrumb" className="cp-crumb">
-          {/* "Projects / [Project]": the company is in the meta line and the Company card (Aleksandar's local check). */}
+          {/* "Projects / [Project]": the company is on the Company card (Aleksandar's local check). */}
           <Link to={paths.projects}>{t.Projects}</Link>
           <span aria-hidden="true">/</span>
           <span className="cp-crumb-here">{project.name}</span>
@@ -160,16 +159,9 @@ export function Project() {
                 {project.name}
               </h1>
             )}
-            <span className="op-meta" data-testid="project-meta">
-              <Link to={paths.company(project.companyId)} className="cp-link pj-meta-co">
-                {project.companyName}
-              </Link>
-              {project.status === 'completed' && <span className="gs-badge">Completed</span>}
-              {project.status === 'cancelled' && <span className="gs-badge red">Cancelled</span>}
-              <span className={'gs-badge ' + health.tone} data-testid="project-health-tag">
-                {health.label}
-              </span>
-            </span>
+            {/* No meta line (Aleksandar's local check, CD-565): the company is on the Company card, the health is a KPI
+                tile, a closed project's Completed or Cancelled tag is by Reopen. It was <span className="op-meta"
+                data-testid="project-meta">: the company link, Completed or Cancelled, the health tag. */}
           </div>
           <span className="cp-actions op-actions">
             {closed ? (
@@ -190,28 +182,27 @@ export function Project() {
               </>
             ) : (
               canEdit && (
-                <>
-                  <button type="button" className="gs-btn primary" data-testid="complete-project" disabled={busy} onClick={() => void update({ status: 'completed' }, () => `${t.Project} completed`)}>
-                    Complete
-                  </button>
-                </>
+                <button type="button" className="gs-btn primary" data-testid="complete-project" disabled={busy} onClick={() => void update({ status: 'completed' }, () => `${t.Project} completed`)}>
+                  Complete
+                </button>
               )
             )}
-            {/* ⋯ (Aleksandar's local check): Cancel project for the lead, owners and admins while it is open, then Delete for owners and admins. */}
-            <RowMenu
-              label="More actions"
-              buttonClass="gs-btn cl-more"
+            {/* ⋯ (Aleksandar's local check, board PR-Menu): Cancel project for the lead, owners and admins while it is
+                open, a divider, then Delete project for owners and admins; no ⋯ for anyone with neither. */}
+            <GlassMenu
               testId="project-menu"
-              items={[
-                ...(canEdit && !closed ? [{ label: `Cancel ${t.project}`, onClick: () => setCancelling(true), disabled: busy, testId: 'cancel-project' }] : []),
-                ...(isAdmin ? [{ label: `Delete ${t.project}`, danger: true, divider: canEdit && !closed, onClick: () => setDeleting(true), testId: 'delete-project' }] : []),
+              groups={[
+                [canEdit && !closed && { label: `Cancel ${t.project}`, onClick: () => setCancelling(true), disabled: busy, testId: 'cancel-project' }],
+                [isAdmin && { label: `Delete ${t.project}`, danger: true, onClick: () => setDeleting(true), testId: 'delete-project' }],
               ]}
             />
           </span>
         </header>
 
-        <section className="gs-glass cp-card op-stagecard" aria-label="Stage">
-          {stages.length > 0 && (
+        {/* The status card is the stage bar only: its summary line (progress, hours, the lead, the finish) became the
+            Overview's KPI tiles and Details (Aleksandar's local check, CD-565). */}
+        {stages.length > 0 && (
+          <section className="gs-glass cp-card op-stagecard" aria-label="Stage">
             <ol className="op-stages" data-testid="project-stage-bar" aria-label="Stages">
               {stages.map((st, i) => {
                 const current = i === idx;
@@ -231,43 +222,8 @@ export function Project() {
                 );
               })}
             </ol>
-          )}
-          <div className="pj-summary">
-            <span className="pj-sum-part" data-testid="project-progress">
-              <span className="pj-muted">Progress, by estimate</span>
-              {tasks && tasks.length === 0 ? (
-                <b>No {t.tasks}</b>
-              ) : (
-                <>
-                  <span className="pj-bar pj-bar-6" aria-hidden="true">
-                    <span style={{ width: `${report?.summary.donePercent ?? 0}%` }} />
-                  </span>
-                  <b>{report ? `${report.summary.donePercent}%` : EMPTY}</b>
-                </>
-              )}
-            </span>
-            <span className="pj-sum-part" data-testid="project-hours">
-              <span className="pj-muted">Hours used</span>
-              <b className={used.over ? 'pj-red' : ''}>{used.text}</b>
-            </span>
-            {project.leadName && (
-              <span className="pj-sum-part" data-testid="project-lead-line">
-                <span className="gs-face pj-face" style={{ width: 24, height: 24, fontSize: 9.5 }} aria-hidden="true">
-                  {initialsOf(project.leadName)}
-                </span>
-                <span>
-                  <b>{project.leadName}</b> <span className="pj-muted">leads it</span>
-                </span>
-              </span>
-            )}
-            {project.endDate && (
-              <span className="pj-sum-part" data-testid="project-finish">
-                <span className="pj-muted">Finish</span>
-                <b>{longDay(project.endDate)}</b>
-              </span>
-            )}
-          </div>
-        </section>
+          </section>
+        )}
 
         <div className="op-grid pj-grid">
           <section className="op-main" aria-label={t.Project}>
@@ -276,7 +232,7 @@ export function Project() {
               {tab === 'overview' ? (
                 // CD-565 (Aleksandar's local check): KPI tiles replace Coming up. Coming up is kept, commented out:
                 // <ComingUp tasks={tasks} today={today} />
-                <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ donePercent: report?.summary.donePercent ?? null, tasks: tasks ?? [], loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders ?? [], endDate: project.endDate, open: !closed, today, fmt, words: t })} />
+                <RecordKpis className="pj-kpis" testId="project-kpis" kpis={projectKpis({ health: project.health, donePercent: report?.summary.donePercent ?? null, tasks: tasks ?? [], loggedMinutes: project.loggedMinutes, budgetHours: project.budgetHours, workOrders: orders ?? [], endDate: project.endDate, open: !closed, today, fmt, words: t })} />
               ) : tab === 'plan' ? (
                 <div className="pj-tab">
                   <ProjectPlan projectId={project.id} tasks={tasks} stages={stages} today={today} canAddTasks={canAddTasks} />

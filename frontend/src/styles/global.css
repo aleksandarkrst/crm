@@ -2627,14 +2627,9 @@ body.pj-mod .gs-main { --pj-done-bg: #DCE6FA; }
 .pj-title { width: 100%; box-sizing: border-box; margin: 0; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); }
 input.pj-title:hover { background: var(--ov-fill); }
 input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
-.pj-meta-co { font-weight: 600; }
 .gs-badge.pj-closed-tag { height: 26px; padding: 0 12px; font-size: 12.5px; }
 .pj-reason { align-self: center; font-size: 13px; }
 .cp-actions.op-actions { align-items: center; flex-wrap: wrap; }
-.pj-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; font-size: 13.5px; }
-.pj-sum-part { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.pj-sum-part b { font-weight: 600; }
-.pj-bar.pj-bar-6 { flex: none; width: 120px; height: 6px; }
 .pj-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pj-toolrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 4px; font-size: 13px; }
 .pj-toolrow > .pj-muted { flex: 1 1 260px; min-width: 0; line-height: 18px; }
@@ -2710,7 +2705,6 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-pick-box { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); display: inline-flex; align-items: center; justify-content: center; color: transparent; background: var(--white); }
 .pj-pick.on .pj-pick-box { background: var(--gs-green); box-shadow: none; color: var(--white); }
 @media (max-width: 560px) {
-  .pj-summary { flex-direction: column; align-items: flex-start; }
   .pj-title { font-size: 24px; line-height: 30px; }
   .pj-coming { flex-wrap: wrap; }
 }
@@ -2968,8 +2962,11 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .cp-kpi-label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gs-ink-3); }
 .cp-kpi-value { font-family: var(--gs-font-display); font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-kpi-sub.red { color: var(--gs-danger-dark); font-weight: 500; }
-/* The Project page's KPI tiles (CD-565): the Overview card's 28 px value, red when over budget or late. */
+/* The Project page's KPI tiles (CD-565): the Overview card's 28 px value; six wrap three to a row, then fewer. */
+/* A value in its tag colour (CD-565): hours over budget in red, the Health tile green, amber or red. */
 .cp-kpi-value.red { color: var(--gs-danger-dark); }
+.cp-kpi-value.ok { color: var(--gs-ok); }
+.cp-kpi-value.amber { color: var(--gs-amber); }
 .cp-kpis.pj-kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .pj-kpis .cp-kpi-value { font-size: 28px; line-height: 34px; }
 .pj-kpis .cp-kpi-sub { white-space: normal; }
