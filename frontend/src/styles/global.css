@@ -2994,9 +2994,8 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
   .op-locked { margin-left: 0; }
   .op-title { font-size: 24px; line-height: 30px; }
   .op-todo-more { padding-left: 18px; }
-  /* The Task page at phone width (CD-566, round 3): the tabs wrap instead of scrolling sideways, and the four
+  /* The Task page at phone width (CD-566, round 3; its tabs wrap by the shared Projects rule, CD-565): the four
      status steps shrink so all of them fit. */
-  .pj-task .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
   .pj-task .op-stages { overflow: visible; }
   .pj-task .op-stages > li { flex: 1 1 0; min-width: 0; }
   .pj-task .op-stagecard { padding: 12px; }
