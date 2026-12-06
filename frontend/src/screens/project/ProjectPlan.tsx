@@ -58,7 +58,7 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { 
             No {terms.tasks} yet. Add the first one with New {terms.task}.
           </div>
         ) : (
-          <div className="cl-scroll">
+          <div className="cl-scroll pj-fit">
             <table className="cl-table pj-table pj-plan" data-testid="plan-table">
               <thead>
                 <tr>
@@ -66,7 +66,7 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { 
                   <th>{terms.Task}</th>
                   <th>Assignees</th>
                   <th className="num">Est. h</th>
-                  <th>Start</th>
+                  <th className="pj-c-start">Start</th>
                   <th>Due</th>
                   <th>Status</th>
                 </tr>
@@ -91,7 +91,7 @@ export function ProjectPlan({ projectId, tasks, stages, today, canAddTasks }: { 
                         <Faces names={activeAssignees(t).map((a) => a.name)} empty="-" />
                       </td>
                       <td className="num">{t.estimateHours ?? EMPTY}</td>
-                      <td className="pj-muted kl-nw">{dueText(t.startDate) ?? EMPTY}</td>
+                      <td className="pj-muted kl-nw pj-c-start">{dueText(t.startDate) ?? EMPTY}</td>
                       <td className="kl-nw">{t.dueDate || t.status === 'done' ? <DueTag task={t} today={today} done /> : <span className="pj-muted">{EMPTY}</span>}</td>
                       <td className="kl-nw">
                         <TaskTag status={t.status} />

@@ -66,7 +66,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
         <div className="cp-card-head">
           <h2>By stage</h2>
         </div>
-        <div className="cl-scroll">
+        <div className="cl-scroll pj-fit">
           <table className="cl-table pj-table pj-report">
             <thead>
               <tr>
@@ -74,7 +74,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                 <th>{t.Tasks} done</th>
                 <th className="num">Estimate</th>
                 <th className="num">Logged</th>
-                <th className="num">Remaining</th>
+                <th className="num pj-c-rem">Remaining</th>
                 <th>Done, by estimate</th>
                 <th>Due</th>
               </tr>
@@ -90,7 +90,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                   </td>
                   <td className="num">{h(r.estimateMinutes)}</td>
                   <td className={'num' + (r.overEstimate ? ' pj-red' : '')}>{h(r.loggedMinutes)}</td>
-                  <td className="num">{h(r.remainingMinutes)}</td>
+                  <td className="num pj-c-rem">{h(r.remainingMinutes)}</td>
                   <td>
                     <span className="pj-meter">
                       <span className="pj-bar" aria-hidden="true">
@@ -110,7 +110,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
         <div className="cp-card-head">
           <h2>By person</h2>
         </div>
-        <div className="cl-scroll">
+        <div className="cl-scroll pj-fit">
           <table className="cl-table pj-table pj-report">
             <thead>
               <tr>
@@ -119,7 +119,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                 <th className="num">Overdue</th>
                 <th className="num">Estimate</th>
                 <th className="num">Logged</th>
-                <th className="num">Remaining</th>
+                <th className="num pj-c-rem">Remaining</th>
                 <th className="num">vs estimate</th>
               </tr>
             </thead>
@@ -138,7 +138,7 @@ export function ProjectReport({ projectId, endDate }: { projectId: string; endDa
                   <td className={'num' + (r.lateTasks ? ' pj-red' : '')}>{r.lateTasks}</td>
                   <td className="num">{h(r.estimateMinutes)}</td>
                   <td className="num">{h(r.loggedMinutes)}</td>
-                  <td className="num">{h(r.remainingMinutes)}</td>
+                  <td className="num pj-c-rem">{h(r.remainingMinutes)}</td>
                   <td className={'num' + (r.variancePercent != null && r.variancePercent > 5 ? ' pj-red' : ' pj-muted')}>{r.variancePercent == null ? EMPTY : `${r.variancePercent > 0 ? '+' : ''}${r.variancePercent}%`}</td>
                 </tr>
               ))}

@@ -2653,14 +2653,27 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-toolrow > .pj-muted { flex: 1 1 260px; min-width: 0; line-height: 18px; }
 .pj-toolrow-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* Glass tables: the CRM list table, a little tighter; the Plan's stage bands. */
-.pj-table td, .pj-table th { white-space: nowrap; }
+.pj-table td { white-space: nowrap; }
+.pj-table th { white-space: normal; vertical-align: bottom; }
 .pj-table td:nth-child(2) { white-space: normal; }
-/* Fitted to the card (Aleksandar's local check, round 3): no sideways scroll at 1440 px; names wrap. Narrower, they scroll inside the card. */
-.pj-plan { min-width: 560px; }
-.pj-wo { min-width: 600px; }
-.pj-team { min-width: 620px; }
-.pj-team td:first-child { white-space: normal; }
-.pj-report { min-width: 720px; }
+/*
+ * Fitted to the card at every desktop width from 1024 px (Aleksandar's local check, rounds 3 and 4): headers and names
+ * wrap, and on a narrow card (a container query on .pj-fit) the less important columns step out: the Plan's Start,
+ * the work orders' Type, the Team's Team and then Load, the Report's Remaining. Phones keep every column and scroll
+ * inside the card.
+ */
+.pj-fit { container-type: inline-size; }
+.pj-plan, .pj-wo, .pj-team, .pj-report { min-width: 460px; }
+@media (max-width: 900px) {
+  .pj-plan, .pj-wo, .pj-team, .pj-report { min-width: 620px; }
+}
+.pj-team td:first-child, .pj-report td:first-child { white-space: normal; }
+@media (min-width: 901px) {
+  @container (max-width: 700px) { .pj-team .pj-c-team { display: none; } }
+  @container (max-width: 640px) { .pj-report .pj-c-rem { display: none; } .pj-report .pj-meter { min-width: 0; } .pj-report .pj-meter .pj-bar { width: 56px; flex: none; } }
+  @container (max-width: 620px) { .pj-wo .pj-c-type { display: none; } }
+  @container (max-width: 560px) { .pj-plan .pj-c-start, .pj-team .pj-c-load { display: none; } }
+}
 .pj-band td { height: 38px; padding-top: 8px; padding-bottom: 6px; background: var(--gs-drop-faint); font-size: 13px; }
 .pj-band td b { font-weight: 600; }
 .gs a.pj-strong-link, .pj-strong-link { font-weight: 600; color: var(--gs-ink); }
@@ -2691,7 +2704,7 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 .pj-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .pj-person .gs-face { width: 28px; height: 28px; font-size: 10.5px; }
-.pj-role { min-width: 120px; }
+.pj-role { min-width: 100px; }
 .pj-load { display: flex; flex-direction: column; gap: 4px; min-width: 128px; font-size: 12.5px; color: var(--gs-text-2); }
 .pj-load .pj-bar { flex: none; width: 100%; }
 .pj-load.over { color: var(--gs-danger); font-weight: 600; }

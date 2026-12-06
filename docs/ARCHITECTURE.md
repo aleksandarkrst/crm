@@ -1546,7 +1546,9 @@ no time until it is reopened (the lock on time entries).
     week"; Days left, "Finish [date]" or "Late by [n] days" in red; Coming up is commented out), Plan
     (a Tasks card, a table only in stage bands, and the Work orders card under it, each with its title
     and the same small secondary button in its head: New task with the project locked, New work order;
-    no count line; the Plan, Work orders and Team tables fit the card at 1440 px; at phone width the
+    no count line; the Plan, Work orders, Team and Report tables fit the card at every desktop width
+    from 1024 px: headers and names wrap, and a container query on `.pj-fit` hides the Plan's Start,
+    the work orders' Type, the Team's Team and Load and the Report's Remaining on a narrow card; at phone width the
     tabs wrap, one rule for every Projects record page: `body.pj-mod .op-main .cp-tabs`), Team,
     Report and Activity (the old History, as "**Name** changed …", the system as "Pultly"). On the
     right Details, Company (Open, no way to change the company), Opportunity ("Change" for the
