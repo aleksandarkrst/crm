@@ -2379,6 +2379,13 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .gs-sheet :focus-visible, .drp-glass :focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
 .gs-ddb.drp-field { width: 100%; }
 .gs-ddb.drp-empty { color: var(--gs-faint); }
+/* The typed glass date field (CD-568): dd.mm.yyyy typed in, the calendar button inside its right edge. */
+.drp-box { position: relative; display: flex; min-width: 0; width: 100%; }
+.drp-box .drp-input { height: 34px; font-size: 13.5px; padding-right: 34px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+.drp-box.open .drp-input { outline: 2px solid var(--gs-green); outline-offset: 0; }
+.drp-cal { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--gs-text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.drp-cal:hover, .drp-cal[aria-expanded='true'] { background: var(--gs-chip); color: var(--gs-ink); }
+.drp-error { display: block; margin-top: 4px; font-size: 12px; }
 /* The date picker's calendar in the glass dialogs: a glass popover with round green days. */
 .drp-pop.drp-glass { border: 0; border-radius: 14px; background: var(--gs-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--gs-pop-shadow); font-family: var(--gs-font); color: var(--gs-ink); }
 .drp-glass .drp-day { border-radius: 999px; color: var(--gs-ink); }
@@ -2533,11 +2540,14 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .pl-colline { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gs-face.pl-face-xs { width: 20px; height: 20px; font-size: 9.5px; }
 .gs-face.pl-face-sm { width: 22px; height: 22px; font-size: 9.5px; }
-.gs a.pl-card, .pl-card { display: flex; flex-direction: column; gap: 7px; padding: 12px; border-radius: 14px; background: var(--gs-glass-strong); box-shadow: var(--pl-card-shadow); color: var(--gs-ink); cursor: grab; transition: transform 0.12s ease-out, box-shadow 0.2s ease, opacity 0.15s ease; }
+.gs a.pl-card, .pl-card { display: flex; flex-direction: column; gap: 7px; padding: 12px; border-radius: 14px; background: var(--gs-glass-strong); box-shadow: var(--pl-card-shadow); color: var(--gs-ink); cursor: pointer; transition: transform 0.12s ease-out, box-shadow 0.2s ease, opacity 0.15s ease; }
+/* Only a card that can be dragged grabs (CD-568): a closed or lost card, or one the caller may not move, is a plain link. */
+.gs a.pl-card[draggable='true'], .pl-card[draggable='true'] { cursor: grab; }
 .gs a.pl-card:hover, .pl-card:hover { color: var(--gs-ink); box-shadow: inset 0 0 0 1px var(--gs-outline), var(--gs-tile-hover-shadow); }
-.pl-card:active { transform: scale(0.98); cursor: grabbing; }
+.pl-card:active { transform: scale(0.98); }
+.gs a.pl-card[draggable='true']:active, .pl-card[draggable='true']:active { cursor: grabbing; }
 .pl-card.dragging { opacity: 0.35; }
-.pl-card.lost { cursor: pointer; opacity: 0.75; }
+.pl-card.lost { opacity: 0.75; }
 .pl-card:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
 .pl-card-top { display: flex; align-items: flex-start; gap: 6px; }
 .pl-card-co { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
@@ -2589,7 +2599,6 @@ body.pj-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
 .pj-dot { background: var(--gs-green); }
 .gs a.pj-card:hover, .pj-card:hover { box-shadow: inset 0 0 0 1px var(--pj-ring), var(--gs-tile-hover-shadow); }
 .pj-card:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
-.pj-card.closed { cursor: pointer; }
 .pj-card .pl-card-top { align-items: center; }
 .pj-card-co { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .pj-card .pl-card-top .gs-badge { flex: none; }

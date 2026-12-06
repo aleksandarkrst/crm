@@ -60,6 +60,11 @@ describe('tasks', () => {
     await page.waitForSelector(`[data-testid=assign-list] label[data-employee="${me}"] input:checked`);
     assert.match(await page.$eval(`[data-testid=assign-list] label[data-employee="${me}"]`, (el) => el.textContent), /Tara Tasks \(you\)/);
     await pickGlassDate(page, 'task-due-input', '2026-10-20');
+    // The Start is typed as dd.mm.yyyy (CD-568: the shared glass date field takes typing, not only the calendar).
+    await page.click('[data-testid=task-start-input-input]');
+    await page.keyboard.type('05.10.2026');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.$eval('[data-testid=task-start-input-input]', (el) => el.value), '05.10.2026');
     await page.type('[data-testid=task-estimate-input]', '7.3');
     await page.waitForFunction(() => document.querySelector('[data-testid=create-task-submit]')?.disabled);
     await page.$eval('[data-testid=task-estimate-input]', (el) => (el.value = ''));
@@ -70,6 +75,7 @@ describe('tasks', () => {
     const [task] = await api(page, '/tasks');
     firstId = task.id;
     assert.equal(task.estimateHours, 2.5);
+    assert.equal(task.startDate, '2026-10-05');
     assert.deepEqual(
       task.assignees.map((a) => a.name),
       ['Tara Tasks'],
@@ -78,6 +84,8 @@ describe('tasks', () => {
 
   step('dragging a card changes its status; On hold asks why first', async () => {
     await waitForToastToClear(page);
+    // A card that can be dragged grabs (CD-568: only those do).
+    assert.deepEqual(await page.$eval(card('T-1'), (el) => [el.getAttribute('draggable'), getComputedStyle(el).cursor]), ['true', 'grab']);
     await htmlDrag(page, card('T-1'), column('In progress'));
     await inColumn(page, 'In progress', 'T-1');
     assert.equal((await api(page, '/tasks/' + firstId)).status, 'in_progress');

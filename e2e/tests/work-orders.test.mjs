@@ -3,7 +3,7 @@
 // changes the status (On hold asks why). Kanban only: no Table.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, pickGlassDate, setValue, steps, useBrowser, testPib, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, email, eventually, finishOnboarding, newUserWithWorkspace, pickGlassDate, setValue, signIn, steps, useBrowser, testPib, waitForToastToClear } from '../lib/harness.mjs';
 
 /** HTML5 drag and drop, as the browser fires it (Puppeteer's mouse doesn't start a native drag). */
 async function htmlDrag(page, from, to) {
@@ -97,5 +97,58 @@ describe('work orders', () => {
     await htmlDrag(page, card('WO-1002'), column('Scheduled'));
     await page.waitForFunction(() => /Scheduling needs/.test(document.querySelector('.toast')?.textContent ?? ''));
     assert.ok(await page.$(`${column('Unscheduled')} ${card('WO-1002')}`), 'still unscheduled');
+  });
+
+  // QA on staging (CD-568): a card that can't be dragged showed the grab cursor. Only a card that can be
+  // dragged shows it; the others get the normal pointer of a link.
+  step("a member who can't move a card gets the normal pointer, not the grab cursor", async () => {
+    const cursor = (p, id) => p.$eval(card(id), (el) => ({ draggable: el.getAttribute('draggable'), cursor: getComputedStyle(el).cursor }));
+    assert.deepEqual(await cursor(page, 'WO-1002'), { draggable: 'true', cursor: 'grab' }, 'the owner drags it');
+    const { token } = await api(page, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email('orders-member'), role: 'member' }) });
+    const member = await browser.person('orders-member');
+    await member.goto(`${BASE_URL}/invite/${token}`, { waitUntil: 'networkidle0' });
+    await signIn(member, email('orders-member'), 'Mia Member');
+    await clickButton(member, 'Accept and join');
+    await finishOnboarding(member);
+    await member.goto(BASE_URL + '/work-orders', { waitUntil: 'networkidle0' });
+    await member.waitForSelector(card('WO-1002'));
+    assert.deepEqual(await cursor(member, 'WO-1002'), { draggable: 'false', cursor: 'pointer' }, 'not a technician: no grab');
+  });
+
+  // QA on staging (CD-568): the Date could only be picked from the calendar. It is typed as dd.mm.yyyy
+  // too (the shared glass date field), and an impossible date says so under the field.
+  step('New work order: the Date is typed as dd.mm.yyyy; an impossible date says so under the field', async () => {
+    await waitForToastToClear(page).catch(() => {});
+    await click(page, '[data-testid=work-orders-new]');
+    await page.waitForSelector('[data-testid=technician-list] label');
+    await setValue(page, '[data-testid=work-order-title]', 'Service the lift');
+    await click(page, '[data-testid=work-order-company]');
+    await click(page, `[data-testid=work-order-company-option][value="${company.id}"]`);
+    const date = '[data-testid=work-order-date-input]';
+    await page.click(date);
+    await page.keyboard.type('31.02.2027');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('[data-testid=work-order-date-error]');
+    assert.match(await page.$eval('[data-testid=work-order-date-error]', (el) => el.textContent), /31\.02\.2027 isn't a date/);
+    assert.equal(await page.$eval(date, (el) => el.getAttribute('aria-invalid')), 'true');
+    assert.equal(await page.$eval(date, (el) => el.value), '', 'no date kept');
+    // A real date clears the error; the calendar opens on it.
+    await page.click(date);
+    await page.keyboard.type('15.03.2027');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=work-order-date-error]'));
+    assert.equal(await page.$eval(date, (el) => el.value), '15.03.2027');
+    await click(page, '[data-testid=work-order-date-open]');
+    await page.waitForSelector('[data-testid=work-order-date-calendar] .drp-day.edge[data-date="2027-03-15"]');
+    await click(page, '[data-testid=work-order-date-open]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=work-order-date-calendar]'));
+    await page.click('[data-testid=work-order-start]');
+    await page.keyboard.type('09:00');
+    await page.keyboard.press('Enter');
+    await click(page, `[data-testid=technician-list] label[data-employee="${crew}"] input`);
+    await click(page, '[data-testid=create-work-order-submit]');
+    const order = await eventually(async () => (await api(page, '/work-orders')).find((w) => w.title === 'Service the lift'));
+    assert.equal(order.scheduledDate, '2027-03-15');
+    assert.equal(order.status, 'scheduled');
   });
 });

@@ -80,14 +80,28 @@ describe('the opportunity summary and contacts', () => {
 
   step('Closing date is the glass calendar, reads dd.mm.yyyy, and Clear empties it', async () => {
     assert.equal(await page.$('input[type=date][aria-label="Closing date"]'), null, 'not the browser date field');
-    assert.match(await page.$eval('[data-testid=deal-close-date-open]', (el) => el.textContent), /Pick a date/);
+    // The typed glass date field (CD-568): empty, it shows its placeholder.
+    assert.deepEqual(await page.$eval('[data-testid=deal-close-date-input]', (el) => [el.value, el.placeholder]), ['', 'Pick a date']);
     // No source yet: the placeholder, never the stored dash (Bugbot on #261).
     assert.match(await page.$eval('[data-testid=deal-source]', (el) => el.textContent), /Not set/);
     await setClosingDate(page, '2027-03-15');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === '2027-03-15'), 'saved');
-    await page.waitForFunction(() => document.querySelector('[data-testid=deal-close-date-open]')?.textContent === '15.03.2027');
+    await page.waitForFunction(() => document.querySelector('[data-testid=deal-close-date-input]')?.value === '15.03.2027');
     await click(page, '[data-testid=deal-close-date-open]');
     await click(page, '[data-testid=deal-close-date-clear]');
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === null), 'cleared');
+  });
+
+  step('Closing date is typed as dd.mm.yyyy too; emptying the field clears it (CD-568)', async () => {
+    const input = '[data-testid=deal-close-date-input]';
+    await page.click(input);
+    await page.keyboard.type('20.4.2027');
+    await page.keyboard.press('Enter');
+    assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === '2027-04-20'), 'saved');
+    assert.equal(await page.$eval(input, (el) => el.value), '20.04.2027');
+    await page.click(input, { clickCount: 3 });
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Tab');
     assert.ok(await eventually(async () => (await api(page, '/crm/deals/' + dealId)).closeDate === null), 'cleared');
   });
 

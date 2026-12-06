@@ -87,7 +87,7 @@ describe('internal minutes', () => {
     await mia.evaluate(() => [...document.querySelectorAll('.gs-menu [role=option]')].find((el) => el.textContent.endsWith('Mia Minutes')).click());
     await click(mia, '[data-testid=minutes-step] [data-testid=step-due-open]');
     await click(mia, `[data-testid=step-due-calendar] [data-date="${today()}"]`);
-    assert.equal(await mia.$eval('[data-testid=minutes-step] [data-testid=step-due-open]', (el) => el.innerText.trim()), today().split('-').reverse().join('.'), 'dd.mm.yyyy');
+    assert.equal(await mia.$eval('[data-testid=minutes-step] [data-testid=step-due-input]', (el) => el.value), today().split('-').reverse().join('.'), 'dd.mm.yyyy');
     await saved(mia);
     const steps = await eventually(async () => {
       const list = (await minutes()).nextSteps;

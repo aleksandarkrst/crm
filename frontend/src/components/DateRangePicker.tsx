@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
+import { Icon } from './icons';
 import { Popover } from './Popover';
+import { dmy, readTypedDay, wholeDay } from '../store/dateField';
 import { addDays } from '../store/time';
 
 export interface DateRange {
@@ -23,7 +25,6 @@ const dayText = (iso: string) => {
 export const rangeText = (r: DateRange) => (r.from === r.to ? dayText(r.from) : `${dayText(r.from)} – ${dayText(r.to)}`);
 
 /** "23.11.2026", or "23.11.2026 – 25.11.2026": date fields read dd.mm.yyyy in the glass CRM (CD-530). */
-const dmy = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 const glassText = (r: DateRange) => (r.from === r.to ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`);
 
 /** The weeks of a month ("2026-01"), Monday first, padded with the neighbouring months' days. */
@@ -50,6 +51,10 @@ const shiftMonth = (month: string, by: number) => {
  * both); Escape, a click outside or scrolling closes it (the shared Popover, CD-355). `month` is the month it opens on without a value.
  * `single` (CD-350, sick leave with no end date yet): one click picks one day.
  * `glass` (CD-532, the CRM's glass dialogs): the field is a glass field reading dd.mm.yyyy, and the calendar is glass too.
+ * `glass single` (CD-568, every glass date field): the date is typed as dd.mm.yyyy too; the calendar button
+ * beside it (and a click in the field) opens the calendar. A typed date counts once it is whole or on Enter
+ * or leaving the field; an impossible one (31.02.2027) keeps the date before and says so under the field;
+ * an emptied field clears the date when it can be cleared (`onClear`), else the date comes back.
  * `onClear` (CD-536, the opportunity's Closing date): a set value can be cleared from the calendar; `clearLabel`
  * names that action ("No date" for a meeting's next step, CD-541).
  */
@@ -82,6 +87,12 @@ export function DateRangePicker({
   const [shown, setShown] = useState(value?.from.slice(0, 7) ?? month);
   const [start, setStart] = useState<string | null>(null);
   const field = useRef<HTMLButtonElement>(null);
+  // The typed field (glass single): its box anchors the calendar; `text` is what is being typed (null shows the date).
+  const typed = !!glass && !!single;
+  const box = useRef<HTMLDivElement>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState<string | null>(null);
+  const errorId = useId();
   const toggle = () => {
     if (!open) {
       setShown(value?.from.slice(0, 7) ?? month);
@@ -89,8 +100,20 @@ export function DateRangePicker({
     }
     setOpen(!open);
   };
+  const today = () => `${new Date().getFullYear()}-01-01`;
+  /** Takes what was typed: a new day, a cleared date, or the date before with an error under the field. */
+  const commit = (raw: string | null) => {
+    setText(null);
+    if (raw === null) return;
+    const read = readTypedDay(raw, value?.from ?? null, today());
+    setBad(read.kind === 'bad' ? raw.trim() : null);
+    if (read.kind === 'day') onChange({ from: read.iso, to: read.iso });
+    else if (read.kind === 'clear' && onClear) onClear();
+  };
   const pick = (day: string) => {
     if (single) {
+      setText(null);
+      setBad(null);
       onChange({ from: day, to: day });
       setOpen(false);
       return;
@@ -100,17 +123,66 @@ export function DateRangePicker({
     setStart(null);
     setOpen(false);
   };
+  // A press on the calendar doesn't take the focus from the typed field, so its blur doesn't take a half-typed date first.
+  const keepFocus = typed ? (e: React.MouseEvent) => e.preventDefault() : undefined;
   const [y, m] = shown.split('-').map(Number) as [number, number];
   const inRange = (d: string) => (start ? d === start : !!value && d >= value.from && d <= value.to);
   return (
     <div className="drp" data-testid={testId}>
-      <button ref={field} type="button" className={(glass ? 'gs-ddb drp-field' : 'form-input drp-field') + (value ? '' : ' drp-empty')} aria-label={label} aria-expanded={open} onClick={toggle} data-testid={testId ? `${testId}-open` : undefined}>
-        {value ? (glass ? glassText(value) : rangeText(value)) : placeholder}
-      </button>
+      {typed ? (
+        <div ref={box} className={'drp-box' + (open ? ' open' : '')}>
+          <input
+            className="gs-input drp-input"
+            data-testid={testId ? `${testId}-input` : undefined}
+            aria-label={label}
+            aria-invalid={!!bad}
+            aria-describedby={bad ? errorId : undefined}
+            autoComplete="off"
+            maxLength={24}
+            placeholder={placeholder}
+            value={text ?? (value ? dmy(value.from) : '')}
+            onClick={() => !open && toggle()}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setText(raw);
+              setBad(null);
+              // "15.03.2027" typed out in full counts at once (a button that waits on the date is enabled), and the calendar follows it.
+              const iso = wholeDay(raw, today());
+              if (iso) {
+                setShown(iso.slice(0, 7));
+                if (iso !== value?.from) onChange({ from: iso, to: iso });
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commit(text);
+                setOpen(false);
+              } else if (e.key === 'ArrowDown' && !open) {
+                e.preventDefault();
+                toggle();
+              } else if (e.key === 'Tab') setOpen(false);
+            }}
+            onBlur={() => commit(text)}
+          />
+          <button type="button" className="drp-cal" aria-label={`Pick the ${label.toLowerCase()} from the calendar`} aria-expanded={open} onClick={toggle} data-testid={testId ? `${testId}-open` : undefined}>
+            <Icon name="calendar" size={15} />
+          </button>
+        </div>
+      ) : (
+        <button ref={field} type="button" className={(glass ? 'gs-ddb drp-field' : 'form-input drp-field') + (value ? '' : ' drp-empty')} aria-label={label} aria-expanded={open} onClick={toggle} data-testid={testId ? `${testId}-open` : undefined}>
+          {value ? (glass ? glassText(value) : rangeText(value)) : placeholder}
+        </button>
+      )}
+      {bad && (
+        <span id={errorId} className="gs-error drp-error" role="alert" data-testid={testId ? `${testId}-error` : undefined}>
+          {bad} isn't a date. Type it as dd.mm.yyyy, for example 23.11.2026.
+        </span>
+      )}
       {/* The shared popover (CD-355): at the top of the page, placed under the field or above it. */}
       {open && (
-        <Popover anchor={field} onClose={() => setOpen(false)} className={'drp-pop' + (glass ? ' gs-tokens drp-glass' : '')} label={label} testId={testId ? `${testId}-calendar` : undefined}>
-          <div className="drp-head">
+        <Popover anchor={typed ? box : field} onClose={() => setOpen(false)} className={'drp-pop' + (glass ? ' gs-tokens drp-glass' : '')} label={label} testId={testId ? `${testId}-calendar` : undefined}>
+          <div className="drp-head" onMouseDown={keepFocus}>
             <button type="button" className="btn-plain drp-nav" aria-label="Previous month" onClick={() => setShown(shiftMonth(shown, -1))}>
               ←
             </button>
@@ -121,7 +193,7 @@ export function DateRangePicker({
               →
             </button>
           </div>
-          <div className="drp-grid">
+          <div className="drp-grid" onMouseDown={keepFocus}>
             {WEEKDAYS.map((w) => (
               <span key={w} className="drp-weekday">
                 {w}
@@ -140,7 +212,7 @@ export function DateRangePicker({
               </button>
             ))}
           </div>
-          <span className="drp-hint">
+          <span className="drp-hint" onMouseDown={keepFocus}>
             {single ? 'Pick the day.' : start ? `From ${dayText(start)}: pick the last day, or the same day again.` : 'Pick the first day, then the last.'}
             {onClear && value && (
               <button
@@ -148,6 +220,8 @@ export function DateRangePicker({
                 className="btn-plain drp-clear"
                 data-testid={testId ? `${testId}-clear` : undefined}
                 onClick={() => {
+                  setText(null);
+                  setBad(null);
                   onClear();
                   setOpen(false);
                 }}
