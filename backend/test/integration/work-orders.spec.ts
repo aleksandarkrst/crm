@@ -122,3 +122,20 @@ describe('list', () => {
     expect((await ok<WorkOrder[]>('GET', `/work-orders?projectId=${projectId}&status=scheduled`, as())).length).toBe(0);
   });
 });
+
+describe('site contact and creator (CD-569)', () => {
+  it("takes one of the company's contacts, refuses another company's, clears when the contact goes; says who created it", async () => {
+    const wo = await create({ title: 'Site visit' });
+    const mila = await ok<{ id: string }>('POST', '/crm/contacts', { ...as(), body: { companyId, fullName: 'Mila Site', jobTitle: 'Facility manager' } });
+    const otherCompany = await ok<{ id: string }>('POST', '/crm/companies', { ...as(), body: { pib: testPib(), name: 'Elsewhere' } });
+    const stranger = await ok<{ id: string }>('POST', '/crm/contacts', { ...as(), body: { companyId: otherCompany.id, fullName: 'Not Here' } });
+    const set = await ok<{ siteContactId: string | null; siteContactName: string | null; siteContactJobTitle: string | null; createdByName: string | null }>('PATCH', `/work-orders/${wo.id}`, { ...as(), body: { siteContactId: mila.id } }, 200);
+    expect(set).toMatchObject({ siteContactId: mila.id, siteContactName: 'Mila Site', siteContactJobTitle: 'Facility manager' });
+    expect(set.createdByName).toBeTruthy();
+    expect((await call('PATCH', `/work-orders/${wo.id}`, { ...as(), body: { siteContactId: stranger.id } })).status).toBe(400);
+    await ok('DELETE', `/crm/contacts/${mila.id}`, as(), 204);
+    const after = await ok<{ siteContactId: string | null }>('GET', `/work-orders/${wo.id}`, as());
+    expect(after.siteContactId).toBeNull();
+    expect((await ok<{ siteContactId: string | null }>('PATCH', `/work-orders/${wo.id}`, { ...as(), body: { siteContactId: null } }, 200)).siteContactId).toBeNull();
+  });
+});

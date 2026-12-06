@@ -215,7 +215,7 @@ function WorkOrderCard({ order: w, dragging, onDragStart, onDragEnd }: { order: 
   );
 }
 
-/** "Put WO-1043 on hold" (glass since CD-568, boards W-Kanban, W-Hold; also on the work order page): the reason presets or the person's own words. */
+/** "Put WO-1043 on hold" (glass since CD-568, boards W-Kanban, W-Hold; also on the work order page): the reason presets or the person's own words; the picked one blue (W-Hold, CD-569). */
 export function HoldDialog({ order, onClose, onHold }: { order: ApiWorkOrder; onClose: () => void; onHold: (reason: string) => Promise<void> }) {
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState('');
@@ -223,7 +223,7 @@ export function HoldDialog({ order, onClose, onHold }: { order: ApiWorkOrder; on
   const reason = preset === 'Other' ? other.trim() : preset;
   return (
     <Modal title={`Put ${workOrderId(order)} on hold`} desc="The work order stays with its technician. Tell the team why the work is paused." onClose={onClose} testId="hold-dialog">
-      <span className="pj-pills dark" data-testid="hold-reasons" role="radiogroup" aria-label="Reason">
+      <span className="pj-pills" data-testid="hold-reasons" role="radiogroup" aria-label="Reason">
         {[...WORK_ORDER_HOLD_REASONS, 'Other'].map((r) => (
           <button key={r} type="button" role="radio" className={'pj-pill' + (preset === r ? ' on' : '')} aria-checked={preset === r} aria-pressed={preset === r} onClick={() => setPreset(r)}>
             {r}
