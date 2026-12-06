@@ -1758,9 +1758,9 @@ no time until it is reopened (the lock on time entries).
     `components/GlassMenu.tsx`, the CRM glass dropdown (Aleksandar's local checks, 6 Dec). Below 600 px the five
     steps shrink to fit with whole labels and the tabs wrap. Tabs, kept in `?tab=` (Job by
     default): Job (the job and the checklist), Schedule (technicians, the first one leads, untagged and
-    with no control to change it; a dd.mm.yyyy date and a typed start; the duration in hours; the values at one
+    with no control to change it; a dd.mm.yyyy date, read only too, and a typed start; the duration in hours; the values at one
     left edge; Add technicians says "Everyone is already on this work order." when no one is left), Report and
-    sign-off, Time (the glass TimeCard, "10:00 to 11:30", one line "3 h of 2 h planned" and the bar, no
+    sign-off, Time (the glass TimeCard, "10:00 to 11:30", one line "3 h of 2 h planned" and the bar, both red when over, no
     "left of the planned time" line), Activity (the History). On the right Details (Number, Type,
     Priority, Where, Equipment, Created with `createdByName`), the Project card (stage and lead; the project is
     set only here, with "Change": "No project", then the company's open projects) and **Site contact**: `work_orders.site_contact_id` (`drizzle/0136`, composite FK to `contacts`, ON DELETE
@@ -1775,7 +1775,7 @@ no time until it is reopened (the lock on time entries).
   - Details: company, project (the company's), where (`work_place`: at the customer / in the
     workshop), site (`location`), type, priority, equipment. Job. Schedule: technicians (Service and
     Both only; the first leads), date, start, duration.
-  - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`).
+  - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`; the Add field clears on Enter and adds are saved one after another).
   - Report and sign-off: what was done, materials, the customer who signs, picked from the company's contacts
     (or New contact) and the site contact until another is picked (`customerOf`); it is still stored as the
     name in `customer_name` (no migration, names typed before stay readable); "Customer signs off" records
