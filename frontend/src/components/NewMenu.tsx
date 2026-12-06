@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useStore } from '../store/store';
+import { useTerms } from '../store/terms';
 import { ICONS, useCommands } from './commands';
 import { currentModule } from './modules';
 import { Popover } from './Popover';
@@ -13,6 +14,7 @@ import { Popover } from './Popover';
  */
 export function NewMenu() {
   const { session } = useStore();
+  const terms = useTerms();
   const { pathname } = useLocation();
   const inProjects = currentModule(pathname, session.userId).id === 'projects';
   const items = useCommands().filter((c) => c.group === 'Create' && (!inProjects || c.module === 'projects'));
@@ -80,7 +82,7 @@ export function NewMenu() {
       {open && (
         // Placed by the Popover so it stays on screen at phone width (CD-490).
         <Popover anchor={ref} onClose={() => setOpen(false)} className="menu-pop new-menu-pop" role="menu" label="Create new">
-          {inProjects && <span className="caps-muted" style={{ display: 'block', padding: '6px 10px 4px' }}>Create in Projects</span>}
+          {inProjects && <span className="caps-muted" style={{ display: 'block', padding: '6px 10px 4px' }}>Create in {terms.Projects}</span>}
           {items.map((it, i) => (
             <button
               key={it.id}

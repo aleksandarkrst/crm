@@ -101,11 +101,27 @@ describe('tasks', () => {
   step('the task page: name, status bar, Mark done / Reopen, On hold box, history', async () => {
     await page.goto(BASE_URL + '/tasks/' + firstId, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=task-page]');
-    // The glass page (CD-566): "Tasks / project / T-1"; the meta line is the project, the status and the due tag.
-    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/Warehouse fit-out/T-1');
-    assert.match(await page.$eval('[data-testid=task-meta]', (el) => el.textContent), /^Warehouse fit-outIn progress(Due|Late, )20 Oct$/);
+    // The glass page (CD-566): "Tasks / T-1" and the name, no meta line under it (Aleksandar's local check): the
+    // project is on the Project card, the status in the status bar, the due date in Details.
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/T-1');
+    assert.equal(await page.$('[data-testid=task-meta]'), null);
+    assert.match(await page.$eval('[data-testid=task-project-card]', (el) => el.textContent), /Warehouse fit-out/);
+    // ⋯ is the glass dropdown: Move to another project, a divider, Delete task in red; Escape closes it.
+    await click(page, '[data-testid=task-menu]');
+    await page.waitForSelector('[data-testid=task-menu-sheet]');
+    assert.deepEqual(await page.$$eval('[data-testid=task-menu-sheet] > *', (els) => els.map((el) => el.dataset.testid ?? el.className)), ['move-task', 'glm-sep', 'delete-task']);
+    assert.match(await page.$eval('[data-testid=delete-task]', (el) => el.className), /\bred\b/);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=task-menu-sheet]'));
     // The tabs, and Details, Project and Company on the right.
-    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Files', 'Comments', 'Activity']);
+    // Files is hidden (round 3).
+    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Comments', 'Activity']);
+    // Details has no Status select (the status bar) and no Assignees (People and hours), round 3.
+    assert.equal(await page.$('[data-testid=task-details] [data-testid=task-status-select]'), null);
+    assert.equal(await page.$('[data-testid=task-assignees]'), null);
+    // Nor Stage (CD-566): Details is Start, Due and Estimate.
+    assert.equal(await page.$('[data-testid=task-stage]'), null);
+    assert.deepEqual(await page.$$eval('[data-testid=task-details] .pj-slabel', (els) => els.map((el) => el.textContent)), ['Start', 'Due', 'Estimate, h']);
     for (const card of ['task-details', 'task-project-card', 'task-company-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
     await page.$eval('[data-testid=task-title]', (el) => el.select());
     await page.type('[data-testid=task-title]', 'Survey report and unit sizing');
@@ -118,6 +134,9 @@ describe('tasks', () => {
     await click(page, '[data-testid=reopen-task]');
     await page.waitForSelector('[data-testid=mark-done]');
     await click(page, '[data-testid=task-status-bar] button[title="Move to On hold"]');
+    // The Task page offers the same reasons as the board: "Waiting for another task" is gone (CD-567).
+    await page.waitForSelector('[data-testid=hold-reasons]');
+    assert.deepEqual(await page.$$eval('[data-testid=hold-reasons] button', (els) => els.map((b) => b.textContent)), ['Waiting for the client', 'Waiting for access or keys', 'Assignee unavailable', 'Other']);
     await click(page, '[data-testid=hold-reasons] button::-p-text(Assignee unavailable)');
     await click(page, '[data-testid=confirm-hold]');
     await page.waitForSelector('[data-testid=hold-box]');
@@ -127,21 +146,23 @@ describe('tasks', () => {
     await click(page, '[data-testid=task-tab-overview]');
   });
 
-  step('assignees: take someone off and add them back from the picker', async () => {
+  step('assignees: take someone off and add them back from the picker (People and hours)', async () => {
     await waitForToastToClear(page);
-    await click(page, '[data-testid=task-assignees] button[aria-label="Take Tara Tasks off the task"]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=task-assignees] .person-chip'));
-    await click(page, '[data-testid=add-assignee]');
+    await click(page, '[data-testid=task-tab-people]');
+    await click(page, '[data-testid=people-hours] button[aria-label="Take Tara Tasks off the task"]');
+    await page.waitForFunction((id) => !document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`), {}, me);
+    await click(page, '[data-testid=people-add]');
     await page.waitForSelector('[data-testid=assign-list] label');
     await click(page, `[data-testid=assign-list] label[data-employee="${me}"] input`);
     await click(page, '[data-testid=assign-submit]');
-    await page.waitForSelector('[data-testid=task-assignees] .person-chip');
+    await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"]`);
     await page.waitForFunction(() => document.body.innerText.includes("You're on T-1"));
   });
 
   step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Coming up", async () => {
     await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
-    await page.waitForFunction(() => document.querySelector('[data-testid=coming-up]')?.textContent.includes('T-1, Survey report and unit sizing'));
+    // Overview's KPIs (CD-565): one open task, none done.
+    await page.waitForFunction(() => document.querySelector('[data-testid=kpi-open-tasks]')?.textContent.includes('1'));
     await click(page, '[data-testid=project-tab-plan]');
     await page.waitForSelector('[data-testid=plan-row]');
     await click(page, '[data-testid=plan-new-task]');
@@ -152,6 +173,8 @@ describe('tasks', () => {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=plan-row]').length === 2);
     assert.equal(await page.$eval('[data-testid=project-tab-plan]', (el) => el.textContent), 'Plan2');
     assert.deepEqual(await page.$$eval('[data-testid=plan-band]', (els) => els.map((el) => el.getAttribute('data-stage'))), ['Planning']);
+    // The band row is the stage alone, no count (CD-565 approval).
+    assert.equal(await page.$eval('[data-testid=plan-band] .pj-band', (el) => el.textContent), 'Planning');
     // The Plan is a table only (CD-565): no view switch, no Kanban or Gantt. A task's stage changes on its
     // page; here through the API, and the plan shows it in its band without a reload.
     assert.equal(await page.$('[data-testid=plan-view-kanban]'), null);

@@ -32,7 +32,7 @@ export function TaskTag({ status }: { status: TaskStatus }) {
 }
 
 /** "Due 23 Oct", "Late, 25 Sep" in red, "No due date" in grey; on the Plan a done task reads "Done". */
-export function DueTag({ task, today, done }: { task: { dueDate: string | null; status: TaskStatus }; today: string; done?: boolean }) {
-  const d = dueLabel(task, today, done);
+export function DueTag({ task, today }: { task: { dueDate: string | null; status: TaskStatus }; today: string }) {
+  const d = dueLabel(task, today);
   return <span className={'pj-due' + (d.tone ? ' ' + d.tone : '')}>{d.text}</span>;
 }

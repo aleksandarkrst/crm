@@ -18,12 +18,6 @@ export const projectValue = (s: State, p: Pick<ApiProject, 'value' | 'currency'>
   p.value == null ? null : moneyTotal(s, [{ currency: p.currency ?? undefined, amount: Number(p.value) }], short);
 
 export const HEALTH_LABEL: Record<ApiProjectHealth, string> = { on_track: 'On track', at_risk: 'At risk', off_track: 'Off track' };
-const HEALTH_BADGE: Record<ApiProjectHealth, string> = { on_track: 'badge badge-brand', at_risk: 'badge badge-warn', off_track: 'badge badge-danger' };
-
-/** Design v2: On track (brand), At risk (warn), Off track (danger). */
-export function HealthBadge({ health }: { health: ApiProjectHealth }) {
-  return <span className={HEALTH_BADGE[health]}>{HEALTH_LABEL[health]}</span>;
-}
 
 /**
  * The won deal's project action (CD-275): **Create project** while no project links to the deal,

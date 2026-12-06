@@ -144,3 +144,27 @@ describe('the cap and late joiners', () => {
     expect((await ok<{ id: string }[]>('GET', '/tasks/loggable', as(jovan))).map((x) => x.id)).toContain(t.id);
   });
 });
+
+describe('limits against the estimate (CD-566)', () => {
+  it('refuses limits above the estimate on assign and on change, and an estimate below the limits', async () => {
+    // His case: a 1.75 h estimate, a 2 h limit is refused.
+    const t = await newTask('Calibrate the sensor', { estimateHours: 1.75 });
+    const over = await call('POST', `/tasks/${t.id}/assignees`, { ...as(lead), body: { employeeIds: [emp.ana], hourLimits: { [emp.ana]: 2 } } });
+    expect(over.status).toBe(400);
+    expect(JSON.stringify(over.body)).toContain('Limits add up to 2 h, more than the 1.75 h estimate.');
+    await ok('POST', `/tasks/${t.id}/assignees`, { ...as(lead), body: { employeeIds: [emp.ana, emp.marko], hourLimits: { [emp.ana]: 1 } } });
+    // Marko has no limit (he doesn't count); his 1 h would make 2 h.
+    expect((await call('PATCH', `/tasks/${t.id}/assignees/${emp.marko}`, { ...as(lead), body: { hourLimit: 1 } })).status).toBe(400);
+    await ok('PATCH', `/tasks/${t.id}/assignees/${emp.marko}`, { ...as(lead), body: { hourLimit: 0.75 } }, 200);
+    const low = await call('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 1.5 } });
+    expect(low.status).toBe(400);
+    expect(JSON.stringify(low.body)).toContain('The limits on this task add up to 1.75 h. Lower them first, or keep the estimate at 1.75 h or more.');
+    await ok('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 3 } }, 200);
+  });
+  it('lets limits go freely without an estimate; setting one later is checked', async () => {
+    const t = await newTask('Open-ended support');
+    await ok('POST', `/tasks/${t.id}/assignees`, { ...as(lead), body: { employeeIds: [emp.ana], hourLimits: { [emp.ana]: 40 } } });
+    expect((await call('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 10 } })).status).toBe(400);
+    await ok('PATCH', `/tasks/${t.id}`, { ...as(lead), body: { estimateHours: 40 } }, 200);
+  });
+});

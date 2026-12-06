@@ -48,7 +48,8 @@ describe('time cards', () => {
     await logTime('2', 'Cylinder head off');
     await toast(`2 h logged on T-${task.number}.`);
     await page.waitForFunction(() => document.querySelector('[data-testid=time-logged]')?.textContent === '2 hof 4 h logged');
-    assert.equal(await page.$eval('[data-testid=time-line]', (el) => el.textContent), '2 h left on the estimate');
+    // Said once (CD-566 local check): no "left on the estimate" line under it.
+    assert.equal(await page.$('[data-testid=time-line]'), null);
     assert.match(await page.$eval('[data-testid=time-entry]', (el) => el.textContent), /Cylinder head off.*Tina Field.*2 h/);
     const week = await api(page, '/timesheet/week');
     assert.equal(week.rows.find((r) => r.id === task.id).cells[today].minutes, 120);
@@ -60,7 +61,8 @@ describe('time cards', () => {
     await setValue(page, '[data-testid=time-edit-hours]', '5');
     await click(page, '[data-testid=time-edit-save]');
     await toast('Time entry updated, 5 h');
-    await page.waitForFunction(() => document.querySelector('[data-testid=time-line]')?.textContent === '1 h over the estimate');
+    await page.waitForFunction(() => document.querySelector('[data-testid=time-line]')?.textContent === '1 h over');
+    assert.equal(await page.$eval('[data-testid=time-line]', (el) => getComputedStyle(el).color), 'rgb(215, 0, 21)');
     await waitForToastToClear(page);
   });
 

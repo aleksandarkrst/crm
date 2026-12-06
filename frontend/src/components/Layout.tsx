@@ -365,7 +365,8 @@ function GlassShell({ id }: { id: GlassModule }) {
   const name = id === 'projects' ? terms.Projects : module.name;
   const overdue = overdueTasks(s, session.userId).length;
   useEffect(() => rememberModule(session.userId, module), [session.userId, module]);
-  useEffect(() => {
+  // Before the first paint, so a Projects page never flashes green (review on #270).
+  useLayoutEffect(() => {
     if (id !== 'projects') return;
     document.body.classList.add('pj-mod');
     return () => document.body.classList.remove('pj-mod');

@@ -25,6 +25,31 @@ export function alertLevel(loggedMinutes: number, limitMinutes: number | null): 
  */
 export const crossing = (before: AlertLevel, after: AlertLevel): 80 | 100 | null => (after > before && after !== 0 ? after : null);
 
+/** Hours as "1.75" (two decimals at most). */
+const h = (hours: number) => String(Math.round(hours * 100) / 100);
+/** The sum of the limits set; people without a limit don't count. */
+export const limitsTotal = (limits: readonly (number | null)[]): number => limits.reduce<number>((a, l) => a + (l ?? 0), 0);
+
+/**
+ * The limits on a task can't add up to more than its estimate (Aleksandar, CD-566). Without an estimate
+ * any limits go. A change that doesn't raise the total is let through, so a task that already broke the
+ * rule (before it existed) can still be brought down.
+ */
+export function limitsProblem(estimate: number | null, before: readonly (number | null)[], after: readonly (number | null)[]): string | null {
+  if (estimate == null) return null;
+  const total = limitsTotal(after);
+  if (total <= estimate + 1e-9 || total <= limitsTotal(before) + 1e-9) return null;
+  return `Limits add up to ${h(total)} h, more than the ${h(estimate)} h estimate.`;
+}
+
+/** An estimate below the limits already set is refused (CD-566); raising it, or clearing it, always goes. */
+export function estimateProblem(next: number | null, current: number | null, limits: readonly (number | null)[]): string | null {
+  if (next == null) return null;
+  const total = limitsTotal(limits);
+  if (total <= next + 1e-9 || (current != null && next >= current)) return null;
+  return `The limits on this task add up to ${h(total)} h. Lower them first, or keep the estimate at ${h(total)} h or more.`;
+}
+
 /** "7.25" (hours with up to two decimals, spec 10.1). */
 export const hoursText = (minutes: number) => String(Math.round((minutes / 60) * 100) / 100);
 

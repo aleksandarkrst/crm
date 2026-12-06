@@ -1533,15 +1533,23 @@ no time until it is reopened (the lock on time entries).
     project documents (CD-146, CD-147, CD-271). Board cards and column heads show the value.
     **Glass since CD-565** (boards PR-*; `screens/Project.tsx`, pure helpers in `store/projectPage.ts`,
     shared glass parts in `screens/project/glass.tsx`), laid out as the Opportunity page: the
-    breadcrumb "Projects / [Company] / [Project]", the name (inline for the lead, owners and admins),
-    the company and the health tag (no Open tag; a closed project shows Completed or a red Cancelled
-    first), Cancel project and Complete or, closed, the larger tag (a cancelled one with its reason)
-    and Reopen, then ⋯ → Delete project (owners and admins, a glass confirm). The status card: the
-    stage bar (done stages light blue, the current one blue) and "Progress, by estimate" (the
-    report's done-by-estimate), "Hours used [logged] of [budget]" (red over it; "[logged] h"
-    without a budget), "[Lead] leads it", "Finish [date]". The tabs, kept in `?tab=` (Overview by
-    default): Overview (Coming up: five open tasks by due date), Plan (a table only, stage bands,
-    New work order and New task with the project locked, the Work orders card under it), Team,
+    breadcrumb "Projects / [Project]", the name (inline for the lead, owners and admins) with no
+    meta line under it, Complete or, closed, the larger tag (a cancelled one with its reason) and
+    Reopen, then the ⋯ (`components/GlassMenu.tsx`, the CRM glass dropdown shared with the Task and Work order pages, built from groups by `lib/menuGroups.ts`): Cancel
+    project (the lead, owners and admins, open only), a divider, Delete project (owners and admins, a
+    glass confirm); no ⋯ for anyone with neither. The status card is the stage bar only (done stages
+    light blue, the current one blue; no card without stages). The tabs, kept in `?tab=` (Overview by
+    default): Overview (six KPI tiles, `projectKpis`: Health in its tag colour, "Set in Details";
+    Progress as done tasks of all, the Kanban card's `progressPct` (the Report counts the same way),
+    "[done] of [n] tasks done"; Hours used "[logged] of [budget] h", red over it,
+    "[n] h left" or "over"; Open tasks, "[n] overdue" in red; Work orders open, "[n] scheduled this
+    week"; Days left, "Finish [date]" or "Late by [n] days" in red; Coming up is commented out), Plan
+    (a Tasks card, a table only in stage bands named without a count, a done task's Due its due date, and the Work orders card under it, each with its title
+    and the same small secondary button in its head: New task with the project locked, New work order;
+    no count line; the Plan, Work orders, Team and Report tables fit the card at every desktop width
+    from 1024 px: headers and names wrap, and a container query on `.pj-fit` hides the Plan's Start,
+    the work orders' Type, the Team's Team and Load and the Report's Remaining on a narrow card; at phone width the
+    tabs wrap, one rule for every Projects record page: `body.pj-mod .op-main .cp-tabs`), Team,
     Report and Activity (the old History, as "**Name** changed …", the system as "Pultly"). On the
     right Details, Company (Open, no way to change the company), Opportunity ("Change" for the
     lead, owners and admins; Won, Open or Lost) and Contacts (the opportunity's, read only, the
@@ -1632,18 +1640,30 @@ no time until it is reopened (the lock on time entries).
     company), Description and History (`GET /api/tasks/:id/history`). "⋯" moves it to another
     project or deletes it (the lead, owners and admins). Read-only for indirect managers.
     **Glass since CD-566** (boards T-*; `screens/Task.tsx`, `screens/task/*`, `store/taskPage.ts`), laid out
-    as the Project page: "Tasks / [Project] / T-12", the name, the project, the status and due tags;
-    Mark done or Reopen and ⋯ (Move to another project, Delete task: a glass confirm, or "T-12 can't
+    as the Project page: "Tasks / T-12" and the name, with no meta line (the project is on the Project card, the status in
+    the status bar, the due date in Details; Aleksandar's local check);
+    Mark done or Reopen and ⋯ (`components/GlassMenu.tsx`: Move to another project, a divider, Delete task in red: a glass confirm, or "T-12 can't
     be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
-    on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours, Time
-    (the glass TimeCard), Files (New file, Upload and a drop zone; the adder, the project lead,
-    owners and admins delete), Comments, Activity (the History, "System" for no person, "Waits for"
-    rows left out). On the right Details (Status, Assignees with Add, Stage, Start, Due, Estimate),
-    Project (stage and lead) and Company. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
+    on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours (people are added
+    and taken off here; the limit edit shows its error or the room left on a row under the person), Time (the glass
+    TimeCard), Comments, Activity (the History, "System" for no person, "Waits for" rows left out). **The Files tab is
+    hidden** (local check, round 3, as the Project page hides Documents): `TaskFiles` stays, commented out, and
+    `?tab=files` opens Overview. On the right Details (Start, Due, Estimate: no Stage row, the stage is set by New task and the Plan; no Status select, the status bar
+    does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
+    wrap and the four status steps shrink to fit (`.pj-task`). Delete says "[name], its checklist, comments and activity are deleted.";
+    People and hours has fixed column widths (a limit being edited moves nothing); the Time card says "[logged] of
+    [estimate] logged" once, with "[n] over" in red only when over; Add people shows a group header only with two
+    groups; Projects checkboxes are the module blue. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
     with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
     `project_files` rows of the task in its transaction and the stored bytes after the commit.
     **Dependencies are hidden** until they are built: the Waits for select, the Dependencies card and
     the cards' "waits for" line are commented out; `waitsForTaskId`, `dependencies` and the API stay.
+    **The hour limits can't add up to more than the estimate** (Aleksandar's local check): people without a limit
+    don't count; without an estimate any limits go. Assigning with limits and changing a limit are refused
+    (400 "Limits add up to [x] h, more than the [y] h estimate.") when they raise the total past the estimate, and an
+    estimate below the limits set is refused ("The limits on this task add up to [x] h. Lower them first, or keep
+    the estimate at [x] h or more."); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
+    `store/taskPage.ts`. Tasks that broke the rule before stay as they are; a change that doesn't raise the total goes.
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
     the person's own words), then the page shows the reason in a red box, editable.
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,
@@ -1790,11 +1810,12 @@ limit report below has an API and no screen. `project-report.ts` holds the rules
 
 - **Shares:** a task's estimate is split evenly among its current people, so "By person" adds up to
   "By stage"; logged hours are each person's own entries (removed people keep theirs, with no share).
-- **Report tab** (`GET /api/projects/:id/report`, every member): the summary line ("40% done by
-  estimate. 14 of 20 hours logged against a budget of 100 hours; …", built in
+- **Report tab** (`GET /api/projects/:id/report`, every member): the summary line ("33% done, 2 of 6
+  tasks. 14 of 20 hours logged against a budget of 100 hours; …", built in
   `screens/project/ProjectReport.tsx`), **By stage** (stages in order that have tasks, then "No
   stage": tasks done / total, estimate, logged (red when done tasks ran over their estimate),
-  remaining on open tasks, done by estimate, latest due date, red when one is late) and **By
+  remaining on open tasks, Done (done tasks of all, as the Overview tile and the Projects card since
+  CD-565; the API's `donePercent` by estimate is no longer shown), latest due date, red when one is late) and **By
   person** (open, overdue, estimate, logged, remaining, "vs estimate" on finished tasks, red above
   +5 %). The forecast finish slips by the latest late task's days, plus 5 when work is on hold.
 - **Workload** (`GET /api/workload`, screen `/workload` "Reports · Workload", Ctrl/⌘K → Go to →

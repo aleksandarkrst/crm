@@ -49,6 +49,19 @@ describe('projects design v2', () => {
     // The glass sheet (CD-568): the project fixed, "[project], [company]".
     await page.waitForFunction(() => document.querySelector('[data-testid=new-work-order-dialog] [data-testid=work-order-project]')?.value === 'Service 2026, Northwind');
     await page.keyboard.press('Escape');
+    // The tables fit their cards at desktop widths (CD-565, Aleksandar's local check): no sideways scroll at 1024,
+    // 1200 (the narrowest main column) or 1280 px, on the Plan and the Team tab.
+    const before = page.viewport();
+    for (const width of [1024, 1200, 1280]) {
+      await page.setViewport({ width, height: 900 });
+      for (const tab of ['plan', 'team']) {
+        await click(page, `[data-testid=project-tab-${tab}]`);
+        await page.waitForSelector(tab === 'plan' ? '[data-testid=project-work-orders] .pj-fit' : '[data-testid=project-team] .cl-card > :not(.cl-empty), [data-testid=project-team] .cl-empty:not(:empty)');
+        const over = await page.$$eval('.pj-fit', (els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.querySelector('table').className));
+        assert.deepEqual(over, [], `${tab} at ${width} px`);
+      }
+    }
+    await page.setViewport(before);
   });
 
   step('Ctrl/⌘K finds the work order', async () => {
