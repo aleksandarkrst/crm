@@ -1654,8 +1654,10 @@ no time until it is reopened (the lock on time entries).
     does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
     wrap and the four status steps shrink to fit (`.pj-task`). Delete says "[name], its checklist, comments and activity are deleted.";
     People and hours has fixed column widths (a limit being edited moves nothing) and fits its card from 1024 px up
-    (staging QA): names wrap, and a container query on the card (`.pj-fit`) takes Approved to zero width below 700 px,
-    tightens the columns below 600 px and drops the faces below 540 px; phones scroll inside the card. The Time card says "[logged] of
+    (staging QA): names wrap, and a container query on the card (`.pj-fit`) tightens the columns below 700 px,
+    takes Approved to zero width only below 580 px (windows of about 1181 to 1270 px; every column shows at 1024, 1280
+    and 1366 px) and drops the faces below 540 px; phones scroll inside the card. Read-only access gets "You can see
+    this [task] but not change it" in the workspace's word from the page and the API. The Time card says "[logged] of
     [estimate] logged" once, with "[n] over" in red only when over; Add people shows a group header only with two
     groups; Projects checkboxes are the module blue. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
     with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
