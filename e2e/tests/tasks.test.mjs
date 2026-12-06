@@ -107,6 +107,13 @@ describe('tasks', () => {
     assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/T-1');
     assert.equal(await page.$('[data-testid=task-meta]'), null);
     assert.match(await page.$eval('[data-testid=task-project-card]', (el) => el.textContent), /Warehouse fit-out/);
+    // ⋯ is the glass dropdown: Move to another project, a divider, Delete task in red; Escape closes it.
+    await click(page, '[data-testid=task-menu]');
+    await page.waitForSelector('[data-testid=task-menu-sheet]');
+    assert.deepEqual(await page.$$eval('[data-testid=task-menu-sheet] > *', (els) => els.map((el) => el.dataset.testid ?? el.className)), ['move-task', 'glm-sep', 'delete-task']);
+    assert.match(await page.$eval('[data-testid=delete-task]', (el) => el.className), /\bred\b/);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=task-menu-sheet]'));
     // The tabs, and Details, Project and Company on the right.
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Files', 'Comments', 'Activity']);
     for (const card of ['task-details', 'task-project-card', 'task-company-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);

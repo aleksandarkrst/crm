@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiTask } from '../src/lib/tasksApi.ts';
-import { cancelReasonOf, comingUp, comingUpSub, countLine, dueLabel, hoursUsed, loadOf, longDay, opportunityLine, planBands, planHeadline, tabOf } from '../src/store/projectPage.ts';
+import { cancelReasonOf, comingUp, comingUpSub, countLine, dueLabel, loadOf, longDay, opportunityLine, planBands, planHeadline, tabOf } from '../src/store/projectPage.ts';
 
 const task = (number: number, over: Partial<ApiTask> = {}): ApiTask => ({ id: 't' + number, number, name: 'T' + number, status: 'todo', dueDate: null, stageId: null, stageName: null, estimateHours: null, ...over }) as ApiTask;
 const words = { task: 'task', tasks: 'tasks' };
@@ -62,11 +62,8 @@ describe('the Plan', () => {
 });
 
 describe('the status card, Team and cancel', () => {
-  const fmt = (m: number) => String(m / 60);
-  it('shows hours against the budget, red over it, or the hours alone', () => {
-    assert.deepEqual(hoursUsed(96 * 60, '640', fmt), { text: '96 of 640', over: false });
-    assert.deepEqual(hoursUsed(700 * 60, 640, fmt), { text: '700 of 640', over: true });
-    assert.deepEqual(hoursUsed(96 * 60, null, fmt), { text: '96 h', over: false });
+  it('writes the finish date in full', () => {
+    // The hours are the Overview's Hours used tile now (projectKpis, below).
     assert.equal(longDay('2027-03-15'), '15 Mar 2027');
   });
   it('writes the load with a comma and flags over 100 %', () => {
@@ -92,34 +89,47 @@ describe('the status card, Team and cancel', () => {
 
 describe('the Overview KPIs (CD-565, local check)', () => {
   const fmt = (m: number) => String(Number((m / 60).toFixed(2)));
-  const base = { donePercent: 40, loggedMinutes: 96 * 60, budgetHours: '120', workOrders: [], endDate: '2026-12-20', open: true, today: '2026-12-06', fmt, words };
+  const base = { health: 'on_track' as const, donePercent: 40, loggedMinutes: 96 * 60, budgetHours: '120', workOrders: [], endDate: '2026-12-20', open: true, today: '2026-12-06', fmt, words };
   const t = (status: ApiTask['status'], dueDate: string | null = null) => ({ status, dueDate });
-  it('reads progress, hours, open and overdue tasks', async () => {
+  const tile = (k: { testId: string }[], id: string) => k.find((x) => x.testId === 'kpi-' + id)! as { value: string; sub: string; red?: boolean; valueTone?: string };
+  it('reads health, progress, hours, open and overdue tasks, work orders and days left, in that order', async () => {
     const { projectKpis } = await import('../src/store/projectPage.ts');
     const k = projectKpis({ ...base, tasks: [t('done'), t('todo', '2026-12-01'), t('in_progress', '2026-12-10')] });
-    assert.deepEqual(k.map((x) => [x.value, x.sub]), [
-      ['40%', '1 of 3 tasks done'],
-      ['96 of 120 h', '24 h left'],
-      ['2', '1 overdue'],
-      ['0', '0 scheduled this week'],
-      ['14', 'Finish 20 Dec 2026'],
+    assert.deepEqual(k.map((x) => [x.label, x.value, x.sub]), [
+      ['Health', 'On track', 'Set in Details'],
+      ['Progress', '40%', '1 of 3 tasks done'],
+      ['Hours used', '96 of 120 h', '24 h left'],
+      ['Open tasks', '2', '1 overdue'],
+      ['Work orders', '0', '0 scheduled this week'],
+      ['Days left', '14', 'Finish 20 Dec 2026'],
     ]);
-    assert.equal(k[2]!.red, true);
+    assert.equal(tile(k, 'open-tasks').red, true);
+    assert.equal(tile(k, 'hours').valueTone, undefined);
+  });
+  it('colours the health as its tag', async () => {
+    const { projectKpis } = await import('../src/store/projectPage.ts');
+    const tones = (['on_track', 'at_risk', 'off_track'] as const).map((health) => tile(projectKpis({ ...base, health, tasks: [] }), 'health'));
+    assert.deepEqual(tones.map((x) => [x.value, x.valueTone]), [['On track', 'ok'], ['At risk', 'amber'], ['Off track', 'red']]);
   });
   it('says over budget, late and no end date in its own words', async () => {
     const { projectKpis } = await import('../src/store/projectPage.ts');
     const over = projectKpis({ ...base, tasks: [], loggedMinutes: 130 * 60, endDate: '2026-12-01' });
-    assert.deepEqual([over[1]!.value, over[1]!.sub, over[1]!.valueRed], ['130 of 120 h', '10 h over', true]);
-    assert.deepEqual([over[4]!.value, over[4]!.valueRed], ['Late by 5 days', true]);
-    assert.deepEqual([over[0]!.value, over[0]!.sub], ['-', 'No tasks yet']);
-    assert.equal(over[2]!.sub, 'None overdue');
+    const h = tile(over, 'hours');
+    assert.deepEqual([h.value, h.sub, h.valueTone], ['130 of 120 h', '10 h over', 'red']);
+    const d = tile(over, 'days-left');
+    assert.deepEqual([d.value, d.sub, d.red], ['0', 'Late by 5 days', true]);
+    const closed = tile(projectKpis({ ...base, tasks: [], endDate: '2026-12-05', open: false }), 'days-left');
+    assert.deepEqual([closed.value, closed.sub, closed.red], ['0', 'Finish 5 Dec 2026', false]);
+    assert.equal(tile(projectKpis({ ...base, tasks: [], endDate: '2026-12-05' }), 'days-left').sub, 'Late by 1 day');
+    assert.deepEqual([tile(over, 'progress').value, tile(over, 'progress').sub], ['-', 'No tasks yet']);
+    assert.equal(tile(over, 'open-tasks').sub, 'None overdue');
     const none = projectKpis({ ...base, tasks: [], budgetHours: null, endDate: null });
-    assert.deepEqual([none[1]!.value, none[1]!.sub, none[4]!.value, none[4]!.sub], ['96 h', 'No budget', '-', 'No end date']);
+    assert.deepEqual([tile(none, 'hours').value, tile(none, 'hours').sub, tile(none, 'days-left').value, tile(none, 'days-left').sub], ['96 h', 'No budget', '-', 'No end date']);
   });
   it('counts open work orders and those scheduled this week (Monday to Sunday)', async () => {
     const { projectKpis, weekOf } = await import('../src/store/projectPage.ts');
     assert.deepEqual(weekOf('2026-12-06'), { start: '2026-11-30', end: '2026-12-06' });
     const k = projectKpis({ ...base, tasks: [], workOrders: [{ status: 'scheduled', scheduledDate: '2026-12-02' }, { status: 'unscheduled', scheduledDate: null }, { status: 'completed', scheduledDate: '2026-12-03' }] });
-    assert.deepEqual([k[3]!.value, k[3]!.sub], ['2', '1 scheduled this week']);
+    assert.deepEqual([tile(k, 'work-orders').value, tile(k, 'work-orders').sub], ['2', '1 scheduled this week']);
   });
 });

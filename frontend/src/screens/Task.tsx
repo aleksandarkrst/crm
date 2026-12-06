@@ -7,6 +7,7 @@ import { RecordTabs } from '../components/GlassRecord';
 import { Icon } from '../components/icons';
 import { Screen } from '../components/Layout';
 import { ApiError } from '../lib/api';
+import { menuItems } from '../lib/menuGroups';
 import { paths } from '../lib/paths';
 import { type ApiTask, quarterHourError, TASK_STATUSES, taskId, type TaskPatch, tasksApi } from '../lib/tasksApi';
 import { STATUS_TAG_TONE, statusTagText } from '../store/companyPage';
@@ -178,11 +179,13 @@ export function Task() {
                 project, a divider, then Delete task in red. */}
             {task.canManage && (
               <GlassMenu
+                label="More actions"
                 testId="task-menu"
-                groups={[
+                menuTestId="task-menu-sheet"
+                items={menuItems([
                   [{ label: `Move to another ${terms.project}`, onClick: () => setMoving(true), testId: 'move-task' }],
                   [{ label: `Delete ${terms.task}`, danger: true, onClick: askDelete, testId: 'delete-task' }],
-                ]}
+                ])}
               />
             )}
           </span>
