@@ -242,6 +242,8 @@ export function PeoplePicker({
   picked,
   onToggle,
   kind = 'task',
+  you,
+  onLoaded,
 }: {
   projectId: string | null;
   taken: Set<string>;
@@ -249,8 +251,16 @@ export function PeoplePicker({
   onToggle: (employeeId: string, name: string) => void;
   /** Who can be given it (CD-268): tasks Office and Both, work orders Service and Both. */
   kind?: 'task' | 'work_order';
+  /** The signed-in person's employee id: their row reads "[name] (you)" (New task, CD-567). */
+  you?: string | null;
+  /** Who can be picked, once read (New task ticks the signed-in person when they are among them). */
+  onLoaded?: (ids: Set<string>) => void;
 }) {
   const { people, error } = useDirectory(kind);
+  useEffect(() => {
+    if (people) onLoaded?.(new Set(people.map((p) => p.id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per read
+  }, [people]);
   const [team, setTeam] = useState<ApiProjectMember[]>([]);
   const [q, setQ] = useState('');
   const terms = useTerms();
@@ -297,7 +307,7 @@ export function PeoplePicker({
                     {initialsOf(p.fullName)}
                   </span>
                   <span className="cp-contact-text">
-                    <b>{p.fullName}</b>
+                    <b>{p.id === you ? `${p.fullName} (you)` : p.fullName}</b>
                     <span className="cp-sub">{[p.jobTitle, p.unitName].filter(Boolean).join(', ')}</span>
                   </span>
                   {!p.userId && <span className="gs-badge">No account yet</span>}

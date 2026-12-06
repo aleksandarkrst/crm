@@ -48,9 +48,9 @@ describe('technicians', () => {
   step('task pickers leave out Service people, and list them again as Both', async () => {
     const pickerHas = async () => {
       await page.goto(BASE_URL + '/tasks', { waitUntil: 'networkidle0' });
-      await click(page, 'button::-p-text(New task)');
-      await page.waitForSelector(`[data-testid=task-project] option[value="${project.id}"]`);
-      await setValue(page, '[data-testid=task-project]', project.id);
+      // The glass New task (CD-567): the project from its glass dropdown.
+      await click(page, '[data-testid=tasks-new]');
+      await chooseOption(page, '[data-testid=task-project]', 'Fit-out, Northwind');
       await page.waitForSelector('[data-testid=assign-list] label');
       const has = !!(await page.$(`[data-testid=assign-list] label[data-employee="${crew}"]`));
       await click(page, 'button::-p-text(Cancel)');

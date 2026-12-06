@@ -14,8 +14,11 @@ export const TASK_STATUSES: { id: TaskStatus; label: string; dot: string }[] = [
   { id: 'done', label: 'Done', dot: '#3E8E6A' },
 ];
 export const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)!.label;
-/** The On hold dialog's presets (design v2 §4); any other text works too. */
-export const HOLD_REASONS = ['Waiting for the client', 'Waiting for another task', 'Waiting for access or keys', 'Assignee unavailable'] as const;
+/**
+ * The On hold dialog's presets (design v2 §4); any other text works too. "Waiting for another task" went with
+ * the hidden dependencies (CD-567, Aleksandar, 6 Dec); tasks already on hold with it keep showing it.
+ */
+export const HOLD_REASONS = ['Waiting for the client', 'Waiting for access or keys', 'Assignee unavailable'] as const;
 
 /** Another task in a few words (the Dependencies card). */
 export interface ApiTaskBrief {

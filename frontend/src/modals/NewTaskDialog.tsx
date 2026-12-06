@@ -1,34 +1,59 @@
-import { useState } from 'react';
-import { Modal, ModalHeader } from '../components/ui';
+import { useRef, useState } from 'react';
+import { DateRangePicker } from '../components/DateRangePicker';
 import { quarterHourError, taskId, tasksApi } from '../lib/tasksApi';
-import { projectError, useProjects } from '../store/projects';
-import { useStore } from '../store/store';
+import { Dropdown, Modal } from '../screens/settings/parts';
 import { PeoplePicker } from '../screens/task/parts';
+import { projectError, useProjects } from '../store/projects';
+import { todayIso } from '../store/selectors';
+import { useStore } from '../store/store';
+import { datesProblem } from '../store/taskBoard';
 import { useTerms } from '../store/terms';
 
+const req = (
+  <span className="gs-req" aria-hidden="true">
+    *
+  </span>
+);
+
 /**
- * New task (CD-283, design v2 "Dialogs"). Opened with `s.newTask`: from a project's Plan tab the
- * project is fixed; from the Tasks page, "+" or Ctrl/⌘K the person picks one of the open projects.
- * The task goes into the project's plan at its current stage. People: the project team first, then
- * others; those with an account get an email.
+ * New task (CD-283; the glass sheet since CD-567, board T-New). Opened with `s.newTask`: from a
+ * project's Plan tab the project is fixed; from the Tasks page, "+" or Ctrl/⌘K the person picks one of
+ * the open projects ("[project], [company]"). Start, Due (dd.mm.yyyy; the due date can't be before the
+ * start) and the estimate in one row; the people: the project team first, then others, the signed-in
+ * person ticked to start with (Aleksandar, 6 Dec). The task goes into the project's plan at its
+ * current stage; the dialog closes and the person stays where they were.
  */
 export function NewTaskDialog() {
-  const { s, set, flash } = useStore();
+  const { s, set, session, flash } = useStore();
   const terms = useTerms();
   const seed = s.newTask ?? {};
   const { data: projects, error } = useProjects();
   const [projectId, setProjectId] = useState(seed.projectId ?? '');
   const [name, setName] = useState('');
+  const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [estimate, setEstimate] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const close = () => set({ newTask: null });
+  // The signed-in person: ticked once, when they are among the people who can take tasks.
+  const me = s.team.find((m) => m.id === session.userId)?.employeeId ?? null;
+  const [youListed, setYouListed] = useState(false);
+  const ticked = useRef(false);
+  const onLoaded = (ids: Set<string>) => {
+    const listed = !!me && ids.has(me);
+    setYouListed(listed);
+    if (listed && !ticked.current) {
+      ticked.current = true;
+      setPicked((cur) => new Set([...cur, me!]));
+    }
+  };
 
   const open = (projects ?? []).filter((p) => p.status === 'open');
   const fixed = seed.projectId ? projects?.find((p) => p.id === seed.projectId) : undefined;
   const estimateError = estimate.trim() ? quarterHourError(Number(estimate)) : null;
-  const blocked = !projectId ? `Pick the ${terms.project} the ${terms.task} belongs to.` : !name.trim() ? `Give the ${terms.task} a name.` : estimateError;
+  const blocked = !projectId ? `Pick the ${terms.project} the ${terms.task} belongs to.` : !name.trim() ? `Give the ${terms.task} a name.` : (estimateError ?? datesProblem(startDate, dueDate));
+  const month = todayIso(s.workspace.timezone).slice(0, 7);
 
   const create = async () => {
     if (blocked || saving) return;
@@ -37,6 +62,7 @@ export function NewTaskDialog() {
       const task = await tasksApi.create({
         projectId,
         name: name.trim(),
+        startDate: startDate || null,
         dueDate: dueDate || null,
         estimateHours: estimate.trim() ? Number(estimate) : null,
         assigneeIds: [...picked],
@@ -44,86 +70,93 @@ export function NewTaskDialog() {
       flash(`${taskId(task)} ${task.name} added to ${task.projectName}`);
       close();
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 7000, true);
       setSaving(false);
     }
   };
 
   return (
-    <Modal maxWidth={600} onBackdrop={close}>
-      <ModalHeader title={`New ${terms.task}`} sub={`Office work on ${terms.aProject}: quotes, calls, admin, follow-ups. It goes into the ${terms.project} plan at its current stage.`} />
-      <label className="form-label">
-        {terms.Task}
-        <input className="form-input" autoFocus data-testid="task-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="e.g. Survey report and unit sizing" />
+    <Modal title={`New ${terms.task}`} desc={`Office work on ${terms.aProject}: quotes, calls, admin, follow-ups. It goes into the ${terms.project} plan at its current stage.`} onClose={close} wide testId="new-task-dialog">
+      <label className="gs-label">
+        <span>
+          {terms.Task}
+          {req}
+        </span>
+        <input className="gs-input" autoFocus data-testid="task-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="e.g. Survey report and unit sizing" />
       </label>
-      <label className="form-label">
-        {terms.Project}
+      <div className="gs-label">
+        <span>
+          {terms.Project}
+          {req}
+        </span>
         {seed.projectId ? (
-          <input className="form-input" value={fixed ? `${fixed.name} · ${fixed.companyName}` : ''} disabled data-testid="task-project-fixed" />
+          <input className="gs-input" value={fixed ? `${fixed.name}, ${fixed.companyName}` : ''} disabled aria-label={terms.Project} data-testid="task-project-fixed" />
         ) : (
-          <select
-            className="form-input"
-            data-testid="task-project"
+          <Dropdown
+            label={terms.Project}
             value={projectId}
-            onChange={(e) => {
-              setProjectId(e.target.value);
-              setPicked(new Set());
+            width="100%"
+            testId="task-project"
+            placeholder={error ? `Couldn't load ${terms.projects}: ${error}` : `Pick ${terms.aProject}`}
+            options={open.map((p) => ({ value: p.id, label: `${p.name}, ${p.companyName}` }))}
+            onChange={(id) => {
+              setProjectId(id);
+              // Another project: the others' ticks go; the signed-in person's tick stays as they left it.
+              setPicked((cur) => new Set([...cur].filter((x) => x === me)));
             }}
-          >
-            <option value="">{error ? `Couldn't load ${terms.projects}: ${error}` : `Pick ${terms.aProject}`}</option>
-            {open.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.companyName}
-              </option>
-            ))}
-          </select>
-        )}
-      </label>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-        <label className="form-label">
-          Due
-          <input className="form-input" type="date" data-testid="task-due-input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-        </label>
-        <label className="form-label">
-          Estimate (h)
-          <input className="form-input" type="number" min={0.25} step={0.25} data-testid="task-estimate-input" value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="Optional" />
-          {estimateError && <span style={{ fontSize: 12, color: 'var(--danger)' }}>{estimateError}</span>}
-        </label>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span className="caps">Assignees{picked.size ? ` · ${picked.size}` : ''}</span>
-        {projectId ? (
-          <PeoplePicker
-            projectId={projectId}
-            taken={new Set()}
-            picked={picked}
-            onToggle={(id) =>
-              setPicked((cur) => {
-                const next = new Set(cur);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                return next;
-              })
-            }
           />
-        ) : (
-          <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Pick {terms.aProject} first: its team is listed first.</span>
         )}
       </div>
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={close}>
+      <div className="np-row three">
+        <div className="gs-label">
+          <span>Start</span>
+          <DateRangePicker glass single label="Start" value={startDate ? { from: startDate, to: startDate } : null} month={(startDate || month).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setStartDate(r.from)} onClear={() => setStartDate('')} testId="task-start-input" />
+        </div>
+        <div className="gs-label">
+          <span>Due</span>
+          <DateRangePicker glass single label="Due" value={dueDate ? { from: dueDate, to: dueDate } : null} month={(dueDate || startDate || month).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setDueDate(r.from)} onClear={() => setDueDate('')} testId="task-due-input" />
+        </div>
+        <label className="gs-label">
+          <span>Estimate, h</span>
+          <input className="gs-input" type="number" min={0.25} step={0.25} data-testid="task-estimate-input" aria-invalid={!!estimateError} value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="Optional" />
+          {estimateError && <span className="gs-error">{estimateError}</span>}
+        </label>
+      </div>
+      <div className="gs-label">
+        <span>Assignees{picked.size ? `, ${picked.size}` : ''}</span>
+        {projectId ? (
+          <>
+            <PeoplePicker
+              projectId={projectId}
+              taken={new Set()}
+              picked={picked}
+              you={me}
+              onLoaded={onLoaded}
+              onToggle={(id) =>
+                setPicked((cur) => {
+                  const next = new Set(cur);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                })
+              }
+            />
+            <span className="gs-sub">{youListed ? 'You are ticked by default. People with an account get an email.' : 'People with an account get an email.'}</span>
+          </>
+        ) : (
+          <span className="gs-sub">Pick {terms.aProject} first: its team is listed first.</span>
+        )}
+      </div>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={close}>
           Cancel
         </button>
-        <button
-          type="button"
-          className={blocked || saving ? 'btn btn-disabled' : 'btn btn-primary'}
-          disabled={!!blocked || saving}
-          title={blocked ?? undefined}
-          data-testid="create-task-submit"
-          onClick={() => void create()}
-        >
-          {saving ? 'Adding…' : `Add ${terms.task}`}
-        </button>
+        {/* A disabled button shows no tooltip in every browser: the reason sits on its wrapper. */}
+        <span title={blocked ?? undefined}>
+          <button type="button" className="gs-btn primary" disabled={!!blocked || saving} data-testid="create-task-submit" onClick={() => void create()}>
+            {saving ? 'Adding…' : `Add ${terms.task}`}
+          </button>
+        </span>
       </div>
     </Modal>
   );
