@@ -1634,6 +1634,31 @@ no time until it is reopened (the lock on time entries).
     team first, then others, "No account yet"; stage; start; due, red when late; estimate; project;
     company), Description and History (`GET /api/tasks/:id/history`). "⋯" moves it to another
     project or deletes it (the lead, owners and admins). Read-only for indirect managers.
+    **Glass since CD-566** (boards T-*; `screens/Task.tsx`, `screens/task/*`, `store/taskPage.ts`), laid out
+    as the Project page: "Tasks / T-12" and the name, with no meta line (the project is on the Project card, the status in
+    the status bar, the due date in Details; Aleksandar's local check);
+    Mark done or Reopen and ⋯ (`components/GlassMenu.tsx`: Move to another project, a divider, Delete task in red: a glass confirm, or "T-12 can't
+    be deleted" with Mark done when hours are logged); the status card (blue chevrons, the red
+    on-hold box). Tabs, kept in `?tab=`: Overview (Description, Checklist), People and hours (people are added
+    and taken off here; the limit edit shows its error or the room left on a row under the person), Time (the glass
+    TimeCard), Comments, Activity (the History, "System" for no person, "Waits for" rows left out). **The Files tab is
+    hidden** (local check, round 3, as the Project page hides Documents): `TaskFiles` stays, commented out, and
+    `?tab=files` opens Overview. On the right Details (Start, Due, Estimate: no Stage row, the stage is set by New task and the Plan; no Status select, the status bar
+    does it; no Assignees, People and hours does it), Project (stage and lead) and Company. At phone width the tabs
+    wrap and the four status steps shrink to fit (`.pj-task`). Delete says "[name], its checklist, comments and activity are deleted.";
+    People and hours has fixed column widths (a limit being edited moves nothing); the Time card says "[logged] of
+    [estimate] logged" once, with "[n] over" in red only when over; Add people shows a group header only with two
+    groups; Projects checkboxes are the module blue. **Deleting a task deletes its files** (Aleksandar, 6 Dec:
+    with Documents hidden they could be seen nowhere): `DELETE /api/tasks/:id` removes the
+    `project_files` rows of the task in its transaction and the stored bytes after the commit.
+    **Dependencies are hidden** until they are built: the Waits for select, the Dependencies card and
+    the cards' "waits for" line are commented out; `waitsForTaskId`, `dependencies` and the API stay.
+    **The hour limits can't add up to more than the estimate** (Aleksandar's local check): people without a limit
+    don't count; without an estimate any limits go. Assigning with limits and changing a limit are refused
+    (400 "Limits add up to [x] h, more than the [y] h estimate.") when they raise the total past the estimate, and an
+    estimate below the limits set is refused ("The limits on this task add up to [x] h. Lower them first, or keep
+    the estimate at [x] h or more."); `hour-limits.ts` `limitsProblem`, `estimateProblem`, mirrored in
+    `store/taskPage.ts`. Tasks that broke the rule before stay as they are; a change that doesn't raise the total goes.
   - **On hold** always asks why first (`useTaskUpdate` in `screens/task/parts.tsx`: the presets or
     the person's own words), then the page shows the reason in a red box, editable.
   - **New task dialog** (`s.newTask`): Task, Project (fixed from a project's Plan tab), Due,

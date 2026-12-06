@@ -4,11 +4,12 @@ import { AuditService } from '../../shared/audit/audit.service';
 import { hasRole, type TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { companies, employees, MAX_TASK_ASSIGNEES, projects, projectStages, recordChanges, taskAssignments, taskCounters, tasks, users } from '../../shared/database/schema';
+import { StorageService } from '../../infrastructure/storage/storage.service';
+import { companies, employees, MAX_TASK_ASSIGNEES, projectFiles, projects, projectStages, recordChanges, taskAssignments, taskCounters, tasks, users } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
 import { PeopleAccess } from '../people';
 import { canAssign, canCreateTask, canManage, type TaskCaller, taskAccess, type TaskAccessLevel } from './task-access';
-import { refreshLimitAlert } from './hour-limits';
+import { estimateProblem, limitsProblem, refreshLimitAlert } from './hour-limits';
 import { hoursSummary, taskHours } from './task-hours';
 import { loggableTasks, logTimeRefusal } from './task-log';
 import { closedProjectHint, timeEntriesOf } from './time-entries';
@@ -82,6 +83,9 @@ function selectTasks(tx: Tx, where?: SQL, limit = 500) {
     .limit(limit);
 }
 
+/** The active assignees' hour limits (null: no limit). */
+const activeLimits = (assignees: readonly { active: boolean; hourLimit: number | null }[]) => assignees.filter((a) => a.active).map((a) => a.hourLimit);
+
 const facts = (row: Pick<TaskRow, 'projectLeadUserId' | 'teamIds' | 'assignees'>) => ({
   leadUserId: row.projectLeadUserId,
   teamIds: row.teamIds,
@@ -145,6 +149,7 @@ export class TasksService {
     private readonly audit: AuditService,
     private readonly jobs: JobsService,
     private readonly people: PeopleAccess,
+    private readonly storage: StorageService,
   ) {}
 
   /** The tasks the caller can see, newest first, narrowed by project, assignee, status or text. */
@@ -236,6 +241,11 @@ export class TasksService {
       .withTenant(ctx.tenantId, async (tx) => {
         const caller = await this.caller(ctx, tx);
         const { row } = await this.changeable(tx, caller, id);
+        // The estimate can't go below the hour limits already set (CD-566).
+        if (input.estimateHours !== undefined) {
+          const problem = estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees));
+          if (problem) throw new BadRequestException(problem);
+        }
         const patch: Partial<typeof tasks.$inferInsert> = {
           name: input.name,
           description: input.description,
@@ -289,17 +299,25 @@ export class TasksService {
       .catch(mapDbError);
   }
 
-  /** The project lead, owners and admins. A task with time logged on it is kept: 409 "Mark it done instead" (time_entries_task_fk). */
-  remove(ctx: TenantContext, id: string) {
-    return this.database
+  /**
+   * The project lead, owners and admins. A task with time logged on it is kept: 409 "Mark it done instead"
+   * (time_entries_task_fk). Its files are deleted with it (Aleksandar, 6 Dec, CD-566: with the project's
+   * Documents tab hidden, files kept without their task could be seen nowhere); the stored bytes go after
+   * the commit, as a project's do.
+   */
+  async remove(ctx: TenantContext, id: string) {
+    const keys = await this.database
       .withTenant(ctx.tenantId, async (tx) => {
         const caller = await this.caller(ctx, tx);
         const { row } = await this.changeable(tx, caller, id);
         if (!canManage(caller, row.projectLeadUserId)) throw new ForbiddenException('Only the project lead, owners and admins can delete a task');
+        const files = await tx.delete(projectFiles).where(eq(projectFiles.taskId, id)).returning({ key: projectFiles.storageKey });
         await tx.delete(tasks).where(eq(tasks.id, id));
-        await this.audit.record(tx, ctx, { action: 'task.deleted', entityType: 'task', entityId: id, data: { number: row.number, name: row.name, projectId: row.projectId } });
+        await this.audit.record(tx, ctx, { action: 'task.deleted', entityType: 'task', entityId: id, data: { number: row.number, name: row.name, projectId: row.projectId, files: files.length } });
+        return files.map((f) => f.key);
       })
       .catch(mapDbError);
+    for (const key of keys) await this.storage.delete(ctx.tenantId, key);
   }
 
   /** Adds people (or brings back removed ones); someone already on the task: 409. Answers with the task. */
@@ -315,6 +333,10 @@ export class TasksService {
         if (row.assignees.some((a) => a.active && ids.includes(a.employeeId))) throw new ConflictException('Already assigned to this task');
         if (row.assignees.filter((a) => a.active).length + ids.length > MAX_TASK_ASSIGNEES) throw new BadRequestException(`At most ${MAX_TASK_ASSIGNEES} people on one task`);
         await this.checkAssignable(tx, ids);
+        // The limits can't add up to more than the estimate (CD-566).
+        const before = activeLimits(row.assignees);
+        const problem = limitsProblem(row.estimateHours, before, [...before, ...ids.map((e) => limits[e] ?? null)]);
+        if (problem) throw new BadRequestException(problem);
         await tx
           .insert(taskAssignments)
           .values(ids.map((employeeId) => ({ tenantId: ctx.tenantId, taskId: id, employeeId, hourLimit: limits[employeeId] ?? null, assignedByUserId: ctx.userId })))
@@ -359,6 +381,14 @@ export class TasksService {
         const caller = await this.caller(ctx, tx);
         const { row } = await this.changeable(tx, caller, id);
         if (!canManage(caller, row.projectLeadUserId)) throw new ForbiddenException('Only the project lead, owners and admins set hour limits');
+        // The limits can't add up to more than the estimate (CD-566).
+        const active = row.assignees.filter((a) => a.active);
+        const problem = limitsProblem(
+          row.estimateHours,
+          active.map((a) => a.hourLimit),
+          active.map((a) => (a.employeeId === employeeId ? input.hourLimit : a.hourLimit)),
+        );
+        if (problem) throw new BadRequestException(problem);
         const [done] = await tx
           .update(taskAssignments)
           .set({ hourLimit: input.hourLimit })

@@ -41,13 +41,15 @@ describe('time cards', () => {
   });
 
   step('Log time on the task page; the entry is in the timesheet too', async () => {
-    await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });
+    // Time is a tab of the task page since CD-566.
+    await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=time', { waitUntil: 'networkidle0' });
     await page.waitForSelector(`${card} [data-testid=time-logged]`);
     assert.equal(await logged(), '0 hof 4 h logged');
     await logTime('2', 'Cylinder head off');
     await toast(`2 h logged on T-${task.number}.`);
     await page.waitForFunction(() => document.querySelector('[data-testid=time-logged]')?.textContent === '2 hof 4 h logged');
-    assert.equal(await page.$eval('[data-testid=time-line]', (el) => el.textContent), '2 h left on the estimate');
+    // Said once (CD-566 local check): no "left on the estimate" line under it.
+    assert.equal(await page.$('[data-testid=time-line]'), null);
     assert.match(await page.$eval('[data-testid=time-entry]', (el) => el.textContent), /Cylinder head off.*Tina Field.*2 h/);
     const week = await api(page, '/timesheet/week');
     assert.equal(week.rows.find((r) => r.id === task.id).cells[today].minutes, 120);
@@ -58,8 +60,9 @@ describe('time cards', () => {
     await click(page, '[data-testid=time-entry-edit]');
     await setValue(page, '[data-testid=time-edit-hours]', '5');
     await click(page, '[data-testid=time-edit-save]');
-    await toast('Time entry updated · 5 h');
-    await page.waitForFunction(() => document.querySelector('[data-testid=time-line]')?.textContent === '1 h over the estimate');
+    await toast('Time entry updated, 5 h');
+    await page.waitForFunction(() => document.querySelector('[data-testid=time-line]')?.textContent === '1 h over');
+    assert.equal(await page.$eval('[data-testid=time-line]', (el) => getComputedStyle(el).color), 'rgb(215, 0, 21)');
     await waitForToastToClear(page);
   });
 
@@ -116,7 +119,7 @@ describe('time cards', () => {
   step('a closed project disables the add row and says when it was completed', async () => {
     await api(page, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: 'Final test run', assigneeIds: [me] }) }).then(async (t) => {
       await api(page, '/projects/' + project.id, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
-      await page.goto(BASE_URL + '/tasks/' + t.id, { waitUntil: 'networkidle0' });
+      await page.goto(BASE_URL + '/tasks/' + t.id + '?tab=time', { waitUntil: 'networkidle0' });
     });
     await page.waitForSelector('[data-testid=time-lock]');
     assert.match(await page.$eval('[data-testid=time-lock]', (el) => el.textContent), /Hidrogradnja › Engine overhaul, CAT 336 was completed on \w{3} \d+ \w{3}\.Time can't be logged/);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar, Modal, ModalHeader } from '../../components/ui';
+import { Avatar } from '../../components/ui';
+import { Modal as GlassModal } from '../settings/parts';
 import { orgApi, type ApiDirectoryRow } from '../../lib/orgApi';
 import { paths } from '../../lib/paths';
 import { type ApiProjectMember, projectsApi } from '../../lib/projectsApi';
@@ -73,37 +74,37 @@ export function useTaskUpdate(onSaved: (t: ApiTask) => void) {
       task={holding}
       onClose={() => setHolding(null)}
       onHold={async (reason) => {
-        if (await save(holding, { status: 'on_hold', onHoldReason: reason }, (t) => `${taskId(t)} on hold · ${reason}`)) setHolding(null);
+        if (await save(holding, { status: 'on_hold', onHoldReason: reason }, (t) => `${taskId(t)} on hold, ${reason}`)) setHolding(null);
       }}
     />
   );
-  return { save, setStatus, dialog };
+  // closeHold: the task page closes the dialog when it moves to another task (Bugbot on #272).
+  return { save, setStatus, dialog, closeHold: () => setHolding(null) };
 }
 
-/** Design v2 §4: "Put T-12 on hold" with the reason presets or the person's own words. */
+/** "Put T-12 on hold" (glass since CD-566, styled as W-Hold): the reason presets or the person's own words. */
 function HoldDialog({ task, onClose, onHold }: { task: ApiTask; onClose: () => void; onHold: (reason: string) => Promise<void> }) {
   const [preset, setPreset] = useState<string | null>(null);
   const [other, setOther] = useState('');
   const [saving, setSaving] = useState(false);
   const reason = preset === 'Other' ? other.trim() : preset;
   return (
-    <Modal maxWidth={480} onBackdrop={onClose}>
-      <ModalHeader title={`Put ${taskId(task)} on hold`} sub="The task stays with its assignee. Tell the team why the work is paused." />
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }} data-testid="hold-reasons">
+    <GlassModal title={`Put ${taskId(task)} on hold`} desc="The task stays with its assignee. Tell the team why the work is paused." onClose={onClose} testId="hold-dialog">
+      <span className="pj-pills" data-testid="hold-reasons" role="radiogroup" aria-label="Reason">
         {[...HOLD_REASONS, 'Other'].map((r) => (
-          <button key={r} type="button" className={'reason-pill' + (preset === r ? ' on' : '')} aria-pressed={preset === r} onClick={() => setPreset(r)}>
+          <button key={r} type="button" role="radio" className={'pj-pill' + (preset === r ? ' on' : '')} aria-checked={preset === r} aria-pressed={preset === r} onClick={() => setPreset(r)}>
             {r}
           </button>
         ))}
-      </div>
-      {preset === 'Other' && <input className="form-input" autoFocus maxLength={200} placeholder="Why is the work paused?" value={other} onChange={(e) => setOther(e.target.value)} data-testid="hold-other" />}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
+      </span>
+      {preset === 'Other' && <input className="gs-input" autoFocus maxLength={200} placeholder="Why is the work paused?" aria-label="Why is the work paused?" value={other} onChange={(e) => setOther(e.target.value)} data-testid="hold-other" />}
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" onClick={onClose}>
           Cancel
         </button>
         <button
           type="button"
-          className={reason && !saving ? 'btn btn-primary' : 'btn btn-disabled'}
+          className="gs-btn primary"
           disabled={!reason || saving}
           data-testid="confirm-hold"
           onClick={async () => {
@@ -116,7 +117,7 @@ function HoldDialog({ task, onClose, onHold }: { task: ApiTask; onClose: () => v
           Put on hold
         </button>
       </div>
-    </Modal>
+    </GlassModal>
   );
 }
 
@@ -191,12 +192,14 @@ export function TaskBoard({ tasks, columns, columnOf, onDrop, showProject = true
                   <Link to={paths.task(t.id)} className="task-card-name">
                     {t.name}
                   </Link>
+                  {/* CD-566: task dependencies are hidden until they are built (Aleksandar, 6 Dec); the card's
+                      "waits for" line is commented out, not deleted. The data and the API stay.
                   {t.waitsFor && (
                     <span className="task-card-waits" data-testid="card-waits" style={{ color: t.waitsFor.status === 'done' ? 'var(--muted)' : '#B4531B' }}>
                       ↳ waits for {taskId(t.waitsFor)}
                       {t.waitsFor.status === 'done' ? ' (done)' : ''}
                     </span>
-                  )}
+                  )} */}
                   {t.status === 'on_hold' && t.onHoldReason && <span style={{ fontSize: 12, color: 'var(--danger)' }}>{t.onHoldReason}</span>}
                   <span className="task-card-foot">
                     <AvatarStack names={activeAssignees(t).map((a) => a.name)} size={22} />
@@ -273,30 +276,31 @@ export function PeoplePicker({
   }, [people, team, taken, q, terms.Project]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <input className="form-input" placeholder="Search by name, job title or team" value={q} onChange={(e) => setQ(e.target.value)} data-testid="assign-search" />
-      <div style={{ display: 'flex', flexDirection: 'column', maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10 }} data-testid="assign-list">
+    <div className="pj-picker">
+      <input className="gs-input" placeholder="Search by name, job title or team" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} data-testid="assign-search" />
+      <div className="gs-glass pj-pick-list" data-testid="assign-list">
         {error ? (
-          <div className="hint-box">{error}</div>
+          <div className="cp-empty gs-error">{error}</div>
         ) : !people ? (
-          <div style={{ padding: 12, fontSize: 13, color: 'var(--text-2)' }}>Loading people</div>
+          <div className="cp-empty">Loading people</div>
         ) : groups.length === 0 ? (
-          <div style={{ padding: 12, fontSize: 13, color: 'var(--text-2)' }}>No one matches.</div>
+          <div className="cp-empty">No one matches.</div>
         ) : (
           groups.map((g) => (
             <div key={g.label}>
-              <div className="caps-muted" style={{ padding: '8px 12px 4px' }}>
-                {g.label}
-              </div>
+              {/* No header when there is one group (CD-566 local check). */}
+              {groups.length > 1 && <div className="pj-pick-group">{g.label}</div>}
               {g.rows.map((p) => (
-                <label key={p.id} data-employee={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', borderTop: '1px solid var(--divider)', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={picked.has(p.id)} onChange={() => onToggle(p.id, p.fullName)} />
-                  <Avatar initials={initialsOf(p.fullName)} size={24} font={9.5} />
-                  <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                    <span style={{ fontSize: 13.5, fontWeight: 500 }}>{p.fullName}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-2)' }}>{[p.jobTitle, p.unitName].filter(Boolean).join(' · ')}</span>
+                <label key={p.id} data-employee={p.id} className={'pj-pick' + (picked.has(p.id) ? ' on' : '')}>
+                  <input type="checkbox" className="pj-check" checked={picked.has(p.id)} onChange={() => onToggle(p.id, p.fullName)} />
+                  <span className="gs-face pj-face" aria-hidden="true">
+                    {initialsOf(p.fullName)}
                   </span>
-                  {!p.userId && <span className="badge">No account yet</span>}
+                  <span className="cp-contact-text">
+                    <b>{p.fullName}</b>
+                    <span className="cp-sub">{[p.jobTitle, p.unitName].filter(Boolean).join(', ')}</span>
+                  </span>
+                  {!p.userId && <span className="gs-badge">No account yet</span>}
                 </label>
               ))}
             </div>
@@ -312,7 +316,7 @@ export function assignedMessage(task: ApiTask, added: { name: string; hasAccount
   if (added.length === 1) {
     const [a] = added as [{ name: string; hasAccount: boolean; me: boolean }];
     if (a.me) return `You're on ${taskId(task)}`;
-    return a.hasAccount ? `${a.name} assigned and emailed` : `${a.name} assigned · no account yet, so no email`;
+    return a.hasAccount ? `${a.name} assigned and emailed` : `${a.name} assigned, no account yet, so no email`;
   }
   return `${added.length} people assigned to ${taskId(task)}`;
 }

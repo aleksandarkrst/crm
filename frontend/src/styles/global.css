@@ -2726,6 +2726,83 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
   body.pj-mod .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
   .pj-coming { flex-wrap: wrap; }
 }
+/* The Task page (CD-566, boards T-*): the Project page's layout; the checklist, files, comments, hours and time in glass. */
+.pj-small { font-size: 12.5px; }
+.pj-check-bar { padding: 0 18px 8px; }
+.pj-check-bar .pj-bar { display: block; width: 100%; }
+.pj-check-row { flex-wrap: nowrap; min-height: 46px; gap: 10px; }
+.pj-check-text { flex: 1; min-width: 0; height: 30px; border: 0; border-radius: 8px; padding: 0 8px; margin-left: -8px; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); }
+.pj-check-text:hover:not(:disabled) { background: var(--ov-fill); }
+.pj-check-text:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
+.pj-check-row.done .pj-check-text { color: var(--gs-muted); text-decoration: line-through; }
+/* Check boxes stay green in the blue module, as drawn. */
+.pj-round-check { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); background: var(--white); color: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.pj-round-check.on { background: var(--gs-green); /* Projects blue in pj-mod (CD-566) */ box-shadow: none; color: var(--white); }
+.pj-round-check:disabled { cursor: default; }
+.pj-add-icon { flex: none; width: 22px; display: inline-flex; justify-content: center; color: var(--gs-text-2); }
+.pj-file { flex-wrap: nowrap; gap: 12px; }
+.file-tile.pj-file-tile { flex: none; width: 34px; height: 40px; border-radius: 7px; background: var(--white); box-shadow: inset 0 0 0 1px var(--gs-outline); display: inline-flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; box-sizing: border-box; font-size: 9.5px; font-weight: 700; }
+.pj-file-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; background: transparent; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.pj-file-name b { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.pj-file-name:hover b { color: var(--gs-green); }
+.pj-drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 18px; border: 1.5px dashed var(--gs-dash); border-radius: 16px; font-size: 13px; color: var(--gs-text-2); text-align: center; }
+.pj-drop.over { background: var(--gs-check-bg); border-color: var(--gs-green); }
+.pj-comment-body { font-size: 13.5px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--gs-ink); }
+.pj-comment-add { flex-direction: column; align-items: stretch; }
+.pj-comment-add textarea { resize: vertical; }
+.pj-comment-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.pj-hours { min-width: 720px; }
+.pj-total td { font-weight: 600; background: var(--gs-drop-faint); }
+.pj-used .pj-bar { height: 5px; }
+.pj-used.amber .pj-bar > span { background: #B4531B; }
+.pj-used.red .pj-bar > span { background: #B42318; }
+.pj-limit { height: 30px; padding: 0 8px; margin-left: -8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); cursor: pointer; }
+.pj-limit:hover { background: var(--ov-fill); }
+/* The inline limit (CD-566, Aleksandar's local check, round 3): the input keeps the row's height, and its error or the
+   room left is a row of its own under it, across the table. */
+.pj-limit-input.gs-input { width: 90px; height: 30px; margin-left: -8px; }
+.pj-hours { table-layout: fixed; }
+.pj-hours .pj-hc-limit { width: 112px; }
+.pj-hours .pj-hc-num { width: 80px; }
+.pj-hours .pj-hc-rem { width: 96px; }
+.pj-hours .pj-hc-used { width: 128px; }
+.pj-hours .pj-hc-x { width: 48px; }
+.pj-hours .pj-used { display: flex; min-width: 0; width: 100%; }
+.pj-hours td:first-child { overflow: hidden; }
+.pj-hours td:first-child b, .pj-hours td:first-child .cp-sub { display: block; overflow: hidden; text-overflow: ellipsis; }
+.pj-hours .pj-limit-note td { border-top: 0; height: auto; padding-top: 0; padding-bottom: 10px; font-size: 12.5px; line-height: 16px; white-space: normal; }
+/* Hour fields without the browser's arrows; an invalid one has only the red ring (no blue focus ring over it). */
+.pj-num { -moz-appearance: textfield; appearance: textfield; }
+.pj-num::-webkit-outer-spin-button, .pj-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pj-num[aria-invalid='true'], .pj-num[aria-invalid='true']:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--gs-danger); }
+.pj-time { overflow: visible; }
+.pj-time [data-testid=time-logged], .pj-time .time-bar, .pj-time [data-testid=time-line], .pj-time .time-entries, .pj-time .time-add, .pj-time .pj-hintbox { margin: 0 18px; }
+.pj-time .time-bar > span { background: var(--gs-green) !important; }
+.pj-time .time-add { margin-bottom: 16px; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pj-time [data-testid=time-logged] span:first-child { font-size: 24px !important; font-weight: 700 !important; }
+.pj-time-entry { border-top: 1px solid var(--gs-divider); }
+.pj-time-date { flex: 0 0 150px; }
+.pj-hold { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-radius: 12px; background: #FFF1F2; box-shadow: inset 0 0 0 1px rgba(215, 0, 21, 0.3); color: var(--gs-danger-dark); font-size: 13.5px; }
+.pj-hold .pj-hold-input { flex: 1 1 220px; min-width: 0; color: var(--gs-danger-dark); }
+.pj-desc-row { padding-top: 4px; }
+.pj-desc-row textarea.pj-desc { width: 100%; min-height: 96px; }
+.pj-assignees { align-items: flex-start; flex-wrap: nowrap; }
+.pj-chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pj-chip.person-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 3px; border: 0; border-radius: 999px; background: var(--ov-fill); box-shadow: inset 0 0 0 1px var(--gs-outline); font-size: 13px; color: var(--gs-ink); }
+.pj-chip .gs-face { width: 22px; height: 22px; font-size: 9px; }
+.pj-chip .gs-x { width: 22px; height: 22px; }
+.cp-link.pj-add-link { display: inline-flex; align-items: center; gap: 4px; height: 28px; border: 0; background: transparent; padding: 0 4px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pj-due-field.late .drp-trigger, .pj-due-field.late .gs-ddb, .pj-due-field.late input { color: var(--gs-danger); font-weight: 600; }
+.pj-sval .pj-due-field { width: 100%; max-width: 200px; display: inline-flex; }
+.pj-due-field .drp { width: 100%; }
+.pj-limits { display: flex; flex-direction: column; gap: 10px; }
+.pj-picker { display: flex; flex-direction: column; gap: 8px; }
+.pj-pick-group { padding: 10px 12px 4px; font-size: 12px; font-weight: 600; color: var(--gs-text-2); }
+.pj-pick .gs-badge { flex: none; margin-left: auto; }
+/* The picker's check box: the real input, drawn as the glass box (green when ticked). */
+.pj-check { flex: none; appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(60, 60, 67, 0.3); background: var(--white); cursor: pointer; }
+.pj-check:checked { background: var(--gs-green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat; box-shadow: none; }
+.pj-check:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .op-title { width: 100%; min-width: 0; margin: 0 0 0 -6px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; font-family: var(--gs-font-display); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.02em; color: var(--gs-ink); text-overflow: ellipsis; }
@@ -2917,6 +2994,14 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
   .op-locked { margin-left: 0; }
   .op-title { font-size: 24px; line-height: 30px; }
   .op-todo-more { padding-left: 18px; }
+  /* The Task page at phone width (CD-566, round 3; its tabs wrap by the shared Projects rule, CD-565): the four
+     status steps shrink so all of them fit. */
+  .pj-task .op-stages { overflow: visible; }
+  .pj-task .op-stages > li { flex: 1 1 0; min-width: 0; }
+  .pj-task .op-stagecard { padding: 12px; }
+  .pj-task .op-stages { gap: 2px; }
+  .pj-task .op-stg { padding: 0 2px 0 11px; font-size: 11px; letter-spacing: -0.1px; }
+  .pj-task .op-stages > li:first-child .op-stg { padding-left: 6px; }
 }
 /* Contacts (CD-537, board C-Contacts): the table cells. New contact and its menu are on the filter bar (.ov-fbar.top, CD-538). */
 .gs a.kl-company, .kl-company { color: var(--gs-ink); }

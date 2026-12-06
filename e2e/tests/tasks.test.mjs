@@ -102,8 +102,28 @@ describe('tasks', () => {
   step('the task page: name, status bar, Mark done / Reopen, On hold box, history', async () => {
     await page.goto(BASE_URL + '/tasks/' + firstId, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=task-page]');
-    assert.match(await page.$eval('.deal-crumb', (el) => el.textContent), /Tasks→Warehouse fit-out→T-1/);
-    assert.match(await page.$eval('[data-testid=task-meta]', (el) => el.textContent), /Tara Tasks · Due 20 Oct/);
+    // The glass page (CD-566): "Tasks / T-1" and the name, no meta line under it (Aleksandar's local check): the
+    // project is on the Project card, the status in the status bar, the due date in Details.
+    assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/T-1');
+    assert.equal(await page.$('[data-testid=task-meta]'), null);
+    assert.match(await page.$eval('[data-testid=task-project-card]', (el) => el.textContent), /Warehouse fit-out/);
+    // ⋯ is the glass dropdown: Move to another project, a divider, Delete task in red; Escape closes it.
+    await click(page, '[data-testid=task-menu]');
+    await page.waitForSelector('[data-testid=task-menu-sheet]');
+    assert.deepEqual(await page.$$eval('[data-testid=task-menu-sheet] > *', (els) => els.map((el) => el.dataset.testid ?? el.className)), ['move-task', 'glm-sep', 'delete-task']);
+    assert.match(await page.$eval('[data-testid=delete-task]', (el) => el.className), /\bred\b/);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=task-menu-sheet]'));
+    // The tabs, and Details, Project and Company on the right.
+    // Files is hidden (round 3).
+    assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Comments', 'Activity']);
+    // Details has no Status select (the status bar) and no Assignees (People and hours), round 3.
+    assert.equal(await page.$('[data-testid=task-details] [data-testid=task-status-select]'), null);
+    assert.equal(await page.$('[data-testid=task-assignees]'), null);
+    // Nor Stage (CD-566): Details is Start, Due and Estimate.
+    assert.equal(await page.$('[data-testid=task-stage]'), null);
+    assert.deepEqual(await page.$$eval('[data-testid=task-details] .pj-slabel', (els) => els.map((el) => el.textContent)), ['Start', 'Due', 'Estimate, h']);
+    for (const card of ['task-details', 'task-project-card', 'task-company-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
     await page.$eval('[data-testid=task-title]', (el) => el.select());
     await page.type('[data-testid=task-title]', 'Survey report and unit sizing');
     await page.keyboard.press('Enter');
@@ -118,18 +138,22 @@ describe('tasks', () => {
     await click(page, '[data-testid=hold-reasons] button::-p-text(Assignee unavailable)');
     await click(page, '[data-testid=confirm-hold]');
     await page.waitForSelector('[data-testid=hold-box]');
+    // History is the Activity tab (CD-566).
+    await click(page, '[data-testid=task-tab-activity]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row]')].some((r) => r.textContent.includes('Name: “Survey report” → “Survey report and unit sizing”')));
+    await click(page, '[data-testid=task-tab-overview]');
   });
 
-  step('assignees: take someone off and add them back from the picker', async () => {
+  step('assignees: take someone off and add them back from the picker (People and hours)', async () => {
     await waitForToastToClear(page);
-    await click(page, '[data-testid=task-assignees] button[aria-label="Take Tara Tasks off the task"]');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=task-assignees] .person-chip'));
-    await click(page, '[data-testid=add-assignee]');
+    await click(page, '[data-testid=task-tab-people]');
+    await click(page, '[data-testid=people-hours] button[aria-label="Take Tara Tasks off the task"]');
+    await page.waitForFunction((id) => !document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`), {}, me);
+    await click(page, '[data-testid=people-add]');
     await page.waitForSelector('[data-testid=assign-list] label');
     await click(page, `[data-testid=assign-list] label[data-employee="${me}"] input`);
     await click(page, '[data-testid=assign-submit]');
-    await page.waitForSelector('[data-testid=task-assignees] .person-chip');
+    await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"]`);
     await page.waitForFunction(() => document.body.innerText.includes("You're on T-1"));
   });
 

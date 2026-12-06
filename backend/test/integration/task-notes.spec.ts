@@ -93,7 +93,7 @@ describe('comments', () => {
 });
 
 describe('files', () => {
-  it('a file added to a task belongs to the project too, says which task, and stays when the task goes', async () => {
+  it('a file added to a task belongs to the project too, says which task, and goes when the task goes (CD-566)', async () => {
     const added = await upload(ana, 'survey.txt', { taskId });
     expect(added.status).toBe(201);
     const t = await ok<{ number: number }>('GET', `/tasks/${taskId}`, as());
@@ -107,9 +107,12 @@ describe('files', () => {
     expect((await upload(ana, 'wrong.txt', { taskId: otherTask.id })).status).toBe(400);
 
     const temp = await ok<{ id: string }>('POST', '/tasks', { ...as(lead), body: { projectId, name: 'Temporary' } });
-    const kept = await upload(lead, 'kept.txt', { taskId: temp.id });
+    const gone = await upload(lead, 'gone.txt', { taskId: temp.id });
     await ok('DELETE', `/tasks/${temp.id}`, as(lead), 204);
+    // Its files are deleted with it (Aleksandar, 6 Dec); the other task's file stays.
     const after = await ok<{ id: string; taskId: string | null }[]>('GET', `/projects/${projectId}/files`, as());
-    expect(after.find((f) => f.id === kept.body.id)?.taskId).toBeNull();
+    expect(after.find((f) => f.id === gone.body.id)).toBeUndefined();
+    expect(after.find((f) => f.id === added.body.id)).toBeTruthy();
+    expect((await call('GET', `/projects/${projectId}/files/${gone.body.id}/download`, as())).status).toBe(404);
   });
 });
