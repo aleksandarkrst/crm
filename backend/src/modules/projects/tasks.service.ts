@@ -246,7 +246,7 @@ export class TasksService {
         if (input.estimateHours !== undefined) {
           // Said in the workspace's word for a task (CD-566 QA); the word is read only when the change is refused.
           if (estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees))) {
-            throw new BadRequestException(estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees), await taskWord(tx, ctx.tenantId)));
+            throw new BadRequestException(estimateProblem(input.estimateHours, row.estimateHours, activeLimits(row.assignees), await taskWord(tx)));
           }
         }
         const patch: Partial<typeof tasks.$inferInsert> = {
@@ -522,7 +522,8 @@ export class TasksService {
   /** As `visible`, and 403 for read-only access (indirect managers). */
   private async changeable(tx: Tx, caller: TaskCaller, id: string) {
     const found = await this.visible(tx, caller, id);
-    if (found.access !== 'act') throw new ForbiddenException('You can see this task but not change it');
+    // In the workspace's word for a task, as the page's own toast (CD-566 review).
+    if (found.access !== 'act') throw new ForbiddenException(`You can see this ${await taskWord(tx)} but not change it`);
     return found;
   }
 

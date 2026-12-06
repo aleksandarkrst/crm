@@ -4,7 +4,7 @@
 // Project and Task.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, eventually, newUserWithWorkspace, steps, testPib, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, eventually, newUserWithWorkspace, steps, testPib, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const navLabels = (page) => page.$$eval('.nav-item, .gs-nav-row', (els) => els.map((el) => el.textContent.trim()));
 
@@ -109,7 +109,15 @@ describe('workspace terms', () => {
     await click(page, '[data-testid=confirm-hold]');
     await page.waitForSelector('[data-testid=hold-box]');
 
-    // An estimate below the limits is refused in the workspace's word, by the API as on the page (CD-566).
+    // An estimate below the limits is refused in the workspace's word, on the Task page (its own check, a toast) and by
+    // the API, in the same words (CD-566).
+    const limitsText = 'The limits on this activity add up to 3 h. Lower them first, or keep the estimate at 3 h or more.';
+    await waitForToastToClear(page);
+    await page.$eval('[data-testid=task-estimate]', (el) => el.select());
+    await page.type('[data-testid=task-estimate]', '2');
+    await page.$eval('[data-testid=task-estimate]', (el) => el.blur());
+    await page.waitForFunction((text) => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes(text)), {}, limitsText);
+    await page.waitForFunction(() => document.querySelector('[data-testid=task-estimate]')?.value === '4');
     await assert.rejects(
       api(page, '/tasks/' + task.id, { method: 'PATCH', body: JSON.stringify({ estimateHours: 2 }) }),
       /400 .*The limits on this activity add up to 3 h\. Lower them first, or keep the estimate at 3 h or more\./,

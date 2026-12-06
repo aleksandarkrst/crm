@@ -136,10 +136,23 @@ describe('task limits', () => {
         );
         return { scrolls: box.scrollWidth > box.clientWidth + 1, out };
       });
+    // Every column of CD-566 shows (person, limit, logged, approved, remaining, used): Approved, the first to step out,
+    // only goes on the narrowest cards (windows of about 1181 to 1270 px), so it is there at 1024, 1280 and 1366 px
+    // (the reviewer's Must on #278). A shown header's text fits its column.
+    const headers = () =>
+      page.$$eval('[data-testid=people-hours] th', (ths) =>
+        ths
+          .filter((th) => th.textContent && getComputedStyle(th).visibility === 'visible' && th.getBoundingClientRect().width > 0)
+          .map((th) => (th.scrollWidth > th.clientWidth + 1 ? `${th.textContent} (cut)` : th.textContent)),
+      );
+    const all = ['Person', 'Limit', 'Logged', 'Approved', 'Remaining', 'Used'];
     const before = page.viewport();
-    for (const width of [1024, 1181, 1200, 1280, 1400, 1600]) {
+    for (const width of [1024, 1181, 1200, 1280, 1366, 1400, 1600]) {
       await page.setViewport({ width, height: 900 });
       assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px`);
+      const shown = await headers();
+      if (width === 1181 || width === 1200) assert.deepEqual(shown.filter((h) => h !== 'Approved'), all.filter((h) => h !== 'Approved'), `${width} px headers`);
+      else assert.deepEqual(shown, all, `${width} px headers`);
       await click(page, `[data-testid=hours-row][data-employee="${me}"] [data-testid=limit-edit]`);
       await page.waitForSelector('[data-testid=limit-input]');
       assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px, a limit open`);

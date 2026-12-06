@@ -2767,9 +2767,10 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-limit-input.gs-input { width: calc(100% + 8px); max-width: 90px; height: 30px; margin-left: -8px; }
 /*
  * People and hours fits its card from 1024 px up (CD-566 staging QA: at 1280 px it scrolled and hid Used and the ×),
- * as the Project page's tables do: names wrap, and on a narrow card (.pj-fit) Approved steps out (its column goes to
- * zero width, so the colspans of "Hours not shown" and the limit's note still add up), then the columns tighten and
- * the faces go. Phones keep every column and scroll inside the card.
+ * as the Project page's tables do: names wrap, and on a narrow card (.pj-fit) the columns tighten first (700 px), so
+ * every column of CD-566 shows at 1024, 1280 and 1366 px windows; only on the narrowest cards (580 px, windows of about
+ * 1181 to 1270 px) Approved steps out (its column goes to zero width, so the colspans of "Hours not shown" and the
+ * limit's note still add up), then the faces go. Phones keep every column and scroll inside the card.
  */
 .pj-hours { min-width: 460px; table-layout: fixed; }
 @media (max-width: 900px) {
@@ -2786,18 +2787,18 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-hours td:first-child .cp-sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (min-width: 901px) {
   @container (max-width: 700px) {
-    .pj-hours .pj-hc-appr { width: 0; }
-    .pj-hours .pj-c-appr { padding: 0; overflow: hidden; visibility: hidden; }
-  }
-  @container (max-width: 600px) {
     .pj-hours .pj-hc-limit { width: 92px; }
-    .pj-hours .pj-hc-num:not(.pj-hc-appr) { width: 68px; }
+    .pj-hours .pj-hc-num { width: 68px; }
+    .pj-hours .pj-hc-appr { width: 76px; }
     .pj-hours .pj-hc-rem { width: 84px; }
     .pj-hours .pj-hc-used { width: 100px; }
     .pj-hours .pj-hc-x { width: 44px; }
     .pj-hours th:not(:first-child, :last-child), .pj-hours td:not(:first-child, :last-child) { padding-left: 8px; padding-right: 8px; }
-    .pj-hours .pj-c-appr { padding: 0 !important; }
     .pj-hours td.num { white-space: normal; }
+  }
+  @container (max-width: 580px) {
+    .pj-hours .pj-hc-appr { width: 0; }
+    .pj-hours .pj-c-appr { padding: 0 !important; overflow: hidden; visibility: hidden; }
   }
   @container (max-width: 540px) {
     .pj-hours .pj-person .gs-face { display: none; }
