@@ -90,7 +90,7 @@ function HoldDialog({ task, onClose, onHold }: { task: ApiTask; onClose: () => v
   const reason = preset === 'Other' ? other.trim() : preset;
   return (
     <GlassModal title={`Put ${taskId(task)} on hold`} desc="The task stays with its assignee. Tell the team why the work is paused." onClose={onClose} testId="hold-dialog">
-      <span className="pj-pills" data-testid="hold-reasons" role="radiogroup" aria-label="Reason">
+      <span className="pj-pills dark" data-testid="hold-reasons" role="radiogroup" aria-label="Reason">
         {[...HOLD_REASONS, 'Other'].map((r) => (
           <button key={r} type="button" role="radio" className={'pj-pill' + (preset === r ? ' on' : '')} aria-checked={preset === r} aria-pressed={preset === r} onClick={() => setPreset(r)}>
             {r}

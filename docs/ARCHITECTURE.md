@@ -1736,10 +1736,17 @@ no time until it is reopened (the lock on time entries).
   `GET/POST /api/work-orders`, `GET/PATCH/DELETE /api/work-orders/:id`; every member sees every work
   order; owners, admins, the project lead, the order's technicians and the one who created it change
   it (`canChange`), owners, admins and the creator delete it (`canDelete`). Live hint `work_order`.
-  Sidebar **Work orders** (`screens/WorkOrders.tsx`): Kanban / Table toggle (remembered per person
-  and workspace), filters Technician (Me too), Type, Priority and Company, "New work order"
-  (`modals/NewWorkOrderDialog.tsx`; "+" → Work order, W). Dragging a card, or the table's inline
-  status, changes the status; On hold asks why. Who changes the status and the Completed lock: CD-148 below.
+  Sidebar **Work orders** (`screens/WorkOrders.tsx`, pure helpers in `store/workOrderBoard.ts`): since
+  CD-568 (board W-Kanban) the glass Kanban only (the Table and its toggle went): Unscheduled,
+  Scheduled, In progress, On hold, Completed in 280 px columns with "[N] work orders" and the
+  durations' total; a card has the company and Urgent, "WO-n, title", the site, the type and project
+  tags, the hold reason, the technicians ("Assign later") and the scheduled time, and opens the work
+  order. One toolbar row: Technician (Me too) and Type pinned, Priority and Company with + Filter
+  (remembered per person and workspace, page `work-orders`), "[N] work orders, [U] urgent", and
+  "New work order" (`modals/NewWorkOrderDialog.tsx`, the glass sheet: the company searched, the
+  project "[project], [company]" when fixed from a plan, a dd.mm.yyyy date and a typed start;
+  "+" → Work order, W). Dragging a card changes the status; On hold asks why (the glass HoldDialog,
+  shared with the work order page). Who changes the status and the Completed lock: CD-148 below.
 - **Work order page** (CD-266, `screens/WorkOrder.tsx`, `/work-orders/:id`; `drizzle/0073`, `0074`):
   - Header: crumb "Work orders → (project) → WO-1044", title inline, the meta line (company · project
     · stage · technicians · "Wed 4 Nov, 08:00–16:00"), Put on hold (the shared reason dialog), Mark
