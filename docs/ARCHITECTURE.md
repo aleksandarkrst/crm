@@ -1775,7 +1775,7 @@ no time until it is reopened (the lock on time entries).
   - Details: company, project (the company's), where (`work_place`: at the customer / in the
     workshop), site (`location`), type, priority, equipment. Job. Schedule: technicians (Service and
     Both only; the first leads), date, start, duration.
-  - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`; the Add field clears on Enter and adds are saved one after another).
+  - Checklist: `work_order_checklist_items`, the same card as tasks (`ChecklistCard`; the Add field clears on Enter and adds are saved one after another, `store/checklistAdds.ts`; after a refusal the adds queued behind it are not sent, the first text not added goes back in the field and the rest are listed under it, and Enter sends them again).
   - Report and sign-off: what was done, materials, the customer who signs, picked from the company's contacts
     (or New contact) and the site contact until another is picked (`customerOf`); it is still stored as the
     name in `customer_name` (no migration, names typed before stay readable); "Customer signs off" records
