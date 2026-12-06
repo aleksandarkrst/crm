@@ -2825,13 +2825,34 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .pj-site .cp-link { flex: none; }
 .pj-report-body { flex-direction: column; align-items: stretch; gap: 14px; padding-bottom: 18px; }
 .pj-report-body textarea.pj-desc { width: 100%; min-height: 84px; }
-.gs-input.pj-customer { width: 320px; max-width: 100%; }
+/* The customer who signs: a glass dropdown 320 px wide, read only once signed off. */
+.gs-ddb.pj-customer { width: 320px; max-width: 100%; }
+.gs-ddb.pj-readonly { cursor: default; opacity: 0.75; }
+.pj-customer .pj-placeholder { color: var(--gs-faint); }
+/* The title wraps onto more lines instead of being cut (round 3). */
+textarea.pj-title-wrap { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea.pj-title-wrap:hover:not(:disabled) { background: var(--ov-fill); }
+textarea.pj-title-wrap:focus { outline: 2px solid var(--gs-green); outline-offset: 0; background: var(--white); }
+textarea.pj-title-wrap:disabled { opacity: 1; }
+/* The Project card's Open and Change. */
+.pj-card-links { display: inline-flex; align-items: center; gap: 14px; }
+.pj-card-links > a.cp-link { font-size: 13px; font-weight: inherit; }
+/* Schedule: the values start at one left edge beside their 120 px labels, like the technician chips, 200 px wide. */
+.pj-sched .op-sval { justify-content: flex-start; text-align: left; }
+/* The start and the duration set their own width inline (100 %, flex 1): held to the date's 200 px here. */
+.pj-sched .op-sval > .gs-input.s, .pj-sched .op-sval > .drp, .pj-sched .op-sval > .gs-dd { flex: 0 1 200px !important; width: 200px !important; max-width: 100%; }
 .pj-signoff { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12.5px; }
 .pj-signed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gs-ok-bg); color: var(--gs-ok); font-size: 13.5px; }
 .pj-activity-old [data-testid=change-history] { padding: 0 18px 12px; }
 @media (max-width: 600px) {
-  .pj-wocard .op-stages { overflow-x: auto; }
-  .pj-wocard .op-stages > li { flex: 0 0 96px; }
+  /* At phone width (round 3): the five steps shrink so all of them fit, their labels whole (two short lines at most),
+     and the tabs wrap instead of scrolling sideways. */
+  .pj-wocard { padding-left: 10px; padding-right: 10px; }
+  .pj-wocard .op-stages { overflow: visible; gap: 2px; }
+  .pj-wocard .op-stages > li { flex: 1 1 auto; min-width: min-content; }
+  .pj-wocard .op-stg { height: 38px; padding: 0 4px 0 10px; font-size: 10px; line-height: 12px; letter-spacing: -0.01em; white-space: normal; overflow-wrap: normal; text-overflow: clip; }
+  .pj-wocard .op-stages > li:first-child .op-stg { padding-left: 5px; }
+  .pj-wopage .op-main .cp-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 18px; }
 }
 /* The Opportunity page (CD-536, board C-Opportunity): the title, the stage bar card, the To-do tab and the side column. */
 .op-title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

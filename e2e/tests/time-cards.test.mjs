@@ -94,7 +94,9 @@ describe('time cards', () => {
     const entries = await page.$$eval('[data-testid=time-entry]', (els) => els.map((el) => el.textContent));
     assert.match(entries[0], /10:30 to 11:30/);
     assert.match(entries[1], /09:00 to 10:30/);
-    assert.equal(await page.$eval('[data-testid=time-line]', (el) => el.textContent), '0.5 h over the planned time');
+    // One line, not two (CD-569): the logged hours against the planned ones, in red when over; no "over the planned time" line.
+    assert.equal(await logged(), '2.5 hof 2 h planned');
+    assert.equal(await page.$(`${card} [data-testid=time-line]`), null);
     await waitForToastToClear(page);
   });
 

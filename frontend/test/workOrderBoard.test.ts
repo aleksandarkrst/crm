@@ -66,4 +66,11 @@ describe('the work order page (CD-569)', () => {
     assert.equal(createdText('2026-10-14T08:00:00Z', null), '14.10.2026');
     assert.equal(spanText('10:00', '11:30'), '10:00 to 11:30');
   });
+
+  it('defaults the customer who signs to the site contact, and keeps a typed name', async () => {
+    const { customerOf } = await import('../src/store/workOrderBoard.ts');
+    assert.equal(customerOf({ customerName: null, siteContactName: 'Sara Site' }), 'Sara Site');
+    assert.equal(customerOf({ customerName: 'Petra Customer', siteContactName: 'Sara Site' }), 'Petra Customer');
+    assert.equal(customerOf({ customerName: '  ', siteContactName: null }), '');
+  });
 });

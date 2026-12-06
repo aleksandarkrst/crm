@@ -13,6 +13,7 @@ describe('work order page', () => {
   let me;
   let crew;
   let order;
+  let project;
 
   step('sets up a scheduled work order', async () => {
     page = await browser.person('willa');
@@ -22,6 +23,8 @@ describe('work order page', () => {
     crew = (await api(page, '/people/employees')).employees.find((e) => e.id !== me).id;
     for (const id of [me, crew]) await api(page, '/people/employees/' + id, { method: 'PATCH', body: JSON.stringify({ workType: 'service' }) });
     const company = await api(page, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Northwind Logistics' }) });
+    const [type] = await api(page, '/project-types');
+    project = await api(page, '/projects', { method: 'POST', body: JSON.stringify({ name: 'Cooling upgrade', projectTypeId: type.id, companyId: company.id }) });
     order = await api(page, '/work-orders', {
       method: 'POST',
       body: JSON.stringify({ title: 'Install 3 split AC units', companyId: company.id, technicianIds: [me], scheduledDate: '2026-11-04', scheduledStart: '08:00', durationHours: 8 }),
@@ -62,6 +65,23 @@ describe('work order page', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=work-order-locked]') && !document.querySelector('[data-testid=work-order-equipment]').disabled);
   });
 
+  step('the project is set on the Project card only, with Change (CD-569, round 3)', async () => {
+    assert.equal(await page.$('[data-testid=work-order-details] [data-testid=work-order-project]'), null, 'no Project select in Details');
+    assert.equal(await page.$eval('[data-testid=work-order-no-project]', (el) => el.textContent), 'Not part of a project.');
+    await click(page, '[data-testid=work-order-project-change]');
+    await page.waitForSelector('[data-testid=work-order-project-menu]');
+    assert.deepEqual(await page.$$eval('[data-testid=work-order-project-menu] [role^=menuitem]', (els) => els.map((el) => el.textContent)), ['No project', 'Cooling upgradePlanning stage']);
+    await click(page, '[data-testid=work-order-project-option]::-p-text(Cooling upgrade)');
+    assert.ok(await eventually(async () => (await api(page, '/work-orders/' + order.id)).projectId === project.id), 'saved');
+    await page.waitForFunction(() => document.querySelector('[data-testid=work-order-project-card]')?.textContent.includes('Cooling upgrade'));
+    await waitForToastToClear(page);
+    await click(page, '[data-testid=work-order-project-change]');
+    await click(page, '[data-testid=work-order-project-none]');
+    await page.waitForSelector('[data-testid=work-order-no-project]');
+    assert.equal((await api(page, '/work-orders/' + order.id)).projectId, null);
+    await waitForToastToClear(page);
+  });
+
   step('Details: where, equipment', async () => {
     await chooseOption(page, '[data-testid=work-order-place]', 'In the workshop');
     await page.$eval('[data-testid=work-order-equipment]', (el) => el.focus());
@@ -73,30 +93,40 @@ describe('work order page', () => {
     }));
   });
 
-  step('Site contact: the site address saves on blur and links to Google Maps (CD-377); a contact of the company is picked (CD-569)', async () => {
+  step('Site contact: the site address saves on blur and links to Google Maps (CD-377); a new contact of the company is picked (CD-569)', async () => {
     assert.equal(await page.$('[data-testid=work-order-site-map]'), null, 'no Map link without a site');
     await page.$eval('[data-testid=work-order-site]', (el) => el.focus());
     await page.type('[data-testid=work-order-site]', 'Bulevar Mihajla Pupina 10, Beograd');
     await page.$eval('[data-testid=work-order-site]', (el) => el.blur());
     assert.ok(await eventually(async () => (await api(page, '/work-orders/' + order.id)).location === 'Bulevar Mihajla Pupina 10, Beograd'), 'saved on blur');
-    await api(page, '/crm/contacts', { method: 'POST', body: JSON.stringify({ companyId: order.companyId, fullName: 'Sara Site', jobTitle: 'Facility manager' }) });
-    await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=work-order-site-map]');
     const map = await page.$eval('[data-testid=work-order-site-map]', (el) => ({ text: el.innerText.trim(), href: el.getAttribute('href'), target: el.target }));
     assert.deepEqual(map, { text: 'Map', href: 'https://www.google.com/maps/search/?api=1&query=Bulevar%20Mihajla%20Pupina%2010%2C%20Beograd', target: '_blank' });
     assert.match(await page.$eval('[data-testid=work-order-site-card]', (el) => el.textContent), /No site contact yet\./);
+    // The company has no contacts yet: New contact (the glass dialog, the company fixed) comes back picked.
     await click(page, '[data-testid=work-order-site-contact-change]');
-    // The glass menu: "No site contact" first (ticked while there is none), then each contact with the job title under the name.
+    await page.waitForSelector('[data-testid=site-contact-menu]');
+    assert.deepEqual(await page.$$eval('[data-testid=site-contact-menu] [role^=menuitem]', (els) => els.map((el) => el.textContent)), ['No site contact', 'New contact']);
+    await click(page, '[data-testid=site-contact-new]');
+    await page.waitForSelector('[data-testid=company-contact-dialog]');
+    await page.type('[data-testid=contact-dialog-name]', 'Sara Site');
+    await page.type('[data-testid=contact-dialog-title]', 'Facility manager');
+    await click(page, '[data-testid=contact-dialog-save]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=work-order-site-contact]')?.textContent.includes('Sara Site'));
+    // The glass menu: "No site contact" first, then each contact with the job title under the name, the picked one ticked.
+    await waitForToastToClear(page);
+    await click(page, '[data-testid=work-order-site-contact-change]');
     await page.waitForSelector('[data-testid=site-contact-menu]');
     assert.deepEqual(
       await page.$$eval('[data-testid=site-contact-menu] [role^=menuitem]', (els) => els.map((el) => [el.textContent, el.getAttribute('aria-checked')])),
       [
-        ['No site contact', 'true'],
-        ['Sara SiteFacility manager', 'false'],
+        ['No site contact', 'false'],
+        ['Sara SiteFacility manager', 'true'],
+        ['New contact', null],
       ],
     );
-    await click(page, '[data-testid=site-contact-option]::-p-text(Sara Site)');
-    await page.waitForFunction(() => document.querySelector('[data-testid=work-order-site-contact]')?.textContent.includes('Sara Site'));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=site-contact-menu]'));
     assert.match(await page.$eval('[data-testid=work-order-site-contact]', (el) => el.textContent), /Facility manager, Northwind Logistics/);
     assert.ok((await api(page, '/work-orders/' + order.id)).siteContactId, 'saved');
   });
@@ -116,6 +146,11 @@ describe('work order page', () => {
     assert.equal((await api(page, '/work-orders/' + order.id)).technicians.find((t) => t.isLead)?.employeeId, me);
     assert.doesNotMatch(await page.$eval('[data-testid=work-order-schedule]', (el) => el.textContent), /Make lead/);
     assert.match(await page.$eval('[data-testid=work-order-schedule]', (el) => el.parentElement.textContent), /The first technician leads\./);
+    // Everyone with the Service work type is on it now: the dialog says so (round 3).
+    await click(page, '[data-testid=add-technician]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=assign-empty]')?.textContent === 'Everyone is already on this work order.');
+    await click(page, '[data-testid=add-technicians-dialog] button::-p-text(Cancel)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=add-technicians-dialog]'));
   });
 
   step('the checklist works as on tasks', async () => {
@@ -128,14 +163,25 @@ describe('work order page', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=checklist-count]')?.textContent === '1 of 1 done');
   });
 
-  step("Report and sign-off: the customer's name first, then sign off and undo", async () => {
+  step('Report and sign-off: the customer is picked from the contacts (the site contact by default), then sign off and undo', async () => {
     await click(page, '[data-testid=work-order-tab-report]');
     await page.waitForSelector('[data-testid=sign-off]');
-    assert.ok(await page.$eval('[data-testid=sign-off]', (el) => el.disabled), 'no name, no sign-off');
-    await page.$eval('[data-testid=work-order-customer]', (el) => el.focus());
-    await page.type('[data-testid=work-order-customer]', 'Petra Customer');
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => !document.querySelector('[data-testid=sign-off]')?.disabled);
+    // The site contact signs unless someone else is picked (round 3).
+    assert.equal(await page.$eval('[data-testid=work-order-customer]', (el) => el.textContent), 'Sara Site');
+    assert.equal(await page.$eval('[data-testid=sign-off]', (el) => el.disabled), false);
+    await click(page, '[data-testid=work-order-customer]');
+    await page.waitForSelector('[data-testid=customer-menu]');
+    assert.deepEqual(await page.$$eval('[data-testid=customer-menu] [role^=menuitem]', (els) => els.map((el) => [el.textContent, el.getAttribute('aria-checked')])), [
+      ['Sara SiteFacility manager', 'true'],
+      ['New contact', null],
+    ]);
+    await click(page, '[data-testid=customer-new]');
+    await page.waitForSelector('[data-testid=company-contact-dialog]');
+    await page.type('[data-testid=contact-dialog-name]', 'Petra Customer');
+    await click(page, '[data-testid=contact-dialog-save]');
+    assert.ok(await eventually(async () => (await api(page, '/work-orders/' + order.id)).customerName === 'Petra Customer'), 'the new contact signs');
+    await page.waitForFunction(() => document.querySelector('[data-testid=work-order-customer]')?.textContent === 'Petra Customer');
+    await waitForToastToClear(page);
     await click(page, '[data-testid=sign-off]');
     await page.waitForSelector('[data-testid=signed-off]');
     assert.match(await page.$eval('[data-testid=signed-off]', (el) => el.textContent), /Signed off by Petra Customer on .*, recorded by Willa Works/);

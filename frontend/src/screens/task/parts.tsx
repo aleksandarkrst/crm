@@ -243,6 +243,7 @@ export function PeoplePicker({
   kind = 'task',
   you,
   onLoaded,
+  allTaken,
 }: {
   projectId: string | null;
   taken: Set<string>;
@@ -254,6 +255,8 @@ export function PeoplePicker({
   you?: string | null;
   /** Who can be picked, once read (New task ticks the signed-in person when they are among them). */
   onLoaded?: (ids: Set<string>) => void;
+  /** Said instead of "No one matches." when everyone who could be picked is already taken (Add technicians, CD-569). */
+  allTaken?: string;
 }) {
   const { people, error } = useDirectory(kind);
   useEffect(() => {
@@ -293,7 +296,9 @@ export function PeoplePicker({
         ) : !people ? (
           <div className="cp-empty">Loading people</div>
         ) : groups.length === 0 ? (
-          <div className="cp-empty">No one matches.</div>
+          <div className="cp-empty" data-testid="assign-empty">
+            {allTaken && !q.trim() && people.length > 0 && people.every((p) => taken.has(p.id)) ? allTaken : 'No one matches.'}
+          </div>
         ) : (
           groups.map((g) => (
             <div key={g.label}>

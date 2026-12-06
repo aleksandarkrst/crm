@@ -79,3 +79,9 @@ export const createdText = (createdAt: string, by: string | null): string => [do
 
 /** A time entry's span with "to": "10:00 to 11:30" (CD-569, no arrow). */
 export const spanText = (start: string, end: string): string => `${start} to ${end}`;
+
+/**
+ * Who signs for the customer on the work order page (CD-569, round 3): the name picked or stored, else the site contact,
+ * the default until someone else is picked. Names typed before the picker stay as they were.
+ */
+export const customerOf = (o: Pick<ApiWorkOrder, 'customerName' | 'siteContactName'>): string => o.customerName?.trim() || o.siteContactName?.trim() || '';

@@ -241,9 +241,12 @@ export function TimeCard({
               <span className="time-bar">
                 <span style={{ width: `${pct}%`, background: over ? 'var(--danger)' : 'var(--brand)' }} />
               </span>
-              <span style={{ fontSize: 12.5, color: 'var(--text-2)' }} data-testid="time-line">
-                {line}
-              </span>
+              {/* The glass work order card says it once (Aleksandar's local check, CD-569): "3 h of 2 h planned", red when over, and the bar. */}
+              {!(glass && kind === 'work_order') && (
+                <span style={{ fontSize: 12.5, color: 'var(--text-2)' }} data-testid="time-line">
+                  {line}
+                </span>
+              )}
             </>
           )}
           {card.lock && (

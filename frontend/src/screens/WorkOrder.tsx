@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChangeHistory } from '../components/ChangeHistory';
-import { GlassMenu } from '../components/GlassMenu';
+import { CompanyContactDialog } from '../components/CompanyContactDialog';
+import { GlassMenu, type GlassMenuItem } from '../components/GlassMenu';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { RecordTabs } from '../components/GlassRecord';
 import { Icon } from '../components/icons';
@@ -27,9 +28,10 @@ import {
 import { projectError, useProject, useProjects } from '../store/projects';
 import { companyContacts, curOf, EMPTY, initialsOf, todayIso as todayInZone } from '../store/selectors';
 import { useStore } from '../store/store';
+import type { Person } from '../store/types';
 import { useWorkOrderTime } from '../store/timesheet';
 import { useTerms } from '../store/terms';
-import { completedNotice, createdText } from '../store/workOrderBoard';
+import { completedNotice, createdText, customerOf } from '../store/workOrderBoard';
 import { useWorkOrder, useWorkOrderChecklist } from '../store/workOrders';
 import { NumberField, TextField } from './project/fields';
 import { Confirm, Dropdown, Modal, RemoveX } from './settings/parts';
@@ -65,7 +67,8 @@ const tabOf = (p: string | null): Tab => (TABS.some((t) => t.key === p) ? (p as 
  */
 export function WorkOrder() {
   const { id = '' } = useParams();
-  const { s, flash } = useStore();
+  const store = useStore();
+  const { s, flash } = store;
   const navigate = useNavigate();
   const terms = useTerms();
   const { data: order, error, set } = useWorkOrder(id);
@@ -79,6 +82,8 @@ export function WorkOrder() {
   const [holding, setHolding] = useState(false);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // New contact at the order's company, from a picker: it comes back picked as the site contact or the customer.
+  const [newContactFor, setNewContactFor] = useState<'site' | 'customer' | null>(null);
   // While a new site is saving, no link to the old one over it (CD-516).
   const [siteSaving, setSiteSaving] = useState(false);
 
@@ -130,10 +135,11 @@ export function WorkOrder() {
   const companyProjects = (projects ?? []).filter((p) => p.companyId === order.companyId && (p.status === 'open' || p.id === order.projectId));
   const at = WORK_ORDER_STATUSES.findIndex((x) => x.id === order.status);
   const contacts = companyContacts(s, order.companyId).filter((p) => !!p.contactId);
+  const newContactItem = (kind: 'site' | 'customer') => ({ label: 'New contact', divider: contacts.length > 0, onClick: () => setNewContactFor(kind), testId: `${kind === 'site' ? 'site-contact' : 'customer'}-new` });
 
   return (
     <Screen title="Work orders" parent={{ label: 'Work orders', to: paths.workOrders }}>
-      <div className="cp op pj-page" data-testid="work-order-page">
+      <div className="cp op pj-page pj-wopage" data-testid="work-order-page">
         <nav aria-label="Breadcrumb" className="cp-crumb">
           <Link to={paths.workOrders}>Work orders</Link>
           <span aria-hidden="true">/</span>
@@ -143,7 +149,7 @@ export function WorkOrder() {
         <header className="cp-head">
           <div className="cp-title">
             {/* No meta line under the title (Aleksandar's local check, round 2, 6 Dec): the status bar shows the status, Details the priority. */}
-            <TextField className="pj-title" testId="work-order-title" label="Title" value={order.title} disabled={!canEdit} required maxLength={200} onSave={(title) => save({ title })} />
+            <TitleField value={order.title} disabled={!canEdit} onSave={(title) => save({ title })} />
           </div>
           <span className="cp-actions op-actions">
             {canSetStatus &&
@@ -214,11 +220,12 @@ export function WorkOrder() {
                 </div>
               ) : tab === 'schedule' ? (
                 <div className="pj-tab">
-                  <section className="gs-glass cp-card" data-testid="work-order-schedule">
+                  {/* The values start at one left edge, beside their labels like the technician chips (Aleksandar's local check, round 3). */}
+                  <section className="gs-glass cp-card pj-sched" data-testid="work-order-schedule">
                     <div className="cp-card-head">
                       <h2>Schedule</h2>
                     </div>
-                    <div className="cp-row pj-srow pj-assignees">
+                    <div className="cp-row op-srow pj-srow pj-assignees">
                       <span className="op-slabel pj-slabel">Technicians</span>
                       <span className="pj-chips pj-chips-left" data-testid="work-order-technicians">
                         {technicians.map((t) => (
@@ -265,8 +272,7 @@ export function WorkOrder() {
                       )}
                     </SideRow>
                     <SideRow label="Duration, h">
-                      <span className="pj-value">
-                        <NumberField
+                      <NumberField
                           className="gs-input s"
                           label="Duration in hours"
                           testId="work-order-duration"
@@ -281,15 +287,13 @@ export function WorkOrder() {
                             }
                             return save({ durationHours: v! }, (w) => `${workOrderId(w)} takes ${durationText(w.durationHours)}`);
                           }}
-                        />
-                        <span className="pj-muted">{durationText(order.durationHours)}</span>
-                      </span>
+                      />
                     </SideRow>
                   </section>
                   <p className="pj-foot">With a technician, a date and a start it is Scheduled. The first technician leads.</p>
                 </div>
               ) : tab === 'report' ? (
-                <ReportCard order={order} canEdit={canEdit} save={save} />
+                <ReportCard order={order} canEdit={canEdit} save={save} contacts={contacts} newContact={newContactItem('customer')} />
               ) : tab === 'time' ? (
                 <div className="pj-tab">
                   <TimeCard
@@ -342,17 +346,6 @@ export function WorkOrder() {
                   onChange={(v) => void save({ priority: v })}
                 />
               </SideRow>
-              <SideRow label={terms.Project}>
-                <Dropdown
-                  label={terms.Project}
-                  value={order.projectId ?? ''}
-                  width="100%"
-                  disabled={!canEdit}
-                  testId="work-order-project"
-                  options={[{ value: '', label: 'None' }, ...companyProjects.map((p) => ({ value: p.id, label: p.name })), ...(order.projectId && !companyProjects.some((p) => p.id === order.projectId) ? [{ value: order.projectId, label: order.projectName ?? EMPTY }] : [])]}
-                  onChange={(v) => void save({ projectId: v || null })}
-                />
-              </SideRow>
               <SideRow label="Where">
                 <Dropdown label="Where" value={order.workPlace} width="100%" disabled={!canEdit} testId="work-order-place" options={(Object.keys(WORK_ORDER_PLACE_LABEL) as WorkOrderPlace[]).map((p) => ({ value: p, label: WORK_ORDER_PLACE_LABEL[p] }))} onChange={(v) => void save({ workPlace: v })} />
               </SideRow>
@@ -369,11 +362,34 @@ export function WorkOrder() {
             <div className="gs-glass cp-card" data-testid="work-order-project-card">
               <div className="cp-card-head">
                 <h2>{terms.Project}</h2>
-                {order.projectId && (
-                  <Link to={paths.project(order.projectId)} className="cp-link">
-                    Open
-                  </Link>
-                )}
+                {/* The project is set here only, not in Details too (Aleksandar's local check, round 3). */}
+                <span className="pj-card-links">
+                  {order.projectId && (
+                    <Link to={paths.project(order.projectId)} className="cp-link">
+                      Open
+                    </Link>
+                  )}
+                  {canEdit && (
+                    <GlassMenu
+                      label={`Change the ${terms.project}`}
+                      buttonClass="cp-link pj-change"
+                      testId="work-order-project-change"
+                      menuTestId="work-order-project-menu"
+                      trigger="Change"
+                      minWidth={240}
+                      items={[
+                        { label: `No ${terms.project}`, on: !order.projectId, onClick: () => void (order.projectId && save({ projectId: null }, (w) => `${workOrderId(w)} is not part of ${terms.aProject} now`)), testId: 'work-order-project-none' },
+                        ...companyProjects.map((p) => ({
+                          label: p.name,
+                          sub: p.status === 'open' ? `${p.stageName} stage` : 'Closed',
+                          on: p.id === order.projectId,
+                          onClick: () => void (p.id !== order.projectId && save({ projectId: p.id }, (w) => `${workOrderId(w)} is part of ${p.name} now`)),
+                          testId: 'work-order-project-option',
+                        })),
+                      ]}
+                    />
+                  )}
+                </span>
               </div>
               {order.projectId ? (
                 <div className="cp-row op-contact">
@@ -388,8 +404,8 @@ export function WorkOrder() {
                   </span>
                 </div>
               ) : (
-                <div className="cp-empty">
-                  Not part of {terms.aProject}. Pick one in Details.
+                <div className="cp-empty" data-testid="work-order-no-project">
+                  Not part of {terms.aProject}.
                 </div>
               )}
             </div>
@@ -409,7 +425,7 @@ export function WorkOrder() {
                       // "No site contact" first (Aleksandar, 6 Dec), then the company's contacts, the job title under the name.
                       { label: 'No site contact', on: !order.siteContactId, onClick: () => void (order.siteContactId && save({ siteContactId: null }, () => 'Site contact removed')), testId: 'site-contact-none' },
                       ...contacts.map((p) => ({ label: p.name, sub: p.role || undefined, on: p.contactId === order.siteContactId, onClick: () => void (p.contactId !== order.siteContactId && save({ siteContactId: p.contactId! }, (w) => `${w.siteContactName} is the site contact`)), testId: 'site-contact-option' })),
-                      ...(contacts.length === 0 ? [{ label: 'The company has no contacts yet', onClick: () => undefined, disabled: true }] : []),
+                      newContactItem('site'),
                     ]}
                   />
                 )}
@@ -427,7 +443,7 @@ export function WorkOrder() {
                   </Link>
                 </div>
               ) : (
-                <div className="cp-row pj-muted">No site contact yet.</div>
+                <div className="cp-empty">No site contact yet.</div>
               )}
               <div className="cp-row pj-site">
                 {/* A field like the ones in Details, with the pin inside it (Aleksandar, 6 Dec); it saves on blur. */}
@@ -473,8 +489,71 @@ export function WorkOrder() {
         />
       )}
       {adding && <AddTechniciansDialog order={order} onClose={() => setAdding(false)} onAdd={async (ids) => (await save({ technicianIds: [...technicianIds, ...ids] }, (w) => `${ids.length === 1 ? 'Technician' : `${ids.length} technicians`} added to ${workOrderId(w)}`)) && setAdding(false)} />}
+      {newContactFor && (
+        <CompanyContactDialog
+          companyName={order.companyName}
+          onClose={() => setNewContactFor(null)}
+          onSave={async (d) => {
+            const contactId = await store.createContact({ name: d.name, role: d.role, email: d.email, phone: d.phone, linkedin: '', buyerRole: d.buyerRole, notes: '' }, undefined, undefined, order.companyId, `${d.name} added to ${order.companyName}`);
+            if (!contactId) return false;
+            // It comes back picked: the site contact, or the customer who signs (a name, as the sign-off stores it).
+            if (newContactFor === 'site') await save({ siteContactId: contactId }, (w) => `${w.siteContactName} is the site contact`);
+            else await save({ customerName: d.name });
+            return true;
+          }}
+        />
+      )}
       {deleting && <Confirm title={`Delete ${ref}?`} text={`${order.title}, its checklist and history are deleted.`} confirmLabel="Delete work order" onConfirm={() => void remove()} onCancel={() => setDeleting(false)} testId="glass-confirm" />}
     </Screen>
+  );
+}
+
+/**
+ * The title, edited in place (required, max 200): a one-line text that wraps onto more lines instead of being cut at
+ * narrow widths (Aleksandar's local check, round 3). Enter or leaving it saves; Escape puts the saved title back.
+ */
+function TitleField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => Promise<boolean> }) {
+  const [draft, setDraft] = useState(value);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setDraft(value), [value]);
+  // As tall as its lines: measured after every change and when the width changes.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = 'auto';
+      el.style.height = el.scrollHeight + 'px';
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [draft]);
+  const commit = async () => {
+    const next = draft.replace(/\s+/g, ' ').trim();
+    if (next === value.trim() || !next) return setDraft(value);
+    if (!(await onSave(next))) setDraft(value);
+  };
+  return (
+    <textarea
+      ref={box}
+      rows={1}
+      className="pj-title pj-title-wrap"
+      aria-label="Title"
+      data-testid="work-order-title"
+      value={draft}
+      disabled={disabled}
+      maxLength={200}
+      onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
+      onBlur={() => void commit()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+        if (e.key === 'Escape') setDraft(value);
+      }}
+    />
   );
 }
 
@@ -489,10 +568,27 @@ function SideRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-/** Report and sign-off (CD-266; glass since CD-569, board W-Order-Report): what was done, the materials, and the customer's sign-off. */
-function ReportCard({ order, canEdit, save }: { order: ApiWorkOrder; canEdit: boolean; save: (patch: WorkOrderPatch, message?: (w: ApiWorkOrder) => string) => Promise<boolean> }) {
+/**
+ * Report and sign-off (CD-266; glass since CD-569, board W-Order-Report): what was done, the materials, and the customer's
+ * sign-off. The customer is picked from the company's contacts (Aleksandar's local check, round 3), the site contact until
+ * someone else is picked; the sign-off still stores a name (`customer_name`), so names typed before stay as they were.
+ */
+function ReportCard({
+  order,
+  canEdit,
+  save,
+  contacts,
+  newContact,
+}: {
+  order: ApiWorkOrder;
+  canEdit: boolean;
+  save: (patch: WorkOrderPatch, message?: (w: ApiWorkOrder) => string) => Promise<boolean>;
+  contacts: Person[];
+  newContact: GlassMenuItem;
+}) {
   const { s } = useStore();
   const signed = !!order.signedOffAt;
+  const customer = customerOf(order);
   const tz = s.workspace.timezone;
   const when = order.signedOffAt ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz || undefined }).format(new Date(order.signedOffAt)) : '';
   return (
@@ -509,14 +605,39 @@ function ReportCard({ order, canEdit, save }: { order: ApiWorkOrder; canEdit: bo
           <span>Materials</span>
           <TextField multiline className="gs-input pj-desc" testId="work-order-materials" label="Materials" value={order.materials ?? ''} disabled={!canEdit} placeholder="Parts and materials used" maxLength={5000} onSave={(v) => save({ materials: v || null })} />
         </label>
-        <label className="gs-label">
+        <div className="gs-label">
           <span>Customer</span>
-          <TextField className="gs-input pj-customer" testId="work-order-customer" label="Customer's name" value={order.customerName ?? ''} disabled={!canEdit || signed} placeholder="Who signs for the customer" maxLength={200} onSave={(v) => save({ customerName: v || null })} />
-        </label>
+          {canEdit && !signed ? (
+            <GlassMenu
+              label="Who signs for the customer"
+              buttonClass="gs-ddb pj-customer"
+              testId="work-order-customer"
+              menuTestId="customer-menu"
+              align="start"
+              minWidth={260}
+              trigger={
+                <>
+                  <span className={'v' + (customer ? '' : ' pj-placeholder')}>{customer || 'Who signs for the customer'}</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M7 10l5 5 5-5" />
+                  </svg>
+                </>
+              }
+              items={[
+                ...contacts.map((c) => ({ label: c.name, sub: c.role || undefined, on: c.name === customer, onClick: () => void (c.name !== order.customerName && save({ customerName: c.name })), testId: 'customer-option' })),
+                newContact,
+              ]}
+            />
+          ) : (
+            <span className="gs-ddb pj-customer pj-readonly" data-testid="work-order-customer">
+              <span className="v">{customer || EMPTY}</span>
+            </span>
+          )}
+        </div>
         {signed ? (
           <div className="signed-box pj-signed" data-testid="signed-off">
             <span>
-              Signed off by <b>{order.customerName}</b> on {when}
+              Signed off by <b>{customer}</b> on {when}
               {order.signedOffByName ? `, recorded by ${order.signedOffByName}` : ''}
             </span>
             {canEdit && (
@@ -528,10 +649,11 @@ function ReportCard({ order, canEdit, save }: { order: ApiWorkOrder; canEdit: bo
         ) : (
           canEdit && (
             <span className="pj-signoff">
-              <button type="button" className="gs-btn primary" disabled={!order.customerName} data-testid="sign-off" onClick={() => void save({ signedOff: true }, (w) => `${workOrderId(w)} signed off by ${w.customerName}`)}>
+              {/* The site contact signs unless someone else was picked: the name is stored as it signs. */}
+              <button type="button" className="gs-btn primary" disabled={!customer} data-testid="sign-off" onClick={() => void save({ signedOff: true, ...(order.customerName ? {} : { customerName: customer }) }, (w) => `${workOrderId(w)} signed off by ${w.customerName}`)}>
                 Customer signs off
               </button>
-              <span className="pj-muted">{order.customerName ? "Signing off locks the customer's name." : "Write the customer's name first."}</span>
+              <span className="pj-muted">{customer ? "Signing off locks the customer's name." : 'Pick the customer first.'}</span>
             </span>
           )
         )}
@@ -550,6 +672,7 @@ function AddTechniciansDialog({ order, onClose, onAdd }: { order: ApiWorkOrder; 
         kind="work_order"
         projectId={order.projectId}
         taken={new Set(order.technicians.map((t) => t.employeeId))}
+        allTaken="Everyone is already on this work order."
         picked={picked}
         onToggle={(id) =>
           setPicked((cur) => {
