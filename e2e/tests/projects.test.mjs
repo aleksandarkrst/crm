@@ -203,7 +203,7 @@ describe('projects', () => {
     // History left Overview: it is the Activity tab, "**Name** changed …".
     assert.doesNotMatch(await page.$eval('[data-testid=project-overview]', (el) => el.innerText), /Health/);
     await click(page, '[data-testid=project-tab-activity]');
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row]')].some((r) => /^Pia Projects changed Health: On track → At risk/.test(r.innerText)));
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row] .cp-hist-text')].some((r) => /^Pia Projects changed Health: On track → At risk/.test(r.innerText)));
   });
 
   step('the Team tab: add people from the org chart, role, hours, load (CD-271)', async () => {
