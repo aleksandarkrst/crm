@@ -148,6 +148,11 @@ night (`nightly.yml`):
     `timesheet*`) cover the rules described in their docs/ARCHITECTURE.md section.
     `employee-timesheet.spec.ts` covers the employee card's rolling late-submission summary,
     automatic submissions, returned weeks, manager visibility and tenant isolation.
+  - *Schema changes*: spec files run in parallel, so a spec that changes the schema (ALTER TABLE,
+    e.g. a migration's statements replayed in a rolled-back transaction) goes into `SCHEMA_SPECS`
+    in `vitest.integration.config.mts`; those run alone after the rest (CD-574: an ALTER TABLE
+    beside other specs deadlocked their requests). The other specs refuse such statements
+    (`test/integration/no-schema-changes.ts`).
 - **Browser tests** (`e2e/`, Puppeteer with its bundled Chrome, run by `node:test`): sign-in,
   workspace, products, new deal, closing date, notes, drag between stages, reload, every screen
   renders; deal lines and stage to-dos persist; CHAMP fit score; team invitations with two
