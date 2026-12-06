@@ -5,6 +5,7 @@ import { DateRangePicker } from '../components/DateRangePicker';
 import { GlassMenu } from '../components/GlassMenu';
 import { RecordKpis, RecordTabs } from '../components/GlassRecord';
 import { Screen } from '../components/Layout';
+import { menuItems } from '../lib/menuGroups';
 import { paths } from '../lib/paths';
 import { type ApiProject, type ApiProjectHealth, type ProjectPatch, projectsApi } from '../lib/projectsApi';
 import { shortHours } from '../lib/timesheetApi';
@@ -23,7 +24,7 @@ import { ProjectReport } from './project/ProjectReport';
 import { ProjectPlan } from './project/ProjectPlan';
 import { ProjectWorkOrders } from './project/ProjectWorkOrders';
 import { ProjectTeam } from './project/ProjectTeam';
-import { Confirm, Dropdown, Modal, RowMenu } from './settings/parts';
+import { Confirm, Dropdown, Modal } from './settings/parts';
 
 // CD-565: the Communication and Documents tabs are commented out, not deleted (Aleksandar, 6 Dec), and so is
 // Overview's file drop zone (with Documents hidden its files could be seen nowhere). They were, with their
@@ -190,11 +191,13 @@ export function Project() {
             {/* ⋯ (Aleksandar's local check, board PR-Menu): Cancel project for the lead, owners and admins while it is
                 open, a divider, then Delete project for owners and admins; no ⋯ for anyone with neither. */}
             <GlassMenu
+              label="More actions"
               testId="project-menu"
-              groups={[
+              menuTestId="project-menu-sheet"
+              items={menuItems([
                 [canEdit && !closed && { label: `Cancel ${t.project}`, onClick: () => setCancelling(true), disabled: busy, testId: 'cancel-project' }],
                 [isAdmin && { label: `Delete ${t.project}`, danger: true, onClick: () => setDeleting(true), testId: 'delete-project' }],
-              ]}
+              ])}
             />
           </span>
         </header>
@@ -385,19 +388,20 @@ function OpportunityCard({ project, canEdit, busy, update }: { project: ApiProje
   const choices = s.leads
     .filter((l) => l.companyId === project.companyId && (l.outcome !== 'lost' || l.id === project.dealId))
     .sort((a, b) => Number(b.outcome === 'won') - Number(a.outcome === 'won') || (a.title || '').localeCompare(b.title || ''));
-  const items = [
-    ...(project.dealId ? [{ label: 'No opportunity', onClick: () => void update({ dealId: null }, () => 'Opportunity unlinked'), testId: 'project-deal-none' }] : []),
-    ...choices
+  // "No opportunity" first, a divider, then the company's other opportunities (the glass menu, CD-565).
+  const items = menuItems([
+    [!!project.dealId && { label: 'No opportunity', onClick: () => void update({ dealId: null }, () => 'Opportunity unlinked'), testId: 'project-deal-none' }],
+    choices
       .filter((l) => l.id !== project.dealId)
       .map((l) => ({ label: `${l.title || l.company}${l.outcome === 'open' ? ', open' : ''}`, onClick: () => void update({ dealId: l.id }, (p) => `Linked to ${p.dealTitle ?? 'the opportunity'}`), testId: 'project-deal-option' })),
-  ];
+  ]);
   const outcome = project.dealLost ? 'lost' : (deal?.outcome ?? 'open');
   const tag = outcome === 'won' ? { label: 'Won', tone: 'green' } : outcome === 'lost' ? { label: 'Lost', tone: 'red' } : { label: 'Open', tone: 'blue' };
   return (
     <div className="gs-glass cp-card" data-testid="project-deal-card">
       <div className="cp-card-head">
         <h2>Opportunity</h2>
-        {canEdit && !busy && items.length > 0 && <RowMenu label="Change the opportunity" buttonClass="cp-link pj-change" testId="project-deal-change" trigger="Change" items={items} />}
+        {canEdit && !busy && items.length > 0 && <GlassMenu label="Change the opportunity" buttonClass="cp-link pj-change" testId="project-deal-change" trigger="Change" items={items} />}
         {project.dealId && (
           <Link to={paths.lead(project.dealId)} className="cp-link" data-testid="project-deal-link">
             Open

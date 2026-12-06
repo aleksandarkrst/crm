@@ -1432,6 +1432,24 @@ textarea.gs-input { height: auto; padding: 8px 12px; line-height: 19px; resize: 
 .gs-opt.on .ok { color: var(--gs-green); }
 .gs-opt.red { color: var(--gs-danger); }
 .gs-opt:disabled { color: var(--gs-muted); cursor: default; background: transparent; }
+/*
+ * The CRM glass dropdown (GlassMenu, CD-569): a rounded glass sheet with a soft shadow, 13.5 px rows with a
+ * line under them when they have one, a tint on hover and focus, red for Delete, a tick for the picked row.
+ */
+.glm { position: fixed; z-index: 60; box-sizing: border-box; max-width: min(340px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.78); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(60, 60, 67, 0.14), 0 2px 6px rgba(13, 36, 28, 0.06), 0 18px 44px rgba(13, 36, 28, 0.18); font-family: var(--gs-font); color: var(--gs-ink); text-align: left; animation: gsPop 0.18s var(--gs-ease); }
+.glm-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; min-height: 34px; padding: 7px 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13.5px; line-height: 18px; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.glm-item:hover:not(:disabled), .glm-item:focus-visible { background: var(--pj-tint, rgba(20, 80, 60, 0.08)); outline: none; }
+.glm-item.red { color: var(--gs-danger); }
+.glm-item.red:hover:not(:disabled), .glm-item.red:focus-visible { background: rgba(215, 0, 21, 0.07); }
+.glm-item:disabled { color: var(--gs-muted); cursor: default; }
+.glm-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.glm-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glm-item.on .glm-label { font-weight: 600; }
+.glm-sub { font-size: 12.5px; line-height: 16px; color: var(--gs-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glm-tick { flex: none; color: transparent; }
+.glm-item.on .glm-tick { color: var(--gs-green); }
+.glm-sep { flex: none; height: 1px; margin: 4px 8px; background: var(--gs-divider); }
+@media (prefers-reduced-motion: reduce) { .glm { animation: none; } }
 @keyframes gsPop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes gsFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gsRise { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
@@ -2970,8 +2988,6 @@ input.pj-title:focus { outline: 2px solid var(--gs-green); outline-offset: 0; ba
 .cp-kpis.pj-kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .pj-kpis .cp-kpi-value { font-size: 28px; line-height: 34px; }
 .pj-kpis .cp-kpi-sub { white-space: normal; }
-/* A menu's divider between groups (the Project page's Cancel, then Delete). */
-.gs-menu-sep { flex: none; height: 1px; margin: 4px 6px; background: var(--gs-divider); }
 .cp-kpi-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-tabs { align-self: flex-start; gap: 2px; }
 .cp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; font-size: 13.5px; }

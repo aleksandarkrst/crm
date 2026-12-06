@@ -166,9 +166,9 @@ describe('projects', () => {
     // Cancel project is in the ⋯ menu (Aleksandar's local check, CD-565): Cancel, a divider, Delete in red; the header keeps Complete.
     assert.equal(await page.$('.cp-head [data-testid=cancel-project]'), null);
     await click(page, '[data-testid=project-menu]');
-    await page.waitForSelector('.gs-menu [data-testid=cancel-project]');
-    assert.deepEqual(await page.$$eval('.gs-menu > *', (els) => els.map((el) => el.dataset.testid ?? el.getAttribute('role'))), ['cancel-project', 'separator', 'delete-project']);
-    assert.ok(await page.$eval('.gs-menu [data-testid=delete-project]', (el) => el.classList.contains('red')));
+    await page.waitForSelector('.glm [data-testid=cancel-project]');
+    assert.deepEqual(await page.$$eval('.glm > *', (els) => els.map((el) => el.dataset.testid ?? el.getAttribute('role'))), ['cancel-project', 'separator', 'delete-project']);
+    assert.ok(await page.$eval('.glm [data-testid=delete-project]', (el) => el.classList.contains('red')));
     await click(page, '[data-testid=cancel-project]');
     await page.waitForSelector('[data-testid=cancel-reasons]');
     assert.ok(await page.$eval('[data-testid=confirm-cancel-project]', (el) => el.disabled), 'needs a reason');
@@ -181,7 +181,7 @@ describe('projects', () => {
     assert.equal(await page.$eval('[data-testid=project-closed-tag]', (el) => el.textContent), 'Cancelled');
     // A closed project's ⋯ has Delete only; owners see it, Cancel is gone.
     await click(page, '[data-testid=project-menu]');
-    assert.deepEqual(await page.$$eval('.gs-menu [role=menuitem]', (els) => els.map((el) => el.dataset.testid)), ['delete-project']);
+    assert.deepEqual(await page.$$eval('.glm [role=menuitem]', (els) => els.map((el) => el.dataset.testid)), ['delete-project']);
     await page.keyboard.press('Escape');
     const cancelled = await api(page, '/projects/' + projectId);
     assert.equal(cancelled.status, 'cancelled');

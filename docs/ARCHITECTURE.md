@@ -1535,7 +1535,7 @@ no time until it is reopened (the lock on time entries).
     shared glass parts in `screens/project/glass.tsx`), laid out as the Opportunity page: the
     breadcrumb "Projects / [Project]", the name (inline for the lead, owners and admins) with no
     meta line under it, Complete or, closed, the larger tag (a cancelled one with its reason) and
-    Reopen, then the ⋯ (`components/GlassMenu.tsx`, the CRM's glass dropdown in groups): Cancel
+    Reopen, then the ⋯ (`components/GlassMenu.tsx`, the CRM glass dropdown shared with the Task and Work order pages, built from groups by `lib/menuGroups.ts`): Cancel
     project (the lead, owners and admins, open only), a divider, Delete project (owners and admins, a
     glass confirm); no ⋯ for anyone with neither. The status card is the stage bar only (done stages
     light blue, the current one blue; no card without stages). The tabs, kept in `?tab=` (Overview by
