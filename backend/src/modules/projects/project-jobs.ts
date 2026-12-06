@@ -9,6 +9,7 @@ import type { JobPayloads } from '../../shared/events/job-types';
 import { JobsService } from '../../shared/events/jobs.service';
 import { hoursText, refreshLimitAlert, startOnFirstEntry } from './hour-limits';
 import { autoCreateFromWonDeal } from './projects.service';
+import { inSentence } from './terms';
 
 /** What the workspace calls projects and tasks (CD-143), e.g. "Project" or "Work order". */
 export interface Terms {
@@ -16,8 +17,7 @@ export interface Terms {
   task: string;
 }
 const DEFAULT_TERMS: Terms = { project: 'Project', task: 'Task' };
-/** "Work order" → "work order" inside a sentence; an acronym ("RFQ") stays as it is. */
-export const inSentence = (term: string) => (/^[A-Z][^A-Z]/.test(term) ? term[0]!.toLowerCase() + term.slice(1) : term);
+export { inSentence };
 
 export interface ProjectCreatedEmailInput {
   to: string;

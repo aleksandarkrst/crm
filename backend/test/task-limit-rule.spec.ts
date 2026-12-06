@@ -23,4 +23,8 @@ describe('hour limits against the estimate', () => {
     expect(estimateProblem(null, 4, [1, 0.75])).toBeNull();
     expect(estimateProblem(3, 2, [4])).toBeNull();
   });
+  it("says the workspace's word for a task, as the Task page does (CD-566 QA)", () => {
+    expect(estimateProblem(1.5, 4, [1, 0.75], 'job')).toBe('The limits on this job add up to 1.75 h. Lower them first, or keep the estimate at 1.75 h or more.');
+    expect(estimateProblem(1.5, 4, [1, 0.75], 'RFQ')).toBe('The limits on this RFQ add up to 1.75 h. Lower them first, or keep the estimate at 1.75 h or more.');
+  });
 });

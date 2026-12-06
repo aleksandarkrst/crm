@@ -8,6 +8,7 @@ import { applyFilters } from '../store/filters';
 import { projectError } from '../store/projects';
 import { todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
+import { useTerms } from '../store/terms';
 import { usePageFilters } from '../store/usePageFilters';
 import { countText, technicianPeople, totalDuration, WO_DOT, WORK_ORDER_FILTERS, workOrderCompanies, workOrderFields } from '../store/workOrderBoard';
 import { scheduledText, useWorkOrders } from '../store/workOrders';
@@ -27,6 +28,7 @@ const COL_GAP = 12;
  */
 export function WorkOrders() {
   const { s, set, session, flash } = useStore();
+  const terms = useTerms();
   const { data: orders, error, set: setOrders } = useWorkOrders();
   const [holding, setHolding] = useState<ApiWorkOrder | null>(null);
   const all = useMemo(() => orders ?? [], [orders]);
@@ -54,7 +56,7 @@ export function WorkOrders() {
   };
   const setStatus = (order: ApiWorkOrder, status: WorkOrderStatus) => {
     if (status === order.status) return;
-    if (!order.canSetStatus) return flash('Only the technicians, the project lead, owners and admins change the status', 7000, true);
+    if (!order.canSetStatus) return flash(`Only the technicians, the ${terms.project} lead, owners and admins change the status`, 7000, true);
     if (status === 'on_hold') return setHolding(order);
     void save(order, { status }, (w) => `${workOrderId(w)} moved to ${workOrderStatusLabel(status)}`);
   };
