@@ -46,7 +46,7 @@ describe('projects design v2', () => {
     const row = await page.waitForSelector(`[data-testid=project-work-order-row][data-work-order="WO-${order.number}"]`);
     assert.match(await row.evaluate((el) => el.innerText), /Install the units[\s\S]*Assign later[\s\S]*Unscheduled/);
     await click(page, '[data-testid=project-new-work-order]');
-    await page.waitForFunction(() => document.querySelector('.modal')?.innerText.includes('Service 2026'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=new-work-order-dialog]')?.innerText.includes('Service 2026'));
     await page.keyboard.press('Escape');
   });
 
