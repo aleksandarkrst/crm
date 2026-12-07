@@ -1981,7 +1981,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   - `GET loggable`: tasks (`loggableTasks`) and work orders (`loggableWorkOrders`) the person can
     log on now.
   - `PUT cells` `{ date, taskId | workOrderId, minutes, note? }`: sets one cell (0 clears it).
-    Any week, future ones too (CD-571). Refused outside employment, above the daily maximum ("Maximum 12 h per
+    Any week, future ones too (CD-571); dates outside 1900 to 9998 are a 400 ("Pick a date between 1900 and 9998", every timesheet date field). Refused outside employment, above the daily maximum ("Maximum 12 h per
     day"; lowering an over-full day is allowed), on a row the person can't log on (403 not
     assigned, 423 closed), and on a cell with several entries (409: change them on the task or
     work order page). Hours already there can be corrected after the person was unassigned (spec
@@ -2170,7 +2170,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   and project rows then work orders with no group labels (sub-line "Project, 4 h left of 6", red when
   over), the time off, holiday and pending rows with locked cells, "+ Task or project" (`TaskPicker.tsx`,
   a glass popover by company, a chevron opening each project), and the Total row (never coloured; a
-  day's total counts its time off and a holiday's hours off, an empty day stays empty). Future weeks
+  day's total counts its time off and a holiday's hours off, an empty day stays empty; Expected is the full week's, holidays not subtracted, so a half-day holiday reads "4 of 8 h"). Future weeks
   take hours (no Submit until the week starts). Cells take
   "7.5", "7,5", "7:30" (`parseHours`), save when left, arrows and Enter move; locked cells (a
   submitted or approved day, a full day of time off, a row that takes no new hours, several entries,
