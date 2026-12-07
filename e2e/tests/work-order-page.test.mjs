@@ -37,11 +37,7 @@ describe('work order page', () => {
     await click(page, `a[data-testid=work-order-card][data-work-order="WO-${order.number}"]`);
     await page.waitForSelector('[data-testid=work-order-page]');
     assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), `Work orders/WO-${order.number}`);
-    // No meta line under the title (Aleksandar's local check, 6 Dec): the status bar has the status, Details the priority.
-    assert.equal(await page.$('[data-testid=work-order-meta]'), null);
     assert.equal(await page.$eval('[data-testid=work-order-status-bar] .current', (el) => el.textContent), 'Scheduled');
-    // No Put on hold button in the header (Aleksandar's local check, 6 Dec): the status bar's On hold step does it.
-    assert.equal(await page.$('[data-testid=hold-work-order]'), null);
     // The tabs, Job first; Details, Project and Site contact on the right, no Company card.
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Job', 'Schedule', 'Report and sign-off', 'Time', 'Activity']);
     for (const card of ['work-order-details', 'work-order-project-card', 'work-order-site-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);

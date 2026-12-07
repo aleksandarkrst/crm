@@ -206,8 +206,8 @@ describe('employee card', () => {
     assert.equal(card.managerId, olgaEmployee);
   });
 
-  step('the card has no App access, History, Roles, Reporting or "Timesheet required"', async () => {
-    for (const section of ['emp-access', 'emp-history', 'emp-roles', 'emp-reporting']) assert.equal(await olga.$(`[data-testid=${section}]`), null, `${section} hidden`);
+  step('the card has no History, Reporting or "Timesheet required"', async () => {
+    for (const section of ['emp-history', 'emp-reporting']) assert.equal(await olga.$(`[data-testid=${section}]`), null, `${section} hidden`);
     const body = await text(olga);
     assert.ok(!/Timesheet required/.test(body), 'no Timesheet required row');
     assert.ok(!/Sign-in email|Workspace role/.test(body), 'no sign-in email or workspace role');

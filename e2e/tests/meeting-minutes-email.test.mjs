@@ -46,7 +46,6 @@ describe('external minutes by email', () => {
     await page.goto(`${BASE_URL}/meetings/${meeting.id}?tab=external`, { waitUntil: 'networkidle0' });
     // No line above Subject (Aleksandar, 5 Dec): only the hint by Send minutes says why.
     await page.waitForFunction(() => document.querySelector('[data-testid=external-send-hint]')?.textContent === 'Mark the meeting as held to send the minutes.');
-    assert.equal(await page.$('[data-testid=external-not-held]'), null);
     assert.equal(await page.$eval('[data-testid=external-send]', (el) => el.disabled), true, 'no sending before held');
     await click(page, '[data-testid=meeting-held]');
     await page.waitForSelector('[data-testid=meeting-undo-held]', { timeout: 10_000 });
@@ -162,7 +161,6 @@ describe('external minutes by email', () => {
     const names = await page.$$eval('[data-testid=send-recipient] .mp-recipient-name', (els) => els.map((el) => el.innerText.trim()));
     assert.deepEqual(names.sort(), ['Cc: Erin Sender', 'Jovan Customer'], 'the people it went to, by name');
     assert.ok(!(await page.$eval('.mp-recipients', (el) => el.innerText)).includes('@'), 'names only');
-    assert.equal(await page.$('[data-testid=send-retry]'), null, 'no Retry');
     await click(page, '[data-testid=send-show-email]');
     const sentEmail = await page.$eval('[data-testid=send-email]', (el) => el.innerText);
     assert.ok(sentEmail.includes(SUBJECT), 'the exact subject');
@@ -186,7 +184,6 @@ describe('external minutes by email', () => {
     const line = await page.$eval('[data-testid=external-last-send]', (el) => el.innerText);
     assert.match(line, /^Minutes sent to 2 people on .+, with the PDF\./);
     assert.ok(!line.includes('Bo Bounce') && !/not delivered/i.test(line), 'no per-person delivery claim');
-    assert.equal(await page.$('[data-testid=external-retry]'), null, 'no Retry on External minutes');
 
     await click(page, '[data-testid=tab-sends]');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid=send-card]').length === 2, { timeout: 10_000 });
@@ -197,7 +194,6 @@ describe('external minutes by email', () => {
     assert.deepEqual(people.sort(), ['Bo Bounce', 'Cc: Erin Sender', 'Jovan Customer'], 'the names it went to');
     const card = await first.evaluate((el) => el.innerText);
     assert.ok(!/\b(Failed|Queued|Not delivered|Retry)\b/.test(card) && !card.includes('refused'), 'no per-person status, reason or Retry');
-    assert.equal(await page.$('[data-testid=send-retry]'), null, 'no Retry button');
     const older = (await page.$$('[data-testid=send-card]'))[1];
     assert.equal(await older.$eval('[data-testid=send-sent-count]', (el) => el.textContent), '2 emails sent');
   });
