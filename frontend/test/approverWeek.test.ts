@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiTimesheetDay, ApiTimesheetRow, ApiWeekHistory } from '../src/lib/timesheetApi.ts';
-import { approvalLine, changedCells, daysText, historyRowName, overLimitCells, statusText, stripLines } from '../src/store/approverWeek.ts';
+import { approvalLine, changedCells, daysText, historyRowName, overLimitCells, resubmittedBy, statusText, stripLines } from '../src/store/approverWeek.ts';
 
 const MON = '2026-10-05';
 const dates = ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11'];
@@ -163,5 +163,18 @@ describe('the Approval week', () => {
     const line = approvalLine([day(MON, a), day('2026-10-06', a), day('2026-10-07', { ...a, approvedAt: '2026-10-13T08:00:00Z' })], { label, when: (iso) => (iso.startsWith('2026-10-12') ? 'Mon 12 Oct, 09:30' : 'Tue 13 Oct, 08:00') });
     assert.equal(line, 'Mon 5 Oct and Tue 6 Oct approved by Dragan Popović on Mon 12 Oct, 09:30. Wed 7 Oct approved by Dragan Popović on Tue 13 Oct, 08:00. Approved days are locked.');
     assert.equal(approvalLine([day(MON)], { label, when }), null);
+  });
+
+  it("names who resubmitted when an Admin did it on the employee's behalf", () => {
+    const ev = (kind: string, onBehalf: boolean, actorName: string, at: string) => ({ date: MON, kind, actorName, onBehalf, comment: null, approvalMode: 'week' as const, at });
+    const history: ApiWeekHistory = { events: [ev('resubmitted', false, 'Luka Đurić', '2026-10-10T08:00:00Z'), ev('returned', false, 'Dragan Popović', '2026-10-11T08:00:00Z'), ev('resubmitted', true, 'Marko Ilić', '2026-10-12T10:05:00Z')], changes: [] };
+    assert.equal(resubmittedBy(history, MON), 'Marko Ilić');
+    assert.equal(resubmittedBy(history, '2026-10-06'), null);
+    assert.equal(resubmittedBy({ events: [ev('resubmitted', false, 'Luka Đurić', '2026-10-12T10:05:00Z')], changes: [] }, MON), null);
+    const d = day(MON, { comment: 'Fix it', returnedBy: 'Dragan Popović', returnedAt: '2026-10-12T09:10:00Z', resubmittedAt: '2026-10-12T10:05:00Z', reply: 'Corrected by the office.' });
+    const by = (date: string) => resubmittedBy(history, date);
+    assert.equal(stripLines([d], 'Luka', fmt, false, by)[0]!.after, 'Marko Ilić resubmitted it on behalf of Luka on Mon 12 Oct, 10:05: Corrected by the office.');
+    assert.equal(stripLines([d], 'Luka', fmt, true, by)[0]!.after, 'Resubmitted by Marko Ilić on behalf of Luka, Mon 12 Oct, 10:05: Corrected by the office.');
+    assert.equal(stripLines([d], 'Luka', fmt)[0]!.after, 'Luka resubmitted it on Mon 12 Oct, 10:05: Corrected by the office.');
   });
 });

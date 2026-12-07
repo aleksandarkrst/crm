@@ -3,12 +3,12 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Screen } from '../../components/Layout';
 import { paths } from '../../lib/paths';
 import { addDays, type ApiTimesheetDay, type ApiTimesheetRow, type ApiTimesheetWeek, approvalsApi, dayLabel, dayName, shortHours } from '../../lib/timesheetApi';
-import { approvalLine, changedCells, overLimitCells, statusText, stripLines } from '../../store/approverWeek';
+import { approvalLine, changedCells, overLimitCells, resubmittedBy, statusText, stripLines } from '../../store/approverWeek';
 import { projectError } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { useApproverWeek, useWeekHistory } from '../../store/timesheet';
 import { askTimesheetConfirm, TimesheetConfirmHost } from '../timesheet/confirm';
-import { type CellMark, DayChips, dayTotal, Grid, longDay, NotePopover, rowLabel, TimeCell, useOneDay } from '../timesheet/Grid';
+import { type CellMark, DayChips, dayTotal, Grid, longDay, NotePopover, readOnlySubLine, rowLabel, TimeCell, useOneDay } from '../timesheet/Grid';
 import { Tag, WEEK_TONE } from '../timesheet/tags';
 import { when } from './parts';
 import { RejectDialog } from './RejectDialog';
@@ -150,9 +150,7 @@ export function ApproverWeek() {
       isOver && row.limit ? `Over the ${shortHours(row.limit.limitMinutes, format)} h limit on ${codeOf(row)}.` : '',
       cell && cell.entries > 1 ? `${cell.entries} entries` : cell?.minutes ? statusText(day.status, firstName) : '',
     ];
-    // `title` is the cell's hover text; the shared grid shows it on a read-only cell once CellMark carries it.
-    const mark = { changed: !!chg, over: isOver, title: lines.filter(Boolean).join(' ') };
-    return mark;
+    return { changed: !!chg, over: isOver, title: lines.filter(Boolean).join(' ') };
   };
 
   const hint = [
@@ -160,7 +158,12 @@ export function ApproverWeek() {
     !right ? 'You can see this week but not approve it.' : null,
   ].filter(Boolean);
   const day = picked && shown.some((d) => d.date === picked) ? picked : (waiting[0]?.date ?? shown[0]?.date ?? w.days[0]!.date);
-  const strip = stripLines(oneDay ? w.days.filter((d) => d.date === day) : w.days, firstName, { label: dayLabel, long: longDay, when: at }, oneDay);
+  const strip = stripLines(oneDay ? w.days.filter((d) => d.date === day) : w.days, firstName, { label: dayLabel, long: longDay, when: at }, oneDay, (date) => resubmittedBy(history, date));
+  /** The Approved tag's hover text (CD-573): "Approved by Dragan Popović on Mon 12 Oct, 09:30, at approval 8 of 8 h". */
+  const tagTitle = (d: ApiTimesheetDay) =>
+    d.status === 'approved' && d.approvedAt
+      ? `Approved${d.approvedBy ? ` by ${d.approvedBy}` : ''} on ${at(d.approvedAt)}${d.approvedMinutes !== null && d.approvedExpectedMinutes !== null ? `, at approval ${shortHours(d.approvedMinutes, format)} of ${shortHours(d.approvedExpectedMinutes, format)} h` : ''}`
+      : undefined;
   const approved = approvalLine(w.days, { label: dayLabel, when: at });
 
   // The other day headers keep the link's height, so the dates stay on one line.
@@ -292,9 +295,9 @@ export function ApproverWeek() {
                       <div className="tsg-day-row" key={row.key} data-testid="ts-row" data-row={row.id}>
                         <span className="tsg-lab">
                           <b>{rowLabel(row)}</b>
-                          <span className="tsg-sub">{subText(row, format)}</span>
+                          <span className="tsg-sub">{readOnlySubLine(row, format)}</span>
                         </span>
-                        <span className="aw-cell" title={(mark as { title?: string } | undefined)?.title}>
+                        <span className="aw-cell">
                           <TimeCell row={row} day={phoneDay} cell={row.cells[day] ?? EMPTY_CELL} format={format} r={0} c={0} readOnly mark={mark} onNote={(anchor) => setNote({ key: row.key, date: day, anchor })} />
                         </span>
                       </div>
@@ -311,7 +314,7 @@ export function ApproverWeek() {
               </section>
             ) : (
               <div className="aw-grid" data-testid="ap-grid">
-                <Grid week={w} readOnly marks={marks} dayExtra={(d) => unlockLink(d)} />
+                <Grid week={w} readOnly marks={marks} dayExtra={(d) => unlockLink(d)} tagTitle={tagTitle} />
               </div>
             )}
             <p className="tsg-help aw-legend" data-testid="ap-legend">
@@ -372,13 +375,6 @@ export function ApproverWeek() {
       <TimesheetConfirmHost />
     </Screen>
   );
-}
-
-/** The row's second line here: the project (or the company), and ", limit 3 h" when the person has a limit on the task. */
-function subText(row: ApiTimesheetRow, format: ApiTimesheetWeek['settings']['timeFormat']): string {
-  const path = row.path.split(' › ');
-  const where = (row.kind === 'project' ? path[0] : path[path.length - 1]) ?? '';
-  return [where, row.limit ? `limit ${shortHours(row.limit.limitMinutes, format)} h` : ''].filter(Boolean).join(', ');
 }
 
 /** A time off, holiday or pending row on the phone's day card: locked, no note. */

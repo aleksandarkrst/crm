@@ -88,6 +88,10 @@ describe('approvals', () => {
     const row = await manager.$eval('[data-testid=ap-grid] [data-testid=ts-row]', (el) => el.textContent);
     assert.match(row, /^T-\d+ Inspect engineProject of Bojan Đurić/);
     assert.equal(await manager.$eval('[data-testid=ap-grid] [data-testid=ts-week-total]', (el) => el.textContent), '40');
+    // Read-only: the first column says what rows can be; the sub line is the project, with no "your limit".
+    assert.equal(await manager.$eval('[data-testid=ap-grid] .tsg-th', (el) => el.textContent), 'Task, project or work order');
+    assert.equal(await manager.$eval('[data-testid=ap-grid] [data-testid=ts-row-sub]', (el) => el.textContent), 'Project of Bojan Đurić');
+    assert.equal(await manager.$eval(`[data-testid=ap-grid] [data-testid=ts-cell][data-date="${monday}"]`, (el) => el.title), 'Submitted: waiting for approval');
     // Wednesday's note: the ⋮ on the cell, read-only in the popover.
     const wednesday = addDays(monday, 2);
     await click(manager, `[data-testid=ap-grid] .tsg-cw:has([data-testid=ts-cell][data-date="${wednesday}"]) [data-testid=ts-note-open]`);
@@ -153,6 +157,8 @@ describe('approvals', () => {
     );
     assert.doesNotMatch(await manager.$eval('[data-testid=ap-strip]', (el) => el.textContent), /[“”"]/);
     assert.equal((await manager.$$('[data-testid=ap-grid] [data-testid=ts-day][data-status=submitted]')).length, 5);
+    // A day sent again after a return reads Resubmitted in its header.
+    assert.deepEqual(await manager.$$eval('[data-testid=ap-grid] [data-testid=ts-day][data-status=submitted] .tsg-tag', (els) => [...new Set(els.map((el) => el.textContent))]), ['Resubmitted']);
     assert.equal(await manager.$('[data-testid=ap-grid] [data-changed]'), null);
     assert.equal(await manager.$eval('[data-testid=ap-approve-week]', (el) => el.disabled), false);
   });
@@ -163,6 +169,7 @@ describe('approvals', () => {
     assert.match(await manager.$eval('[data-testid=ap-approved-line]', (el) => el.textContent), /^Approved by Marko Ilić on .*\. Approved days are locked\. Admins can unlock a day: it goes back to Dragan as Rejected\.$/);
     // The small Unlock link is in each approved day's header.
     assert.equal((await manager.$$('[data-testid=ap-grid] [data-testid=ap-unlock-day]')).length, 5);
+    assert.match(await manager.$eval(`[data-testid=ap-grid] [data-testid=ts-day][data-date="${monday}"] .tsg-tag`, (el) => el.title), /^Approved by Marko Ilić on .*, at approval 8 of 8 h$/);
     const mondayHead = `[data-testid=ap-grid] [data-testid=ts-day][data-date="${monday}"]`;
     await click(manager, `${mondayHead} [data-testid=ap-unlock-day]`);
     await manager.waitForSelector('[data-testid=ap-unlock-reason]');
@@ -202,7 +209,8 @@ describe('approvals', () => {
     // Monday went from 8 to 7 h since the unlock: its cell has the blue ring; the other days have none (CD-573).
     await manager.waitForSelector(`[data-testid=ap-grid] [data-testid=ts-cell][data-date="${monday}"][data-changed=true]`);
     assert.equal((await manager.$$('[data-testid=ap-grid] [data-changed]')).length, 1);
-    assert.match(await manager.$eval('[data-testid=ap-strip]', (el) => el.textContent), /Dragan resubmitted it on .*: Corrected by the office\.$/);
+    assert.match(await manager.$eval('[data-testid=ap-strip]', (el) => el.textContent), /Marko Ilić resubmitted it on behalf of Dragan on .*: Corrected by the office\.$/);
+    assert.match(await manager.$eval(`[data-testid=ap-grid] [data-testid=ts-cell][data-date="${monday}"]`, (el) => el.title), /^Changed on resubmit: was 8 h, now 7 h\. Submitted: waiting for approval$/);
   });
 
   step('someone who may only look (the Admin on their own week) sees the grid with no buttons and the hint (CD-573)', async () => {

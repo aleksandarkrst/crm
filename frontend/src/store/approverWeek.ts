@@ -97,6 +97,15 @@ export function daysText(dates: string[], label: (date: string) => string): stri
 /** A sentence ends once: "Wrong task." stays, "Wrong task" gets its period. */
 const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
+/**
+ * Who resubmitted the day when it wasn't the employee (CD-317, an Admin on their behalf): the actor of
+ * the day's last "resubmitted" event, from the week's history. Null for the employee themselves.
+ */
+export function resubmittedBy(history: ApiWeekHistory | null | undefined, date: string): string | null {
+  const last = history?.events.filter((e) => e.date === date && e.kind === 'resubmitted').sort((a, b) => a.at.localeCompare(b.at)).pop();
+  return last?.onBehalf ? (last.actorName ?? null) : null;
+}
+
 export interface StripLine {
   dates: string[];
   /** "Wednesday 7 Oct was rejected by Dragan Popović, Mon 12 Oct, 09:10" (bold in the strip). */
@@ -115,23 +124,31 @@ export interface StripLine {
  * same decision and the same resubmission read as one line ("Mon 5 Oct to Fri 9 Oct were
  * rejected …"), so a week returned whole doesn't repeat its comment five times. `short` is the phone's
  * one-day form: "Rejected by Dragan Popović, Mon 12 Oct, 09:10: comment. Resubmitted Mon 12 Oct, 10:05: reply".
+ * `by` names who resubmitted a day when it wasn't the employee ("Marko Ilić resubmitted it on behalf of Luka on …").
  */
-export function stripLines(days: ApiTimesheetDay[], firstName: string, fmt: { label: (date: string) => string; long: (date: string) => string; when: (iso: string) => string }, short = false): StripLine[] {
+export function stripLines(
+  days: ApiTimesheetDay[],
+  firstName: string,
+  fmt: { label: (date: string) => string; long: (date: string) => string; when: (iso: string) => string },
+  short = false,
+  by: (date: string) => string | null = () => null,
+): StripLine[] {
   const shown = days.filter((d) => d.comment && (d.status === 'rejected' || isResubmitted(d)));
   const groups = new Map<string, ApiTimesheetDay[]>();
   for (const d of shown) {
-    const key = JSON.stringify([d.status, d.comment, d.returnedBy, d.returnedAt, d.resubmittedAt, d.reply]);
+    const key = JSON.stringify([d.status, d.comment, d.returnedBy, d.returnedAt, d.resubmittedAt, d.reply, isResubmitted(d) ? by(d.date) : null]);
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
   return [...groups.values()].map((group) => {
     const d = group[0]!;
-    const by = `${d.returnedBy ? ` by ${d.returnedBy}` : ''}${d.returnedAt ? `, ${fmt.when(d.returnedAt)}` : ''}`;
+    const rejectedBy = `${d.returnedBy ? ` by ${d.returnedBy}` : ''}${d.returnedAt ? `, ${fmt.when(d.returnedAt)}` : ''}`;
     const dates = group.map((g) => g.date);
-    const head = short ? `Rejected${by}` : `${dates.length === 1 ? `${fmt.long(dates[0]!)} was` : `${daysText(dates, fmt.label)} were`} rejected${by}`;
+    const head = short ? `Rejected${rejectedBy}` : `${dates.length === 1 ? `${fmt.long(dates[0]!)} was` : `${daysText(dates, fmt.label)} were`} rejected${rejectedBy}`;
     const comment = d.comment!.trim();
     let after = '';
     if (isResubmitted(d)) {
-      const what = short ? 'Resubmitted' : `${firstName} resubmitted ${dates.length === 1 ? 'it' : 'them'} on`;
+      const other = by(d.date);
+      const what = short ? `Resubmitted${other ? ` by ${other} on behalf of ${firstName},` : ''}` : `${other ?? firstName} resubmitted ${dates.length === 1 ? 'it' : 'them'}${other ? ` on behalf of ${firstName}` : ''} on`;
       after = `${what} ${fmt.when(d.resubmittedAt!)}${d.reply ? `: ${d.reply}` : '.'}`;
     }
     return { dates, head, comment: after ? sentence(comment) : comment, after, text: `${head}: ${after ? `${sentence(comment)} ${after}` : comment}` };

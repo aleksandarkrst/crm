@@ -96,6 +96,8 @@ describe('approval mode', () => {
     assert.equal(await page.$(`${valves}[data-date="${monday}"][data-over]`), null);
     assert.ok(await page.$(`${valves}[data-date="${addDays(monday, 1)}"][data-over=true]`));
     assert.equal((await page.$$('[data-testid=ap-grid] [data-over]')).length, 1);
+    assert.match(await page.$eval(`${valves}[data-date="${addDays(monday, 1)}"]`, (el) => el.title), /^Over the 6 h limit on T-\d+\. Submitted: waiting for approval$/);
+    assert.equal(await page.$eval(`[data-testid=ap-grid] [data-testid=ts-row][data-row="${ivan.valves.id}"] [data-testid=ts-row-sub]`, (el) => el.textContent), 'Boiler service, limit 6 h');
   });
 
   step('Reject days lists the waiting days; only the ticked ones go back, with the comment', async () => {
