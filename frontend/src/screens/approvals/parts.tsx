@@ -1,4 +1,5 @@
-import type { DayStatus, WeekStatus } from '../../lib/timesheetApi';
+import { type DayStatus, dayLabel, type WeekStatus } from '../../lib/timesheetApi';
+import { daySquareTitle } from '../../store/approvalList';
 
 /** The week's status badge (design: submitted and approved brand, rejected amber, the rest neutral). */
 export const WEEK_BADGE: Record<WeekStatus, string> = {
@@ -36,7 +37,10 @@ export function when(iso: string, timeZone: string | undefined): string {
   return `${day}, ${time}`;
 }
 
-/** Seven squares, one per day (design `#cd-157`): green approved, blue submitted, amber rejected, grey draft, hatched no entry needed. */
+/**
+ * Seven 14 px squares, one per day (CD-572, board AP-List): green approved, blue submitted, amber
+ * rejected, grey draft, hatched when no entry is needed. Hover: "Mon 5 Oct: Submitted".
+ */
 export function DaySquares({
   days,
 }: {
@@ -48,14 +52,9 @@ export function DaySquares({
   }[];
 }) {
   return (
-    <span className="ap-squares" data-testid="ap-squares">
+    <span className="tsg-apl-squares" data-testid="ap-squares">
       {days.map((d) => (
-        <span
-          key={d.date}
-          className={`ap-sq${d.required || d.minutes > 0 ? '' : ' off'}`}
-          data-status={d.required || d.minutes > 0 ? d.status : 'none'}
-          title={`${d.date}: ${d.required || d.minutes > 0 ? DAY_STATUS[d.status] : 'No entry needed'}`}
-        />
+        <span key={d.date} className="tsg-apl-sq" data-status={d.required || d.minutes > 0 ? d.status : 'none'} title={daySquareTitle(d, dayLabel)} />
       ))}
     </span>
   );
