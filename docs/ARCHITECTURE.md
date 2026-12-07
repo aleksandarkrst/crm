@@ -2022,7 +2022,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     Admins. **Screens:** the approver's week has Unlock day on an approved day (Admins; a dialog
     with the reason), "Approved by … · at approval 8 of 8 h · locked", the Changes list under a
     resubmitted day (entry changes since it was last returned or unlocked, spec 5.6), and a History
-    button; the Timesheet's "⋯" has History too. Both open `screens/approvals/HistoryPanel.tsx`.
+    button (`screens/approvals/HistoryPanel.tsx`); the Timesheet page has no History since CD-571.
     Not built: the system return when a trip changes (spec 9.3, milestone 17; time off changes are
     traced instead, CD-170) and the
     payroll "Changes to earlier periods" (CD-160).
@@ -2153,15 +2153,33 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   refreshes on timesheet and people revisions; forbidden summaries are hidden. Nothing is shown
   until the first answer, and a re-read keeps the figures (or the hidden state) on screen. The
   employee's Open timesheet link opens their own last week. Manager links await the team view (CD-157).
-- **Screen** (`/timesheet?week=<Monday>`, Workforce's first page; `screens/Timesheet.tsx`,
-  `screens/timesheet/`): week navigation, the status badge, "Submit by Fri 9 Oct, 17:00", Copy last
-  week, "⋯" with Recall submission, Submit week. The grid: Project tasks, then Work orders (sub-line
-  "Company › Project · 4 h left of 6", red when over the limit, or why it's locked), "+ Add task or
-  work order" (a search), Total entered, Expected and Difference. Cells take "7.5", "7,5", "7:30"
-  (rounded to 15 minutes, `parseHours`), save when left, arrows and Enter move, Shift+Enter opens
-  the note popover; submitted cells are blue, approved green, rejected days amber. Saves run one
-  after another and the answer replaces the week, so totals always match the database. On phones
-  the days scroll sideways under a pinned first column (the spec's day view is not built).
+- **Screen** (`/timesheet?week=<Monday>`; `screens/Timesheet.tsx`, `screens/timesheet/`; redesigned in CD-571,
+  boards TS-*). In the CRM's glass shell with Timesheet's own colour: `components/Layout.tsx`'s `GLASS`
+  config entry `timesheet` (amber blobs, `body.ts-mod` recolours the page and what it portals amber
+  #B25000, no "+" in the top bar, Approvals lit on `/timesheet?employee=`); `/approvals` and
+  `/approvals/:id` share the shell. Tokens and every `tsg-*` class in `styles/timesheet.css` (the
+  older `.ts-*`/`.ap-*` classes stay for Team status, Time off and the employee card); tags in
+  `screens/timesheet/tags.tsx` (Submitted blue, Approved green, Rejected amber, Late red, the rest
+  grey). Toolbar: ‹ This week ›, "Week 42, 12 to 18 Oct 2026", the week tag (none for Draft, Not
+  submitted, No entry needed), Late, Entered on behalf, Auto-submitted, "Submit by Mon 19 Oct, 10:00"
+  (red "Deadline passed 3 days ago" after it), Copy last week, Resubmit rejected days (n), Submit
+  week (Submit late), or Recall submission on a fully submitted week (not for an Admin on behalf).
+  No ⋯ and no History. Above the grid, an amber strip per rejected day with a comment. The grid
+  (`timesheet/Grid.tsx`): day header with one tag per day (status, else Time off or Holiday), task
+  and project rows then work orders with no group labels (sub-line "Project, 4 h left of 6", red when
+  over), "+ Task or project" (`TaskPicker.tsx`, a glass popover by company and project), the time
+  off, holiday and pending rows with locked cells, and the Total row (never coloured). Cells take
+  "7.5", "7,5", "7:30" (`parseHours`), save when left, arrows and Enter move; locked cells (a
+  submitted or approved day, a full day of time off, a row that takes no new hours, several entries,
+  a future day) are grey and take no focus; a rejected day's cells are plain inputs. The note marker
+  is a vertical ⋮ on the right of a cell: amber when there's a note, grey on hover of an editable
+  cell; it or Shift+Enter opens the Note popover (read-only on a locked cell). Submit always sends
+  the whole week, also in Day by day mode; the backend's per-day submit stays for old weeks. Dialogs
+  and confirms are glass (`CopyDialog`, `ResubmitDialog`, `timesheet/confirm.tsx`). Saves run one after
+  another and the answer replaces the week, so totals always match the database. At 600 px and below
+  one day at a time (`DayChips`, `DayView`): day chips with hours, that day's rows, "Week total 31.5
+  of 40 h", the buttons stacked, no row ×. The Approval week (CD-573) reuses `Grid` with `readOnly`,
+  `marks` (rings) and `dayExtra`, and `NoteMarker`, `NotePopover`, `RejectionStrip` and `DayChips`.
 
 ## Time off (milestone 16)
 
