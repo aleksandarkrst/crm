@@ -2782,8 +2782,8 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
  * limit's note still add up). Phones keep every column and scroll inside the card.
  * A name breaks only between words (CD-566 staging QA: "Aleksand / ar Krstic" at 1280 px): the Person column keeps
  * room for a long surname (about 110 px of text, "Radosavljević" with a wider font) at every width. Where it would be
- * narrower the faces go (640 px) and Used tightens, then Limit and Used on the narrowest cards (Used only when the ×
- * column is there; a member's table keeps Used at 100 px so its bar still reads as a bar). The person block is as wide
+ * narrower the faces go and Limit and Used tighten (640 px), then Limit again on the narrowest cards (Used only when
+ * the × column is there; a member's table keeps Used at 100 px so its bar still reads as a bar). The person block is as wide
  * as its cell at most, so a single word longer than the column (an invite named after its email) wraps onto a second
  * line, and a long job title ends in "…", instead of either running under Limit or being cut (reviewer on #281).
  * Every header fits its column whole, also in a wide font (the v1.0.4 promote: Linux Chrome's DejaVu Sans, as wide as
