@@ -67,7 +67,7 @@ export interface ApiTimesheetDay {
 export interface ApiTimesheetWeek {
   weekStart: string;
   weekNumber: number;
-  /** "Week 41 · 5 to 11 Oct 2026". */
+  /** "Week 41, 5 to 11 Oct 2026". */
   label: string;
   today: string;
   thisWeek: string;

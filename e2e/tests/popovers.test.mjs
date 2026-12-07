@@ -1,5 +1,5 @@
 // Floating panels really show (CD-355): the date range calendar in Request time off and Report sick
-// leave, and the Timesheet's "+ Task @Project" dropdown open fully inside the window and on top
+// leave, and the Timesheet's "+ Task or project" picker (CD-571) open fully inside the window and on top
 // (nothing clips or covers them), at a tall and a short window, and a pick goes through. Written
 // after the 18 Oct regression where a review fix left the calendar clipped inside the dialog.
 // Run locally before every PR that touches the frontend: `npm test -- --test-name-pattern=popovers`.
@@ -74,7 +74,7 @@ describe('popovers', () => {
     });
   }
 
-  step('Timesheet: "+ Task @Project" shows on top and adds the task', async () => {
+  step('Timesheet: "+ Task or project" shows on top and adds the task', async () => {
     await page.setViewport({ width: 1400, height: 620 });
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
     await click(page, '[data-testid=ts-add-row]');

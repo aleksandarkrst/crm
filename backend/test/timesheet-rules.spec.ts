@@ -36,9 +36,9 @@ describe('weeks (CD-152)', () => {
   });
 
   it('labels the week as the design does', () => {
-    expect(weekLabel('2026-10-05')).toBe('Week 41 · 5 to 11 Oct 2026');
-    expect(weekLabel('2026-09-28')).toBe('Week 40 · 28 Sep to 4 Oct 2026');
-    expect(weekLabel('2026-12-28')).toBe('Week 53 · 28 Dec to 3 Jan 2027');
+    expect(weekLabel('2026-10-05')).toBe('Week 41, 5 to 11 Oct 2026');
+    expect(weekLabel('2026-09-28')).toBe('Week 40, 28 Sep to 4 Oct 2026');
+    expect(weekLabel('2026-12-28')).toBe('Week 53, 28 Dec to 3 Jan 2027');
   });
 
   it('is due on Friday 17:00 of the same week by default', () => {
@@ -154,7 +154,7 @@ describe('Copy last week (spec 4.7)', () => {
     ]);
   });
 
-  it('skips submitted and approved days and days after the current week', () => {
+  it('skips submitted and approved days and days past the last date of the target', () => {
     expect(copyPlan(source, target({ dayStatus: { '2026-10-05': 'submitted', '2026-10-06': 'approved' } }), true, S).cells).toEqual([]);
     expect(copyPlan(source, target({ dayStatus: { '2026-10-05': 'rejected' } }), true, S).cells).toHaveLength(2);
     expect(copyPlan(source, target({ lastDate: '2026-10-05' }), true, S).cells).toEqual([{ key: 'task:a', date: '2026-10-05', minutes: 240 }]);

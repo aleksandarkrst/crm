@@ -77,13 +77,13 @@ export function isoWeek(date: string): number {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Week 41 · 5 to 11 Oct 2026" (spec 2), the first month only when the week spans two. */
+/** "Week 41, 5 to 11 Oct 2026" (spec 2), the first month only when the week spans two. */
 export function weekLabel(monday: string): string {
   const sunday = addDays(monday, 6);
   const day = (d: string) => Number(d.slice(8));
   const month = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1]!;
   const from = month(monday) === month(sunday) ? `${day(monday)}` : `${day(monday)} ${month(monday)}`;
-  return `Week ${isoWeek(monday)} · ${from} to ${day(sunday)} ${month(sunday)} ${sunday.slice(0, 4)}`;
+  return `Week ${isoWeek(monday)}, ${from} to ${day(sunday)} ${month(sunday)} ${sunday.slice(0, 4)}`;
 }
 
 /**
@@ -190,7 +190,7 @@ export interface CopySourceRow {
 /** What the target week already has: hours per row and date, per date, and each day's status. */
 export interface CopyTarget {
   monday: string;
-  /** The last date hours can go on: the end of the current week. */
+  /** The last date hours can go on: the end of the target week (any week since CD-571). */
   lastDate: string;
   cellMinutes: (key: string, date: string) => number;
   dayMinutes: Readonly<Record<string, number>>;
@@ -207,7 +207,7 @@ export interface CopyPlan {
 
 /**
  * Copy last week (spec 4.7): rows that can still be logged on; with `hours`, each day's hours a week
- * later into empty cells of Draft or Rejected days up to the current week, never past the daily
+ * later into empty cells of Draft or Rejected days of the target week (any week since CD-571), never past the daily
  * maximum and never over a value already there.
  */
 export function copyPlan(source: readonly CopySourceRow[], target: CopyTarget, hours: boolean, settings: TimesheetSettings): CopyPlan {

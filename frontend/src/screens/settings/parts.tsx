@@ -742,16 +742,17 @@ function useSheetLevel(min: number) {
 
 /**
  * A centred glass sheet with a title, a line and its content (portalled to body). `stacked` opens
- * it over another sheet (CD-533): its scrim then dims the sheet below.
+ * it over another sheet (CD-533): its scrim then dims the sheet below. `narrow` is the confirm's
+ * 440 px, for a question without the bin (Timesheet's Submit late, CD-571).
  */
-export function Modal({ title, desc, onClose, children, wide, xl, stacked, testId }: { title: string; desc?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; /** About 1040 px, for a table (the opportunity's Add products, CD-557). */ xl?: boolean; stacked?: boolean; testId?: string }) {
+export function Modal({ title, desc, onClose, children, wide, xl, narrow, stacked, testId }: { title: string; desc?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; /** About 1040 px, for a table (the opportunity's Add products, CD-557). */ xl?: boolean; narrow?: boolean; stacked?: boolean; testId?: string }) {
   const box = useOverlay(onClose);
   const z = useSheetLevel(stacked ? 1 : 0);
   return createPortal(
     <div className="gs-tokens">
       <div className={'gs-scrim' + (stacked ? ' stacked' : '')} style={z.scrim} onClick={onClose} />
       <div className={'gs-dialog-wrap' + (stacked ? ' stacked' : '')} style={z.wrap}>
-        <div ref={box} className={'gs-sheet gs-glass' + (wide ? ' wide' : '') + (xl ? ' xl' : '')} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
+        <div ref={box} className={'gs-sheet gs-glass' + (wide ? ' wide' : '') + (xl ? ' xl' : '') + (narrow ? ' confirm' : '')} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
           <h2>{title}</h2>
           {desc && <p className="gs-sub" style={{ margin: 0 }}>{desc}</p>}
           {children}

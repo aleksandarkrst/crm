@@ -33,10 +33,13 @@ describe('timesheet late', () => {
     assert.match(await page.$eval('[data-testid=ts-deadline-passed]', (el) => el.textContent), /^Deadline passed (yesterday|\d+ days ago)$/);
     assert.equal(await page.$eval('[data-testid=ts-submit]', (el) => el.textContent), 'Submit late');
     await click(page, '[data-testid=ts-submit]');
-    await page.waitForSelector('[data-testid=confirm-dialog]');
-    assert.match(await page.$eval('[data-testid=confirm-dialog]', (el) => el.textContent), /Submit week \d+ late\?This week will be marked as submitted late\./);
-    await click(page, '[data-testid=confirm-ok]');
+    // The glass confirm (CD-571, board TS-Late).
+    await page.waitForSelector('[data-testid=glass-confirm]');
+    assert.match(await page.$eval('[data-testid=glass-confirm]', (el) => el.textContent), /Submit week \d+ late\?This week will be marked as submitted late\./);
+    await click(page, '[data-testid=glass-confirm] [data-testid=gs-confirm]');
     await page.waitForSelector('[data-testid=ts-late]');
+    // Red, as the spec's Late tag.
+    assert.ok(await page.$eval('[data-testid=ts-late]', (el) => el.classList.contains('red')));
     assert.equal(await page.$eval('[data-testid=ts-status]', (el) => el.textContent), 'Submitted');
     assert.equal(await page.$('[data-testid=ts-deadline-passed]'), null);
   });

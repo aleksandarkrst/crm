@@ -110,7 +110,7 @@ describe('approvals', () => {
     await bojan.goto(`${BASE_URL}/timesheet?week=${monday}`, { waitUntil: 'networkidle0' });
     await bojan.waitForSelector('[data-testid=ts-rejected-note]');
     assert.equal((await bojan.$$('[data-testid=ts-rejected-note]')).length, 5);
-    assert.match(await bojan.$eval('[data-testid=ts-rejected-note]', (el) => el.textContent), /^Monday \d+ \w+ was rejected by Marko Ilić · .*The Agrokop inspection is missing\.$/);
+    assert.match(await bojan.$eval('[data-testid=ts-rejected-note]', (el) => el.textContent), /^Monday \d+ \w+ was rejected by Marko Ilić, .*The Agrokop inspection is missing\.$/);
     assert.equal(await bojan.$('[data-testid=ts-submit]'), null);
     assert.equal(await bojan.$eval('[data-testid=ts-resubmit]', (el) => el.textContent), 'Resubmit rejected days (5)');
     await click(bojan, '[data-testid=ts-resubmit]');
@@ -155,7 +155,11 @@ describe('approvals', () => {
     await click(manager, '[data-testid=ap-enter-on-behalf]');
     await manager.waitForSelector('[data-testid=ts-on-behalf]');
     assert.match(await manager.$eval('[data-testid=ts-on-behalf]', (el) => el.textContent), /entering time on behalf of Dragan Milić/);
-    assert.match(await manager.$eval('h1, .header-title', (el) => el.textContent), /Dragan Milić/);
+    // In the Timesheet shell (CD-571): the top bar reads Approvals, lit in the sidebar; the breadcrumb names the person.
+    assert.equal(await manager.$eval('.gs-topbar h1', (el) => el.textContent), 'Approvals');
+    assert.equal(await manager.$eval('[data-testid=timesheet-sidebar] a.gs-nav-row.on .label', (el) => el.textContent), 'Approvals');
+    assert.equal(await manager.$eval('nav[aria-label=Breadcrumb]', (el) => el.textContent), 'Approvals/Dragan Milić');
+    assert.equal(await manager.$('[data-testid=ts-recall-button]'), null);
     const dragan = people['ap-dragan'];
     await api(manager, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: monday, taskId: (await api(manager, `/timesheet/week?week=${monday}&employeeId=${dragan.id}`)).rows[0].id, minutes: 420, employeeId: dragan.id }) });
     await manager.waitForFunction(() => document.querySelector('[data-testid=ts-resubmit]'));
