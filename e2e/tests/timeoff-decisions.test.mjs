@@ -141,7 +141,11 @@ describe('time off: decisions', () => {
     assert.equal(await page.$$eval('[data-testid=decision-row] [data-testid=decision-state]', (els) => els.map((el) => el.textContent).join(',')), 'Valid,Archived');
     assert.ok(rows.every((r) => r.menu), 'both have the ⋯');
     assert.match(rows[0].text, /2 Ready/, 'version 2 has the shortened days');
-    // Version 1 keeps its own dates and days (3) once the API reads them from each version (asked of CD-584, 7 Dec).
+    // Each version shows its own dates and days (CD-584): version 1 keeps the three days its PDF has.
+    const dates = (d) => `${Number(d.slice(8, 10))} `;
+    assert.match(rows[0].text, new RegExp(`${dates(week.from)}to ${dates(shortEnd)}`));
+    assert.match(rows[1].text, new RegExp(`${dates(week.from)}to ${dates(week.to)}`));
+    assert.match(rows[1].text, /3 Ready/);
     // Version 2 is emailed as the first one was.
     await page.waitForFunction(() => /^Emailed to .+@/.test(document.querySelector('[data-testid=decision-row] [data-testid=decision-sent]')?.textContent ?? ''), { timeout: 20_000 });
   });
