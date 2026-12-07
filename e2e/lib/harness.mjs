@@ -121,7 +121,7 @@ export const text = (page) => page.evaluate(() => document.body.innerText);
  * Clicks the first element matching a CSS/Puppeteer selector once it is there. If a re-render
  * replaced the element between finding and clicking it ("Node is detached from document", raised
  * before any mouse event, so nothing was clicked), it finds the selector again and clicks that,
- * up to three times (CD-575).
+ * up to three times (CD-575). Each retry is logged, so a new loading race shows in the test log.
  */
 export async function click(page, selector) {
   for (let attempt = 1; ; attempt++) {
@@ -130,7 +130,8 @@ export async function click(page, selector) {
       await el.click();
       return;
     } catch (err) {
-      if (attempt >= 3 || !/detached/i.test(err?.message ?? '')) throw err;
+      if (attempt >= 3 || err?.message !== 'Node is detached from document') throw err;
+      console.warn(`click: ${selector} was replaced before the click on ${page.url()}, finding it again (try ${attempt + 1} of 3)`);
     } finally {
       await el.dispose().catch(() => {});
     }
