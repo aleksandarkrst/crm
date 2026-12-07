@@ -18,8 +18,8 @@ export interface Command {
   keywords?: string;
   icon: IconPath;
   key?: string;
-  /** The module a create action belongs to (CD-229): in Projects the "+" menu offers only its own. */
-  module?: 'crm' | 'projects';
+  /** The module a create action belongs to (CD-229): in Projects and Time off (CD-576) the "+" menu offers only its own; Time off's only there. */
+  module?: 'crm' | 'projects' | 'timeoff';
   run: () => void;
 }
 
@@ -43,6 +43,7 @@ export const ICONS = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   org: 'M9.5 3.5h5v4h-5zM3.5 16.5h5v4h-5zM15.5 16.5h5v4h-5zM12 7.5v4.5M6 16.5v-2.5h12v2.5',
   timesheet: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  timeoff: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',
   reports: 'M5 20V10M10 20V4M15 20v-7M20 20v-4M3 20h18',
   visitPlan: 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
 } as const;
@@ -63,7 +64,16 @@ export function useCommands(): Command[] {
   const go = (to: string) => () => navigate(to);
   // On a project's page a new task is for that project (CD-283); in the Projects module it is just "Task".
   const projectId = useMatch('/projects/:id')?.params.id;
-  const inProjects = currentModule(useLocation().pathname, session.userId).id === 'projects';
+  const { pathname, search } = useLocation();
+  const inProjects = currentModule(pathname, session.userId).id === 'projects';
+  // Time off's + (CD-576): New request on the Time off page you are on (`?new=request`), or on My time off from elsewhere.
+  const inTimeOff = currentModule(pathname, session.userId).id === 'timeoff';
+  const newTimeOffRequest = () => {
+    if (!inTimeOff) return navigate(paths.timeOff({ new: 'request' }));
+    const q = new URLSearchParams(search);
+    q.set('new', 'request');
+    navigate({ pathname, search: '?' + q.toString() });
+  };
 
   const create: Command[] = [
     { id: 'new-deal', group: 'Create', label: 'Opportunity', hint: 'Starts a funnel', key: 'D', icon: 'deal', keywords: 'new create add deal opportunity lead', run: () => set({ newLeadOpen: true }) },
@@ -77,6 +87,8 @@ export function useCommands(): Command[] {
     { id: 'new-project', group: 'Create', label: terms.Project, hint: 'Work for a company', key: 'J', icon: 'project', module: 'projects', keywords: 'new create add project delivery job', run: () => set({ newProject: deal?.outcome === 'won' ? { dealId: deal.id } : companyId ? { companyId } : {} }) },
     { id: 'new-project-task', group: 'Create', label: inProjects ? terms.Task : `${terms.Project} ${terms.task}`, hint: `Work on ${terms.aProject}`, key: 'K', icon: 'task', module: 'projects', keywords: 'new create add task project plan to-do todo', run: () => set({ newTask: projectId ? { projectId } : {} }) },
     { id: 'new-work-order', group: 'Create', label: 'Work order', hint: 'Service work for a company', key: 'W', icon: 'task', module: 'projects', keywords: 'new create add work order service repair installation maintenance technician', run: () => set({ newWorkOrder: projectId ? { projectId } : companyId ? { companyId } : {} }) },
+    // Only for someone with an employee record (CD-576): there is no time off without one.
+    ...(s.myEmployeeId ? [{ id: 'new-timeoff-request', group: 'Create' as const, label: 'Time off request', hint: 'Vacation, sick leave or other time off', key: 'N', icon: 'timeoff' as const, module: 'timeoff' as const, keywords: 'new create add time off leave vacation holiday sick absence request', run: newTimeOffRequest }] : []),
   ];
   const goTo: Command[] = [
     { id: 'go-home', group: 'Go to', label: 'Home', hint: 'Every module you can open', icon: 'home', keywords: 'home start my view modules apps', run: go(paths.home) },

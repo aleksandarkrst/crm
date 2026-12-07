@@ -1,0 +1,144 @@
+import { useRef, useState } from 'react';
+import { Popover } from '../../components/Popover';
+import { type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
+import { useProjectsRead } from '../../store/projects';
+import { dateLabel } from '../employee/parts';
+import { type MenuItem, RowMenu } from '../settings/parts';
+import { Tag, type TagTone } from '../timesheet/tags';
+
+/**
+ * The Time off module's shared parts (CD-576, the teal shell): the status tag, the plain row ⋯, the
+ * single-value filter chip, the workspace's names for the built-in types and the sidebar's Approvals
+ * count. Every Time off page (My time off, Approvals, Timeline, Balances, Decisions) uses them.
+ * Styles in `styles/timeoff.css` (`tog-*`).
+ */
+
+/** "7 to 11 Jun 2027" or "7 Jun 2027" (moved from RequestsList.tsx). */
+export const periodLabel = (r: Pick<ApiTimeOffRequest, 'startDate' | 'endDate'>) => (r.startDate === r.endDate ? dateLabel(r.startDate) : `${dateLabel(r.startDate)} to ${dateLabel(r.endDate)}`);
+
+/** The pending approvals of the caller (managers and Admins), for the sidebar's count (moved from Approvals.tsx). */
+export function usePendingApprovals(enabled: boolean): number {
+  const { data } = useProjectsRead<{ pending: number }>(enabled, () => timeOffApi.approvals.count(), 'timeoff:approvals:count', 'timeOffRev');
+  return data?.pending ?? 0;
+}
+
+/** The five statuses a row shows (CD-576, answered 6 Dec): a request's own, and a sick leave's mapped onto them. */
+export type TimeOffStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';
+export const STATUS_LABEL: Record<TimeOffStatus, string> = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', withdrawn: 'Withdrawn', cancelled: 'Cancelled' };
+const STATUS_TONE: Record<TimeOffStatus, TagTone> = { pending: 'amber', approved: 'green', rejected: 'red', withdrawn: 'grey', cancelled: 'grey' };
+
+/**
+ * A sick leave record's status as a row shows it (CD-576, round 2): reported (not confirmed yet) is
+ * Pending, confirmed is Approved, rejected (CD-577's new state) is Rejected, cancelled is Cancelled.
+ */
+export function sickStatus(status: string): TimeOffStatus {
+  if (status === 'confirmed') return 'approved';
+  if (status === 'rejected') return 'rejected';
+  if (status === 'cancelled') return 'cancelled';
+  return 'pending';
+}
+
+/** The status tag: 20 px, as wide as its text (Timesheet's tags, the same tones: amber, green, red, grey). */
+export function StatusTag({ status, testId }: { status: TimeOffStatus; testId?: string }) {
+  return (
+    <Tag tone={STATUS_TONE[status]} testId={testId}>
+      {STATUS_LABEL[status]}
+    </Tag>
+  );
+}
+
+/**
+ * The row ⋯ of every Time off table (CD-576 "Row ⋯"): a 30 px plain icon button, no background until
+ * hovered or open; its menu is the CRM's glass dropdown, Details first and the red items last.
+ */
+export function RowDots({ label, items, testId }: { label: string; items: MenuItem[]; testId?: string }) {
+  return <RowMenu label={label} items={items} testId={testId} buttonClass="tog-dots" />;
+}
+
+/**
+ * A single-value chip in the CRM filter row's style (`filter-chip-<id>`): the label, the value and a
+ * menu of values with a tick. Without `allLabel` there is always a value and the chip is always set
+ * (My time off's Year); with it, the first row is that "any" value (null) and the chip is set only
+ * when something else is picked (Approvals' Status, the Timeline's Unit and Manager).
+ */
+export function ValueChip<V extends string>({ id, label, value, options, onPick, allLabel }: { id: string; label: string; value: V | null; options: { value: V; label: string }[]; onPick: (v: V | null) => void; allLabel?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const rows: { value: V | null; label: string }[] = [...(allLabel ? [{ value: null, label: allLabel }] : []), ...options];
+  const current = options.find((o) => o.value === value)?.label ?? allLabel ?? '';
+  const set = !allLabel || value !== null;
+  return (
+    <>
+      <button ref={ref} type="button" className={'fr-chip tog-chip' + (set ? ' on' : '')} data-testid={`filter-chip-${id}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="fr-chip-label">{label}</span>
+        <span className="fr-chip-val">{current}</span>
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M2.5 4.5 6 8l3.5-3.5" />
+        </svg>
+      </button>
+      {open && (
+        <Popover anchor={ref} onClose={() => setOpen(false)} label={label} className="fr-pop tog-chip-pop" testId={`filter-pop-${id}`} keepOnScroll>
+          <div className="fr-list">
+            {rows.map((o) => {
+              const on = o.value === value;
+              return (
+                <button
+                  key={o.value ?? '__all'}
+                  type="button"
+                  className="fr-opt"
+                  data-testid="filter-option"
+                  data-value={o.value ?? ''}
+                  aria-pressed={on}
+                  onClick={() => {
+                    setOpen(false);
+                    if (!on) onPick(o.value);
+                  }}
+                >
+                  <span className="fr-opt-text">{o.label}</span>
+                  <span className={'tog-tick' + (on ? ' on' : '')} aria-hidden>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m5 12.5 4.5 4.5L19 7.5" />
+                    </svg>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+/** The workspace's names for the three built-in types (CD-582 renames them; CD-576 round 2). */
+export interface TimeOffNames {
+  vacation: string;
+  sickLeave: string;
+  unpaidLeave: string;
+}
+export const DEFAULT_NAMES: TimeOffNames = { vacation: 'Vacation', sickLeave: 'Sick leave', unpaidLeave: 'Unpaid leave' };
+
+/** What the names come from: the settings (`vacationName`, `unpaidLeaveName`) and the default sick leave type (`isDefault`). */
+type NamedSettings = ApiTimeOffSettings & { vacationName?: string | null; unpaidLeaveName?: string | null };
+type MaybeDefaultType = ApiSickLeaveType & { isDefault?: boolean };
+
+/** The names from the settings and the sick leave types, each falling back to its default while the API doesn't send it. */
+export function namesOf(settings: NamedSettings | null | undefined, sickTypes: readonly MaybeDefaultType[] | null | undefined): TimeOffNames {
+  const sick = sickTypes?.find((t) => t.isDefault)?.name?.trim();
+  return {
+    vacation: settings?.vacationName?.trim() || DEFAULT_NAMES.vacation,
+    sickLeave: sick || DEFAULT_NAMES.sickLeave,
+    unpaidLeave: settings?.unpaidLeaveName?.trim() || DEFAULT_NAMES.unpaidLeave,
+  };
+}
+
+/**
+ * The workspace's names for Vacation, Sick leave and Unpaid leave (`GET /timeoff/settings` and the
+ * default sick leave type), wherever a Time off page names them. Until the backend for v1.0.6 sends
+ * them, the defaults.
+ */
+export function useTimeOffNames(): TimeOffNames {
+  const settings = useProjectsRead<NamedSettings>(true, () => timeOffApi.settings(), 'timeoff:settings', 'timeOffRev').data;
+  const sickTypes = useProjectsRead<MaybeDefaultType[]>(true, () => timeOffApi.sickLeave.types(), 'timeoff:sick-types', 'timeOffRev').data;
+  return namesOf(settings, sickTypes);
+}

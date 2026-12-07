@@ -6,7 +6,7 @@ import { type ApiDecision, type ApiDecisionRow, DECISION_STATE_LABEL, decisionFi
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { dateLabel } from '../employee/parts';
-import { periodLabel } from './RequestsList';
+import { periodLabel } from './parts';
 
 const STATE_BADGE: Record<ApiDecision['state'], string> = { valid: 'badge badge-brand', outdated: 'badge badge-warn', cancelled: 'badge badge-neutral', superseded: 'badge badge-neutral' };
 

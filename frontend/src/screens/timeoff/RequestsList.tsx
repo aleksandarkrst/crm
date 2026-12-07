@@ -4,13 +4,10 @@ import { Modal, ModalHeader } from '../../components/ui';
 import { type ApiTimeOffRequest, REQUEST_STATUS_LABEL, TIME_OFF_TYPE_LABEL, timeOffApi } from '../../lib/timeOffApi';
 import { projectError } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { dateLabel } from '../employee/parts';
 import { DecisionLine } from './Decisions';
+import { periodLabel } from './parts';
 
 const BADGE: Record<ApiTimeOffRequest['status'], string> = { pending: 'badge badge-warn', approved: 'badge badge-brand', rejected: 'badge badge-danger', withdrawn: 'badge badge-neutral', cancelled: 'badge badge-neutral' };
-
-/** "7 to 11 Jun 2027" or "7 Jun 2027". */
-export const periodLabel = (r: Pick<ApiTimeOffRequest, 'startDate' | 'endDate'>) => (r.startDate === r.endDate ? dateLabel(r.startDate) : `${dateLabel(r.startDate)} to ${dateLabel(r.endDate)}`);
 
 /**
  * The request list (CD-165, spec 8.5): type and reason, dates, working days, status, who decides

@@ -26,6 +26,8 @@ const CRM_PAGES = ['Overview', 'Today', 'Companies', 'Pipeline', ...(VISIT_PLANS
 const PROJECTS_PAGES = ['Projects', 'Tasks', 'Work orders'];
 // Timesheet too since CD-571.
 const TIMESHEET_PAGES = ['Timesheet', 'Approvals'];
+// And Time off since CD-576: the owner's pages (Decisions only in a Serbian workspace).
+const TIMEOFF_PAGES = ['My time off', 'Approvals', 'Timeline', 'Balances'];
 // Workforce split into Employees, Timesheet and Time off (CD-521). The owner also sees Team and Today's status (CD-162).
 const EMPLOYEES_PAGES = ['Home', 'Team', 'Org structure', "Today's status"];
 /** The Employees sidebar's last page, and where it goes. */
@@ -90,7 +92,7 @@ describe('module and workspace switcher', () => {
     await newUserWithWorkspace(page, { label: 'modsw', name: 'Maja Modules', workspace: firstWorkspace });
   });
 
-  step('the CRM, Projects and Timesheet have glass sidebars; in Employees the button under the logo opens the switcher with Employees marked', async () => {
+  step('the CRM, Projects, Timesheet and Time off have glass sidebars; in Employees the button under the logo opens the switcher with Employees marked', async () => {
     await page.goto(BASE_URL + '/companies', { waitUntil: 'networkidle0' });
     await waitForToastToClear(page);
     await inCrm();
@@ -106,6 +108,12 @@ describe('module and workspace switcher', () => {
     assert.deepEqual(await page.$$eval('[data-testid=timesheet-sidebar] .gs-nav-row .label', (els) => els.map((el) => el.textContent)), TIMESHEET_PAGES);
     assert.equal(await page.$(LOGO), null, 'no switcher button in Timesheet');
     assert.equal(await page.$('.app-sidebar'), null, 'no module sidebar in Timesheet');
+    // Time off too (CD-576): its pages, My time off the current one.
+    await page.goto(BASE_URL + '/timeoff', { waitUntil: 'networkidle0' });
+    await page.waitForFunction((pages) => [...document.querySelectorAll('[data-testid=timeoff-sidebar] .gs-nav-row .label')].map((el) => el.textContent).join() === pages.join(), {}, TIMEOFF_PAGES);
+    assert.equal(await page.$eval('[data-testid=timeoff-sidebar] a.gs-nav-row.on[aria-current=page] .label', (el) => el.textContent), 'My time off');
+    assert.equal(await page.$(LOGO), null, 'no switcher button in Time off');
+    assert.equal(await page.$('.app-sidebar'), null, 'no module sidebar in Time off');
     // Employees still has the module sidebar, with the switcher button under the logo.
     await page.goto(BASE_URL + '/team', { waitUntil: 'networkidle0' });
     await inModule('employees');
@@ -399,12 +407,18 @@ describe('module and workspace switcher', () => {
     assert.deepEqual(box, { left: 0, right: 390, bottom: 844 });
     const sideways = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
     assert.ok(sideways <= 0, `scrolls sideways by ${sideways}px`);
-    // Time off keeps the bottom bar (Timesheet is in the glass shell since CD-571): its one page and "More".
+    // Time off is in the glass shell since CD-576: on a phone its sidebar is a row of icons above the page, with no bottom bar.
     await click(page, `${POP} [data-module=timeoff]`);
     await page.waitForFunction(() => location.pathname === '/timeoff');
     await closed();
-    await inModule('timeoff');
-    assert.deepEqual((await sidebar()).pages, ['Time off']);
+    await page.waitForSelector('[data-testid=timeoff-sidebar] .gs-nav-row');
+    assert.equal(await page.$('[data-testid=nav-more]'), null, 'no bottom bar in Time off');
+    const across = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
+    assert.ok(across <= 0, `Time off scrolls sideways by ${across}px`);
+    // Employees keeps the bottom bar: its everyday page and "More".
+    await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
+    await inModule('employees');
+    assert.deepEqual((await sidebar()).pages, ['Org structure']);
     assert.ok(await page.$eval('[data-testid=nav-more]', (el) => el.getClientRects().length > 0), '"More" in the bar');
     // The backdrop closes it, too.
     await click(page, '[data-testid=nav-more]');

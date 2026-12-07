@@ -44,7 +44,7 @@ describe('Waiting for you (CD-288)', () => {
         // Late first, then the newest first.
         ['projects', 'Measure the room, Alpha fit-out', 'Projects, 3 days late', 'Open', '/tasks/t1'],
         ['crm', 'Send the offer, NIS', 'CRM, 4 days late', 'Open', '/deals/d1'],
-        ['timeoff', 'Nikola Kostić asks for 3 days off, 26 to 28 November', 'Time off, Yesterday', 'Review', '/timeoff?tab=approvals'],
+        ['timeoff', 'Nikola Kostić asks for 3 days off, 26 to 28 November', 'Time off, Yesterday', 'Review', '/timeoff/approvals'],
         ['timesheet', 'Jelena Savić submitted week 45, 40 hours', 'Timesheet, Yesterday', 'Review', '/approvals/e1?week=2026-11-02'],
       ],
     );

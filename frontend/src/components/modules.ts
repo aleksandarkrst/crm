@@ -29,6 +29,8 @@ export interface NavDef {
   managers?: boolean;
   /** Owners and admins only: Team (CD-521), as Members was in Settings (CD-523). */
   admins?: boolean;
+  /** Owners and admins of a workspace whose country is Serbia: Time off's Decisions (vacation decisions exist only there, CD-167, CD-576). */
+  serbianAdmins?: boolean;
   /** The label is the workspace's name for projects or tasks (CD-143). */
   term?: 'Projects' | 'Tasks';
 }
@@ -93,8 +95,17 @@ const TIMESHEET_NAV: NavDef[] = [
   { to: paths.approvals(), label: 'Approvals', icon: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11', managers: true },
 ];
 
-/** Time off's one page (milestone 16; its own module since CD-521). */
-const TIMEOFF_NAV: NavDef[] = [{ to: paths.timeOff(), label: 'Time off', icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', phone: true }];
+/**
+ * Time off's pages (CD-576, the tabs before): My time off and the Timeline for everyone, Approvals and Balances for
+ * managers, Admins and the owner, Decisions for Admins and the owner in Serbian workspaces. The icons are board TO-Approvals'.
+ */
+const TIMEOFF_NAV: NavDef[] = [
+  { to: paths.timeOff(), label: 'My time off', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 12h6M12 9v6', phone: true },
+  { to: paths.timeOffApprovals(), label: 'Approvals', icon: 'M9 12l2 2 4-4M5 5h14v14H5z', managers: true },
+  { to: paths.timeOffTimeline(), label: 'Timeline', icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 17h3', phone: true },
+  { to: paths.timeOffBalances(), label: 'Balances', icon: 'M5 19V11M12 19V5M19 19v-6', managers: true },
+  { to: paths.timeOffDecisions(), label: 'Decisions', icon: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', serbianAdmins: true },
+];
 
 /**
  * The modules in the switcher (CD-214, CD-223, CD-279), in the design's grid order. Each is its own
@@ -169,10 +180,15 @@ export function routeModule(pathname: string): ModuleDef | undefined {
   return MODULES.find((m) => m.screens.some((s) => pathname === s || pathname.startsWith(s + '/')));
 }
 
-/** The sidebar items this person sees in a module: Reports and Approvals only for owners, admins and managers (CD-142, CD-521); Team only for owners and admins. */
-export function navFor(m: ModuleDef, role: string, seesTeam = false, terms?: Pick<Terms, 'Projects' | 'Tasks'>): NavDef[] {
+/**
+ * The sidebar items this person sees in a module: Reports and Approvals only for owners, admins and managers (CD-142, CD-521);
+ * Team only for owners and admins; Time off's Decisions only for owners and admins in a workspace whose `country` is Serbia (CD-576).
+ */
+export function navFor(m: ModuleDef, role: string, seesTeam = false, terms?: Pick<Terms, 'Projects' | 'Tasks'>, country?: string | null): NavDef[] {
   const admin = role === 'owner' || role === 'admin';
-  return m.nav.filter((n) => (!n.admins || admin) && (!n.managers || seesTeam || admin)).map((n) => (n.term && terms ? { ...n, label: terms[n.term] } : n));
+  return m.nav
+    .filter((n) => (!n.admins || admin) && (!n.managers || seesTeam || admin) && (!n.serbianAdmins || (admin && country === 'RS')))
+    .map((n) => (n.term && terms ? { ...n, label: terms[n.term] } : n));
 }
 
 const lastKey = (userId: string) => `crm.module.${userId}`;
