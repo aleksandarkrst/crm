@@ -61,7 +61,7 @@ export function subLine(row: ApiTimesheetRow, format: TimeFormat): { text: strin
 /**
  * Whether the person can type in a cell, and the hover text of a locked one (CD-571 "Locked"): a
  * submitted or approved day, a full day of time off, a row that takes no new hours, a cell with
- * more than one entry, a future day. No colours of their own: locked is grey, a rejected day is a
+ * more than one entry, a week with nothing left to submit. No colours of their own: locked is grey, a rejected day is a
  * plain input again.
  */
 export function cellState(row: ApiTimesheetRow, day: ApiTimesheetDay, cell: ApiCell, closed = false): { editable: boolean; title?: string } {
@@ -473,8 +473,8 @@ export const canAddRows = (week: ApiTimesheetWeek) => week.days.some((d) => d.ed
 /**
  * The week's grid (CD-571, board TS-Week): a glass card with the day header (day name, date, the
  * day's tag), a row per task, project and work order (typing replaces, saved when the cell is left,
- * arrows and Tab move, Shift+Enter or ⋮ opens the note), "+ Task or project", the time off, holiday
- * and pending rows, and the Total row (never coloured). Narrower than the grid, it scrolls sideways
+ * arrows and Tab move, Shift+Enter or ⋮ opens the note), the time off, holiday and pending rows,
+ * "+ Task or project", and the Total row (never coloured). Narrower than the grid, it scrolls sideways
  * inside its card.
  */
 export function Grid({
@@ -552,13 +552,6 @@ export function Grid({
             )}
           </div>
         ))}
-        {canAdd && (
-          <div className="tsg-row add">
-            <span>
-              <TaskPicker week={week} employeeId={employeeId} onAdd={onAdd!} />
-            </span>
-          </div>
-        )}
         {autoRows(week).map((a) => (
           <div className="tsg-row" key={a.key} data-testid={a.testId}>
             <span className="tsg-lab">
@@ -576,6 +569,14 @@ export function Grid({
             <span />
           </div>
         ))}
+        {/* "+ Task or project" under the time off and holiday rows, right above Total (Aleksandar, 7 Dec). */}
+        {canAdd && (
+          <div className="tsg-row add">
+            <span>
+              <TaskPicker week={week} employeeId={employeeId} onAdd={onAdd!} />
+            </span>
+          </div>
+        )}
         <div className="tsg-row total" data-testid="ts-total-entered">
           <span className="tsg-lab">
             <b>Total</b>
@@ -612,7 +613,8 @@ function dayTitle(d: ApiTimesheetDay, format: TimeFormat) {
 /**
  * The phone view (CD-571, board TS-Phone, 600 px and below): one day at a time. A glass card for
  * the picked day ("Thursday 15 Oct", "7.5 of 8 h", not coloured), one row per week row with the
- * day's cell (same states and ⋮), the time off, holiday and pending rows, then "+ Task or project".
+ * day's cell (same states and ⋮), the time off, holiday and pending rows, then "+ Task or project"
+ * (Aleksandar, 7 Dec: the add row goes last, as on the desktop).
  * No × at this width. The chips, the strip and the week total are the page's.
  */
 export function DayView({ week, date, onSave, onAdd, employeeId, audience = 'your manager' }: { week: ApiTimesheetWeek; date: string; onSave: SaveCell; onAdd: (item: ApiLoggable) => Promise<void>; employeeId?: string; audience?: string }) {

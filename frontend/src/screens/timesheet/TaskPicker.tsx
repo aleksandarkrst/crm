@@ -37,8 +37,7 @@ function groupsOf(items: ApiLoggable[]): ClientGroup[] {
 
 /**
  * "+ Task or project" (CD-354; glass since CD-571, board TS-Picker): a searchable popover of what the
- * person can log on, by company; a project opens to its tasks and work orders (the grey pill with
- * their number), and picking the project's name adds its own row ("no task") where the workspace
+ * person can log on, by company; a project opens to its tasks and work orders (the chevron), and picking the project's name adds its own row ("no task") where the workspace
  * allows it (CD-350). Opens below the button, closes on a pick, a click outside, Escape or scrolling
  * (the shared Popover, CD-355). Not a modal: nothing stacks over it.
  */
@@ -119,9 +118,8 @@ export function TaskPicker({ week, employeeId, onAdd }: { week: ApiTimesheetWeek
             ) : (
               groups.map((c) => (
                 <div key={c.name}>
-                  <div className="tsg-picker-client">
-                    {c.name}, {c.projects.length} {c.projects.length === 1 ? 'project' : 'projects'}
-                  </div>
+                  {/* The company alone, no count (Aleksandar, 7 Dec). */}
+                  <div className="tsg-picker-client">{c.name}</div>
                   {c.projects.map((p) => {
                     const isOpen = !!query || expanded.has(p.key);
                     return (
@@ -137,8 +135,11 @@ export function TaskPicker({ week, employeeId, onAdd }: { week: ApiTimesheetWeek
                             </button>
                           )}
                           {p.items.length > 0 && (
-                            <button type="button" className="tsg-picker-count" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} ${p.items.length} ${p.items.length === 1 ? 'item' : 'items'} of ${p.name}`} onClick={() => flip(p.key)} data-testid="ts-picker-expand">
-                              {p.items.length}
+                            <button type="button" className="tsg-picker-chev" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the tasks and work orders of ${p.name}`} onClick={() => flip(p.key)} data-testid="ts-picker-expand">
+                              {/* A plain chevron, no count (Aleksandar, 7 Dec): › closed, ⌄ open. */}
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d={isOpen ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'} />
+                              </svg>
                             </button>
                           )}
                         </div>

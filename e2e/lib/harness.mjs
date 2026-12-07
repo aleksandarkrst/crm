@@ -87,10 +87,14 @@ export function useBrowser() {
 /**
  * Sequential steps that share state (a user journey). After the first failure, a screenshot is
  * saved and the remaining steps are skipped instead of failing for the same reason.
+ *
+ * `step.skip(name, reason, fn)` keeps a step of a feature that is hidden for now and comes back
+ * (CD-575): it is listed as skipped with the reason, which names the issue, and its body waits in
+ * place for the feature. Take `.skip` off when the feature is back.
  */
 export function steps(browser, suite) {
   let failed = null;
-  return (name, fn) =>
+  const step = (name, fn) =>
     it(name, { timeout: STEP_TIMEOUT }, async (t) => {
       if (failed) return t.skip(`skipped: "${failed}" failed`);
       try {
@@ -101,16 +105,37 @@ export function steps(browser, suite) {
         throw err;
       }
     });
+  // A skip says why (the issue); without a reason node:test would count the step as passed.
+  step.skip = (name, reason, fn) => {
+    if (!reason) throw new Error(`step.skip("${name}") needs a reason naming the issue`);
+    return it(name, { skip: reason }, () => {});
+  };
+  return step;
 }
 
 // ------------------------------------------------------------------ page helpers
 
 export const text = (page) => page.evaluate(() => document.body.innerText);
 
-/** Clicks the first element matching a CSS/Puppeteer selector once it is there. */
+/**
+ * Clicks the first element matching a CSS/Puppeteer selector once it is there. If a re-render
+ * replaced the element between finding and clicking it ("Node is detached from document", raised
+ * before any mouse event, so nothing was clicked), it finds the selector again and clicks that,
+ * up to three times (CD-575). Each retry is logged, so a new loading race shows in the test log.
+ */
 export async function click(page, selector) {
-  const el = await page.waitForSelector(selector);
-  await el.click();
+  for (let attempt = 1; ; attempt++) {
+    const el = await page.waitForSelector(selector);
+    try {
+      await el.click();
+      return;
+    } catch (err) {
+      if (attempt >= 3 || err?.message !== 'Node is detached from document') throw err;
+      console.warn(`click: ${selector} was replaced before the click on ${page.url()}, finding it again (try ${attempt + 1} of 3)`);
+    } finally {
+      await el.dispose().catch(() => {});
+    }
+  }
 }
 
 /** Clicks a <button> by its text content (not innerText, since some labels are CSS-uppercased). */
@@ -219,7 +244,9 @@ export async function eventually(fn, { timeout = 8_000, interval = 200 } = {}) {
 
 /** Dev sign-in: any email, no password. Expects the sign-in form to be on screen. */
 export async function signIn(page, address, name) {
-  await page.waitForSelector('input[type=email]');
+  // The first screen after a page load or an invite link: twice the usual wait, since a loaded machine
+  // took over 10 s here in the full run (CD-575: module-switcher and onboarding failed on it, passed alone).
+  await page.waitForSelector('input[type=email]', { timeout: TIMEOUT * 2 });
   await page.type('input[type=email]', address);
   if (name) await page.type('input[placeholder="Your name"]', name);
   await click(page, 'button[type=submit]');
@@ -256,7 +283,8 @@ export async function confirmGlass(page, { ok = true } = {}) {
  * gate is switched off so tests that move deals don't have to tick every to-do first.
  */
 export async function createWorkspace(page, name, currency, { gated = false } = {}) {
-  await page.waitForSelector('input[placeholder="e.g. Pultly Studio"]');
+  // Right after sign-in: twice the usual wait, as in signIn (CD-575).
+  await page.waitForSelector('input[placeholder="e.g. Pultly Studio"]', { timeout: TIMEOUT * 2 });
   await page.type('input[placeholder="e.g. Pultly Studio"]', name);
   if (currency) await setValue(page, 'select[aria-label="Main currency"]', currency);
   await click(page, 'button[type=submit]');

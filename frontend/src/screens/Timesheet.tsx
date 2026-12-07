@@ -215,6 +215,7 @@ export function Timesheet() {
     );
   }
 
+  /** A week that hasn't started takes hours (CD-571) but has no Submit until it starts, as the API refuses it. */
   const future = week.weekStart > week.thisWeek;
   /** Recall is the employee's own action (an Admin on behalf can't), and only once every required day is submitted and none is approved. */
   const canRecall = week.canRecall && !employeeParam && week.status === 'submitted';
@@ -227,7 +228,7 @@ export function Timesheet() {
   const audience = employeeParam ? 'the manager' : 'your manager';
 
   const copyButton = (
-    <button key="copy" type="button" className="gs-btn" data-testid="ts-copy" onClick={() => setCopying(true)} disabled={future}>
+    <button key="copy" type="button" className="gs-btn" data-testid="ts-copy" onClick={() => setCopying(true)}>
       Copy last week
     </button>
   );
@@ -334,11 +335,6 @@ export function Timesheet() {
             </>
           )}
         </div>
-        {future && (
-          <p className="tsg-help" data-testid="ts-future">
-            You can log time up to the current week. This week opens on {dayLabel(week.weekStart)}.
-          </p>
-        )}
         {oneDay && <DayChips week={week} picked={day} onPick={setPicked} />}
         {rejected.map((d) => (
           <RejectionStrip key={d.date} day={d} when={(iso) => when(iso, s.workspace?.timezone)} />

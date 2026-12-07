@@ -190,7 +190,7 @@ export interface CopySourceRow {
 /** What the target week already has: hours per row and date, per date, and each day's status. */
 export interface CopyTarget {
   monday: string;
-  /** The last date hours can go on: the end of the current week. */
+  /** The last date hours can go on: the end of the target week (any week since CD-571). */
   lastDate: string;
   cellMinutes: (key: string, date: string) => number;
   dayMinutes: Readonly<Record<string, number>>;
