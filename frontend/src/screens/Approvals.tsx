@@ -4,7 +4,7 @@ import { FilterEmpty, FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { addDays, type ApiApprovalRow, type ApiApprovals, approvalsApi, dayLabel, shortHours } from '../lib/timesheetApi';
-import { approvalFields, approvalFilterSet, approveLabel, approveTexts, normalizeApprovalFilter, phoneWeekLabel } from '../store/approvalList';
+import { approvalFields, approvalFilterSet, approveLabel, approveState, approveTexts, normalizeApprovalFilter, phoneWeekLabel } from '../store/approvalList';
 import { applyFilters, clearAll, type FilterValue } from '../store/filters';
 import { projectError } from '../store/projects';
 import { useStore } from '../store/store';
@@ -115,14 +115,8 @@ export function Approvals() {
   const rows = applyFilters(a.rows, fields, filters, { today: a.thisWeek });
   const hours = (r: ApiApprovalRow) => `${shortHours(r.enteredMinutes, a.timeFormat)} of ${shortHours(r.expectedMinutes, a.timeFormat)} h`;
   const week = (r: ApiApprovalRow) => paths.approval(r.employee.id, a.weekStart);
-  /** Approve week: on when days wait and the week can be approved; off (saying why) while it can't be yet; none once approved or on a read-only row. */
-  const approveState = (r: ApiApprovalRow): 'on' | 'off' | null => {
-    if (!r.right || r.status === 'approved' || r.status === 'no_entry') return null;
-    if (r.approvable && r.waiting > 0) return 'on';
-    return r.waiting > 0 || r.missing.length > 0 || r.returned > 0 ? 'off' : null;
-  };
   const approveButton = (r: ApiApprovalRow, card = false) => {
-    const state = approveState(r);
+    const state = approveState(r, a.approvalMode);
     // On a phone card a row that can't be approved yet shows only Open (board AP-Phone).
     if (!state || (card && state === 'off')) return null;
     return (
