@@ -40,7 +40,7 @@ export function SetEndDialog({ record, onClose }: { record: ApiSickLeave; onClos
           <span>
             Last sick day<span className="gs-req">*</span>
           </span>
-          <DateRangePicker glass single label="Last sick day" value={endDate ? { from: endDate, to: endDate } : null} month={(endDate || new Date().toISOString()).slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setEndDate(r.from)} testId="sick-end-date" />
+          <DateRangePicker glass single label="Last sick day" value={endDate ? { from: endDate, to: endDate } : null} month={(endDate || new Date().toISOString()).slice(0, 7)} min={record.startDate} placeholder="dd.mm.yyyy" onChange={(r) => setEndDate(r.from)} testId="sick-end-date" />
         </div>
         {problem && (
           <span className="gs-error" role="alert">
