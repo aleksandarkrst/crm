@@ -1,0 +1,75 @@
+/* ---------------------------------------------------------------- Time off → Timeline (CD-578, boards TO-Timeline, TO-Timeline-Phone) */
+/*
+ * Imported by screens/timeoff/Timeline.tsx. The older `.cal-*` classes belong to the Meetings calendar and the
+ * pages not redesigned yet, so the Timeline uses `tot-*`. Four kinds, four colours (answered 6 Dec); pending
+ * squares are hatched in the kind's colour and white at 45°, 3 px each.
+ */
+.tot-page {
+  --tot-vacation: #0C7C76; --tot-paid: #2FBFB0; --tot-unpaid: #E0A030; --tot-sick: #5B6B7F;
+  --tot-weekend: rgba(120, 120, 128, 0.07); --tot-holiday: rgba(120, 120, 128, 0.14);
+  --tot-hatch: rgba(255, 255, 255, 0.75);
+}
+
+/* The first row: ‹ › and the month, then the Unit and Manager chips (Admins). */
+.tot-month { display: inline-flex; align-items: center; gap: 10px; }
+.tot-month b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.tot-arrow { width: 32px; height: 32px; }
+.tot-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* The month card: the table scrolls sideways inside it when the month doesn't fit; the page never does. */
+.tot-card { overflow: hidden; }
+.tot-empty { margin: 0; padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
+.tot-scroll { overflow-x: auto; }
+/* Fixed layout: the name column is 190 px and the days share the rest, never under 26 px (the card scrolls then). */
+.tot-table { width: 100%; min-width: calc(190px + var(--tot-days, 31) * 26px); table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.tot-table th, .tot-table td { padding: 0; height: 34px; min-width: 26px; text-align: center; border-top: 1px solid var(--to-row-line); }
+.tot-table thead th { border-top: 0; height: 40px; font-size: 12px; font-weight: 600; line-height: 14px; color: var(--gs-ink); }
+.tot-table thead th span { display: block; font-size: 10px; font-weight: 500; color: var(--gs-text-2); }
+.tot-table .off { background: var(--tot-weekend); }
+.tot-table .hol { background: var(--tot-holiday); }
+.tot-table thead th.off { background: var(--tot-weekend); }
+/* The name column (190 px) stays put while the days scroll; it turns solid once they do. */
+.tot-table .tot-nm { position: sticky; left: 0; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; padding: 0 10px 0 16px; text-align: left; white-space: nowrap; font-size: 13px; }
+.tot-table thead .tot-nm { font-weight: 600; }
+.tot-scroll.scrolled .tot-nm { background: rgba(255, 255, 255, 0.94); box-shadow: 1px 0 0 var(--to-line); }
+.tot-nm-in { display: block; overflow: hidden; text-overflow: ellipsis; }
+.gs a.tot-name, .tot-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
+.gs a.tot-name:hover, .tot-name:hover { color: var(--gs-green); }
+.tot-unit { font-size: 12px; color: var(--gs-text-2); }
+
+/* An absence: an 18 px square, 5 px radius, centred; pending ones hatched. */
+.tot-ab { display: block; width: 18px; height: 18px; margin: 0 auto; border-radius: 5px; --tot-c: var(--tot-vacation); background: var(--tot-c); }
+.tot-ab[data-kind='vacation'] { --tot-c: var(--tot-vacation); }
+.tot-ab[data-kind='paid'] { --tot-c: var(--tot-paid); }
+.tot-ab[data-kind='unpaid'] { --tot-c: var(--tot-unpaid); }
+.tot-ab[data-kind='sick'] { --tot-c: var(--tot-sick); }
+.tot-ab[data-status='pending'] { background: repeating-linear-gradient(45deg, var(--tot-c) 0 3px, var(--tot-hatch) 3px 6px); }
+
+/* The legend under the card: 12.5 px, 14 px squares with a 4 px radius. */
+.tot-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: -6px 4px 0; font-size: 12.5px; color: var(--gs-text-2); }
+.tot-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.tot-legend .tot-ab { width: 14px; height: 14px; margin: 0; border-radius: 4px; }
+.tot-key { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.tot-key.off { background: var(--tot-weekend); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, 0.12); }
+.tot-key.hol { background: rgba(120, 120, 128, 0.22); }
+
+/* 600 px and below (board TO-Timeline-Phone): the chips under the month; one block per person with a strip. */
+.tot-person { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--to-line); }
+.tot-person:first-child { border-top: 0; }
+.tot-person .tot-name { font-size: 13.5px; }
+.tot-line { font-size: 12px; line-height: 17px; color: var(--gs-text-2); }
+.tot-strip { display: grid; gap: 2px; }
+.tot-strip i { display: block; height: 16px; border-radius: 3px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, 0.08); }
+.tot-strip i.off { background: rgba(120, 120, 128, 0.12); box-shadow: none; }
+.tot-strip i.hol { background: rgba(120, 120, 128, 0.22); box-shadow: none; }
+.tot-strip i[data-kind] { --tot-c: var(--tot-vacation); background: var(--tot-c); box-shadow: none; }
+.tot-strip i[data-kind='paid'] { --tot-c: var(--tot-paid); }
+.tot-strip i[data-kind='unpaid'] { --tot-c: var(--tot-unpaid); }
+.tot-strip i[data-kind='sick'] { --tot-c: var(--tot-sick); }
+.tot-strip i[data-status='pending'] { background: repeating-linear-gradient(45deg, var(--tot-c) 0 3px, var(--tot-hatch) 3px 6px); }
+
+@media (max-width: 600px) {
+  .tot-bar { gap: 8px; }
+  .tot-chips { width: 100%; }
+  .tot-legend { margin-top: -4px; }
+}

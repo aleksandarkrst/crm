@@ -2654,6 +2654,29 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
   date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
 
+### Timeline (CD-578)
+
+`/timeoff/timeline` (`screens/timeoff/Timeline.tsx`, `CalendarTab`; styles in `styles/timeoff-timeline.css`, class
+names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It reads `GET /timeoff/calendar` as before
+(the team calendar above): no backend change.
+
+- **First row**: ‹ › and the month ("March 2027"), the month in `?month=` (the current month without it); then, for
+  Admins and the owner, the single-value **Unit** and **Manager** chips (`ValueChip`, "All" by default), which pass
+  `unitId` and `managerId`. Managers and members get no chips; the API scopes them (reports and self, self).
+- **The card**: one row per person in the API's order, "Name, unit" (the name links to the employee card), one
+  column per day with the weekday over the day number. Weekends are shaded, holidays darker with their name as hover
+  text. An absence is an 18 px square in its kind's colour, hatched while pending (a request waiting, a sick leave
+  reported): Vacation teal, Paid time off light teal, Unpaid time off amber (`unpaid_leave` and `other_absence`),
+  Sick leave slate. Hover text is the kind's name with "(pending)"; Vacation and Sick leave use the workspace's names
+  (`useTimeOffNames`). The table has a fixed layout (name 190 px, days at least 26 px) and scrolls sideways inside
+  the card; the name column stays put. The legend follows the card.
+- **600 px and below**: one block per person, the unit and that person's absences in words ("Data team, Vacation 26
+  to 28 Oct, Vacation 29 to 30 Oct, pending", "all month" when every working day is covered), then a strip of the
+  month's days.
+- **Logic** in `store/timeOffTimeline.ts` (kinds, names, month dates, the phone lines); tests
+  `frontend/test/timeOffTimeline.test.ts` and e2e `timeoff-timeline.test.mjs` (the shell, ‹ ›, colours and hatching,
+  a sick leave turning solid once confirmed, the Unit and Manager chips, who sees whom, the old link, 375 px).
+
 ### Today's status (CD-162)
 
 Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ahead), for managers
