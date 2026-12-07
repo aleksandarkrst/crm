@@ -1981,7 +1981,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   - `GET loggable`: tasks (`loggableTasks`) and work orders (`loggableWorkOrders`) the person can
     log on now.
   - `PUT cells` `{ date, taskId | workOrderId, minutes, note? }`: sets one cell (0 clears it).
-    Refused after the current week, outside employment, above the daily maximum ("Maximum 12 h per
+    Any week, future ones too (CD-571); dates outside 1900 to 9998 are a 400 ("Pick a date between 1900 and 9998", every timesheet date field). Refused outside employment, above the daily maximum ("Maximum 12 h per
     day"; lowering an over-full day is allowed), on a row the person can't log on (403 not
     assigned, 423 closed), and on a cell with several entries (409: change them on the task or
     work order page). Hours already there can be corrected after the person was unassigned (spec
@@ -1989,9 +1989,10 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     maximum together.
   - `POST rows`, `GET copy?weekStart=` (for the dialog: the rows it copies and the ones it skips,
     with why), `POST copy` `{ weekStart, mode: rows | hours }`: hours day by day into empty cells
-    of Draft or Rejected days up to the current week, never over a value or the daily maximum.
+    of Draft or Rejected days of the target week (a future one too, CD-571), never over a value or the daily maximum.
   - `POST submit` `{ weekStart }`: the required Draft days up to the current week become Submitted
-    (also days without hours: the screen asks first). `POST recall`: Submitted days go back to
+    (also days without hours: the screen asks first); a week that hasn't started can't be
+    submitted (400), though it takes hours since CD-571. `POST recall`: Submitted days go back to
     Draft (their rows stay, with when they were first submitted).
   - **Resubmit** (CD-158, spec 5.3 T5 and 5.6): `POST resubmit { weekStart, date?, reply? }` sends
     the week's Rejected days (`resubmittable` on the week) back to Submitted, one of them with
@@ -2029,7 +2030,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   - **On behalf** (CD-317, spec 9.4). Every timesheet write (`GET week`, `GET loggable`, `PUT cells`,
     `POST rows`, `GET`/`POST copy`, `POST submit`, `POST resubmit`) takes an optional `employeeId`:
     an Admin (403 for anyone else, 404 for no such employee) acts for that employee under the
-    employee's own rules (the current week, employment, the daily maximum, who may log on what, the
+    employee's own rules (employment, the daily maximum, who may log on what, the
     locks). Recall stays the employee's own. Nothing is stored for it: the history's actor is the
     Admin, and "on behalf" is derived wherever the actor isn't the employee's own account (or the
     employee has none): the week's `onBehalf` flag (a submitted or resubmitted event by someone
@@ -2175,12 +2176,14 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   No ⋯ and no History. Above the grid, an amber strip per rejected day with a comment. The grid
   (`timesheet/Grid.tsx`): day header with one tag per day (status, else Time off or Holiday), task
   and project rows then work orders with no group labels (sub-line "Project, 4 h left of 6", red when
-  over), "+ Task or project" (`TaskPicker.tsx`, a glass popover by company and project), the time
-  off, holiday and pending rows with locked cells, and the Total row (never coloured). Cells take
+  over), the time off, holiday and pending rows with locked cells, "+ Task or project" (`TaskPicker.tsx`,
+  a glass popover by company, a chevron opening each project), and the Total row (never coloured; a
+  day's total counts its time off and a holiday's hours off, an empty day stays empty; Expected is the full week's, holidays not subtracted, so a half-day holiday reads "4 of 8 h"). Future weeks
+  take hours (no Submit until the week starts). Cells take
   "7.5", "7,5", "7:30" (`parseHours`), save when left, arrows and Enter move; locked cells (a
   submitted or approved day, a full day of time off, a row that takes no new hours, several entries,
-  a future day) are grey and take no focus; a rejected day's cells are plain inputs. The note marker
-  is a vertical ⋮ on the right of a cell: amber when there's a note, grey on hover of an editable
+  a week with nothing left to submit) are grey and take no focus; a rejected day's cells are plain inputs. The note marker
+  is a vertical grey ⋮ on the right of a cell: always shown when there's a note, on hover of an editable
   cell; it or Shift+Enter opens the Note popover (read-only on a locked cell). Submit always sends
   the whole week, also in Day by day mode; the backend's per-day submit stays for old weeks. Dialogs
   and confirms are glass (`CopyDialog`, `ResubmitDialog`, `timesheet/confirm.tsx`). Saves run one after

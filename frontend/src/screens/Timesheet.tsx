@@ -9,7 +9,7 @@ import { useTimesheetWeek } from '../store/timesheet';
 import { when } from './approvals/parts';
 import { askTimesheetConfirm, TimesheetConfirmHost } from './timesheet/confirm';
 import { CopyDialog, skippedText } from './timesheet/CopyDialog';
-import { AbsenceFlags, DayChips, DayView, Grid, longDay, RejectionStrip, rowLabel, type SaveCell, startDay, useOneDay } from './timesheet/Grid';
+import { AbsenceFlags, DayChips, dayExpected, dayTotal, DayView, Grid, longDay, RejectionStrip, rowLabel, type SaveCell, startDay, useOneDay, weekClosed } from './timesheet/Grid';
 import { ResubmitDialog } from './timesheet/ResubmitDialog';
 import { Tag, WeekStatusTag } from './timesheet/tags';
 
@@ -27,15 +27,16 @@ const listOf = (names: string[]) => (names.length < 2 ? names.join('') : `${name
 
 /**
  * The line under the grid (CD-571 "Under the grid"; "your manager", Aleksandar 6 Dec): what the
- * locked and rejected days mean, leaving out what doesn't apply, or that the whole week is sent.
+ * locked and rejected days mean, leaving out what doesn't apply, or that the whole week is sent. An
+ * Admin on behalf reads it neutrally ("wait for approval"): the manager may be them (CD-571 review).
  */
-function stateLine(week: Pick<ApiTimesheetWeek, 'status' | 'days'>): string | null {
-  if (week.status === 'submitted') return 'The whole week is with your manager. Recall submission makes the days Draft again, as long as none is approved.';
+function stateLine(week: Pick<ApiTimesheetWeek, 'status' | 'days'>, onBehalf: boolean): string | null {
+  if (week.status === 'submitted') return onBehalf ? 'The whole week is submitted for approval.' : 'The whole week is with your manager. Recall submission makes the days Draft again, as long as none is approved.';
   const has = (status: string) => week.days.some((d) => d.status === status);
   const rejected = week.days.filter((d) => d.status === 'rejected').length;
   const parts: string[] = [];
   if (has('approved')) parts.push('Approved days are locked.');
-  if (has('submitted')) parts.push('Submitted days wait for your manager.');
+  if (has('submitted')) parts.push(onBehalf ? 'Submitted days wait for approval.' : 'Submitted days wait for your manager.');
   if (rejected) parts.push(`Only the rejected ${rejected === 1 ? 'day' : 'days'} can be edited and resubmitted.`);
   if (week.days.some((d) => d.absence)) parts.push('A full day of time off takes no task hours.');
   return parts.length ? parts.join(' ') : null;
@@ -110,6 +111,8 @@ export function Timesheet() {
   };
 
   const onSave: SaveCell = async (row, date, minutes, note) => {
+    // A week with nothing left to submit takes no hours (its cells are locked too, CD-571 review).
+    if (week && weekClosed(week)) return false;
     if (!(await confirmOverLimit(row, date, minutes))) return null;
     return run(async () => {
       try {
@@ -212,6 +215,7 @@ export function Timesheet() {
     );
   }
 
+  /** A week that hasn't started takes hours (CD-571) but has no Submit until it starts, as the API refuses it. */
   const future = week.weekStart > week.thisWeek;
   /** Recall is the employee's own action (an Admin on behalf can't), and only once every required day is submitted and none is approved. */
   const canRecall = week.canRecall && !employeeParam && week.status === 'submitted';
@@ -219,10 +223,12 @@ export function Timesheet() {
   const format = week.settings.timeFormat;
   // One strip per rejected day with a comment; on a phone only the picked day's.
   const rejected = week.days.filter((d) => d.status === 'rejected' && d.comment && (!oneDay || d.date === day));
-  const line = stateLine(week);
+  const line = stateLine(week, !!employeeParam);
+  /** Who reads the notes: the employee's manager; neutral for an Admin on behalf (CD-571 review). */
+  const audience = employeeParam ? 'the manager' : 'your manager';
 
   const copyButton = (
-    <button key="copy" type="button" className="gs-btn" data-testid="ts-copy" onClick={() => setCopying(true)} disabled={future}>
+    <button key="copy" type="button" className="gs-btn" data-testid="ts-copy" onClick={() => setCopying(true)}>
       Copy last week
     </button>
   );
@@ -329,22 +335,17 @@ export function Timesheet() {
             </>
           )}
         </div>
-        {future && (
-          <p className="tsg-help" data-testid="ts-future">
-            You can log time up to the current week. This week opens on {dayLabel(week.weekStart)}.
-          </p>
-        )}
         {oneDay && <DayChips week={week} picked={day} onPick={setPicked} />}
         {rejected.map((d) => (
           <RejectionStrip key={d.date} day={d} when={(iso) => when(iso, s.workspace?.timezone)} />
         ))}
         {oneDay ? (
           <>
-            <DayView week={week} date={day} employeeId={employeeParam} onSave={onSave} onAdd={onAdd} />
+            <DayView week={week} date={day} employeeId={employeeParam} onSave={onSave} onAdd={onAdd} audience={audience} />
             <div className="tsg-week-total" data-testid="ts-phone-total">
               <span>Week total</span>
               <b>
-                {sum((d) => d.minutes)} of {sum((d) => d.expectedMinutes)} h
+                {sum(dayTotal)} of {sum(dayExpected)} h
               </b>
             </div>
             <div className="tsg-phone-actions">
@@ -354,17 +355,18 @@ export function Timesheet() {
             </div>
           </>
         ) : (
-          <Grid week={week} employeeId={employeeParam} onSave={onSave} onAdd={onAdd} onRemove={onRemove} />
+          <Grid week={week} employeeId={employeeParam} onSave={onSave} onAdd={onAdd} onRemove={onRemove} audience={audience} />
         )}
         <AbsenceFlags days={week.days} />
-        <p className="tsg-help">Type 7.5, 7,5 or 7:30. Saved when you leave the cell. Arrows and Tab move; Shift+Enter or ⋮ opens the note for your approver.</p>
+        {/* The keyboard hint is the desktop's; TS-Phone has none. */}
+        {!oneDay && <p className="tsg-help">Type 7.5, 7,5 or 7:30. Saved when you leave the cell. Arrows and Tab move; Shift+Enter or ⋮ opens the note for {audience}.</p>}
         {line && (
           <p className="tsg-help" data-testid="ts-state-line">
             {line}
           </p>
         )}
       </div>
-      {resubmitting && <ResubmitDialog onClose={() => setResubmitting(false)} onResubmit={(reply) => resubmit(week, reply)} />}
+      {resubmitting && <ResubmitDialog to={employeeParam ? 'for approval' : 'to your manager'} onClose={() => setResubmitting(false)} onResubmit={(reply) => resubmit(week, reply)} />}
       {copying && (
         <CopyDialog
           weekStart={week.weekStart}

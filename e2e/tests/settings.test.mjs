@@ -212,11 +212,13 @@ describe('settings and discovery fields', () => {
     await clickButton(member, 'Accept and join');
     await finishOnboarding(member);
     // Any settings URL goes Home (CD-288), without showing the settings first.
-    for (const tab of ['workspace', 'team', 'funnel', 'fields', 'templates', 'roles', 'modules', 'nope']) {
+    // 'crm' is the funnel builder's page (moved here from small-fixes, CD-575).
+    for (const tab of ['workspace', 'team', 'crm', 'funnel', 'fields', 'templates', 'roles', 'modules', 'nope']) {
       await member.goto(`${BASE_URL}/settings/${tab}`, { waitUntil: 'networkidle0' });
       await member.waitForSelector('[data-testid=home-modules]');
       assert.equal(new URL(member.url()).pathname, '/');
       assert.equal(await member.$('[data-testid=settings-nav]'), null, `no settings on /settings/${tab}`);
+      assert.equal(await member.$('[data-testid=funnels-read-only]'), null, `no funnel settings on /settings/${tab}`);
     }
     // Home has no Workspace settings tile for them either.
     assert.equal(await member.$('[data-testid=home-modules] [data-module=settings]'), null, 'no Settings tile on Home');

@@ -1,8 +1,8 @@
-import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { paths } from '../../lib/paths';
-import { type ApiCell, type ApiLoggable, type ApiTimesheetDay, type ApiTimesheetRow, type ApiTimesheetWeek, dayLabel, dayName, formatHours, parseHours, shortHours, type TimeFormat } from '../../lib/timesheetApi';
+import { type ApiCell, type ApiLoggable, type ApiTimesheetDay, type ApiTimesheetRow, type ApiTimesheetWeek, dayLabel, dayName, parseHours, shortHours, type TimeFormat } from '../../lib/timesheetApi';
 import { useStore } from '../../store/store';
 import { DayTag, dayTag } from './tags';
 import { TaskPicker } from './TaskPicker';
@@ -61,20 +61,43 @@ export function subLine(row: ApiTimesheetRow, format: TimeFormat): { text: strin
 /**
  * Whether the person can type in a cell, and the hover text of a locked one (CD-571 "Locked"): a
  * submitted or approved day, a full day of time off, a row that takes no new hours, a cell with
- * more than one entry, a future day. No colours of their own: locked is grey, a rejected day is a
+ * more than one entry, a week with nothing left to submit. No colours of their own: locked is grey, a rejected day is a
  * plain input again.
  */
-export function cellState(row: ApiTimesheetRow, day: ApiTimesheetDay, cell: ApiCell): { editable: boolean; title?: string } {
+export function cellState(row: ApiTimesheetRow, day: ApiTimesheetDay, cell: ApiCell, closed = false): { editable: boolean; title?: string } {
   const rowAllows = row.edit === 'any' || (row.edit === 'existing' && cell.minutes > 0);
-  // No task hours on a full-day absence (CD-170, spec 14.2).
-  const editable = day.editable && rowAllows && cell.entries <= 1 && !day.absence;
+  // No task hours on a full-day absence (CD-170, spec 14.2); nothing at all once the week has nothing left to submit.
+  const editable = !closed && day.editable && rowAllows && cell.entries <= 1 && !day.absence;
   const page = row.kind === 'task' ? 'task' : row.kind === 'project' ? 'project' : 'work order';
   if (cell.entries > 1) return { editable, title: `${cell.entries} entries on this day: change them on the ${page} page` };
   if (editable) return { editable };
+  if (closed && day.status === 'draft' && !day.absence) return { editable, title: 'Locked: nothing is left to submit in this week' };
   if (day.absence) return { editable, title: 'Time off: no task hours on this day' };
   if (day.status === 'submitted' || day.status === 'approved') return { editable, title: `${day.status === 'approved' ? 'Approved' : 'Submitted'}: locked` };
   return { editable, title: row.lockedReason ?? undefined };
 }
+
+/**
+ * A week with nothing left to submit (Submitted, Partly approved or Approved, and no rejected days):
+ * every cell is locked (CD-571 review), also the days the API still takes hours on (a holiday, the
+ * weekend), which would otherwise make a sent week partly submitted again.
+ */
+export const weekClosed = (week: Pick<ApiTimesheetWeek, 'status' | 'submittable' | 'resubmittable'>) => week.submittable.length === 0 && week.resubmittable.length === 0 && ['submitted', 'partly_approved', 'approved'].includes(week.status);
+
+/**
+ * What a grid's cells share: whether the week is closed, and who reads the notes ("your manager";
+ * "the manager" for an Admin entering time on someone's behalf, CD-571 review).
+ */
+const GridScope = createContext<{ closed: boolean; audience: string }>({ closed: false, audience: 'your manager' });
+
+/** A day's total (CD-571 "Total row"): its hours, time off included, plus a public holiday's hours off. */
+export const dayTotal = (d: Pick<ApiTimesheetDay, 'minutes' | 'holiday'>) => d.minutes + (d.holiday?.minutes ?? 0);
+/**
+ * A day's expected hours before a holiday takes any off (CD-571 review): the API's `expectedMinutes`
+ * is net of the holiday, and the totals count the holiday's hours, so the two are compared as
+ * "4 of 8 h" on a half-day holiday and "8 of 8 h" on a full one.
+ */
+export const dayExpected = (d: Pick<ApiTimesheetDay, 'expectedMinutes' | 'holiday'>) => d.expectedMinutes + (d.holiday?.minutes ?? 0);
 
 const dotsIcon = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -87,16 +110,17 @@ const dotsIcon = (
 /**
  * The note marker (CD-571): a vertical ⋮ on the right of a cell. Amber whenever the cell has a note
  * (hovering shows it); on an editable cell without one a grey ⋮ appears on hover or focus ("Add a
- * note for your approver"). Clicking it opens the Note popover; on a locked cell, read-only.
+ * note for your manager"). Clicking it opens the Note popover; on a locked cell, read-only.
  */
 export function NoteMarker({ note, label, canAdd, onOpen }: { note: string | null; label: string; canAdd: boolean; onOpen: (el: HTMLElement) => void }) {
+  const { audience } = useContext(GridScope);
   if (!note && !canAdd) return null;
   return (
     <button
       type="button"
       className={'tsg-dots' + (note ? ' has' : '')}
       aria-label={note ? `Note for ${label}: ${note}` : `Add a note for ${label}`}
-      title={note ?? 'Add a note for your approver'}
+      title={note ?? `Add a note for ${audience}`}
       tabIndex={-1}
       data-testid="ts-note-open"
       onMouseDown={(e) => e.preventDefault()}
@@ -139,7 +163,8 @@ export function TimeCell({
   useEffect(() => {
     if (!focused.current) setText(shown);
   }, [shown]);
-  const state = cellState(row, day, cell);
+  const { closed } = useContext(GridScope);
+  const state = cellState(row, day, cell, closed);
   const editable = state.editable && !readOnly && !!onSave;
   const label = `${rowCode(row)}, ${dayLabel(day.date)}`;
   const markClass = (mark?.changed ? ' chg' : '') + (mark?.over ? ' over' : '');
@@ -236,7 +261,8 @@ export function NotePopover({
   readOnly?: boolean;
 }) {
   const { flash } = useStore();
-  const [hours, setHours] = useState(cell.minutes ? formatHours(cell.minutes, format) : '');
+  const { audience } = useContext(GridScope);
+  const [hours, setHours] = useState(cell.minutes ? shortHours(cell.minutes, format) : '');
   const [note, setNote] = useState(cell.note ?? '');
   const [saving, setSaving] = useState(false);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
@@ -314,7 +340,7 @@ export function NotePopover({
             Note
             <textarea className="gs-input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="ts-note-text" />
           </label>
-          <span className="tsg-help">Up to 500 characters, visible to your approver.</span>
+          <span className="tsg-help">Up to 500 characters, visible to {audience}.</span>
           <div className="gs-sheet-actions">
             <button type="button" className="gs-btn small" onClick={onClose}>
               Cancel
@@ -360,7 +386,7 @@ export function DayChips({ week, picked, onPick }: { week: Pick<ApiTimesheetWeek
           <span>
             {DAY_SHORT[weekday(d.date)]} {Number(d.date.slice(8))}
           </span>
-          <b>{d.minutes ? shortHours(d.minutes, format) : '-'}</b>
+          <b>{dayTotal(d) ? shortHours(dayTotal(d), format) : '-'}</b>
           {d.status !== 'draft' && <DayTag day={d} />}
         </button>
       ))}
@@ -435,11 +461,12 @@ const xIcon = (
 type OpenNote = { key: string; date: string; anchor: HTMLElement; readOnly: boolean };
 
 function useNote(week: ApiTimesheetWeek, readOnly: boolean | undefined) {
+  const closed = weekClosed(week);
   const [note, setNote] = useState<OpenNote | null>(null);
   const close = useCallback(() => setNote(null), []);
   const open = (row: ApiTimesheetRow, day: ApiTimesheetDay, anchor: HTMLElement) => {
     const cell = row.cells[day.date] ?? EMPTY;
-    setNote({ key: row.key, date: day.date, anchor, readOnly: !!readOnly || !cellState(row, day, cell).editable });
+    setNote({ key: row.key, date: day.date, anchor, readOnly: !!readOnly || !cellState(row, day, cell, closed).editable });
   };
   const row = note ? week.rows.find((r) => r.key === note.key) : undefined;
   const day = note ? week.days.find((d) => d.date === note.date) : undefined;
@@ -452,8 +479,8 @@ export const canAddRows = (week: ApiTimesheetWeek) => week.days.some((d) => d.ed
 /**
  * The week's grid (CD-571, board TS-Week): a glass card with the day header (day name, date, the
  * day's tag), a row per task, project and work order (typing replaces, saved when the cell is left,
- * arrows and Tab move, Shift+Enter or ⋮ opens the note), "+ Task or project", the time off, holiday
- * and pending rows, and the Total row (never coloured). Narrower than the grid, it scrolls sideways
+ * arrows and Tab move, Shift+Enter or ⋮ opens the note), the time off, holiday and pending rows,
+ * "+ Task or project", and the Total row (never coloured). Narrower than the grid, it scrolls sideways
  * inside its card.
  */
 export function Grid({
@@ -465,6 +492,7 @@ export function Grid({
   readOnly,
   marks,
   dayExtra,
+  audience = 'your manager',
 }: {
   week: ApiTimesheetWeek;
   onSave?: SaveCell;
@@ -478,6 +506,8 @@ export function Grid({
   marks?: CellMarks;
   /** Under each day's tag in the header: the Approval week's per-day controls (CD-573). */
   dayExtra?: (day: ApiTimesheetDay) => ReactNode;
+  /** Who reads the notes: "your manager", or "the manager" on behalf (CD-571 review). */
+  audience?: string;
 }) {
   const format = week.settings.timeFormat;
   const wrap = useRef<HTMLDivElement>(null);
@@ -485,13 +515,14 @@ export function Grid({
   const onKeyDown = useCellKeys(wrap, rows.length, 7);
   const note = useNote(week, readOnly);
   const canAdd = !readOnly && !!onAdd && canAddRows(week);
-  const holidays = week.days.some((d) => d.holiday);
-  const totalMinutes = week.days.reduce((a, d) => a + d.minutes, 0);
-  const expected = week.days.reduce((a, d) => a + d.expectedMinutes, 0);
+  const totalMinutes = week.days.reduce((a, d) => a + dayTotal(d), 0);
+  const expected = week.days.reduce((a, d) => a + dayExpected(d), 0);
+  const scope = { closed: weekClosed(week), audience };
   /** A row can go while none of its hours are on a submitted or approved day. */
   const removable = (row: ApiTimesheetRow) => week.days.every((d) => !(row.cells[d.date]?.minutes ?? 0) || d.status === 'draft' || d.status === 'rejected');
 
   return (
+    <GridScope.Provider value={scope}>
     <section className="gs-glass tsg-card tsg-grid-card">
       <div ref={wrap} className="tsg-grid" onKeyDown={onKeyDown} data-testid="ts-grid">
         <div className="tsg-row head">
@@ -526,13 +557,6 @@ export function Grid({
             )}
           </div>
         ))}
-        {canAdd && (
-          <div className="tsg-row add">
-            <span>
-              <TaskPicker week={week} employeeId={employeeId} onAdd={onAdd!} />
-            </span>
-          </div>
-        )}
         {autoRows(week).map((a) => (
           <div className="tsg-row" key={a.key} data-testid={a.testId}>
             <span className="tsg-lab">
@@ -550,20 +574,29 @@ export function Grid({
             <span />
           </div>
         ))}
+        {/* "+ Task or project" under the time off and holiday rows, right above Total (Aleksandar, 7 Dec). */}
+        {canAdd && (
+          <div className="tsg-row add">
+            <span>
+              <TaskPicker week={week} employeeId={employeeId} onAdd={onAdd!} />
+            </span>
+          </div>
+        )}
         <div className="tsg-row total" data-testid="ts-total-entered">
           <span className="tsg-lab">
             <b>Total</b>
             <span className="tsg-sub" data-testid="ts-expected-note">
-              Expected {shortHours(expected, format)} h{holidays ? ', minus holidays' : ''}
+              Expected {shortHours(expected, format)} h
             </span>
           </span>
+          {/* Each day's hours, time off and a holiday's hours off included; an empty day stays empty (CD-571 review). */}
           {week.days.map((d) => (
-            <span key={d.date} className="tsg-tot" data-testid="ts-day-total" data-date={d.date} data-expected={shortHours(d.expectedMinutes, format)} title={d.expectedMinutes ? `${shortHours(d.minutes, format)} of ${shortHours(d.expectedMinutes, format)} h expected` : undefined}>
-              {d.minutes === 0 && d.expectedMinutes === 0 ? '' : shortHours(d.minutes, format)}
+            <span key={d.date} className="tsg-tot" data-testid="ts-day-total" data-date={d.date} data-expected={shortHours(dayExpected(d), format)} title={dayTitle(d, format)}>
+              {dayTotal(d) ? shortHours(dayTotal(d), format) : ''}
             </span>
           ))}
           <span className="tsg-tot" data-testid="ts-week-total" title={`${shortHours(totalMinutes, format)} of ${shortHours(expected, format)} h expected`}>
-            {shortHours(totalMinutes, format)}
+            {totalMinutes ? shortHours(totalMinutes, format) : ''}
           </span>
           <span />
         </div>
@@ -572,16 +605,23 @@ export function Grid({
         <NotePopover key={`${note.note.key}:${note.note.date}`} row={note.row} day={note.day} cell={note.row.cells[note.note.date] ?? EMPTY} format={format} anchor={note.note.anchor} onSave={onSave} readOnly={note.note.readOnly} onClose={note.close} />
       )}
     </section>
+    </GridScope.Provider>
   );
+}
+
+/** A day total's hover text: "7.5 of 8 h expected" (a holiday's hours count on both sides). */
+function dayTitle(d: ApiTimesheetDay, format: TimeFormat) {
+  return dayExpected(d) ? `${shortHours(dayTotal(d), format)} of ${shortHours(dayExpected(d), format)} h expected` : undefined;
 }
 
 /**
  * The phone view (CD-571, board TS-Phone, 600 px and below): one day at a time. A glass card for
  * the picked day ("Thursday 15 Oct", "7.5 of 8 h", not coloured), one row per week row with the
- * day's cell (same states and ⋮), the time off, holiday and pending rows, then "+ Task or project".
+ * day's cell (same states and ⋮), the time off, holiday and pending rows, then "+ Task or project"
+ * (Aleksandar, 7 Dec: the add row goes last, as on the desktop).
  * No × at this width. The chips, the strip and the week total are the page's.
  */
-export function DayView({ week, date, onSave, onAdd, employeeId }: { week: ApiTimesheetWeek; date: string; onSave: SaveCell; onAdd: (item: ApiLoggable) => Promise<void>; employeeId?: string }) {
+export function DayView({ week, date, onSave, onAdd, employeeId, audience = 'your manager' }: { week: ApiTimesheetWeek; date: string; onSave: SaveCell; onAdd: (item: ApiLoggable) => Promise<void>; employeeId?: string; audience?: string }) {
   const format = week.settings.timeFormat;
   const wrap = useRef<HTMLDivElement>(null);
   const rows = orderedRows(week);
@@ -590,11 +630,14 @@ export function DayView({ week, date, onSave, onAdd, employeeId }: { week: ApiTi
   const i = Math.max(0, week.days.findIndex((d) => d.date === date));
   const day = week.days[i]!;
   return (
+    <GridScope.Provider value={{ closed: weekClosed(week), audience }}>
     <section className="gs-glass tsg-card tsg-day-card" aria-label={longDay(day.date)}>
       <div className="tsg-day-head">
         <h2>{longDay(day.date)}</h2>
-        <span>
-          {shortHours(day.minutes, format)} of {shortHours(day.expectedMinutes, format)} h
+        {/* "7.5 of 8 h"; a day without expected hours (a holiday, the weekend) just its hours. */}
+        <span data-testid="ts-day-hours" title={dayTitle(day, format)}>
+          {shortHours(dayTotal(day), format)}
+          {dayExpected(day) ? ` of ${shortHours(dayExpected(day), format)}` : ''} h
         </span>
       </div>
       <div ref={wrap} onKeyDown={onKeyDown} data-testid="ts-grid">
@@ -608,7 +651,8 @@ export function DayView({ week, date, onSave, onAdd, employeeId }: { week: ApiTi
                   {sub.text}
                 </span>
               </span>
-              <TimeCell row={row} day={day} cell={row.cells[day.date] ?? EMPTY} format={format} r={r} c={0} onSave={onSave} onNote={(el) => note.open(row, day, el)} />
+              {/* Keyed by the day: switching days mounts a fresh cell, so a save still in flight for the day before can't write its text into this one (review on #291). */}
+              <TimeCell key={day.date} row={row} day={day} cell={row.cells[day.date] ?? EMPTY} format={format} r={r} c={0} onSave={onSave} onNote={(el) => note.open(row, day, el)} />
             </div>
           );
         })}
@@ -635,6 +679,7 @@ export function DayView({ week, date, onSave, onAdd, employeeId }: { week: ApiTi
         <NotePopover key={`${note.note.key}:${note.note.date}`} row={note.row} day={note.day} cell={note.row.cells[note.note.date] ?? EMPTY} format={format} anchor={note.note.anchor} onSave={onSave} readOnly={note.note.readOnly} onClose={note.close} />
       )}
     </section>
+    </GridScope.Provider>
   );
 }
 
