@@ -216,4 +216,30 @@ describe('timesheet', () => {
     assert.equal(await page.$('[data-testid=ts-future]'), null);
     assert.equal(await page.$('[data-testid=ts-submit]'), null);
   });
+
+  step("at 375 px a save refused on one day never empties the next day's cell (review on #291)", async () => {
+    const wk = addDays(monday, 14);
+    const tue = addDays(wk, 1);
+    // Monday has 10 h on the task; the work order has 8 h on Tuesday.
+    await api(page, '/timesheet/rows', { method: 'POST', body: JSON.stringify({ weekStart: wk, workOrderId: order.id }) });
+    await api(page, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: wk, taskId: task.id, minutes: 600 }) });
+    await api(page, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: tue, workOrderId: order.id, minutes: 480 }) });
+    await page.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true });
+    await page.goto(`${BASE_URL}/timesheet?week=${wk}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector(`[data-testid=ts-day-chip][data-date="${wk}"][aria-selected=true]`);
+    // 5 h more on Monday would pass the 12 h maximum; tapping Tuesday leaves the cell while the save is refused.
+    await typeInto(cell(order.id, wk), '5');
+    await click(page, `[data-testid=ts-day-chip][data-date="${tue}"]`);
+    await page.waitForSelector('.toast::-p-text(Maximum 12 h per day)');
+    await page.waitForSelector(`[data-testid=ts-day-chip][data-date="${tue}"][aria-selected=true]`);
+    assert.equal(await value(order.id, tue), '8');
+    // Leaving Tuesday's cell untouched saves nothing: its 8 h stay.
+    await page.$eval(cell(order.id, tue), (el) => el.focus());
+    await page.$eval(cell(order.id, tue), (el) => el.blur());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal((await week(wk)).rows.find((r) => r.id === order.id).cells[tue]?.minutes, 480);
+    assert.equal(await value(order.id, tue), '8');
+    await waitForToastToClear(page);
+    await page.setViewport({ width: 1400, height: 1100 });
+  });
 });

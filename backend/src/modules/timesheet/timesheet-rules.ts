@@ -207,7 +207,7 @@ export interface CopyPlan {
 
 /**
  * Copy last week (spec 4.7): rows that can still be logged on; with `hours`, each day's hours a week
- * later into empty cells of Draft or Rejected days up to the current week, never past the daily
+ * later into empty cells of Draft or Rejected days of the target week (any week since CD-571), never past the daily
  * maximum and never over a value already there.
  */
 export function copyPlan(source: readonly CopySourceRow[], target: CopyTarget, hours: boolean, settings: TimesheetSettings): CopyPlan {

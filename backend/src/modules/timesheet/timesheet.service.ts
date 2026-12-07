@@ -115,7 +115,7 @@ export interface DayView {
   expectedMinutes: number;
   minutes: number;
   required: boolean;
-  /** The person can change its hours: Draft or Rejected, within employment, not after the current week. */
+  /** The person can change its hours: Draft or Rejected, within employment (any week, future ones too since CD-571). */
   editable: boolean;
   /** A public holiday on a working day (CD-153): its name and the hours off; it lowers the expected hours. */
   holiday: { name: string; minutes: number } | null;

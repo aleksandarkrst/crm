@@ -9,7 +9,7 @@ import { useTimesheetWeek } from '../store/timesheet';
 import { when } from './approvals/parts';
 import { askTimesheetConfirm, TimesheetConfirmHost } from './timesheet/confirm';
 import { CopyDialog, skippedText } from './timesheet/CopyDialog';
-import { AbsenceFlags, DayChips, dayTotal, DayView, Grid, longDay, RejectionStrip, rowLabel, type SaveCell, startDay, useOneDay, weekClosed } from './timesheet/Grid';
+import { AbsenceFlags, DayChips, dayExpected, dayTotal, DayView, Grid, longDay, RejectionStrip, rowLabel, type SaveCell, startDay, useOneDay, weekClosed } from './timesheet/Grid';
 import { ResubmitDialog } from './timesheet/ResubmitDialog';
 import { Tag, WeekStatusTag } from './timesheet/tags';
 
@@ -345,7 +345,7 @@ export function Timesheet() {
             <div className="tsg-week-total" data-testid="ts-phone-total">
               <span>Week total</span>
               <b>
-                {sum(dayTotal)} of {sum((d) => d.expectedMinutes)} h
+                {sum(dayTotal)} of {sum(dayExpected)} h
               </b>
             </div>
             <div className="tsg-phone-actions">

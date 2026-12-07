@@ -94,6 +94,12 @@ const GridScope = createContext<{ closed: boolean; audience: string }>({ closed:
 
 /** A day's total (CD-571 "Total row"): its hours, time off included, plus a public holiday's hours off. */
 export const dayTotal = (d: Pick<ApiTimesheetDay, 'minutes' | 'holiday'>) => d.minutes + (d.holiday?.minutes ?? 0);
+/**
+ * A day's expected hours before a holiday takes any off (CD-571 review): the API's `expectedMinutes`
+ * is net of the holiday, and the totals count the holiday's hours, so the two are compared as
+ * "4 of 8 h" on a half-day holiday and "8 of 8 h" on a full one.
+ */
+export const dayExpected = (d: Pick<ApiTimesheetDay, 'expectedMinutes' | 'holiday'>) => d.expectedMinutes + (d.holiday?.minutes ?? 0);
 
 const dotsIcon = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -547,9 +553,8 @@ export function Grid({
   const onKeyDown = useCellKeys(wrap, rows.length, 7);
   const note = useNote(week, readOnly);
   const canAdd = !readOnly && !!onAdd && canAddRows(week);
-  const holidays = week.days.some((d) => d.holiday);
   const totalMinutes = week.days.reduce((a, d) => a + dayTotal(d), 0);
-  const expected = week.days.reduce((a, d) => a + d.expectedMinutes, 0);
+  const expected = week.days.reduce((a, d) => a + dayExpected(d), 0);
   const scope = { closed: weekClosed(week), audience };
   /** A row can go while none of its hours are on a submitted or approved day. */
   const removable = (row: ApiTimesheetRow) => week.days.every((d) => !(row.cells[d.date]?.minutes ?? 0) || d.status === 'draft' || d.status === 'rejected');
@@ -619,12 +624,12 @@ export function Grid({
           <span className="tsg-lab">
             <b>Total</b>
             <span className="tsg-sub" data-testid="ts-expected-note">
-              Expected {shortHours(expected, format)} h{holidays ? ', minus holidays' : ''}
+              Expected {shortHours(expected, format)} h
             </span>
           </span>
           {/* Each day's hours, time off and a holiday's hours off included; an empty day stays empty (CD-571 review). */}
           {week.days.map((d) => (
-            <span key={d.date} className="tsg-tot" data-testid="ts-day-total" data-date={d.date} data-expected={shortHours(d.expectedMinutes, format)} title={dayTitle(d, format)}>
+            <span key={d.date} className="tsg-tot" data-testid="ts-day-total" data-date={d.date} data-expected={shortHours(dayExpected(d), format)} title={dayTitle(d, format)}>
               {dayTotal(d) ? shortHours(dayTotal(d), format) : ''}
             </span>
           ))}
@@ -642,10 +647,9 @@ export function Grid({
   );
 }
 
-/** A day total's hover text: "7.5 of 8 h expected", or a holiday's hours off. */
+/** A day total's hover text: "7.5 of 8 h expected" (a holiday's hours count on both sides). */
 function dayTitle(d: ApiTimesheetDay, format: TimeFormat) {
-  if (d.expectedMinutes) return `${shortHours(dayTotal(d), format)} of ${shortHours(d.expectedMinutes, format)} h expected`;
-  return d.holiday ? `Public holiday: ${shortHours(d.holiday.minutes, format)} h off` : undefined;
+  return dayExpected(d) ? `${shortHours(dayTotal(d), format)} of ${shortHours(dayExpected(d), format)} h expected` : undefined;
 }
 
 /**
@@ -671,7 +675,7 @@ export function DayView({ week, date, onSave, onAdd, employeeId, audience = 'you
         {/* "7.5 of 8 h"; a day without expected hours (a holiday, the weekend) just its hours. */}
         <span data-testid="ts-day-hours" title={dayTitle(day, format)}>
           {shortHours(dayTotal(day), format)}
-          {day.expectedMinutes ? ` of ${shortHours(day.expectedMinutes, format)}` : ''} h
+          {dayExpected(day) ? ` of ${shortHours(dayExpected(day), format)}` : ''} h
         </span>
       </div>
       <div ref={wrap} onKeyDown={onKeyDown} data-testid="ts-grid">
@@ -685,7 +689,8 @@ export function DayView({ week, date, onSave, onAdd, employeeId, audience = 'you
                   {sub.text}
                 </span>
               </span>
-              <TimeCell row={row} day={day} cell={row.cells[day.date] ?? EMPTY} format={format} r={r} c={0} onSave={onSave} onNote={(el) => note.open(row, day, el)} />
+              {/* Keyed by the day: switching days mounts a fresh cell, so a save still in flight for the day before can't write its text into this one (review on #291). */}
+              <TimeCell key={day.date} row={row} day={day} cell={row.cells[day.date] ?? EMPTY} format={format} r={r} c={0} onSave={onSave} onNote={(el) => note.open(row, day, el)} />
             </div>
           );
         })}

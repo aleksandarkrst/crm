@@ -158,7 +158,19 @@ describe('rows and hours', () => {
     expect(ahead.status).toBe(200);
     expect(cell(ahead.body, task, addDays(monday, 7))?.minutes).toBe(60);
     expect(ahead.body.submittable).toEqual([]);
+    // ...but it can't be submitted before it starts, hours or not.
+    const early = await call('POST', '/timesheet/submit', { ...as(), body: { weekStart: addDays(monday, 7) } });
+    expect(early.status).toBe(400);
+    expect(JSON.stringify(early.body)).toContain('A week can be submitted once it has started');
     await ok('PUT', '/timesheet/cells', { ...as(), body: { date: addDays(monday, 7), taskId: task, minutes: 0 } });
+    // A date the calendar can't compute a week for is a clean 400, not a 500 (CD-571 review).
+    for (const date of ['9999-12-31', '1899-12-31']) {
+      const far = await setCell({ date, taskId: task, minutes: 60 });
+      expect(far.status).toBe(400);
+      expect(JSON.stringify(far.body)).toContain('Pick a date between 1900 and 9998');
+    }
+    expect((await call('GET', '/timesheet/week?week=9999-12-27', as())).status).toBe(400);
+    expect((await call('POST', '/timesheet/entries', { ...as(), body: { taskId: task, date: '9999-12-31', minutes: 60 } })).status).toBe(400);
     expect((await setCell({ date: day, taskId: task, workOrderId: order, minutes: 60 })).status).toBe(400);
     // Clean up for the next tests.
     await ok('PUT', '/timesheet/cells', { ...as(), body: { date: day, taskId: task, minutes: 0 } });
