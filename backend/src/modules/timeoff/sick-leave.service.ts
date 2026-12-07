@@ -5,7 +5,7 @@ import { AuditService } from '../../shared/audit/audit.service';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { employees, memberships, type SickLeaveRow, type SickLeaveStatus, sickLeaves, sickLeaveTypes, timeoffNotices, timeoffRequestDays, timeoffRequests } from '../../shared/database/schema';
+import { employees, memberships, type SickLeaveRow, type SickLeaveStatus, sickLeaves, sickLeaveTypes, timeoffNotices, timeoffRequestDays, timeoffRequests, users } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
 import { TenantProvisioning, type TenantProvisioner } from '../../shared/events/tenant-provisioning';
 import { type CallerAccess, PeopleAccess } from '../people';
@@ -58,6 +58,8 @@ export interface SickLeaveView {
   startDate: string;
   endDate: string | null;
   status: SickLeaveStatus;
+  /** Who confirmed it (CD-584, for Details: "once decided, who decided"), from `confirmed_by_user_id`; null until confirmed. */
+  confirmedBy: { userId: string; name: string } | null;
   type: { id: string; name: string } | null;
   sickNoteRef: string | null;
   note: string | null;
@@ -660,6 +662,8 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     const employeeIds = [...new Set(rows.map((r) => r.employeeId))];
     const names = new Map((await tx.select({ id: employees.id, fullName: employees.fullName }).from(employees).where(inArray(employees.id, employeeIds))).map((e) => [e.id, e.fullName]));
     const types = new Map((await tx.select({ id: sickLeaveTypes.id, name: sickLeaveTypes.name }).from(sickLeaveTypes)).map((t) => [t.id, t]));
+    const confirmerIds = [...new Set(rows.map((r) => r.confirmedByUserId).filter((x): x is string => !!x))];
+    const confirmers = new Map(confirmerIds.length ? (await tx.select({ id: users.id, name: sql<string>`coalesce(${users.displayName}, ${users.email}, 'Member')` }).from(users).where(inArray(users.id, confirmerIds))).map((u) => [u.id, u.name]) : []);
     // Every record of these employees: the continuation chains and the suggestions need the earlier ones.
     const all = await tx.select().from(sickLeaves).where(and(inArray(sickLeaves.employeeId, employeeIds), notInArray(sickLeaves.status, [...VOID_SICK_STATUSES])));
     const byId = new Map(all.map((r) => [r.id, r]));
@@ -703,6 +707,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
         startDate: r.startDate,
         endDate: r.endDate,
         status: r.status,
+        confirmedBy: r.confirmedByUserId ? { userId: r.confirmedByUserId, name: confirmers.get(r.confirmedByUserId) ?? 'Former member' } : null,
         type: type ? { id: type.id, name: type.name } : null,
         sickNoteRef: admin ? r.sickNoteRef : null,
         note: admin || self || access.isReport(r.employeeId) ? r.note : null,

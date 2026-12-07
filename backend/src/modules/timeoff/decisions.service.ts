@@ -122,7 +122,12 @@ export class DecisionsService implements OnModuleInit {
         .innerJoin(timeoffRequests, eq(timeoffRequests.id, hrDocuments.sourceId))
         .where(and(...where))
         .orderBy(desc(hrDocuments.createdAt));
-      return rows.map((r) => ({ ...view(r.doc), employee: { id: r.doc.employeeId, fullName: r.fullName }, requestId: r.doc.sourceId, startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays }));
+      // Each version shows the dates in its own PDF (CD-584): an archived version 1 keeps the dates
+      // it was issued with after a shorten. The request's row is the fallback for a snapshot without them.
+      return rows.map((r) => {
+        const snap = (r.doc.snapshot ?? {}) as Partial<Pick<VacationDecisionData, 'startDate' | 'endDate' | 'workingDays'>>;
+        return { ...view(r.doc), employee: { id: r.doc.employeeId, fullName: r.fullName }, requestId: r.doc.sourceId, startDate: snap.startDate ?? r.startDate, endDate: snap.endDate ?? r.endDate, workingDays: snap.workingDays ?? r.workingDays };
+      });
     });
   }
 

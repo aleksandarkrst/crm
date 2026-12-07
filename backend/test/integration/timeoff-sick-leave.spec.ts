@@ -48,6 +48,7 @@ interface Sick {
   interruptedDays: number;
   canSetEnd: boolean;
   canConfirm: boolean;
+  confirmedBy: { userId: string; name: string } | null;
 }
 interface SickType {
   id: string;
@@ -270,8 +271,12 @@ describe('the default type, rejecting, the note (CD-584)', () => {
   it('confirming without a type gives the default; so does an Admin reporting with confirm', async () => {
     const r = await report(emp, { startDate: d('01-11'), endDate: d('01-12'), note: 'Flu, back on Wednesday' });
     expect(r).toMatchObject({ status: 'reported', note: 'Flu, back on Wednesday' });
+    expect(r.confirmedBy).toBeNull();
     const confirmed = await ok<Sick>('POST', `/timeoff/sick-leave/${r.id}/confirm`, { ...as(owner), body: {} }, 200);
-    expect(confirmed).toMatchObject({ status: 'confirmed', type: { id: sickLeaveType.id, name: 'Sick leave' } });
+    expect(confirmed).toMatchObject({ status: 'confirmed', type: { id: sickLeaveType.id, name: 'Sick leave' }, confirmedBy: { userId: owner.userId, name: expect.any(String) } });
+    // Who confirmed it shows to the employee and their manager too (Details: "once decided, who decided").
+    expect((await ok<Sick>('GET', `/timeoff/sick-leave/${r.id}`, as(emp))).confirmedBy?.userId).toBe(owner.userId);
+    expect((await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(mgr))).find((x) => x.id === r.id)?.confirmedBy?.userId).toBe(owner.userId);
     const direct = await report(owner, { employeeId: id.peer, startDate: d('01-18'), endDate: d('01-18'), confirm: true });
     expect(direct).toMatchObject({ status: 'confirmed', type: { id: sickLeaveType.id } });
     // A confirmed record keeps its type; the CSV names it.
