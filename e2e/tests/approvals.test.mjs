@@ -97,9 +97,10 @@ describe('approvals', () => {
     // Secondary buttons only: no primary button on the page.
     assert.equal(await manager.$('.gs-main .gs-btn.primary, .gs-main .btn-primary'), null);
     await click(manager, `${dragan} [data-testid=ap-approve]`);
-    await manager.waitForSelector('[data-testid=ap-confirm]');
-    assert.match(await manager.$eval('[data-testid=ap-confirm]', (el) => el.textContent), /Approve week \d+ for Dragan Milić\?5 days, 40 h entered/);
-    await click(manager, '[data-testid=ap-confirm-ok]');
+    // The Timesheet's shared glass confirm (CD-571): a plain sheet with the amber Approve.
+    await manager.waitForSelector('[data-testid=glass-confirm]');
+    assert.match(await manager.$eval('[data-testid=glass-confirm]', (el) => el.textContent), /Approve week \d+ for Dragan Milić\?5 days, 40 h entered/);
+    await click(manager, '[data-testid=gs-confirm]');
     await manager.waitForFunction((sel) => document.querySelector(sel)?.dataset.status === 'approved', {}, dragan);
     assert.match(await manager.$eval('.toast', (el) => el.textContent), /Week \d+ approved for Dragan Milić/);
     assert.equal(await manager.$eval(`${dragan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=approved]').length), 5);

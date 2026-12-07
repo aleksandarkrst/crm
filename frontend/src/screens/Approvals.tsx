@@ -11,7 +11,7 @@ import { useStore } from '../store/store';
 import { useApprovals } from '../store/timesheet';
 import { usePageFilters } from '../store/usePageFilters';
 import { DaySquares } from './approvals/parts';
-import { Modal } from './settings/parts';
+import { askTimesheetConfirm, TimesheetConfirmHost } from './timesheet/confirm';
 import { Tag, WEEK_TONE } from './timesheet/tags';
 import '../styles/approvals.css';
 
@@ -79,14 +79,14 @@ export function Approvals() {
   const fields = useMemo(approvalFields, []);
   const [filters, saveFilters] = usePageFilters('approvals', clearAll(fields));
   const setFilters = (v: FilterValue) => saveFilters(normalizeApprovalFilter(v));
-  const [asking, setAsking] = useState<ApiApprovalRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const phone = usePhoneCards();
   const go = (monday: string | null) => setParams(monday ? { week: monday } : {});
 
+  /** Asks in the Timesheet's shared glass confirm (CD-571: plain sheet, amber Approve), then approves and reloads the list. */
   const approve = async (a: ApiApprovals, r: ApiApprovalRow) => {
-    setAsking(null);
     const t = approveTexts(a.approvalMode, a.weekNumber, r.employee.name, r.waiting, shortHours(r.enteredMinutes, a.timeFormat));
+    if (!(await askTimesheetConfirm({ title: t.title, text: t.text, confirmLabel: 'Approve' }))) return;
     setBusy(r.employee.id);
     try {
       await approvalsApi.approve(r.employee.id, a.weekStart);
@@ -126,7 +126,7 @@ export function Approvals() {
         disabled={state === 'off' || busy === r.employee.id}
         title={state === 'off' ? NOT_YET : undefined}
         data-testid="ap-approve"
-        onClick={() => setAsking(r)}
+        onClick={() => void approve(a, r)}
       >
         <Tick />
         {approveLabel(a.approvalMode, r.waiting)}
@@ -147,7 +147,6 @@ export function Approvals() {
     </span>
   );
   const readOnly = (r: ApiApprovalRow) => !r.right && <span className="tsg-apl-readonly">Read only</span>;
-  const asked = asking && approveTexts(a.approvalMode, a.weekNumber, asking.employee.name, asking.waiting, shortHours(asking.enteredMinutes, a.timeFormat));
 
   return (
     <Screen title="Approvals">
@@ -259,18 +258,7 @@ export function Approvals() {
         )}
       </div>
 
-      {asking && asked && (
-        <Modal title={asked.title} desc={asked.text} onClose={() => setAsking(null)} testId="ap-confirm">
-          <div className="gs-sheet-actions">
-            <button type="button" className="gs-btn" data-testid="ap-confirm-cancel" onClick={() => setAsking(null)}>
-              Cancel
-            </button>
-            <button type="button" className="gs-btn primary" data-testid="ap-confirm-ok" autoFocus onClick={() => void approve(a, asking)}>
-              Approve
-            </button>
-          </div>
-        </Modal>
-      )}
+      <TimesheetConfirmHost />
     </Screen>
   );
 }
