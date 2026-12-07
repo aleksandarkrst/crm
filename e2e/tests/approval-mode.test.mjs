@@ -3,7 +3,7 @@
 // and switching back keeps that day Submitted.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, confirmInApp, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, click, confirmGlass, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 describe('approval mode', () => {
   const browser = useBrowser();
@@ -42,9 +42,11 @@ describe('approval mode', () => {
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=ts-grid]');
     assert.equal(await page.$('[data-testid=ts-submit-day]'), null);
+    // No per-day Submit or Resubmit in the day headers either (CD-571).
+    assert.equal(await page.$('[data-testid=ts-day] button'), null);
     await click(page, '[data-testid=ts-submit]');
-    // Only Monday has hours: the rest of the week's working days are empty, so it asks first (CD-152).
-    assert.match(await confirmInApp(page), /no hours\. Submit anyway\?$/);
+    // Only Monday has hours: the rest of the week's working days are empty, so it asks first (CD-152), in the glass confirm (CD-571).
+    assert.match(await confirmGlass(page), /no hours\. Submit anyway\?$/);
     await page.waitForFunction((d) => document.querySelector(`[data-testid=ts-day][data-date="${d}"]`)?.dataset.status === 'submitted', {}, monday);
     await waitForToastToClear(page);
   });

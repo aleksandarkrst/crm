@@ -77,7 +77,7 @@ describe('workforce settings', () => {
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=ts-total-entered]');
     // Expected hours sit on the Total row's day cells (CD-351: no Expected row).
-    const expected = await page.$$eval('[data-testid=ts-total-entered] .ts-sum', (els) => els.map((el) => el.dataset.expected));
+    const expected = await page.$$eval('[data-testid=ts-day-total]', (els) => els.map((el) => el.dataset.expected));
     assert.deepEqual(expected, ['7:30', '7:30', '7:30', '7:30', '7:30', '7:30', '0:00']);
     assert.equal(await page.$eval(`[data-testid=ts-cell][data-row="${task.id}"][data-date="${monday}"]`, (el) => el.value), '7:30');
   });
@@ -95,9 +95,9 @@ describe('workforce settings', () => {
     await waitForToastToClear(page);
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=ts-holiday-row]');
-    assert.match(await page.$eval('[data-testid=ts-holiday-row]', (el) => el.textContent), /Public holiday · Statehood Day/);
+    assert.match(await page.$eval('[data-testid=ts-holiday-row]', (el) => el.textContent), /Public holiday, Statehood Day/);
     assert.match(await page.$eval(`[data-testid=ts-day][data-date="${wed}"]`, (el) => el.textContent), /Holiday/);
-    const expected = await page.$$eval('[data-testid=ts-total-entered] .ts-sum', (els) => els.map((el) => el.dataset.expected));
+    const expected = await page.$$eval('[data-testid=ts-day-total]', (els) => els.map((el) => el.dataset.expected));
     assert.equal(expected[2], '0:00');
     assert.match(await page.$eval('[data-testid=ts-expected-note]', (el) => el.textContent), /minus holidays/);
   });
@@ -153,7 +153,7 @@ describe('workforce settings', () => {
     await chooseOption(page, '[data-testid=reminder-hours]', 'Off');
     assert.ok(await eventually(async () => (await timesheet()).reminderHours === null));
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
-    await page.waitForSelector('.ts-due');
-    assert.equal(await page.$eval('.ts-due', (el) => el.textContent), `Submit by ${label(addDays(monday, 6))}, 23:30`);
+    await page.waitForSelector('.tsg-due');
+    assert.equal(await page.$eval('.tsg-due', (el) => el.textContent), `Submit by ${label(addDays(monday, 6))}, 23:30`);
   });
 });
