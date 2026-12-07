@@ -1,7 +1,7 @@
 // Approvals list (CD-572): the Status chip, the row button and the texts of the confirm and the squares.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { approvalFields, approvalFilterSet, approvalStatusKeys, approveLabel, approveState, approveTexts, daySquareTitle, normalizeApprovalFilter, phoneWeekLabel } from '../src/store/approvalList.ts';
+import { approvalFields, approvalFilterSet, approvalStatusKeys, approveLabel, approveState, approveTexts, daySquareTitle, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../src/store/approvalList.ts';
 import { applyFilters, canClear, clearAll, setField, valueText } from '../src/store/filters.ts';
 
 type Row = Parameters<typeof approvalStatusKeys>[0] & { id: string };
@@ -59,13 +59,21 @@ describe('the Approvals row and confirm texts (CD-572)', () => {
     const r = { right: 'approver' as const, status: 'submitted' as const, approvable: true, waiting: 5, missing: [] as string[], returned: 0 };
     assert.equal(approveState(r, 'week'), 'on');
     assert.equal(approveState({ ...r, status: 'draft', approvable: false, waiting: 0, missing: ['2026-10-05'] }, 'week'), 'off');
-    assert.equal(approveState({ ...r, status: 'rejected', approvable: false, waiting: 4, returned: 1 }, 'week'), 'off');
+    // Days back with the employee: no button at all (board AP-List).
+    assert.equal(approveState({ ...r, status: 'rejected', approvable: false, waiting: 4, returned: 1 }, 'week'), null);
+    assert.equal(approveState({ ...r, status: 'rejected', approvable: false, waiting: 0, returned: 5 }, 'week'), null);
     assert.equal(approveState({ ...r, status: 'rejected', approvable: true, waiting: 4, returned: 1 }, 'day'), 'on');
     // Day by day: nothing waiting is nothing to approve, not a disabled "Approve all (0)".
     assert.equal(approveState({ ...r, status: 'draft', approvable: false, waiting: 0, missing: ['2026-10-05'] }, 'day'), null);
     assert.equal(approveState({ ...r, status: 'approved', approvable: false, waiting: 0 }, 'week'), null);
     assert.equal(approveState({ ...r, right: null }, 'week'), null);
     assert.equal(approveState({ ...r, right: 'override' }, 'week'), 'on');
+  });
+
+  it('tags an open week with hours "Not submitted", not "Draft"', () => {
+    assert.equal(weekTagLabel('draft', 'Draft'), 'Not submitted');
+    assert.equal(weekTagLabel('not_submitted', 'Not submitted'), 'Not submitted');
+    assert.equal(weekTagLabel('rejected', 'Rejected (1 day)'), 'Rejected (1 day)');
   });
 
   it('names the row button by the approval mode', () => {

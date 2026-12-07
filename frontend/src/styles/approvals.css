@@ -34,16 +34,35 @@ body.ts-mod .gs .tsg-apl-bar:not(.set) .fr-chip.on .fr-chip-val { color: var(--g
 a.gs-btn.tsg-apl-btn { color: var(--gs-ink); }
 
 .tsg-apl-card { border-radius: 18px; min-width: 0; overflow: hidden; }
-.tsg-apl-table { min-width: 820px; }
-.tsg-apl-table td { height: auto; padding-top: 9px; padding-bottom: 9px; }
-.tsg-apl-table th { font-size: 12px; font-weight: 600; color: var(--gs-text-2); }
-.tsg-apl-table th:last-child { width: 1%; }
+/*
+ * Fixed columns, so they don't move when the Status chip changes the rows. The card is a size
+ * container: below 820 px the Entered column folds in under the squares, below 600 px Approve week
+ * and Open stack, and below 520 px the table scrolls inside its card (the page never does).
+ */
+.tsg-apl-fit { container-type: inline-size; }
+.tsg-apl-table { table-layout: fixed; min-width: 520px; }
+.tsg-apl-table td { height: auto; padding-top: 9px; padding-bottom: 9px; overflow-wrap: break-word; }
+.tsg-apl-table th { box-sizing: border-box; font-size: 12px; font-weight: 600; color: var(--gs-text-2); }
+.tsg-apl-table .tsg-apl-c-status { width: 170px; }
+.tsg-apl-table .tsg-apl-c-days { width: 140px; }
+.tsg-apl-table .tsg-apl-c-entered { width: 100px; white-space: nowrap; }
+.tsg-apl-table .tsg-apl-c-actions { width: 240px; }
+.tsg-apl-days-hours { display: none; margin-top: 4px; font-size: 12.5px; white-space: nowrap; color: var(--gs-text-2); }
+@container (max-width: 819px) {
+  .tsg-apl-table .tsg-apl-c-status { width: 124px; }
+  .tsg-apl-table .tsg-apl-c-days { width: 138px; }
+  .tsg-apl-table .tsg-apl-c-entered { display: none; }
+  .tsg-apl-days-hours { display: block; }
+}
+@container (max-width: 599px) {
+  .tsg-apl-table .tsg-apl-c-actions { width: 176px; }
+  .tsg-apl-table .tsg-apl-actions { flex-direction: column; align-items: flex-end; gap: 6px; }
+}
 .tsg-apl-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 18px; }
 .gs a.tsg-apl-name { font-size: 14px; font-weight: 600; color: var(--gs-ink); }
 .gs a.tsg-apl-name:hover { color: var(--gs-green); }
 .tsg-apl-sub { font-size: 12.5px; color: var(--gs-text-2); }
 .tsg-apl-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.tsg-apl-entered { white-space: nowrap; }
 .tsg-apl-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
 .tsg-apl-readonly { font-size: 12.5px; color: var(--gs-text-2); }
 
@@ -69,8 +88,8 @@ a.gs-btn.tsg-apl-btn { color: var(--gs-ink); }
 .tsg-apl-person-head { display: flex; align-items: flex-start; gap: 8px; }
 .tsg-apl-person-head .tsg-apl-who { flex: 1; }
 .tsg-apl-hours { font-size: 13.5px; white-space: nowrap; }
-.tsg-apl-actions.card { justify-content: stretch; gap: 8px; }
-.tsg-apl-actions.card .tsg-apl-readonly { flex: 1; }
+.tsg-apl-actions.is-card { justify-content: stretch; gap: 8px; }
+.tsg-apl-actions.is-card .tsg-apl-readonly { flex: 1; }
 .gs-btn.tsg-apl-btn.fill { flex: 1; }
 @media (max-width: 600px) {
   .tsg-apl-week { gap: 8px; }

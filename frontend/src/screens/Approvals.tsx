@@ -4,7 +4,7 @@ import { FilterEmpty, FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { addDays, type ApiApprovalRow, type ApiApprovals, approvalsApi, dayLabel, shortHours } from '../lib/timesheetApi';
-import { approvalFields, approvalFilterSet, approveLabel, approveState, approveTexts, normalizeApprovalFilter, phoneWeekLabel } from '../store/approvalList';
+import { approvalFields, approvalFilterSet, approveLabel, approveState, approveTexts, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../store/approvalList';
 import { applyFilters, clearAll, type FilterValue } from '../store/filters';
 import { projectError } from '../store/projects';
 import { useStore } from '../store/store';
@@ -52,7 +52,7 @@ function StatusTags({ r }: { r: ApiApprovalRow }) {
   return (
     <span className="tsg-apl-tags">
       <Tag tone={WEEK_TONE[r.status]} testId="ap-week-tag">
-        {r.statusLabel}
+        {weekTagLabel(r.status, r.statusLabel)}
       </Tag>
       {r.late && <Tag tone="red">Late</Tag>}
       {r.autoSubmitted && <Tag tone="grey">Auto-submitted</Tag>}
@@ -203,7 +203,7 @@ export function Approvals() {
                 </span>
                 <StatusTags r={r} />
                 <DaySquares days={r.days} />
-                <span className="tsg-apl-actions card">
+                <span className="tsg-apl-actions is-card">
                   {approveButton(r, true)}
                   {readOnly(r)}
                   {open(r, true)}
@@ -212,16 +212,16 @@ export function Approvals() {
             ))}
           </div>
         ) : (
-          <section className="gs-glass tsg-apl-card">
+          <section className="gs-glass tsg-apl-card tsg-apl-fit">
             <div className="cl-scroll">
               <table className="cl-table tsg-apl-table" data-testid="ap-table">
                 <thead>
                   <tr>
                     <th>Employee</th>
-                    <th>Status</th>
-                    <th>Days</th>
-                    <th>Entered</th>
-                    <th aria-label="Actions" />
+                    <th className="tsg-apl-c-status">Status</th>
+                    <th className="tsg-apl-c-days">Days</th>
+                    <th className="tsg-apl-c-entered">Entered</th>
+                    <th className="tsg-apl-c-actions" aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
@@ -233,8 +233,10 @@ export function Approvals() {
                       </td>
                       <td>
                         <DaySquares days={r.days} />
+                        {/* In a narrow card the Entered column folds in under the squares. */}
+                        <span className="tsg-apl-days-hours">{hours(r)}</span>
                       </td>
-                      <td className="tsg-apl-entered">{hours(r)}</td>
+                      <td className="tsg-apl-c-entered">{hours(r)}</td>
                       <td>
                         <span className="tsg-apl-actions">
                           {approveButton(r)}
@@ -249,7 +251,7 @@ export function Approvals() {
             </div>
           </section>
         )}
-        {a.rows.length > 0 && (
+        {rows.length > 0 && (
           <p className="tsg-apl-legend">
             Day squares: green approved, blue submitted, amber rejected, grey draft, hatched no entry needed.
             {timeZone ? ` Times in ${timeZone}.` : ''}

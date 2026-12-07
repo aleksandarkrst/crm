@@ -86,6 +86,8 @@ describe('approvals', () => {
     await closePopover(manager);
     await manager.waitForSelector('[data-testid=filter-empty]');
     assert.match(await manager.$eval('[data-testid=filter-empty]', (el) => el.textContent), /No people match these filters/);
+    // No rows, no day-squares legend.
+    assert.ok(!(await manager.$eval('.gs-main', (el) => el.textContent)).includes('Day squares:'));
     await click(manager, '[data-testid=filter-empty] button');
     await manager.waitForFunction(() => document.querySelectorAll('[data-testid=ap-row]').length === 3);
     assert.equal(await chipText(manager, 'status'), 'Status Any');
@@ -140,8 +142,9 @@ describe('approvals', () => {
     const bojan = `[data-testid=ap-row][data-employee="${people['ap-bojan'].id}"]`;
     assert.equal(await manager.$eval(`${bojan} [data-testid=ap-week-tag]`, (el) => el.textContent), 'Rejected (5 days)');
     assert.equal(await manager.$eval(`${bojan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=rejected]').length), 5);
-    // The days are back with him: Approve week stays on screen, off, and says why.
-    assert.deepEqual(await manager.$eval(`${bojan} [data-testid=ap-approve]`, (el) => ({ disabled: el.disabled, title: el.title })), { disabled: true, title: 'Approve the week once every required day is submitted' });
+    // The days are back with him: no Approve week on his row (board AP-List), only Open.
+    assert.equal(await manager.$(`${bojan} [data-testid=ap-approve]`), null);
+    assert.ok(await manager.$(`${bojan} [data-testid=ap-open]`));
     assert.ok(!(await manager.$eval('.gs-main', (el) => el.textContent)).includes('·'));
     await pickOption(manager, 'status', 'any');
     await closePopover(manager);

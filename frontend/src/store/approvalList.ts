@@ -52,14 +52,18 @@ const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 /**
  * The row's Approve button: on when days wait and can be approved; in Whole week mode off (with its
  * reason) while the week can't be approved yet (a required day still Draft or back with the
- * employee); none once approved, with nothing to approve in Day by day mode, or without the right.
+ * employee: then none); none once approved, with nothing to approve in Day by day mode, or without the right.
  */
 export function approveState(r: Pick<ApiApprovalRow, 'right' | 'status' | 'approvable' | 'waiting' | 'missing' | 'returned'>, mode: 'week' | 'day'): 'on' | 'off' | null {
   if (!r.right || r.status === 'approved' || r.status === 'no_entry') return null;
   if (r.approvable && r.waiting > 0) return 'on';
-  if (mode === 'day') return null;
-  return r.waiting > 0 || r.missing.length > 0 || r.returned > 0 ? 'off' : null;
+  // Days back with the employee: no button at all (board AP-List, Marko's pre-review 7 Dec).
+  if (mode === 'day' || r.returned > 0) return null;
+  return r.waiting > 0 || r.missing.length > 0 ? 'off' : null;
 }
+
+/** The week's tag: an open week with hours reads "Not submitted", like the filter (no "Draft" tag for the default state). */
+export const weekTagLabel = (status: ApiApprovalRow['status'], label: string) => (status === 'draft' ? 'Not submitted' : label);
 
 /** The row button: "Approve week", or in Day by day mode "Approve all (3)". */
 export const approveLabel = (mode: 'week' | 'day', waiting: number) => (mode === 'week' ? 'Approve week' : `Approve all (${waiting})`);
