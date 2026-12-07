@@ -237,7 +237,7 @@ function HolidayModal({ year, onClose, onAdded }: { year: number; onClose: () =>
             *
           </span>
         </span>
-        <DateRangePicker label="Dates" value={range} month={monthIn(year)} onChange={setRange} placeholder="Pick the dates" testId="holiday-add-dates" glass />
+        <DateRangePicker label="Dates" value={range} month={monthIn(year)} onChange={setRange} placeholder="Pick the dates" testId="holiday-add-dates" glass typeable />
         {tried && !range && (
           <span className="gs-error" role="alert">
             Pick the dates.

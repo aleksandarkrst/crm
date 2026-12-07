@@ -113,7 +113,8 @@ describe('workforce settings', () => {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
     await click(page, '[data-testid=holiday-add]');
-    await pickDates(`${year}-12-31`, `${year + 1}-01-01`);
+    // The dates are typed this time (CD-582: the glass range field takes "dd.mm.yyyy – dd.mm.yyyy").
+    await setValue(page, '[data-testid=holiday-add-dates-input]', `31.12.${year} – 01.01.${year + 1}`);
     await setValue(page, '[data-testid=holiday-add-name]', 'New Year');
     await click(page, '[data-testid=holiday-add-go]');
     await page.waitForSelector(`[data-testid=holiday-row][data-date="${year}-12-31"]`);
