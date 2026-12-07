@@ -1,6 +1,6 @@
 // Time off → Decisions in the teal glass shell (CD-580): the Year and State chips, the table of decision versions
 // with the PDF and Sent columns, the state tags (Valid, Archived, Cancelled), the row ⋯ with Download PDF, a new
-// version arriving without a reload, no Generate again, the page closed to members, and the phone cards at 375 px.
+// version made by shortening the vacation (CD-584) arriving without a reload, no Generate again, the page closed to members, and the phone cards at 375 px.
 // Needs a worker (decision PDFs are jobs) whose storage is the API's.
 // `E2E_BASE_URL=http://localhost:5335 node --test tests/timeoff-decisions.test.mjs` against a stack with RATE_LIMIT_ENABLED=false.
 import assert from 'node:assert/strict';
@@ -35,6 +35,8 @@ describe('time off: decisions', () => {
   let request;
   const week = aheadWeek();
   const year = week.from.slice(0, 4);
+  // Shortened by a day: the Wednesday.
+  const shortEnd = iso(new Date(Date.parse(week.from) + 86_400_000));
   const downloads = join(dir, 'downloads');
 
   /** The request's decision once the worker has made its PDF (`version` or later). */
@@ -119,10 +121,10 @@ describe('time off: decisions', () => {
     assert.equal(readFileSync(join(downloads, name)).subarray(0, 5).toString(), '%PDF-');
   });
 
-  step('a new version shows without a reload: version 2 Valid above version 1 Archived, both downloadable', async () => {
+  step('shortening the approved vacation makes version 2 by itself, shown without a reload: Valid above version 1 Archived, both downloadable', async () => {
     const first = await readyDecision();
-    // The page has no Generate again; the API's regenerate makes a version the way a changed vacation does (CD-584).
-    await api(page, `/timeoff/decisions/${first.id}/regenerate`, { method: 'POST', body: JSON.stringify({ email: false }) });
+    // Nobody clicks Generate again (there is none): shortening an approved vacation makes the new version (CD-584).
+    await api(page, `/timeoff/requests/${request.id}/shorten`, { method: 'POST', body: JSON.stringify({ endDate: shortEnd, comment: 'Back a day early' }) });
     await rowCount(page, 2);
     // Only a ready row has the ⋯ (a version still generating has none).
     assert.ok((await rowsOf(page)).every((r) => r.menu === (r.status === 'ready')), JSON.stringify(await rowsOf(page)));
@@ -138,7 +140,10 @@ describe('time off: decisions', () => {
     assert.match(rows[0].text, new RegExp(`${first.number} version 2`));
     assert.equal(await page.$$eval('[data-testid=decision-row] [data-testid=decision-state]', (els) => els.map((el) => el.textContent).join(',')), 'Valid,Archived');
     assert.ok(rows.every((r) => r.menu), 'both have the ⋯');
-    assert.match(rows[0].text, /Not emailed/);
+    assert.match(rows[0].text, /2 Ready/, 'version 2 has the shortened days');
+    // Version 1 keeps its own dates and days (3) once the API reads them from each version (asked of CD-584, 7 Dec).
+    // Version 2 is emailed as the first one was.
+    await page.waitForFunction(() => /^Emailed to .+@/.test(document.querySelector('[data-testid=decision-row] [data-testid=decision-sent]')?.textContent ?? ''), { timeout: 20_000 });
   });
 
   step('the State chip filters to Valid, Archived and Cancelled; a cancelled vacation reads Cancelled with no new version', async () => {
@@ -202,7 +207,7 @@ describe('time off: decisions', () => {
       }),
     );
     assert.ok(cards.every((c) => c.width <= 375 && c.radius === '18px' && c.tagBesideTitle && /blur/.test(c.glass)), JSON.stringify(cards));
-    assert.match(cards[0].text, /, version 2 Dejan Rešenje .+, 3 working days PDF ready, not emailed Cancelled/);
+    assert.match(cards[0].text, /, version 2 Dejan Rešenje .+, 2 working days PDF ready, emailed to .+@.+ Cancelled/);
     assert.match(cards[1].text, /PDF ready, emailed to .+@.+ Archived/);
     await click(page, '[data-testid=decision-row] [data-testid=decision-menu]');
     await page.waitForSelector('[data-testid=decision-download]');
