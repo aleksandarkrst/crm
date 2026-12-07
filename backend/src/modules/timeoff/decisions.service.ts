@@ -94,6 +94,10 @@ export class DecisionsService implements OnModuleInit {
   async sourceRevised(tx: Tx, tenantId: string, requestId: string, actorUserId: string | null): Promise<void> {
     const current = (await this.documents.currentFor(tx, TYPE, [requestId])).get(requestId);
     if (!current || current.state === 'cancelled' || current.state === 'superseded') return;
+    // Read again under the row lock newVersion takes: an Admin's "Generate again" committed in between
+    // would make newVersion throw and roll back the shorten or the whole daily run; here it just ends.
+    const [locked] = await tx.select({ state: hrDocuments.state }).from(hrDocuments).where(eq(hrDocuments.id, current.id)).for('update');
+    if (!locked || locked.state === 'cancelled' || locked.state === 'superseded') return;
     const [request] = await tx.select().from(timeoffRequests).where(eq(timeoffRequests.id, requestId));
     if (!request || request.status !== 'approved') return;
     const snapshot = await this.snapshot(tx, tenantId, request);
@@ -122,7 +126,12 @@ export class DecisionsService implements OnModuleInit {
         .innerJoin(timeoffRequests, eq(timeoffRequests.id, hrDocuments.sourceId))
         .where(and(...where))
         .orderBy(desc(hrDocuments.createdAt));
-      return rows.map((r) => ({ ...view(r.doc), employee: { id: r.doc.employeeId, fullName: r.fullName }, requestId: r.doc.sourceId, startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays }));
+      // Each version shows the dates in its own PDF (CD-584): an archived version 1 keeps the dates
+      // it was issued with after a shorten. The request's row is the fallback for a snapshot without them.
+      return rows.map((r) => {
+        const snap = (r.doc.snapshot ?? {}) as Partial<Pick<VacationDecisionData, 'startDate' | 'endDate' | 'workingDays'>>;
+        return { ...view(r.doc), employee: { id: r.doc.employeeId, fullName: r.fullName }, requestId: r.doc.sourceId, startDate: snap.startDate ?? r.startDate, endDate: snap.endDate ?? r.endDate, workingDays: snap.workingDays ?? r.workingDays };
+      });
     });
   }
 

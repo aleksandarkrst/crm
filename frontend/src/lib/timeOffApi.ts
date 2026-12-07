@@ -255,6 +255,8 @@ export interface ApiSickLeave {
   endDate: string | null;
   /** `rejected` (CD-584): turned down while reported; like `cancelled`, it counts nowhere. */
   status: 'reported' | 'confirmed' | 'rejected' | 'cancelled';
+  /** Who confirmed it (CD-584); null until confirmed. */
+  confirmedBy: { userId: string; name: string } | null;
   type: { id: string; name: string } | null;
   sickNoteRef: string | null;
   note: string | null;
