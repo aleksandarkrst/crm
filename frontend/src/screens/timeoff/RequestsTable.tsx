@@ -43,6 +43,9 @@ const ITEM: Record<RowAction, { label: string; testId: string }> = {
   cancelSick: { label: 'Cancel sick leave', testId: 'sick-cancel' },
 };
 
+/** A date label that wraps only between its parts: "18 to | 22 Jan 2027", "From 7 Dec 2026, | still open". */
+const breakable = (label: string) => label.split(/( to |, )/).map((part, i) => (i % 2 ? part : <span key={i} className="toa-nowrap">{part}</span>));
+
 const actionsOf = (row: Row, decidable: ReadonlySet<string>): RowAction[] => (row.kind === 'request' ? requestActions(row.request, decidable.has(row.request.id)) : sickActions(row.sick));
 
 /**
@@ -216,6 +219,15 @@ export function RequestsTable({ admin }: { admin: boolean; myEmployeeId?: string
         ) : (
           <div className="tog-scroll">
             <table className="tog-table toa-table">
+              {/* Fixed widths (Marko's pre-review): the five columns and the ⋯ fit from 1024 px up; Dates takes the rest and wraps. */}
+              <colgroup>
+                <col className="toa-col-name" />
+                <col className="toa-col-type" />
+                <col />
+                <col className="toa-col-days" />
+                <col className="toa-col-status" />
+                <col className="toa-col-menu" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Employee</th>
@@ -241,7 +253,7 @@ export function RequestsTable({ admin }: { admin: boolean; myEmployeeId?: string
                       </td>
                       <td className="toa-type">{type}</td>
                       <td className="toa-dates">
-                        <span className="toa-wide">{dates}</span>
+                        <span className="toa-wide">{breakable(dates)}</span>
                         <span className="toa-narrow">
                           {dates}, {workingDays(days)}
                         </span>

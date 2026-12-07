@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DateRangePicker } from '../../components/DateRangePicker';
 import { type ApiTimeOffRequest, timeOffApi } from '../../lib/timeOffApi';
 import { projectError } from '../../store/projects';
+import { addDays } from '../../store/time';
 import { useStore } from '../../store/store';
 import { Modal } from '../settings/parts';
 import { periodLabel, requestTypeName, useTimeOffNames } from './parts';
@@ -39,7 +40,7 @@ export function ShortenDialog({ request, onClose }: { request: ApiTimeOffRequest
           <span>
             New last day<span className="gs-req">*</span>
           </span>
-          <DateRangePicker glass single label="New last day" value={endDate ? { from: endDate, to: endDate } : null} month={request.endDate.slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setEndDate(r.from)} testId="shorten-end" />
+          <DateRangePicker glass single label="New last day" value={endDate ? { from: endDate, to: endDate } : null} month={request.endDate.slice(0, 7)} placeholder="dd.mm.yyyy" min={request.startDate} max={addDays(request.endDate, -1)} onChange={(r) => setEndDate(r.from)} testId="shorten-end" />
         </div>
         <label className="gs-label">
           <span>

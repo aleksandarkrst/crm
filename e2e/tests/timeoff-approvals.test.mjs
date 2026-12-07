@@ -228,6 +228,18 @@ describe('time off: approvals', () => {
     await click(admin, '.gs-menu [data-testid=request-shorten]');
     await admin.waitForSelector('[data-testid=shorten-dialog]');
     assert.equal(await admin.$('[data-testid=shorten-dialog] input[type=date]'), null, 'no native date input');
+    // The calendar offers only the days from the first day to the day before the current last one.
+    await click(admin, '[data-testid=shorten-end-open]');
+    await admin.waitForSelector('[data-testid=shorten-end-calendar]');
+    const day = (d) => admin.$eval(`[data-testid=shorten-end-calendar] .drp-day[data-date="${d}"]`, (el) => el.disabled).catch(() => null);
+    assert.equal(await day(ids.startedRange.to), true, 'the current last day is not offered');
+    // The first day may sit in the month before the one shown (the current last day's month).
+    if ((await day(ids.startedRange.from)) !== null) {
+      assert.equal(await day(ids.startedRange.from), false, 'the first day is offered');
+      assert.notEqual(await day(addDays(ids.startedRange.from, -1)), false, 'the day before the first is not offered');
+    }
+    await admin.keyboard.press('Escape');
+    await admin.waitForFunction(() => !document.querySelector('[data-testid=shorten-end-calendar]'));
     const last = addDays(ids.startedRange.from, 7);
     await admin.type('[data-testid=shorten-end-input]', dmy(last));
     await admin.keyboard.press('Enter');
@@ -289,6 +301,19 @@ describe('time off: approvals', () => {
     await toast(manager, `Rejected: Luka Đurić, ${range(forLuka.from, forLuka.to)}`);
     await manager.waitForFunction((sel) => !document.querySelector(sel), {}, row(ids.forLuka));
     await waitForToastToClear(manager);
+  });
+
+  step('at 1024 px the five columns and the ⋯ fit in the card, without sideways scroll', async () => {
+    await admin.setViewport({ width: 1024, height: 900 });
+    await admin.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
+    await admin.waitForSelector('[data-testid=requests-row]');
+    await pickStatus(admin, 'any');
+    assert.equal(await admin.$eval('[data-testid=requests-table] .tog-scroll', (el) => el.scrollWidth - el.clientWidth), 0, 'the table scrolls sideways');
+    const card = await admin.$eval('[data-testid=requests-table]', (el) => el.getBoundingClientRect().right);
+    const dots = await admin.$$eval('[data-testid=request-menu]', (els) => Math.max(...els.map((el) => el.getBoundingClientRect().right)));
+    assert.ok(dots <= card, `the ⋯ is inside the card (${dots} vs ${card})`);
+    assert.ok((await sideways(admin)) <= 0, 'the page does not scroll sideways');
+    await admin.setViewport({ width: 1400, height: 1100 });
   });
 
   step('at 375 px each row is a block with its ⋯, Request for an employee is full width, Export under the list, nothing scrolls sideways', async () => {

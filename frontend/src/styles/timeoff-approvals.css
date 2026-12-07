@@ -5,10 +5,18 @@
  */
 .toa-chip { display: flex; }
 .toa-empty { margin: 0; padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
-.toa-table { min-width: 720px; }
+/* Fixed column widths: the table fits its card from 1024 px up (a 655 px card) and wider; Dates takes what is left and
+   wraps between its parts; names wrap between words. */
+.toa-table { table-layout: fixed; }
+.toa-col-name { width: 24%; }
+.toa-col-type { width: 18%; }
+.toa-col-days { width: 116px; }
+.toa-col-status { width: 108px; }
+.toa-col-menu { width: 62px; }
+.toa-nowrap { white-space: nowrap; }
 .toa-name a { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
 .toa-name a:hover { text-decoration: underline; }
-.toa-name, .toa-dates { white-space: nowrap; }
+.toa-name { overflow-wrap: anywhere; }
 .toa-narrow { display: none; }
 .toa-note { margin: -6px 2px 0; }
 
@@ -24,7 +32,8 @@
   .toa-csv { order: 4; width: 100%; }
   .toa-note { order: 5; margin: 0 2px; }
 
-  .toa-table { min-width: 0; }
+  .toa-table { table-layout: auto; }
+  .toa-table colgroup { display: none; }
   .toa-table thead { display: none; }
   .toa-table tbody { display: block; }
   .toa-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; padding: 12px 10px 12px 16px; border-top: 1px solid var(--to-row-line); }
