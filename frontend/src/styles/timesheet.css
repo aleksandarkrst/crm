@@ -16,7 +16,7 @@ body.ts-mod .gs-main, body.ts-mod .gs-tokens, body.ts-mod .fr-pop, body.ts-mod .
   --ts-strip: #FFF2E5; --ts-strip-ink: #5C3300;
   --ts-cell: rgba(255, 255, 255, 0.9); --ts-cell-line: rgba(60, 60, 67, 0.12); --ts-locked: rgba(120, 120, 128, 0.1);
   --ts-weekend: rgba(120, 120, 128, 0.06); --ts-weekend-ink: #8E8E93; --ts-row-line: rgba(60, 60, 67, 0.07);
-  --ts-soft-row: rgba(120, 120, 128, 0.05); --ts-total-row: rgba(255, 255, 255, 0.55);
+  --ts-total-row: rgba(255, 255, 255, 0.55); --ts-soft-fill: rgba(255, 255, 255, 0.6); --ts-choice: rgba(255, 255, 255, 0.55);
 }
 /* The filter menus are the older white popovers: their ticks and links follow the module too. */
 body.ts-mod .fr-pop { --brand: #B25000; }
@@ -39,7 +39,7 @@ body.ts-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); 
 /* ---------------------------------------------------------------- Timesheet, my week (CD-571, boards TS-Week, TS-States, TS-Phone) */
 .tsg-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); }
 .tsg-crumb { margin-bottom: -4px; }
-.tsg-hint { padding: 12px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font-size: 13.5px; line-height: 20px; color: var(--gs-ink-3); }
+.tsg-hint { padding: 12px 16px; border-radius: 14px; background: var(--ts-soft-fill); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font-size: 13.5px; line-height: 20px; color: var(--gs-ink-3); }
 .tsg-hint.error { color: var(--gs-danger-dark); box-shadow: inset 0 0 0 1px var(--gs-danger-soft); background: var(--gs-danger-field); }
 /* The toolbar: ‹ This week › and the label, the tags, the deadline, then the buttons on the right. */
 .tsg-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
@@ -132,7 +132,7 @@ body.ts-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); 
 
 /* Copy last week: two choice cards, the picked one white with an amber ring. */
 .tsg-choices { display: flex; flex-direction: column; gap: 8px; }
-.tsg-choice { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1px var(--gs-outline); cursor: pointer; }
+.tsg-choice { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--ts-choice); box-shadow: inset 0 0 0 1px var(--gs-outline); cursor: pointer; }
 .tsg-choice.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 .tsg-choice input { margin: 2px 0 0; accent-color: var(--gs-green); }
 .tsg-choice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -141,7 +141,7 @@ body.ts-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); 
 
 /* The phone view (board TS-Phone, 600 px and below): day chips, one day's card, the week total, the buttons stacked. */
 .tsg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.tsg-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(25% - 6px); min-width: 0; padding: 8px 4px; box-sizing: border-box; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font: inherit; font-size: 12px; color: var(--gs-ink-3); cursor: pointer; }
+.tsg-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(25% - 6px); min-width: 0; padding: 8px 4px; box-sizing: border-box; border: 0; border-radius: 12px; background: var(--ts-soft-fill); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font: inherit; font-size: 12px; color: var(--gs-ink-3); cursor: pointer; }
 .tsg-chip b { font-size: 13.5px; color: var(--gs-ink); }
 .tsg-chip.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 .tsg-day-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 10px; padding: 14px 16px 6px; }
