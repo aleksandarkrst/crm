@@ -63,9 +63,12 @@ export function ApproverWeek() {
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+  /** On a phone: the row whose ringed cell was tapped, to say why under it. */
+  const [tapped, setTapped] = useState<string | null>(null);
   const [note, setNote] = useState<{ key: string; date: string; anchor: HTMLElement } | null>(null);
   const go = (monday: string) => {
     setPicked(null);
+    setTapped(null);
     setParams({ week: monday });
   };
   const timeZone = s.workspace?.timezone;
@@ -73,10 +76,12 @@ export function ApproverWeek() {
 
   const approve = async (w: ApiTimesheetWeek, waiting: string[]) => {
     const dayMode = w.settings.approvalMode === 'day';
-    const minutes = w.days.filter((d) => waiting.includes(d.date)).reduce((a, d) => a + d.minutes, 0);
+    // Counted as the Total row counts them (dayTotal): Day by day the waiting days, Whole week the week's days with hours.
+    const counted = dayMode ? w.days.filter((d) => waiting.includes(d.date)) : w.days.filter((d) => dayTotal(d) > 0);
+    const minutes = counted.reduce((a, d) => a + dayTotal(d), 0);
     const ok = await askTimesheetConfirm({
       title: dayMode ? `Approve all ${waiting.length} waiting ${waiting.length === 1 ? 'day' : 'days'}?` : `Approve week ${w.weekNumber}?`,
-      text: `${waiting.length} ${waiting.length === 1 ? 'day' : 'days'}, ${shortHours(minutes, w.settings.timeFormat)} h entered`,
+      text: `${counted.length} ${counted.length === 1 ? 'day' : 'days'}, ${shortHours(minutes, w.settings.timeFormat)} h entered`,
       confirmLabel: 'Approve',
     });
     if (!ok) return;
@@ -207,6 +212,13 @@ export function ApproverWeek() {
   );
 
   const phoneDay = w.days.find((d) => d.date === day)!;
+  // The legend's keys present on screen: the whole week on a desktop, the picked day on a phone.
+  const legendDays = oneDay ? [day] : w.days.map((d) => d.date);
+  const legend = {
+    changed: [...changed.keys()].some((k) => legendDays.some((d) => k.endsWith(`:${d}`))),
+    over: [...over].some((k) => legendDays.some((d) => k.endsWith(`:${d}`))),
+    note: w.rows.some((r) => legendDays.some((d) => r.cells[d]?.note && r.cells[d]!.entries <= 1)),
+  };
   const phoneRows = w.rows.filter((r) => (r.cells[day]?.minutes ?? 0) > 0 || r.cells[day]?.note);
   const noteRow = note ? w.rows.find((r) => r.key === note.key) : undefined;
   const noteDay = note ? w.days.find((d) => d.date === note.date) : undefined;
@@ -246,10 +258,13 @@ export function ApproverWeek() {
           )}
           {!oneDay && (
             <>
-              <span className="tsg-spacer" />
-              {onBehalfButton}
-              {rejectButton}
-              {approveButton}
+              {(onBehalfButton || rejectButton || approveButton) && (
+                <span className="aw-actions">
+                  {onBehalfButton}
+                  {rejectButton}
+                  {approveButton}
+                </span>
+              )}
             </>
           )}
         </div>
@@ -267,7 +282,7 @@ export function ApproverWeek() {
           <Empty title="No entry needed" text="No working day in this week falls inside the employment, and no hours were entered." />
         ) : (
           <>
-            {oneDay && <DayChips week={{ days: shown, settings: w.settings }} picked={day} onPick={setPicked} />}
+            {oneDay && <DayChips week={{ days: shown, settings: w.settings }} picked={day} onPick={setPicked} readOnly />}
             {strip.length > 0 && (
               <div className="tsg-strip aw-strip" data-testid="ap-strip">
                 {strip.map((l) => (
@@ -291,13 +306,28 @@ export function ApproverWeek() {
                 <div data-testid="ap-grid">
                   {phoneRows.map((row) => {
                     const mark = marks(row, phoneDay);
+                    const ringed = !!(mark?.changed || mark?.over);
+                    const toggle = () => setTapped((t) => (t === row.key ? null : row.key));
                     return (
                       <div className="tsg-day-row" key={row.key} data-testid="ts-row" data-row={row.id}>
                         <span className="tsg-lab">
                           <b>{rowLabel(row)}</b>
                           <span className="tsg-sub">{readOnlySubLine(row, format)}</span>
+                          {ringed && tapped === row.key && (
+                            <span className="tsg-sub aw-why" data-testid="ap-cell-why">
+                              {mark!.title}
+                            </span>
+                          )}
                         </span>
-                        <span className="aw-cell">
+                        <span
+                          className={'aw-cell' + (ringed ? ' tap' : '')}
+                          role={ringed ? 'button' : undefined}
+                          tabIndex={ringed ? 0 : undefined}
+                          aria-expanded={ringed ? tapped === row.key : undefined}
+                          data-testid={ringed ? 'ap-cell-tap' : undefined}
+                          onClick={ringed ? (e) => !(e.target as HTMLElement).closest('.tsg-dots') && toggle() : undefined}
+                          onKeyDown={ringed ? (e) => (e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('.tsg-dots') && (e.preventDefault(), toggle()) : undefined}
+                        >
                           <TimeCell row={row} day={phoneDay} cell={row.cells[day] ?? EMPTY_CELL} format={format} r={0} c={0} readOnly mark={mark} onNote={(anchor) => setNote({ key: row.key, date: day, anchor })} />
                         </span>
                       </div>
@@ -317,22 +347,31 @@ export function ApproverWeek() {
                 <Grid week={w} readOnly marks={marks} dayExtra={(d) => unlockLink(d)} tagTitle={tagTitle} />
               </div>
             )}
-            <p className="tsg-help aw-legend" data-testid="ap-legend">
-              <span>
-                <i className="aw-key chg" aria-hidden="true" />
-                Changed on resubmit, hover for the old hours
-              </span>
-              <span>
-                <i className="aw-key over" aria-hidden="true" />
-                Over the person's hour limit
-              </span>
-              <span>
-                <i className="aw-key dots" aria-hidden="true">
-                  {dotsIcon}
-                </i>
-                Has a note, hover or click to read it
-              </span>
-            </p>
+            {/* Only the keys this week shows (Marko's pre-review), none at all when nothing is marked. */}
+            {(legend.changed || legend.over || legend.note) && (
+              <p className="tsg-help aw-legend" data-testid="ap-legend">
+                {legend.changed && (
+                  <span data-key="changed">
+                    <i className="aw-key chg" aria-hidden="true" />
+                    {oneDay ? 'Changed on resubmit, tap for the old hours' : 'Changed on resubmit, hover for the old hours'}
+                  </span>
+                )}
+                {legend.over && (
+                  <span data-key="over">
+                    <i className="aw-key over" aria-hidden="true" />
+                    Over the person's hour limit
+                  </span>
+                )}
+                {legend.note && (
+                  <span data-key="note">
+                    <i className="aw-key dots" aria-hidden="true">
+                      {dotsIcon}
+                    </i>
+                    {oneDay ? 'Has a note, tap ⋮ to read it' : 'Has a note, hover or click to read it'}
+                  </span>
+                )}
+              </p>
+            )}
             {approved && (
               <p className="tsg-help" data-testid="ap-approved-line">
                 {approved}

@@ -98,6 +98,7 @@ describe('approval mode', () => {
     assert.equal((await page.$$('[data-testid=ap-grid] [data-over]')).length, 1);
     assert.match(await page.$eval(`${valves}[data-date="${addDays(monday, 1)}"]`, (el) => el.title), /^Over the 6 h limit on T-\d+\. Submitted: waiting for approval$/);
     assert.equal(await page.$eval(`[data-testid=ap-grid] [data-testid=ts-row][data-row="${ivan.valves.id}"] [data-testid=ts-row-sub]`, (el) => el.textContent), 'Boiler service, limit 6 h');
+    assert.deepEqual(await page.$eval('[data-testid=ap-legend]', (el) => [...el.querySelectorAll('[data-key]')].map((k) => k.dataset.key)), ['over', 'note']);
   });
 
   step('Reject days lists the waiting days; only the ticked ones go back, with the comment', async () => {
@@ -147,6 +148,10 @@ describe('approval mode', () => {
       await page.waitForFunction(() => /^Tuesday/.test(document.querySelector('[data-testid=ap-day-card] h2')?.textContent ?? ''));
       assert.match(await page.$eval('[data-testid=ap-strip]', (el) => el.textContent), /^Rejected by Ada Days, .*: Tuesday goes over the valve audit limit\.$/);
       assert.ok(await page.$(`[data-testid=ap-day-card] [data-testid=ts-cell][data-row="${ivan.valves.id}"][data-over=true]`));
+      // The chips carry the header tags; a tap on the red cell says why under the row.
+      assert.equal(await page.$eval(`[data-testid=ts-day-chip][data-date="${addDays(monday, 1)}"] .tsg-tag`, (el) => el.textContent), 'Rejected');
+      await click(page, '[data-testid=ap-cell-tap]');
+      assert.match(await page.$eval('[data-testid=ap-cell-why]', (el) => el.textContent), /^Over the 6 h limit on T-\d+\. Rejected: with Ivan$/);
       await click(page, `[data-testid=ts-day-chip][data-date="${monday}"]`);
       await page.waitForSelector('[data-testid=ap-day-card] [data-testid=ap-unlock-day]');
       assert.equal(await page.$('[data-testid=ap-strip]'), null);

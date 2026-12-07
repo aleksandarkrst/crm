@@ -100,7 +100,8 @@ describe('approvals', () => {
     assert.equal(await manager.$('[data-testid=ts-note] textarea'), null);
     await manager.keyboard.press('Escape');
     await manager.waitForFunction(() => !document.querySelector('[data-testid=ts-note]'));
-    assert.match(await manager.$eval('[data-testid=ap-legend]', (el) => el.textContent), /Changed on resubmit.*Over the person's hour limit.*Has a note/);
+    // The legend has only the keys this week shows: a note, no rings.
+    assert.deepEqual(await manager.$eval('[data-testid=ap-legend]', (el) => [...el.querySelectorAll('[data-key]')].map((k) => k.dataset.key)), ['note']);
     // Whole week mode: Reject week and Approve week; Reject week asks only for a comment, no day list.
     assert.equal(await manager.$eval('[data-testid=ap-approve-week]', (el) => el.textContent), 'Approve week');
     await click(manager, '[data-testid=ap-reject-week]');
@@ -211,6 +212,7 @@ describe('approvals', () => {
     assert.equal((await manager.$$('[data-testid=ap-grid] [data-changed]')).length, 1);
     assert.match(await manager.$eval('[data-testid=ap-strip]', (el) => el.textContent), /Marko Ilić resubmitted it on behalf of Dragan on .*: Corrected by the office\.$/);
     assert.match(await manager.$eval(`[data-testid=ap-grid] [data-testid=ts-cell][data-date="${monday}"]`, (el) => el.title), /^Changed on resubmit: was 8 h, now 7 h\. Submitted: waiting for approval$/);
+    assert.deepEqual(await manager.$eval('[data-testid=ap-legend]', (el) => [...el.querySelectorAll('[data-key]')].map((k) => k.dataset.key)), ['changed', 'note']);
   });
 
   step('someone who may only look (the Admin on their own week) sees the grid with no buttons and the hint (CD-573)', async () => {

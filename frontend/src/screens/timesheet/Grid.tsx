@@ -373,7 +373,18 @@ export function RejectionStrip({ day, when }: { day: ApiTimesheetDay; when: (iso
  * One chip per day for the phone view (CD-571, board TS-Phone): "Mon 12" over its hours ("-" when
  * none) and the day's tag when it isn't Draft; the picked one white with an amber ring.
  */
-export function DayChips({ week, picked, onPick }: { week: Pick<ApiTimesheetWeek, 'days' | 'settings'>; picked: string; onPick: (date: string) => void }) {
+export function DayChips({
+  week,
+  picked,
+  onPick,
+  readOnly,
+}: {
+  week: Pick<ApiTimesheetWeek, 'days' | 'settings'>;
+  picked: string;
+  onPick: (date: string) => void;
+  /** The Approval week (CD-573): the header's tags, "Resubmitted", and "Holiday" or "Time off" on an open day. */
+  readOnly?: boolean;
+}) {
   const format = week.settings.timeFormat;
   return (
     <div className="tsg-chips" role="tablist" aria-label="Days of the week">
@@ -383,7 +394,7 @@ export function DayChips({ week, picked, onPick }: { week: Pick<ApiTimesheetWeek
             {DAY_SHORT[weekday(d.date)]} {Number(d.date.slice(8))}
           </span>
           <b>{dayTotal(d) ? shortHours(dayTotal(d), format) : '-'}</b>
-          {d.status !== 'draft' && <DayTag day={d} />}
+          {readOnly ? <ReadOnlyDayTag day={d} /> : d.status !== 'draft' && <DayTag day={d} />}
         </button>
       ))}
     </div>

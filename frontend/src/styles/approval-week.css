@@ -8,6 +8,13 @@
 /* "Enter time on behalf" is a link that looks like the secondary button. */
 .aw-page a.gs-btn.aw-link-btn { text-decoration: none; color: var(--gs-ink); }
 .aw-page .tsg-arrow:disabled { opacity: 0.35; }
+/* The actions: one group on the right that wraps as a unit, under the week label when the row is too narrow. */
+.aw-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; margin-left: auto; }
+
+/* Phone: a ringed cell can be tapped; the reason shows under the row's label. */
+.aw-cell.tap { cursor: pointer; border-radius: 10px; }
+.aw-cell.tap:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+.tsg-sub.aw-why { color: var(--gs-ink-3); white-space: normal; }
 
 /* The strip: one line per decision, the comment in ink, no quotes. */
 .aw-strip > span { overflow-wrap: anywhere; }
