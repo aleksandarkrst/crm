@@ -1,0 +1,36 @@
+/* ---------------------------------------------------------------- Time off → Decisions (CD-580, boards TO-Decisions, TO-Decisions-Phone) */
+/*
+ * Imported by screens/timeoff/Decisions.tsx. The shell, the card, the table, the chips, the tags and the
+ * row ⋯ are the module's shared parts (styles/timeoff.css, `tog-*`); this file adds the Decisions table's
+ * columns and, at 600 px and below, turns each row into its own glass card.
+ */
+.tod-table { min-width: 1000px; }
+.tod-dates { white-space: nowrap; }
+.tod-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
+.tod-name:hover { color: var(--gs-green); }
+.tod-sent { font-size: 13px; overflow-wrap: anywhere; }
+.tod-failed { color: var(--gs-danger-dark); }
+.tod-state, .tod-pdf { white-space: nowrap; }
+.tod-table .tog-cell2 .tog-sub { max-width: none; }
+.tod-table .tog-phone-only { display: none; }
+
+/* 600 px and below (TO-Decisions-Phone): no card around the table; one glass card per decision, the
+   title and name on the left, the tag and the ⋯ on the right, then the dates and the PDF line. */
+@media (max-width: 600px) {
+  .tod-card:has(.tod-table) { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tod-card .tog-scroll { overflow: visible; }
+  .tod-table { min-width: 0; }
+  .tod-table thead { display: none; }
+  .tod-table tbody { display: flex; flex-direction: column; gap: 10px; }
+  .tod-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; column-gap: 6px; padding: 14px 12px 14px 16px; border-radius: 18px; background: var(--gs-glass); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); border: 1px solid var(--gs-glass-line); box-shadow: var(--gs-glass-shadow); }
+  .tod-table td { display: block; padding: 0 !important; border: 0; }
+  .tod-table .tod-wide { display: none; }
+  .tod-table .tog-phone-only { display: flex; }
+  .tod-number { grid-column: 1; grid-row: 1; min-width: 0; }
+  .tod-number .tog-cell2 { gap: 3px; }
+  .tod-number .tod-name { font-weight: 400; }
+  .tod-number .tog-sub { overflow-wrap: anywhere; white-space: normal; }
+  .tod-state { grid-column: 2; grid-row: 1; padding-top: 1px !important; }
+  .tod-menu { grid-column: 3; grid-row: 1; margin: -6px -4px 0 0; }
+  .tod-table .end { width: auto; }
+}
