@@ -117,10 +117,24 @@ export function steps(browser, suite) {
 
 export const text = (page) => page.evaluate(() => document.body.innerText);
 
-/** Clicks the first element matching a CSS/Puppeteer selector once it is there. */
+/**
+ * Clicks the first element matching a CSS/Puppeteer selector once it is there. If a re-render
+ * replaced the element between finding and clicking it ("Node is detached from document", raised
+ * before any mouse event, so nothing was clicked), it finds the selector again and clicks that,
+ * up to three times (CD-575).
+ */
 export async function click(page, selector) {
-  const el = await page.waitForSelector(selector);
-  await el.click();
+  for (let attempt = 1; ; attempt++) {
+    const el = await page.waitForSelector(selector);
+    try {
+      await el.click();
+      return;
+    } catch (err) {
+      if (attempt >= 3 || !/detached/i.test(err?.message ?? '')) throw err;
+    } finally {
+      await el.dispose().catch(() => {});
+    }
+  }
 }
 
 /** Clicks a <button> by its text content (not innerText, since some labels are CSS-uppercased). */
