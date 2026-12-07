@@ -111,15 +111,19 @@ function FloatMenu({
     if (placement === 'above') measure();
   }, [menu, placement, box]);
   if (!box) return null;
-  const side = menuSide(box, window.innerHeight, placement, height);
+  // The layout viewport, without a scrollbar: a fixed element's `right` and `bottom` count from its edges, and
+  // `window.innerWidth` includes the scrollbar, which put every menu about 15 px left of its button on Windows (CD-576).
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const side = menuSide(box, vh, placement, height);
   const least = Math.max(minWidth ?? 0, box.width);
   // From the button's left edge, moved back left when its narrowest width wouldn't fit before the window's edge.
-  const left = Math.max(8, Math.min(box.left, window.innerWidth - least - 8));
+  const left = Math.max(8, Math.min(box.left, vw - least - 8));
   const style: React.CSSProperties = {
     // `align="start"` (the meeting's "+ Add" in To and Cc): it opens from the button's left edge, like an address field's list.
-    ...(align === 'start' ? { left, maxWidth: Math.min(360, window.innerWidth - left - 8), transformOrigin: 'top left' } : { right: Math.max(8, window.innerWidth - box.right) }),
+    ...(align === 'start' ? { left, maxWidth: Math.min(360, vw - left - 8), transformOrigin: 'top left' } : { right: Math.max(8, vw - box.right) }),
     minWidth: least,
-    ...(side === 'below' ? { top: box.bottom + MENU_GAP } : { bottom: window.innerHeight - box.top + MENU_GAP }),
+    ...(side === 'below' ? { top: box.bottom + MENU_GAP } : { bottom: vh - box.top + MENU_GAP }),
     // It grows out of its button (board C-Company: transform-origin bottom right).
     ...(placement === 'above' && side === 'above' ? { transformOrigin: 'bottom right' } : {}),
   };
