@@ -34,3 +34,39 @@ function tidy(text: string): string {
  * (review of #280: a page that saves on change would save a date nobody chose).
  */
 export const wholeDay = (text: string, today: string): string | null => (/^\d{2}\.\d{2}\.\d{4}$/.test(text.trim()) ? parseDate(text, today) : null);
+
+/** What a typed range field (CD-576, Time off's dialogs) does with its text: keep the range, clear it, take a new one, or say it isn't one. */
+export type TypedRange = { kind: 'same' } | { kind: 'clear' } | { kind: 'range'; from: string; to: string } | { kind: 'bad' };
+
+/** "09.11.2026 – 13.11.2026", or "09.11.2026" for one day: how a range field reads (CD-576). */
+export const dmyRange = (r: { from: string; to: string }): string => (r.from === r.to ? dmy(r.from) : `${dmy(r.from)} – ${dmy(r.to)}`);
+
+/** The two ends of a typed range: split at an en or em dash, " - ", or a hyphen right after a dd.mm.yyyy. */
+const ends = (text: string): string[] => text.split(/\s*[–—]\s*|\s+-\s+|(?<=\.\d{4}\.?)-(?=\d)/).map((x) => x.trim());
+
+/**
+ * Reads a typed range against the field's range (`current`, or null when empty): two dates, each as
+ * `readTypedDay` reads one ("09.11.2026 – 13.11.2026", "9.11.2026 - 13.11.2026"), in either order; one
+ * date is a single day. An empty field clears the range; anything else that isn't two dates is `bad`.
+ */
+export function readTypedRange(text: string, current: { from: string; to: string } | null, today: string): TypedRange {
+  const t = text.trim();
+  if (!t) return current ? { kind: 'clear' } : { kind: 'same' };
+  if (current && t === dmyRange(current)) return { kind: 'same' };
+  const parts = ends(t);
+  if (parts.length < 1 || parts.length > 2 || parts.some((p) => !p)) return { kind: 'bad' };
+  const days = parts.map((p) => parseDate(tidy(p), today));
+  if (days.some((d) => !d)) return { kind: 'bad' };
+  const [a, b = a] = days as string[];
+  const range = a! <= b! ? { from: a!, to: b! } : { from: b!, to: a! };
+  return current && range.from === current.from && range.to === current.to ? { kind: 'same' } : { kind: 'range', ...range };
+}
+
+/** A range typed out in full, both ends as dd.mm.yyyy ("09.11.2026 – 13.11.2026"): the field takes it while typing, as `wholeDay` does one day. */
+export function wholeRange(text: string, today: string): { from: string; to: string } | null {
+  const parts = ends(text.trim());
+  if (parts.length !== 2) return null;
+  const [a, b] = parts.map((p) => wholeDay(p, today));
+  if (!a || !b) return null;
+  return a <= b ? { from: a, to: b } : { from: b, to: a };
+}

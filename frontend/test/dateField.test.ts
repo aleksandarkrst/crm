@@ -2,7 +2,7 @@
 // only be picked from the calendar). `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dmy, readTypedDay, wholeDay } from '../src/store/dateField.ts';
+import { dmy, dmyRange, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../src/store/dateField.ts';
 
 const TODAY = '2026-12-06';
 
@@ -55,5 +55,40 @@ describe('readTypedDay with spaces after the dots', () => {
     assert.deepEqual(readTypedDay('15. 3. 2027.', null, TODAY), { kind: 'day', iso: '2027-03-15' });
     assert.deepEqual(readTypedDay('15. 03. 2027', null, TODAY), { kind: 'day', iso: '2027-03-15' });
     assert.deepEqual(readTypedDay('15. 3.', null, TODAY), { kind: 'day', iso: '2026-03-15' });
+  });
+});
+
+describe('typed ranges (CD-576)', () => {
+  it('reads two dates in either order, with an en dash, a spaced hyphen or a hyphen after the year', () => {
+    assert.deepEqual(readTypedRange('09.11.2026 – 13.11.2026', null, TODAY), { kind: 'range', from: '2026-11-09', to: '2026-11-13' });
+    assert.deepEqual(readTypedRange('9.11.2026 - 13.11.2026', null, TODAY), { kind: 'range', from: '2026-11-09', to: '2026-11-13' });
+    assert.deepEqual(readTypedRange('13.11.2026-09.11.2026', null, TODAY), { kind: 'range', from: '2026-11-09', to: '2026-11-13' });
+    assert.deepEqual(readTypedRange('15. 3. 2027. – 16. 3. 2027.', null, TODAY), { kind: 'range', from: '2027-03-15', to: '2027-03-16' });
+  });
+
+  it('takes one date as a single day, and leaves the same range alone', () => {
+    assert.deepEqual(readTypedRange('04.06.2026', null, TODAY), { kind: 'range', from: '2026-06-04', to: '2026-06-04' });
+    const current = { from: '2026-11-09', to: '2026-11-13' };
+    assert.deepEqual(readTypedRange(dmyRange(current), current, TODAY), { kind: 'same' });
+    assert.deepEqual(readTypedRange('13.11.2026 – 09.11.2026', current, TODAY), { kind: 'same' });
+  });
+
+  it('clears on an empty field and says so for what is not a range', () => {
+    assert.deepEqual(readTypedRange('  ', { from: '2026-11-09', to: '2026-11-09' }, TODAY), { kind: 'clear' });
+    assert.deepEqual(readTypedRange('', null, TODAY), { kind: 'same' });
+    assert.deepEqual(readTypedRange('31.02.2027 – 03.03.2027', null, TODAY), { kind: 'bad' });
+    assert.deepEqual(readTypedRange('next week', null, TODAY), { kind: 'bad' });
+    assert.deepEqual(readTypedRange('09.11.2026 –', null, TODAY), { kind: 'bad' });
+  });
+
+  it('takes a range typed out in full while typing, not a half-typed one', () => {
+    assert.deepEqual(wholeRange('09.11.2026 – 13.11.2026', TODAY), { from: '2026-11-09', to: '2026-11-13' });
+    assert.equal(wholeRange('09.11.2026 – 13.11.202', TODAY), null);
+    assert.equal(wholeRange('09.11.2026', TODAY), null);
+  });
+
+  it('reads a range as dd.mm.yyyy', () => {
+    assert.equal(dmyRange({ from: '2026-11-09', to: '2026-11-13' }), '09.11.2026 – 13.11.2026');
+    assert.equal(dmyRange({ from: '2026-06-04', to: '2026-06-04' }), '04.06.2026');
   });
 });
