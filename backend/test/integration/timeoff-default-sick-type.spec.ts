@@ -64,6 +64,8 @@ describe('the 0138 data step', () => {
     await inRolledBackTransaction(db, async () => {
       // As before the migration: no default; one workspace already has "Sick leave" (inactive here), the other doesn't.
       await db.query(`update sick_leave_types set is_default = false, active = false, name = 'sick leave' where tenant_id = $1 and is_default`, [withType]);
+      // A name the unique index sees as different (a trailing space): matched as the index does, it is left alone.
+      await db.query(`insert into sick_leave_types (tenant_id, name, position) values ($1, 'Sick leave ', 9)`, [withType]);
       await db.query(`delete from sick_leave_types where tenant_id = $1 and is_default`, [withoutType]);
       const before = { with: await typesOf(withType), without: await typesOf(withoutType) };
       expect(before.without.map((t) => t.name)).not.toContain('Sick leave');
@@ -75,6 +77,7 @@ describe('the 0138 data step', () => {
       const marked = before.with.find((t) => t.name === 'sick leave')!;
       expect(after.with).toHaveLength(before.with.length);
       expect(after.with.find((t) => t.id === marked.id)).toMatchObject({ name: 'sick leave', is_default: true, active: true });
+      expect(after.with.find((t) => t.name === 'Sick leave ')).toMatchObject({ is_default: false });
       expect(after.with.filter((t) => t.id !== marked.id)).toEqual(before.with.filter((t) => t.id !== marked.id));
 
       expect(after.without).toHaveLength(before.without.length + 1);

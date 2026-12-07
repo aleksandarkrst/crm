@@ -162,8 +162,16 @@ describe('generation, delivery and receipt (spec 11)', () => {
     const v2 = await decisionOf(r.id);
     expect(v2).toMatchObject({ number: v1.number, version: 2, status: 'ready', state: 'valid' });
     expect(v2.emailedTo).toContain(emp.email);
-    const rows = (await ok<Decision[]>('GET', '/timeoff/decisions', as(owner))).filter((x) => x.number === v1.number);
+    const rows = (await ok<(Decision & { startDate: string; endDate: string; workingDays: number })[]>('GET', '/timeoff/decisions', as(owner))).filter((x) => x.number === v1.number);
     expect(rows.map((x) => [x.version, x.state])).toEqual([[2, 'valid'], [1, 'archived']]);
+    // Each version shows its own PDF's dates: version 1 keeps the original ones after the shorten.
+    const workdays = (from: string, to: string) => {
+      let n = 0;
+      for (let x = from; x <= to; x = new Date(Date.parse(`${x}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) if (![0, 6].includes(new Date(`${x}T00:00:00Z`).getUTCDay())) n++;
+      return n;
+    };
+    expect(rows.find((x) => x.version === 1)).toMatchObject({ startDate: d('08-02'), endDate: d('08-06'), workingDays: workdays(d('08-02'), d('08-06')) });
+    expect(rows.find((x) => x.version === 2)).toMatchObject({ startDate: d('08-02'), endDate: d('08-04'), workingDays: workdays(d('08-02'), d('08-04')) });
     const mail = await eventually(async () => (await mails(emp.email, 'Vacation decision')).find((m) => m.attachments?.[0]?.filename === `Resenje-${v1.number}-v2.pdf`) ?? null, 'the version 2 email');
     expect(mail.text).not.toMatch(/confirm receipt/i);
     // Both versions stay downloadable.

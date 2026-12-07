@@ -77,7 +77,7 @@ export function DecisionLine({ decision, own, onChanged }: { decision: ApiDecisi
           Download PDF
         </button>
       )}
-      {own && decision.status === 'ready' && !decision.acknowledgedAt && decision.state !== 'superseded' && (
+      {own && decision.status === 'ready' && !decision.acknowledgedAt && decision.state !== 'superseded' && decision.state !== 'archived' && (
         <button type="button" className="btn-plain" disabled={busy} onClick={() => void acknowledge()} data-testid="decision-acknowledge">
           Confirm receipt
         </button>
