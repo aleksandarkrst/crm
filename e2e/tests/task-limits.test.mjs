@@ -69,6 +69,36 @@ describe('task limits', () => {
     await click(page, '[data-testid=task-tab-activity]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=change-row]')].some((r) => r.textContent.includes('Hour limit for Lina Limits: 10 h → 8 h')));
     await click(page, '[data-testid=task-tab-people]');
+    await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"]`);
+  });
+
+  step('"Add people" stays the same button while the hours load (CD-575)', async () => {
+    // The v1.0.4 promote clicked "Add people" while the tab was loading; the hours arrived, the
+    // card was rebuilt around a new button and the click hit the old one. A slow hours read makes
+    // that moment certain here.
+    await click(page, '[data-testid=task-tab-activity]');
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    const slow = (req) => {
+      if (req.isInterceptResolutionHandled()) return;
+      if (req.method() === 'GET' && req.url().endsWith(`/api/tasks/${task.id}/hours`)) return void held.then(() => req.continue());
+      void req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', slow);
+    try {
+      await click(page, '[data-testid=task-tab-people]');
+      await page.waitForFunction(() => document.querySelector('[data-testid=people-hours]')?.textContent.includes('Loading'));
+      const add = await page.waitForSelector('[data-testid=people-add]');
+      release();
+      await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"]`);
+      assert.ok(await add.evaluate((el) => el.isConnected), '"Add people" was replaced when the hours arrived');
+      await add.dispose();
+    } finally {
+      release();
+      page.off('request', slow);
+      await page.setRequestInterception(false);
+    }
   });
 
   step('assigning someone asks for their limit; a wrong one stops it', async () => {
