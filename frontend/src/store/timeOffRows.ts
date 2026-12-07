@@ -1,0 +1,60 @@
+// Time off's rows and labels (CD-576): one list of requests and sick leave records, newest first, and the
+// dates as the redesign writes them ("23 to 25 Dec 2026"). Pure, so Node's test runner reads it as is.
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const parts = (iso: string) => ({ y: iso.slice(0, 4), m: MONTHS[Number(iso.slice(5, 7)) - 1]!, d: String(Number(iso.slice(8, 10))) });
+
+/** "4 Jun 2026". */
+export const dayLabel = (iso: string): string => {
+  const p = parts(iso);
+  return `${p.d} ${p.m} ${p.y}`;
+};
+
+/**
+ * A span of days, saying the month and year once where they are the same: "4 Jun 2026", "23 to 25 Dec 2026",
+ * "28 Nov to 2 Dec 2026", "29 Dec 2026 to 2 Jan 2027".
+ */
+export function rangeLabel(from: string, to: string): string {
+  if (from === to) return dayLabel(from);
+  const a = parts(from);
+  const b = parts(to);
+  if (a.y !== b.y) return `${dayLabel(from)} to ${dayLabel(to)}`;
+  if (a.m !== b.m) return `${a.d} ${a.m} to ${b.d} ${b.m} ${b.y}`;
+  return `${a.d} to ${b.d} ${b.m} ${b.y}`;
+}
+
+/** A sick leave's dates: its span, or "From 12 Oct 2026, still open" while the last day isn't known. */
+export const sickDatesLabel = (from: string, to: string | null): string => (to ? rangeLabel(from, to) : `From ${dayLabel(from)}, still open`);
+
+/** "Mon 12 Oct 2026, 09:40": when something was requested, on the workspace's clock. */
+export function requestedLabel(instant: string, timeZone: string | undefined): string {
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return '';
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  );
+  const iso = `${p.year}-${p.month}-${p.day}`;
+  const weekday = WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+  return `${weekday} ${dayLabel(iso)}, ${p.hour}:${p.minute}`;
+}
+
+/** What a row needs to be sorted: its first day, and a tie-break so the order never jumps. */
+export interface Sortable {
+  id: string;
+  start: string;
+}
+
+/** Requests and sick leave records in one list, by start date, the newest first (CD-576, round 3). */
+export function newestFirst<T extends Sortable>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => b.start.localeCompare(a.start) || a.id.localeCompare(b.id));
+}
+
+/** "1 working day", "3 working days". */
+export const workingDays = (n: number): string => `${n} ${n === 1 ? 'working day' : 'working days'}`;
+
+/** "1 day", "8 days". */
+export const days = (n: number): string => `${n} ${n === 1 ? 'day' : 'days'}`;

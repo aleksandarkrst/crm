@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { Popover } from '../../components/Popover';
-import { type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
+import { type ApiSickLeave, type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
 import { useProjectsRead } from '../../store/projects';
-import { dateLabel } from '../employee/parts';
+import { rangeLabel, sickDatesLabel } from '../../store/timeOffRows';
 import { type MenuItem, RowMenu } from '../settings/parts';
 import { Tag, type TagTone } from '../timesheet/tags';
 
@@ -13,8 +13,11 @@ import { Tag, type TagTone } from '../timesheet/tags';
  * Styles in `styles/timeoff.css` (`tog-*`).
  */
 
-/** "7 to 11 Jun 2027" or "7 Jun 2027" (moved from RequestsList.tsx). */
-export const periodLabel = (r: Pick<ApiTimeOffRequest, 'startDate' | 'endDate'>) => (r.startDate === r.endDate ? dateLabel(r.startDate) : `${dateLabel(r.startDate)} to ${dateLabel(r.endDate)}`);
+/** "7 to 11 Jun 2027" or "7 Jun 2027" (moved from RequestsList.tsx; the month and year once since CD-576). */
+export const periodLabel = (r: Pick<ApiTimeOffRequest, 'startDate' | 'endDate'>) => rangeLabel(r.startDate, r.endDate);
+
+/** A sick leave's dates: "2 to 4 Feb 2026", or "From 12 Oct 2026, still open". */
+export const sickPeriodLabel = (r: Pick<ApiSickLeave, 'startDate' | 'endDate'>) => sickDatesLabel(r.startDate, r.endDate);
 
 /** The pending approvals of the caller (managers and Admins), for the sidebar's count (moved from Approvals.tsx). */
 export function usePendingApprovals(enabled: boolean): number {
@@ -141,4 +144,14 @@ export function useTimeOffNames(): TimeOffNames {
   const settings = useProjectsRead<NamedSettings>(true, () => timeOffApi.settings(), 'timeoff:settings', 'timeOffRev').data;
   const sickTypes = useProjectsRead<MaybeDefaultType[]>(true, () => timeOffApi.sickLeave.types(), 'timeoff:sick-types', 'timeOffRev').data;
   return namesOf(settings, sickTypes);
+}
+
+/**
+ * A request's type as the pages name it (CD-576): Vacation and Unpaid leave by the workspace's names, a
+ * paid or unpaid type with a reason ("Birth of a child", "Maternity leave") by that reason.
+ */
+export function requestTypeName(r: Pick<ApiTimeOffRequest, 'type' | 'reason'>, names: TimeOffNames): string {
+  if (r.type === 'vacation') return names.vacation;
+  if (r.type === 'unpaid_leave') return names.unpaidLeave;
+  return r.reason?.name ?? (r.type === 'paid_leave' ? 'Paid time off' : 'Unpaid time off');
 }

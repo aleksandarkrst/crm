@@ -78,3 +78,35 @@ body.to-mod .gs-main input[type='checkbox'], body.to-mod .gs-tokens input[type='
   .tog-tile { padding: 12px 14px; }
   .tog-tile-fig b { font-size: 24px; line-height: 28px; }
 }
+
+/* ---------------------------------------------------------------- the shared dialogs (New request, Details, Withdraw, Cancel leave, Shorten, Set end date) */
+.tog-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tog-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 400; color: var(--gs-ink); cursor: pointer; }
+.tog-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--gs-green); }
+/* The preview in New request: soft teal with a faint teal ring. */
+.tog-preview { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--gs-green-soft); box-shadow: inset 0 0 0 1px var(--to-ring); font-size: 13px; line-height: 18px; color: var(--gs-ink); }
+.tog-preview b { font-weight: 600; }
+.tog-warn { color: var(--gs-amber); }
+/* Details: a label column and a value column, a hairline between rows. */
+.tog-details { display: flex; flex-direction: column; }
+.tog-details-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 10px 4px; border-top: 1px solid var(--to-line); font-size: 13.5px; line-height: 19px; }
+.tog-details-row:first-child { border-top: 0; }
+.tog-details-label { color: var(--gs-text-2); }
+.tog-details-value { min-width: 0; overflow-wrap: anywhere; }
+.tog-details-value .tsg-tag { vertical-align: middle; }
+/* The searchable Employee list of "Request for an employee". */
+.popover.nd-pop[data-testid='request-employee-pop'] { min-width: 260px; }
+
+/* The date picker in Time off is the white standard one, opening below its field (CD-576 "Date fields"):
+   the picked range soft teal with teal text, its first and last day teal with white text. */
+body.to-mod .drp-pop.drp-glass { background: var(--white); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid #E2E8E4; border-radius: 10px; box-shadow: 0 16px 38px rgba(13, 36, 28, 0.16); }
+body.to-mod .drp-glass .drp-day { border-radius: 6px; }
+body.to-mod .drp-glass .drp-nav { border: 0; background: transparent; border-radius: 8px; color: var(--gs-ink); }
+body.to-mod .drp-glass .drp-nav:hover { background: #F5F7F6; }
+body.to-mod .drp-glass .drp-day:hover { background: #F5F7F6; }
+body.to-mod .drp-glass .drp-day.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
+body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(--white); }
+
+@media (max-width: 600px) {
+  .tog-details-row { grid-template-columns: 96px minmax(0, 1fr); }
+}
