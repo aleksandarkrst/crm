@@ -99,6 +99,13 @@ const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `
 
 export interface StripLine {
   dates: string[];
+  /** "Wednesday 7 Oct was rejected by Dragan Popović, Mon 12 Oct, 09:10" (bold in the strip). */
+  head: string;
+  /** The approver's comment, in ink. */
+  comment: string;
+  /** "Luka resubmitted it on Mon 12 Oct, 10:05: reply", or empty. */
+  after: string;
+  /** The whole line. */
   text: string;
 }
 
@@ -119,17 +126,15 @@ export function stripLines(days: ApiTimesheetDay[], firstName: string, fmt: { la
   return [...groups.values()].map((group) => {
     const d = group[0]!;
     const by = `${d.returnedBy ? ` by ${d.returnedBy}` : ''}${d.returnedAt ? `, ${fmt.when(d.returnedAt)}` : ''}`;
-    let text: string;
-    if (short) {
-      text = `Rejected${by}: ${d.comment}`;
-      if (isResubmitted(d)) text = `${sentence(text)} Resubmitted ${fmt.when(d.resubmittedAt!)}${d.reply ? `: ${d.reply}` : '.'}`;
-    } else {
-      const dates = group.map((g) => g.date);
-      const who = dates.length === 1 ? `${fmt.long(dates[0]!)} was` : `${daysText(dates, fmt.label)} were`;
-      text = `${who} rejected${by}: ${d.comment}`;
-      if (isResubmitted(d)) text = `${sentence(text)} ${firstName} resubmitted ${dates.length === 1 ? 'it' : 'them'} on ${fmt.when(d.resubmittedAt!)}${d.reply ? `: ${d.reply}` : '.'}`;
+    const dates = group.map((g) => g.date);
+    const head = short ? `Rejected${by}` : `${dates.length === 1 ? `${fmt.long(dates[0]!)} was` : `${daysText(dates, fmt.label)} were`} rejected${by}`;
+    const comment = d.comment!.trim();
+    let after = '';
+    if (isResubmitted(d)) {
+      const what = short ? 'Resubmitted' : `${firstName} resubmitted ${dates.length === 1 ? 'it' : 'them'} on`;
+      after = `${what} ${fmt.when(d.resubmittedAt!)}${d.reply ? `: ${d.reply}` : '.'}`;
     }
-    return { dates: group.map((g) => g.date), text };
+    return { dates, head, comment: after ? sentence(comment) : comment, after, text: `${head}: ${after ? `${sentence(comment)} ${after}` : comment}` };
   });
 }
 

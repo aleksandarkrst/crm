@@ -84,7 +84,7 @@ export function RejectDialog({
             *
           </span>
         </span>
-        <textarea className="gs-input" rows={3} maxLength={1000} autoFocus={!dayMode} value={comment} onChange={(e) => setComment(e.target.value)} aria-required="true" data-testid="ap-reject-comment" />
+        <textarea className="gs-input" rows={3} maxLength={1000} autoFocus value={comment} onChange={(e) => setComment(e.target.value)} aria-required="true" data-testid="ap-reject-comment" />
       </label>
       {error && (
         <div className="tsg-hint error" role="alert">

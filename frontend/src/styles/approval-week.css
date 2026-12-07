@@ -6,7 +6,7 @@
  */
 .aw-page .cp-crumb-here.aw-crumb-here { color: var(--gs-ink); }
 /* "Enter time on behalf" is a link that looks like the secondary button. */
-.aw-page a.gs-btn.aw-link-btn { text-decoration: none; }
+.aw-page a.gs-btn.aw-link-btn { text-decoration: none; color: var(--gs-ink); }
 .aw-page .tsg-arrow:disabled { opacity: 0.35; }
 
 /* The strip: one line per decision, the comment in ink, no quotes. */
@@ -16,6 +16,7 @@
 .aw-unlock { margin-top: 2px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 11.5px; font-weight: 600; line-height: 16px; color: var(--gs-green); cursor: pointer; }
 .aw-unlock:hover { text-decoration: underline; }
 .aw-unlock:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 1px; }
+.aw-unlock-gap { display: block; height: 18px; }
 .tsg-day-head .aw-unlock { margin: 0; font-size: 12.5px; }
 
 /* The legend under the grid: one line that wraps, a 14 px white square with a blue or red ring, the grey ⋮. */

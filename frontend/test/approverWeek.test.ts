@@ -151,7 +151,7 @@ describe('the Approval week', () => {
     assert.deepEqual(stripLines([days[1]!], 'Luka', fmt, true).map((l) => l.text), ['Rejected by Dragan Popović, Mon 12 Oct, 09:10: Wrong task. Resubmitted Mon 12 Oct, 10:05: Moved to T-5.']);
     // A week returned whole: one line for the five days.
     const week = dates.slice(0, 5).map((d) => day(d, rejected));
-    assert.deepEqual(stripLines(week, 'Luka', fmt), [{ dates: dates.slice(0, 5), text: 'Mon 5 Oct to Fri 9 Oct were rejected by Dragan Popović, Mon 12 Oct, 09:10: Missing the inspection.' }]);
+    assert.deepEqual(stripLines(week, 'Luka', fmt), [{ dates: dates.slice(0, 5), head: 'Mon 5 Oct to Fri 9 Oct were rejected by Dragan Popović, Mon 12 Oct, 09:10', comment: 'Missing the inspection.', after: '', text: 'Mon 5 Oct to Fri 9 Oct were rejected by Dragan Popović, Mon 12 Oct, 09:10: Missing the inspection.' }]);
     // Resubmitted without a reply ends with a period; no comment, no line.
     assert.match(stripLines([day(MON, { ...rejected, status: 'submitted', resubmittedAt: '2026-10-12T10:05:00Z' })], 'Luka', fmt)[0]!.text, /Luka resubmitted it on Mon 12 Oct, 10:05\.$/);
     assert.deepEqual(stripLines([day(MON, { status: 'rejected' })], 'Luka', fmt), []);

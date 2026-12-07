@@ -163,11 +163,15 @@ export function ApproverWeek() {
   const strip = stripLines(oneDay ? w.days.filter((d) => d.date === day) : w.days, firstName, { label: dayLabel, long: longDay, when: at }, oneDay);
   const approved = approvalLine(w.days, { label: dayLabel, when: at });
 
-  const unlockLink = (d: ApiTimesheetDay) =>
+  // The other day headers keep the link's height, so the dates stay on one line.
+  const anyUnlock = canUnlock && w.days.some((d) => d.status === 'approved');
+  const unlockLink = (d: ApiTimesheetDay, phone = false) =>
     canUnlock && d.status === 'approved' ? (
       <button type="button" className="aw-unlock" data-testid="ap-unlock-day" data-date={d.date} onClick={() => setUnlocking(d.date)}>
         Unlock
       </button>
+    ) : anyUnlock && !phone ? (
+      <span className="aw-unlock-gap" aria-hidden="true" />
     ) : null;
 
   const approveButton = right && waiting.length > 0 && (
@@ -265,7 +269,8 @@ export function ApproverWeek() {
               <div className="tsg-strip aw-strip" data-testid="ap-strip">
                 {strip.map((l) => (
                   <span key={l.dates.join()} data-testid="ap-strip-line" data-dates={l.dates.join(' ')}>
-                    {l.text}
+                    <b>{l.head}:</b> <span className="tsg-strip-comment">{l.comment}</span>
+                    {l.after && ` ${l.after}`}
                   </span>
                 ))}
               </div>
@@ -278,7 +283,7 @@ export function ApproverWeek() {
                     {shortHours(dayTotal(phoneDay), format)}
                     {phoneDay.expectedMinutes ? ` of ${shortHours(phoneDay.expectedMinutes, format)}` : ''} h
                   </span>
-                  {unlockLink(phoneDay)}
+                  {unlockLink(phoneDay, true)}
                 </div>
                 <div data-testid="ap-grid">
                   {phoneRows.map((row) => {
@@ -306,7 +311,7 @@ export function ApproverWeek() {
               </section>
             ) : (
               <div className="aw-grid" data-testid="ap-grid">
-                <Grid week={w} readOnly marks={marks} dayExtra={unlockLink} />
+                <Grid week={w} readOnly marks={marks} dayExtra={(d) => unlockLink(d)} />
               </div>
             )}
             <p className="tsg-help aw-legend" data-testid="ap-legend">
