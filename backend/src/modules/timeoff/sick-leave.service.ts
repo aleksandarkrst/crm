@@ -1,11 +1,11 @@
 import { TimesheetSyncService } from './timesheet-sync';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { AuditService } from '../../shared/audit/audit.service';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { employees, memberships, type SickLeaveRow, type SickLeaveStatus, sickLeaves, sickLeaveTypes, timeoffNotices, timeoffRequestDays, timeoffRequests } from '../../shared/database/schema';
+import { employees, memberships, type SickLeaveRow, type SickLeaveStatus, sickLeaves, sickLeaveTypes, timeoffNotices, timeoffRequestDays, timeoffRequests, users } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
 import { TenantProvisioning, type TenantProvisioner } from '../../shared/events/tenant-provisioning';
 import { type CallerAccess, PeopleAccess } from '../people';
@@ -15,11 +15,19 @@ import { assignPools } from './balance';
 import { BalancesService } from './balances.service';
 import { DecisionsService } from './decisions.service';
 import { addDays, workingDaysBetween } from './request-rules';
-import { calendarDays, continues, countedEnd, day31, periodsOverlap } from './sick-leave-rules';
-import type { CancelSickLeave, ConfirmSickLeave, CreateSickLeave, CreateSickLeaveType, SickLeaveQuery, UpdateSickLeave, UpdateSickLeaveType } from './timeoff.schemas';
+import { calendarDays, continues, countedEnd, day31, isVoidSickLeave, periodsOverlap, VOID_SICK_STATUSES } from './sick-leave-rules';
+import type { CancelSickLeave, ConfirmSickLeave, CreateSickLeave, CreateSickLeaveType, RejectSickLeave, SickLeaveQuery, UpdateSickLeave, UpdateSickLeaveType } from './timeoff.schemas';
 import { workspaceToday } from './today';
 
-/** The defaults of a new workspace (spec 13.3, assumption A16); the migration gave them to existing ones. */
+/**
+ * The workspace's default type (CD-584, CD-577): the one sick leave type the UI shows, used when a
+ * record is confirmed without a type. Migration 0138 gave it to existing workspaces; a workspace made
+ * by older code gets it on demand (`defaultTypeId`). Renamable, never deactivated or deleted.
+ */
+export const DEFAULT_SICK_LEAVE_TYPE = { name: 'Sick leave', payerNote: '65%. Employer for the first 30 days, then RFZO.' } as const;
+const DEFAULT_TYPE_NEEDED = 'Sick leave is needed for sick leave records';
+
+/** The other defaults of a new workspace (spec 13.3, assumption A16); the migration gave them to existing ones. */
 export const DEFAULT_SICK_LEAVE_TYPES: { name: string; payerNote: string }[] = [
   { name: 'Illness or injury outside work', payerNote: '65%. Employer for the first 30 days, then RFZO.' },
   { name: 'Injury at work or occupational disease', payerNote: '100%. Payer to confirm.' },
@@ -33,13 +41,16 @@ export interface SickLeaveTypeView {
   name: string;
   payerNote: string | null;
   active: boolean;
+  /** The workspace's "Sick leave" type (CD-584): used on confirming without a type. */
+  isDefault: boolean;
   /** Records that use it (a used type can't be deleted). */
   used: number;
 }
 
 /**
  * A sick leave record as the caller may see it (spec 13.6): the type for the employee themselves
- * and Admins (never managers), the note and the sick note reference for Admins only.
+ * and Admins (never managers), the sick note reference for Admins only, and the note for the
+ * employee, their managers and Admins (CD-584, CD-576: the approver reads it in Details).
  */
 export interface SickLeaveView {
   id: string;
@@ -47,6 +58,8 @@ export interface SickLeaveView {
   startDate: string;
   endDate: string | null;
   status: SickLeaveStatus;
+  /** Who confirmed it (CD-584, for Details: "once decided, who decided"), from `confirmed_by_user_id`; null until confirmed. */
+  confirmedBy: { userId: string; name: string } | null;
   type: { id: string; name: string } | null;
   sickNoteRef: string | null;
   note: string | null;
@@ -66,6 +79,8 @@ export interface SickLeaveView {
   /** The employee or their direct manager may set the end date while it isn't confirmed or set. */
   canSetEnd: boolean;
   canConfirm: boolean;
+  /** Admins, while reported (CD-584, CD-577): turn it down; it reads Rejected and counts nowhere. */
+  canReject: boolean;
   canCancel: boolean;
 }
 
@@ -84,10 +99,10 @@ const isoWeekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay()
 
 /**
  * Sick leave (CD-169, spec 13): employees report their own, managers their direct reports', Admins
- * create, confirm (with the type), edit and cancel any. An open record (no end date) counts up to
- * today and the daily job extends it. Approved time off overlapping it is interrupted: those days
- * go back to the balance, the request stays Approved with fewer days, its decision becomes
- * Outdated, and the employee, approvers and Admins are emailed. No medical data is stored.
+ * create, confirm (with the type, or the default one), reject while reported, edit and cancel any.
+ * An open record (no end date) counts up to today and the daily job extends it. Approved time off overlapping it is interrupted: those days
+ * go back to the balance, the request stays Approved with fewer days, its decision gets a new
+ * version (CD-584), and the employee, approvers and Admins are emailed. No medical data is stored.
  */
 @Injectable()
 export class SickLeaveService implements TenantProvisioner, OnModuleInit {
@@ -109,8 +124,25 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
   async provision(tx: Tx, tenantId: string): Promise<void> {
     await tx
       .insert(sickLeaveTypes)
-      .values(DEFAULT_SICK_LEAVE_TYPES.map((t, i) => ({ tenantId, ...t, position: i + 1 })))
+      .values([{ tenantId, ...DEFAULT_SICK_LEAVE_TYPE, position: 0, isDefault: true }, ...DEFAULT_SICK_LEAVE_TYPES.map((t, i) => ({ tenantId, ...t, position: i + 1 }))])
       .onConflictDoNothing();
+  }
+
+  /**
+   * The workspace's default type (CD-584). A workspace made by code older than migration 0138 has
+   * none: its "Sick leave" type (any case) becomes the default, or one is added first in the list.
+   */
+  private async defaultTypeId(tx: Tx, tenantId: string): Promise<string> {
+    const find = async () => (await tx.select({ id: sickLeaveTypes.id }).from(sickLeaveTypes).where(eq(sickLeaveTypes.isDefault, true)))[0]?.id;
+    const found = await find();
+    if (found) return found;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${tenantId}:sick_leave_default`}))`);
+    const again = await find();
+    if (again) return again;
+    const [named] = await tx.update(sickLeaveTypes).set({ isDefault: true, active: true }).where(sql`lower(${sickLeaveTypes.name}) = lower(${DEFAULT_SICK_LEAVE_TYPE.name})`).returning({ id: sickLeaveTypes.id });
+    if (named) return named.id;
+    const [row] = await tx.insert(sickLeaveTypes).values({ tenantId, ...DEFAULT_SICK_LEAVE_TYPE, position: 0, isDefault: true }).returning({ id: sickLeaveTypes.id });
+    return row!.id;
   }
 
   // ------------------------------------------------------------------ types (Settings → Time off)
@@ -121,7 +153,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
 
   private async typesIn(tx: Tx, id?: string): Promise<SickLeaveTypeView[]> {
     const rows = await tx
-      .select({ id: sickLeaveTypes.id, name: sickLeaveTypes.name, payerNote: sickLeaveTypes.payerNote, active: sickLeaveTypes.active, used: sql<number>`(select count(*)::int from ${sickLeaves} s where s.type_id = ${sickLeaveTypes}.id)` })
+      .select({ id: sickLeaveTypes.id, name: sickLeaveTypes.name, payerNote: sickLeaveTypes.payerNote, active: sickLeaveTypes.active, isDefault: sickLeaveTypes.isDefault, used: sql<number>`(select count(*)::int from ${sickLeaves} s where s.type_id = ${sickLeaveTypes}.id)` })
       .from(sickLeaveTypes)
       .where(id ? eq(sickLeaveTypes.id, id) : undefined)
       .orderBy(asc(sickLeaveTypes.position), asc(sickLeaveTypes.name));
@@ -143,8 +175,19 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
         const patch = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+        // The default can be renamed (it's found by its flag), never turned off (CD-584).
+        if (input.active === false) {
+          const [type] = await tx.select({ isDefault: sickLeaveTypes.isDefault }).from(sickLeaveTypes).where(eq(sickLeaveTypes.id, id));
+          if (type?.isDefault) throw new ConflictException(DEFAULT_TYPE_NEEDED);
+        }
+        const [old] = await tx.select({ name: sickLeaveTypes.name, isDefault: sickLeaveTypes.isDefault }).from(sickLeaveTypes).where(eq(sickLeaveTypes.id, id));
         const [row] = await tx.update(sickLeaveTypes).set(patch).where(eq(sickLeaveTypes.id, id)).returning({ id: sickLeaveTypes.id });
         if (!row) throw new NotFoundException('Sick leave type not found');
+        // The default's name is the one the timesheet's sick leave rows carry (CD-584): from today on they follow.
+        if (old?.isDefault && input.name !== undefined && input.name !== old.name) {
+          const today = await workspaceToday(tx, ctx.tenantId);
+          await this.timesheet.queueAll(tx, ctx.tenantId, today, `${Number(today.slice(0, 4)) + 1}-12-31`);
+        }
         await this.audit.record(tx, ctx, { action: 'timeoff.sick_type_updated', entityType: 'sick_leave_type', entityId: id, data: { ...input } });
         return (await this.typesIn(tx, id))[0]!;
       })
@@ -156,6 +199,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     return this.database.withTenant(ctx.tenantId, async (tx) => {
       const [type] = await this.typesIn(tx, id);
       if (!type) throw new NotFoundException('Sick leave type not found');
+      if (type.isDefault) throw new ConflictException(DEFAULT_TYPE_NEEDED);
       if (type.used) throw new ConflictException(`${type.name} is used by ${type.used} sick leave record${type.used === 1 ? '' : 's'}. Deactivate it instead.`);
       await tx.delete(sickLeaveTypes).where(eq(sickLeaveTypes.id, id));
       await this.audit.record(tx, ctx, { action: 'timeoff.sick_type_deleted', entityType: 'sick_leave_type', entityId: id, data: { name: type.name } });
@@ -185,7 +229,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
       if (scope && !scope.length) return [];
       const where = [scope ? inArray(sickLeaves.employeeId, scope) : undefined];
       if (query.status) where.push(eq(sickLeaves.status, query.status));
-      if (query.open) where.push(and(isNull(sickLeaves.endDate), ne(sickLeaves.status, 'cancelled')));
+      if (query.open) where.push(and(isNull(sickLeaves.endDate), notInArray(sickLeaves.status, [...VOID_SICK_STATUSES])));
       if (query.month) {
         const from = `${query.month}-01`;
         const to = new Date(Date.UTC(Number(query.month.slice(0, 4)), Number(query.month.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -212,8 +256,9 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
 
   /**
    * Report (spec 13.4): the employee for themselves, a manager for a direct report, up to 60 days
-   * back; Admins for anyone, any date, and with `confirm` (and a type) a Confirmed record at once.
-   * Only Admins set the type, the sick note reference and the note.
+   * back; Admins for anyone, any date, and with `confirm` a Confirmed record at once (the default
+   * type unless one is given). The note comes from any of them (CD-584, CD-576); only Admins set
+   * the type, the sick note reference and the continuation.
    */
   create(ctx: TenantContext, input: CreateSickLeave): Promise<SickLeaveView> {
     return this.database
@@ -226,17 +271,17 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
         if (employee.deactivatedAt) throw new ConflictException('This employee has left; their sick leave can\'t be reported any more');
         if (!access.isAdmin) {
           if (!access.isSelf(employeeId) && !access.isDirectReport(employeeId)) throw new ForbiddenException('Managers report sick leave for their direct reports only');
-          if (input.typeId || input.sickNoteRef || input.note || input.confirm || input.continuationOfId) throw new ForbiddenException('Only Admins set the type, the sick note reference, the note, the continuation, or confirm');
+          if (input.typeId || input.sickNoteRef || input.confirm || input.continuationOfId) throw new ForbiddenException('Only Admins set the type, the sick note reference, the continuation, or confirm');
         }
         const today = await workspaceToday(tx, ctx.tenantId);
         if (!access.isAdmin && input.startDate < addDays(today, -PAST_LIMIT_DAYS)) throw new BadRequestException(`Sick leave can be reported up to ${PAST_LIMIT_DAYS} days back; ask an Admin for older records`);
         if (input.endDate && input.endDate < input.startDate) throw new BadRequestException('The last day is before the first day');
-        if (input.confirm && !input.typeId) throw new BadRequestException('Pick the type to confirm the record');
         if (input.typeId) await this.activeType(tx, input.typeId);
         await this.lock(tx, employeeId);
         await this.refuseOverlap(tx, employeeId, { startDate: input.startDate, endDate: input.endDate ?? null }, null);
         if (input.continuationOfId) await this.checkContinuation(tx, employeeId, input.continuationOfId, input.startDate);
         const confirmed = !!input.confirm;
+        const typeId = input.typeId ?? (confirmed ? await this.defaultTypeId(tx, ctx.tenantId) : null);
         const [row] = await tx
           .insert(sickLeaves)
           .values({
@@ -244,7 +289,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
             employeeId,
             startDate: input.startDate,
             endDate: input.endDate ?? null,
-            typeId: input.typeId ?? null,
+            typeId,
             continuationOfId: input.continuationOfId ?? null,
             sickNoteRef: input.sickNoteRef ?? null,
             note: input.note ?? null,
@@ -271,7 +316,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
       .withTenant(ctx.tenantId, async (tx) => {
         const access = await this.access.of(ctx, tx);
         const row = await this.lockedRow(tx, access, id);
-        if (row.status === 'cancelled') throw new ConflictException('This record was cancelled');
+        if (isVoidSickLeave(row.status)) throw new ConflictException(`This record was ${row.status}`);
         if (!access.isAdmin) {
           if (input.endDate === null) throw new ForbiddenException('Only Admins reopen a record');
           if (!this.mayReport(access, row.employeeId)) throw new ForbiddenException('Only the employee, their manager and Admins change sick leave');
@@ -298,7 +343,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
       .catch(mapDbError);
   }
 
-  /** Confirm (spec 13.4, Admins): the type, and the end date and continuation if known. */
+  /** Confirm (spec 13.4, Admins): the type (the workspace's default when none is given, CD-584), and the end date and continuation if known. */
   confirm(ctx: TenantContext, id: string, input: ConfirmSickLeave): Promise<SickLeaveView> {
     return this.database
       .withTenant(ctx.tenantId, async (tx) => {
@@ -307,21 +352,44 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
         if (row.status !== 'reported') throw new ConflictException(`This record is ${row.status}, not reported`);
         const endDate = input.endDate === undefined ? row.endDate : input.endDate;
         if (endDate && endDate < row.startDate) throw new BadRequestException('The last day is before the first day');
-        await this.activeType(tx, input.typeId);
+        const typeId = input.typeId ?? (await this.defaultTypeId(tx, ctx.tenantId));
+        if (input.typeId) await this.activeType(tx, input.typeId);
         await this.refuseOverlap(tx, row.employeeId, { startDate: row.startDate, endDate }, row.id);
         const continuationOfId = input.continuationOfId === undefined ? row.continuationOfId : input.continuationOfId;
         if (continuationOfId) await this.checkContinuation(tx, row.employeeId, continuationOfId, row.startDate, row.id);
         const [updated] = await tx
           .update(sickLeaves)
-          .set({ status: 'confirmed', typeId: input.typeId, endDate, continuationOfId, ...(input.sickNoteRef !== undefined ? { sickNoteRef: input.sickNoteRef } : {}), confirmedByUserId: ctx.userId, confirmedAt: new Date() })
+          .set({ status: 'confirmed', typeId, endDate, continuationOfId, ...(input.sickNoteRef !== undefined ? { sickNoteRef: input.sickNoteRef } : {}), confirmedByUserId: ctx.userId, confirmedAt: new Date() })
           .where(eq(sickLeaves.id, id))
           .returning();
-        await this.audit.record(tx, ctx, { action: 'timeoff.sick_leave_confirmed', entityType: 'sick_leave', entityId: id, data: { employeeId: row.employeeId, typeId: input.typeId, endDate } });
+        await this.audit.record(tx, ctx, { action: 'timeoff.sick_leave_confirmed', entityType: 'sick_leave', entityId: id, data: { employeeId: row.employeeId, typeId, endDate } });
         const today = await workspaceToday(tx, ctx.tenantId);
         await this.applyInterruptions(tx, ctx.tenantId, updated!, today);
         await this.queueSync(tx, ctx.tenantId, updated!, row, today);
         if (row.endDate === null && endDate !== null) await this.jobs.send('timeoff.sick-email', { tenantId: ctx.tenantId, kind: 'ended', sickLeaveId: id, actorUserId: ctx.userId }, tx);
         return (await this.views(tx, ctx, access, [updated!], today))[0]!;
+      })
+      .catch(mapDbError);
+  }
+
+  /**
+   * Reject a reported record (CD-584, CD-577, Admins, a comment the employee reads, kept in
+   * `cancel_reason`): it reads Rejected and, like a cancelled one, counts nowhere. Interrupted time
+   * off days still ahead go back to their requests, and the timesheet follows.
+   */
+  reject(ctx: TenantContext, id: string, input: RejectSickLeave): Promise<SickLeaveView & { notRestored: number }> {
+    return this.database
+      .withTenant(ctx.tenantId, async (tx) => {
+        const access = await this.access.of(ctx, tx);
+        if (!access.isAdmin) throw new ForbiddenException('Only Admins reject sick leave');
+        const row = await this.lockedRow(tx, access, id);
+        if (row.status !== 'reported') throw new ConflictException('Only a sick leave waiting for confirmation can be rejected');
+        const [updated] = await tx.update(sickLeaves).set({ status: 'rejected', cancelReason: input.reason }).where(eq(sickLeaves.id, id)).returning();
+        await this.audit.record(tx, ctx, { action: 'timeoff.sick_leave_rejected', entityType: 'sick_leave', entityId: id, data: { employeeId: row.employeeId, reason: input.reason } });
+        const today = await workspaceToday(tx, ctx.tenantId);
+        const { notRestored } = await this.applyInterruptions(tx, ctx.tenantId, updated!, today);
+        await this.queueSync(tx, ctx.tenantId, updated!, row, today);
+        return { ...(await this.views(tx, ctx, access, [updated!], today))[0]!, notRestored };
       })
       .catch(mapDbError);
   }
@@ -336,6 +404,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
       const access = await this.access.of(ctx, tx);
       const row = await this.lockedRow(tx, access, id);
       if (row.status === 'cancelled') throw new ConflictException('This record was cancelled already');
+      if (row.status === 'rejected') throw new ConflictException('This record was rejected');
       const [updated] = await tx.update(sickLeaves).set({ status: 'cancelled', cancelReason: input.reason }).where(eq(sickLeaves.id, id)).returning();
       await this.audit.record(tx, ctx, { action: 'timeoff.sick_leave_cancelled', entityType: 'sick_leave', entityId: id, data: { employeeId: row.employeeId, reason: input.reason } });
       const today = await workspaceToday(tx, ctx.tenantId);
@@ -391,7 +460,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
       for (const row of open) {
         await this.lock(tx, row.employeeId);
         const [fresh] = await tx.select().from(sickLeaves).where(eq(sickLeaves.id, row.id));
-        if (fresh && fresh.status !== 'cancelled') {
+        if (fresh && !isVoidSickLeave(fresh.status)) {
           await this.applyInterruptions(tx, tenantId, fresh, today);
           // The new day gets its line each morning (spec 14.5.5).
           await this.timesheet.queue(tx, tenantId, fresh.employeeId, fresh.startDate, today);
@@ -436,11 +505,12 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
    * Makes the approved time off match the record (spec 13.4, A9): its counted days inside the
    * record's period (up to today while open) become `interrupted` and go back to the balance; days
    * it no longer covers (shortened, cancelled) that are still ahead become `counted` again unless
-   * the employee has booked that day meanwhile. The requests' working days follow, their decisions
-   * become Outdated, and each newly interrupted request queues the "Time off interrupted" email.
+   * the employee has booked that day meanwhile. The requests' working days follow, their vacation
+   * decisions get a new version (CD-584, CD-580), and each newly interrupted request queues the
+   * "Time off interrupted" email.
    */
   private async applyInterruptions(tx: Tx, tenantId: string, sick: SickLeaveRow, today: string): Promise<{ notRestored: number }> {
-    const active = sick.status !== 'cancelled';
+    const active = !isVoidSickLeave(sick.status);
     const end = active ? countedEnd(sick, today) : null;
     const touched = new Set<string>();
     let notRestored = 0;
@@ -507,7 +577,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     for (const requestId of touched) {
       const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, requestId), eq(timeoffRequestDays.state, 'counted')));
       await tx.update(timeoffRequests).set({ workingDays: n?.n ?? 0 }).where(eq(timeoffRequests.id, requestId));
-      await this.decisions.sourceChanged(tx, requestId, 'outdated');
+      await this.decisions.sourceRevised(tx, tenantId, requestId, null);
     }
     for (const [requestId, dates] of interrupted) {
       await this.jobs.send('timeoff.sick-email', { tenantId, kind: 'interrupted', sickLeaveId: sick.id, requestId, dates: dates.sort() }, tx);
@@ -528,7 +598,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
   private async checkContinuation(tx: Tx, employeeId: string, continuationOfId: string, startDate: string, selfId?: string): Promise<void> {
     if (continuationOfId === selfId) throw new BadRequestException('A record can\'t continue itself');
     const [earlier] = await tx.select({ employeeId: sickLeaves.employeeId, endDate: sickLeaves.endDate, status: sickLeaves.status }).from(sickLeaves).where(eq(sickLeaves.id, continuationOfId));
-    if (!earlier || earlier.employeeId !== employeeId || earlier.status === 'cancelled') throw new BadRequestException('The continued record must be an earlier record of the same employee');
+    if (!earlier || earlier.employeeId !== employeeId || isVoidSickLeave(earlier.status)) throw new BadRequestException('The continued record must be an earlier record of the same employee');
     if (!earlier.endDate || earlier.endDate >= startDate) throw new BadRequestException('The continued record must end before this one starts');
   }
 
@@ -592,8 +662,10 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     const employeeIds = [...new Set(rows.map((r) => r.employeeId))];
     const names = new Map((await tx.select({ id: employees.id, fullName: employees.fullName }).from(employees).where(inArray(employees.id, employeeIds))).map((e) => [e.id, e.fullName]));
     const types = new Map((await tx.select({ id: sickLeaveTypes.id, name: sickLeaveTypes.name }).from(sickLeaveTypes)).map((t) => [t.id, t]));
+    const confirmerIds = [...new Set(rows.map((r) => r.confirmedByUserId).filter((x): x is string => !!x))];
+    const confirmers = new Map(confirmerIds.length ? (await tx.select({ id: users.id, name: sql<string>`coalesce(${users.displayName}, ${users.email}, 'Member')` }).from(users).where(inArray(users.id, confirmerIds))).map((u) => [u.id, u.name]) : []);
     // Every record of these employees: the continuation chains and the suggestions need the earlier ones.
-    const all = await tx.select().from(sickLeaves).where(and(inArray(sickLeaves.employeeId, employeeIds), ne(sickLeaves.status, 'cancelled')));
+    const all = await tx.select().from(sickLeaves).where(and(inArray(sickLeaves.employeeId, employeeIds), notInArray(sickLeaves.status, [...VOID_SICK_STATUSES])));
     const byId = new Map(all.map((r) => [r.id, r]));
     const settings = await timesheetSettings(tx, ctx.tenantId);
     const from = rows.reduce((m, r) => (r.startDate < m ? r.startDate : m), rows[0]!.startDate);
@@ -616,6 +688,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     return rows.map((r) => {
       const self = access.isSelf(r.employeeId);
       const admin = access.isAdmin;
+      const off = isVoidSickLeave(r.status);
       const last = countedEnd(r, today);
       // The calendar days of the records this one continues, newest first (at most 20 links).
       let prior = 0;
@@ -623,7 +696,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
         prior += calendarDays(link.startDate, link.endDate ?? link.startDate);
       }
       const suggestion =
-        admin && !r.continuationOfId && r.status !== 'cancelled'
+        admin && !r.continuationOfId && !off
           ? [...byId.values()].filter((o) => o.id !== r.id && o.employeeId === r.employeeId && continues(o, r.startDate, isWorkingDay)).sort((a, b) => (a.endDate! < b.endDate! ? 1 : -1))[0]
           : undefined;
       const type = r.typeId && (self || admin) ? (types.get(r.typeId) ?? null) : null;
@@ -634,21 +707,23 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
         startDate: r.startDate,
         endDate: r.endDate,
         status: r.status,
+        confirmedBy: r.confirmedByUserId ? { userId: r.confirmedByUserId, name: confirmers.get(r.confirmedByUserId) ?? 'Former member' } : null,
         type: type ? { id: type.id, name: type.name } : null,
         sickNoteRef: admin ? r.sickNoteRef : null,
-        note: admin ? r.note : null,
+        note: admin || self || access.isReport(r.employeeId) ? r.note : null,
         cancelReason: admin || self ? r.cancelReason : null,
         continuationOfId: admin ? r.continuationOfId : null,
         suggestedContinuationId: suggestion?.id ?? null,
         calendarDays: calendarDays(r.startDate, last),
         workingDays: last >= r.startDate ? workingDaysBetween(r.startDate, last, { workingWeekdays: settings.workingDays, holidays }).dates.length : 0,
-        day31: r.status === 'cancelled' ? null : day31(r, prior),
-        stillOpen: r.status !== 'cancelled' && r.endDate === null && r.updatedAt.getTime() < staleBefore,
+        day31: off ? null : day31(r, prior),
+        stillOpen: !off && r.endDate === null && r.updatedAt.getTime() < staleBefore,
         interruptedDays: interruptedCounts.get(r.id) ?? 0,
-        canEdit: admin && r.status !== 'cancelled',
-        canSetEnd: r.status !== 'cancelled' && (admin || (reporter && (r.endDate === null || r.status === 'reported'))),
+        canEdit: admin && !off,
+        canSetEnd: !off && (admin || (reporter && (r.endDate === null || r.status === 'reported'))),
         canConfirm: admin && r.status === 'reported',
-        canCancel: admin && r.status !== 'cancelled',
+        canReject: admin && r.status === 'reported',
+        canCancel: admin && !off,
       };
     });
   }

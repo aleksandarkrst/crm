@@ -6,6 +6,13 @@ import { addDays } from './request-rules';
  * to `today`.
  */
 
+/**
+ * Records that count nowhere (CD-584): cancelled, or rejected while reported. They take no days,
+ * interrupt nothing, show on no calendar and can't be continued or changed.
+ */
+export const VOID_SICK_STATUSES = ['rejected', 'cancelled'] as const;
+export const isVoidSickLeave = (status: string) => (VOID_SICK_STATUSES as readonly string[]).includes(status);
+
 const DAY_MS = 86_400_000;
 const toUtc = (date: string) => Date.parse(`${date}T00:00:00Z`);
 

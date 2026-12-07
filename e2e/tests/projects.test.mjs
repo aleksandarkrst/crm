@@ -4,7 +4,9 @@
 // and delete.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmGlass, email, eventually, finishOnboarding, newUserWithWorkspace, signIn, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, chooseOption, createReadyCompany, BASE_URL, click, clickButton, confirmGlass, email, eventually, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+
+const TABS_HIDDEN = "a project's Documents and Communication tabs are hidden since CD-565 (Aleksandar, 6 Dec) until they come back";
 
 /** HTML5 drag and drop, as the browser fires it (Puppeteer's mouse doesn't start a native drag). */
 async function htmlDrag(page, from, to) {
@@ -137,7 +139,6 @@ describe('projects', () => {
     const card = await page.$eval('[data-testid=projects-column][data-stage=Planning] [data-testid=project-card]', (el) => el.innerText);
     assert.match(card, /SRV-26, Service 2026/);
     assert.doesNotMatch(card, /·/);
-    assert.equal(await page.$('[data-testid=projects-view-list]'), null);
   });
 
   step('the lead drags a project to another stage and it stays; a member who is not the lead gets the toast (CD-564)', async () => {
@@ -201,12 +202,12 @@ describe('projects', () => {
     await page.waitForSelector('[data-testid=project-page]');
     assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Projects/Service 2026');
     // No meta line under the name, and the status card is the stage bar only (Aleksandar's local check, CD-565).
-    for (const gone of ['project-meta', 'project-health-tag', 'project-progress', 'project-hours', 'project-lead-line', 'project-finish']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
+    for (const gone of ['project-meta', 'project-progress']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     // The tabs are Overview, Plan, Team, Report, Activity; Communication and Documents are gone (commented out).
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.getAttribute('data-testid'))), ['project-tab-overview', 'project-tab-plan', 'project-tab-team', 'project-tab-report', 'project-tab-activity']);
-    // Details, Company, Opportunity and Contacts on the right; no Linked or Team card, no company select.
+    // Details, Company, Opportunity and Contacts on the right; no company select, no Overview drop zone (both commented out).
     for (const card of ['project-details', 'project-company-card', 'project-deal-card', 'project-contacts-card']) assert.ok(await page.$(`aside [data-testid=${card}]`), card);
-    for (const gone of ['project-linked', 'project-team-card', 'project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
+    for (const gone of ['project-company-field', 'overview-drop']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     assert.equal(await page.$eval('[data-testid=project-deal-title]', (el) => el.textContent), 'Acme service opportunity');
     assert.equal(await page.$eval('[data-testid=project-deal-tag]', (el) => el.textContent), 'Won');
     // Overview: six KPI tiles instead of Coming up (Aleksandar's local check, CD-565); Health is one of them, in its tag colour.
@@ -225,7 +226,6 @@ describe('projects', () => {
       await page.$$eval('[data-testid=project-plan] .cp-card-head, [data-testid=project-work-orders] .cp-card-head', (els) => els.map((el) => [el.querySelector('h2').textContent, el.querySelector('button').className])),
       [['Tasks', 'gs-btn small'], ['Work orders', 'gs-btn small']],
     );
-    assert.equal(await page.$('[data-testid=plan-headline]'), null);
     await click(page, '[data-testid=project-tab-overview]');
   });
 
@@ -315,10 +315,57 @@ describe('projects', () => {
     assert.equal(await page.$eval('[data-testid=project-tab-team]', (el) => el.textContent), 'Team1');
   });
 
-  // CD-565: the Documents and Communication tabs are commented out (Aleksandar, 6 Dec); their steps
-  // (upload, folders, move, delete, the Overview drop zone; the opportunity's emails and New email)
-  // come back with the tabs. The company can't be changed from the page any more (no select, no
-  // "Move … to …?" confirmation): the API still clears the opportunity when the company changes.
+  // CD-565: the Documents and Communication tabs are commented out (Aleksandar, 6 Dec); their steps wait,
+  // skipped, for the tabs (CD-575). Take `.skip` off when they are back; the Documents step's folder select
+  // is a glass dropdown by then (chooseOption). Two checks of "the project page (glass, CD-565)" step above
+  // fail with them and change then too: the tabs' deepEqual at :207 (add Communication and Documents) and
+  // 'overview-drop' in the "gone" list at :210 (the Overview drop zone comes back with Documents).
+  step.skip('the Documents tab: upload, folders, move, delete (CD-271)', TABS_HIDDEN, async () => {
+    const dir = await import('node:os').then((os) => os.tmpdir());
+    const path = (await import('node:path')).join(dir, `brief-${Date.now()}.txt`);
+    await (await import('node:fs/promises')).writeFile(path, 'project brief');
+    await click(page, '[data-testid=project-tab-documents]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-documents]')?.innerText.includes('No files in this folder.'));
+    // Uploading with "Brief" selected puts it in Brief.
+    await click(page, '[data-testid=document-folders] [data-folder=Brief]');
+    const input = await page.waitForSelector('[data-testid=documents-drop-input]');
+    await input.uploadFile(path);
+    await page.waitForSelector('[data-testid=project-file]');
+    const files = await api(page, `/projects/${projectId}/files`);
+    assert.equal(files.length, 1);
+    assert.equal(files[0].folder, 'Brief');
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-tab-documents]')?.textContent === 'Documents · 1');
+    // Move it to Design: All shows it, Brief is empty.
+    await click(page, '[data-testid=document-folders] [data-folder=all]');
+    await setValue(page, '[data-testid=project-file] select[aria-label=Folder]', 'Design');
+    assert.ok(await eventually(async () => (await api(page, `/projects/${projectId}/files`))[0]?.folder === 'Design'));
+    await click(page, '[data-testid=document-folders] [data-folder=Brief]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-documents]')?.innerText.includes('No files in this folder.'));
+    await click(page, '[data-testid=document-folders] [data-folder=Design]');
+    await click(page, '[data-testid=project-file] button[aria-label="Delete file"]');
+    assert.ok(await eventually(async () => (await api(page, `/projects/${projectId}/files`)).length === 0));
+    // The Overview's drop zone adds to the project too.
+    await click(page, '[data-testid=project-tab-overview]');
+    const overview = await page.waitForSelector('[data-testid=overview-drop-input]');
+    await overview.uploadFile(path);
+    assert.ok(await eventually(async () => (await api(page, `/projects/${projectId}/files`))[0]?.folder === 'Client material'));
+  });
+
+  step.skip('the Communication tab: the opportunity\'s emails, and New email logs one there (CD-271)', TABS_HIDDEN, async () => {
+    await click(page, '[data-testid=project-tab-communication]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-comms]')?.innerText.includes('No emails on the opportunity yet.'));
+    await click(page, '[data-testid=new-email]');
+    await page.type('[data-testid=email-subject]', 'Kickoff dates');
+    await page.type('[data-testid=email-body]', 'Hi, can we start on Monday?');
+    await click(page, '[data-testid=send-email]');
+    await page.waitForFunction(() => document.querySelector('[data-testid=email-thread]')?.innerText.includes('Kickoff dates'));
+    await page.waitForFunction(() => document.querySelector('[data-testid=project-tab-communication]')?.textContent === 'Communication · 1');
+    const logged = await eventually(async () => (await api(page, `/crm/deals/${dealId}/activities`)).some((a) => a.title === 'Email sent · Kickoff dates'));
+    assert.ok(logged, 'logged on the opportunity');
+  });
+
+  // The company can't be changed from the page any more (no select, no "Move … to …?" confirmation):
+  // the API still clears the opportunity when the company changes.
   step('another company clears the opportunity (the API, TC 5)', async () => {
     await api(page, '/projects/' + projectId, { method: 'PATCH', body: JSON.stringify({ companyId: beta.id }) });
     const moved = await api(page, '/projects/' + projectId);

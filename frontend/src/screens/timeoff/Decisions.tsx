@@ -8,7 +8,7 @@ import { useStore } from '../../store/store';
 import { dateLabel } from '../employee/parts';
 import { periodLabel } from './parts';
 
-const STATE_BADGE: Record<ApiDecision['state'], string> = { valid: 'badge badge-brand', outdated: 'badge badge-warn', cancelled: 'badge badge-neutral', superseded: 'badge badge-neutral' };
+const STATE_BADGE: Record<ApiDecision['state'], string> = { valid: 'badge badge-brand', archived: 'badge badge-neutral', outdated: 'badge badge-warn', cancelled: 'badge badge-neutral', superseded: 'badge badge-neutral' };
 
 /** Downloads a decision's PDF; returns an error to show, or null. */
 export async function downloadDecision(d: Pick<ApiDecision, 'id' | 'number' | 'version'>): Promise<string | null> {
@@ -51,7 +51,7 @@ export function DecisionLine({ decision, own, onChanged }: { decision: ApiDecisi
           Download PDF
         </button>
       )}
-      {own && decision.status === 'ready' && !decision.acknowledgedAt && decision.state !== 'superseded' && (
+      {own && decision.status === 'ready' && !decision.acknowledgedAt && decision.state !== 'superseded' && decision.state !== 'archived' && (
         <button type="button" className="btn-plain" disabled={busy} onClick={() => void acknowledge()} data-testid="decision-acknowledge">
           Confirm receipt
         </button>
@@ -122,7 +122,7 @@ export function DecisionsTab() {
                     Download PDF
                   </button>
                 )}
-                {d.state !== 'superseded' && d.state !== 'cancelled' && (
+                {d.state !== 'superseded' && d.state !== 'archived' && d.state !== 'cancelled' && (
                   <button type="button" className="btn-plain" onClick={() => setRegenerating(d)} data-testid="decision-regenerate">
                     Generate again
                   </button>

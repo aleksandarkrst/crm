@@ -53,9 +53,8 @@ export function DetailsModal({ item, onClose, actions }: { item: DetailsItem; on
     add('Dates', sickPeriodLabel(r));
     add('Working days', String(r.workingDays));
     add('Status', <StatusTag status={status} />);
-    // A sick leave waits for an Admin to confirm it; once confirmed, who confirmed it (`confirmedBy`, from the v1.0.6 backend).
-    const confirmedBy = (r as ApiSickLeave & { confirmedBy?: { name: string } | null }).confirmedBy?.name;
-    add('Approver', status === 'pending' ? 'The Admins' : status === 'approved' || status === 'cancelled' ? confirmedBy : null);
+    // A sick leave waits for an Admin to confirm it; once decided, who confirmed it (`confirmedBy`, CD-584).
+    add('Approver', status === 'pending' ? 'The Admins' : r.confirmedBy?.name);
     add('Note', r.note);
     add('Comment', status === 'cancelled' || status === 'rejected' ? r.cancelReason : null);
     add('Interrupted', r.interruptedDays ? `${days(r.interruptedDays)} interrupted by sick leave, back in the balance` : null);

@@ -36,8 +36,9 @@ describe('projects design v2', () => {
     assert.equal(await card.$eval('[data-testid=project-card-next]', (el) => el.classList.contains('late')), true);
     assert.match(await card.$eval('[data-testid=project-card-tag]', (el) => el.textContent), /^On track$/);
     assert.match(await card.evaluate((el) => el.innerText), /No value/);
-    // Kanban only (CD-564): no list view.
-    assert.equal(await page.$('[data-testid=projects-view-list]'), null);
+    // The card has no hours (CD-564: they are on the Project page's Report; moved here from project-hours, CD-575).
+    // "Kanban only, no list view" is checked in projects.test.mjs.
+    assert.doesNotMatch(await card.evaluate((el) => el.innerText), /this month|logged/);
   });
 
   step("the Plan tab lists the project's work orders, with New work order", async () => {

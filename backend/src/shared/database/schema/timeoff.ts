@@ -364,7 +364,9 @@ export const timeoffRequestDays = pgTable(
 /**
  * Sick leave types (CD-169, spec 13.3): the assumed payer is information for Payroll, never used to
  * calculate money. New workspaces get the defaults (SickLeaveService provisions them; the migration
- * gave them to existing ones). A used type can't be deleted, only deactivated.
+ * gave them to existing ones). A used type can't be deleted, only deactivated. One type per
+ * workspace is the default (CD-584, `is_default`): "Sick leave", used when a record is confirmed
+ * without a type; it can be renamed but never deactivated or deleted.
  */
 export const sickLeaveTypes = pgTable(
   'sick_leave_types',
@@ -375,6 +377,7 @@ export const sickLeaveTypes = pgTable(
     payerNote: text('payer_note'),
     position: integer('position').notNull().default(0),
     active: boolean('active').notNull().default(true),
+    isDefault: boolean('is_default').notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -382,10 +385,12 @@ export const sickLeaveTypes = pgTable(
     uniqueIndex('sick_leave_types_name_uq').on(t.tenantId, sql`lower(${t.name})`),
     check('sick_leave_types_name_ck', sql`length(btrim(${t.name})) between 1 and 100`),
     check('sick_leave_types_payer_ck', sql`${t.payerNote} is null or length(${t.payerNote}) <= 300`),
+    uniqueIndex('sick_leave_types_default_uq').on(t.tenantId).where(sql`${t.isDefault}`),
   ],
 );
 
-export const SICK_LEAVE_STATUSES = ['reported', 'confirmed', 'cancelled'] as const;
+/** `rejected` (CD-584): turned down while reported; like `cancelled`, it counts nowhere. */
+export const SICK_LEAVE_STATUSES = ['reported', 'confirmed', 'rejected', 'cancelled'] as const;
 export type SickLeaveStatus = (typeof SICK_LEAVE_STATUSES)[number];
 
 /**
@@ -424,7 +429,7 @@ export const sickLeaves = pgTable(
     foreignKey({ columns: [t.tenantId, t.employeeId], foreignColumns: [employees.tenantId, employees.id], name: 'sick_leaves_employee_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.tenantId, t.typeId], foreignColumns: [sickLeaveTypes.tenantId, sickLeaveTypes.id], name: 'sick_leaves_type_fk' }).onDelete('restrict'),
     foreignKey({ columns: [t.tenantId, t.continuationOfId], foreignColumns: [t.tenantId, t.id], name: 'sick_leaves_continuation_fk' }),
-    check('sick_leaves_status_ck', sql`${t.status} in ('reported', 'confirmed', 'cancelled')`),
+    check('sick_leaves_status_ck', sql`${t.status} in ('reported', 'confirmed', 'rejected', 'cancelled')`),
     check('sick_leaves_dates_ck', sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
     check('sick_leaves_confirmed_ck', sql`${t.status} <> 'confirmed' or ${t.typeId} is not null`),
     check('sick_leaves_ref_ck', sql`${t.sickNoteRef} is null or length(${t.sickNoteRef}) <= 50`),
