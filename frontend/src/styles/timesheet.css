@@ -35,3 +35,131 @@ body.ts-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); 
 .tsg-tag.amber { background: var(--gs-amber-bg); color: var(--gs-amber); }
 .tsg-tag.red { background: var(--gs-danger-soft); color: var(--gs-danger-dark); }
 .tsg-tag.grey { background: var(--gs-chip); color: var(--gs-ink-3); }
+
+/* ---------------------------------------------------------------- Timesheet, my week (CD-571, boards TS-Week, TS-States, TS-Phone) */
+.tsg-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); }
+.tsg-crumb { margin-bottom: -4px; }
+.tsg-hint { padding: 12px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font-size: 13.5px; line-height: 20px; color: var(--gs-ink-3); }
+.tsg-hint.error { color: var(--gs-danger-dark); box-shadow: inset 0 0 0 1px var(--gs-danger-soft); background: var(--gs-danger-field); }
+/* The toolbar: ‹ This week › and the label, the tags, the deadline, then the buttons on the right. */
+.tsg-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.tsg-wk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tsg-arrow { width: 34px; height: 34px; padding: 0; }
+.tsg-week-label { font-size: 15px; font-weight: 600; }
+.tsg-due { font-size: 13.5px; color: var(--gs-text-2); }
+.tsg-due.passed { color: var(--gs-danger-dark); font-weight: 600; }
+.tsg-spacer { flex: 1; }
+.tsg-help { margin: -4px 4px 0; font-size: 12.5px; line-height: 18px; color: var(--gs-text-2); }
+/* A rejected day's strip: amber wash, the comment in ink, without quotes. */
+.tsg-strip { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 16px; background: var(--ts-strip); box-shadow: inset 0 0 0 1px var(--ts-ring); font-size: 13.5px; line-height: 19px; color: var(--ts-strip-ink); }
+.tsg-strip b { font-weight: 600; }
+.tsg-strip-comment { color: var(--gs-ink); overflow-wrap: anywhere; }
+.tsg-card { border-radius: 20px; min-width: 0; }
+.tsg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 22px 24px; }
+.tsg-empty h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.tsg-empty p { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--gs-text-2); }
+
+/* The grid card: scrolls sideways inside itself when narrower than the grid; the page never does. */
+.tsg-grid-card { overflow-x: auto; }
+.tsg-grid { min-width: 900px; }
+.tsg-row { display: grid; grid-template-columns: minmax(230px, 1.7fr) repeat(7, minmax(62px, 1fr)) 74px 34px; align-items: center; column-gap: 6px; padding: 6px 14px; border-top: 1px solid var(--ts-row-line); }
+.tsg-row:first-child { border-top: 0; }
+.tsg-row.head { align-items: end; padding-top: 12px; padding-bottom: 10px; }
+.tsg-row.total { background: var(--ts-total-row); font-weight: 600; }
+.tsg-th { font-size: 12.5px; font-weight: 600; color: var(--gs-text-2); }
+.tsg-th.center { text-align: center; }
+.tsg-dh { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--gs-text-2); text-align: center; }
+.tsg-dh b { font-size: 13px; font-weight: 600; color: var(--gs-ink); }
+.tsg-dh.we, .tsg-dh.we b { color: var(--ts-weekend-ink); }
+.tsg-dh-gap { height: 18px; }
+.tsg-lab { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tsg-lab a, .tsg-lab b { font-size: 13.5px; font-weight: 600; color: var(--gs-ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tsg-lab a:hover { text-decoration: underline; }
+.tsg-sub { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tsg-sub.over { color: var(--gs-danger-dark); }
+/* A cell: white with a grey ring, hours centred; the ⋮ on its right. Locked: grey, no ring. */
+.tsg-cw { position: relative; display: block; min-width: 0; }
+.tsg-c { display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; height: 36px; margin: 0; border: 0; border-radius: 10px; background: var(--ts-cell); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font: inherit; font-size: 13.5px; text-align: center; padding: 0 18px; color: var(--gs-ink); }
+.tsg-c:focus { outline: 2px solid var(--gs-green); outline-offset: 0; }
+.tsg-c.we { background: var(--ts-weekend); }
+.tsg-c.locked { background: var(--ts-locked); box-shadow: none; color: var(--ts-weekend-ink); cursor: default; }
+.tsg-c.locked:focus { outline: none; }
+.tsg-c.ro { cursor: default; }
+.tsg-c.chg { box-shadow: inset 0 0 0 1.5px var(--gs-blue); }
+.tsg-c.over { box-shadow: inset 0 0 0 1.5px var(--gs-danger); color: var(--gs-danger-dark); font-weight: 600; }
+.tsg-dots { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 18px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--gs-text-2); display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; opacity: 0; transition: opacity 0.12s ease; }
+.tsg-dots svg { display: block; flex: none; }
+.tsg-cw.edit:hover .tsg-dots, .tsg-cw.edit:focus-within .tsg-dots, .tsg-dots:focus-visible { opacity: 1; }
+.tsg-dots.has { opacity: 1; color: var(--gs-green); }
+.tsg-dots:hover { background: var(--ts-tint); }
+.tsg-tot { text-align: center; font-size: 13.5px; font-weight: 600; }
+.tsg-rowx { width: 28px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: var(--gs-muted); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.tsg-rowx:hover { background: var(--gs-danger-tint); color: var(--gs-danger); }
+.tsg-row.add { display: flex; }
+/* "+ Task or project": an amber text button. */
+.tsg-addrow { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--gs-green); cursor: pointer; }
+.tsg-addrow:hover, .tsg-addrow[aria-expanded='true'] { background: var(--ts-tint); }
+.tsg-flags { display: flex; flex-direction: column; gap: 2px; margin: -4px 4px 0; font-size: 12.5px; line-height: 18px; color: var(--gs-amber); }
+
+/* The popovers (the Note, the picker): glass, portalled. */
+.tsg-pop { position: fixed; z-index: 45; box-sizing: border-box; border-radius: 16px; background: var(--gs-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--gs-pop-shadow); font-family: var(--gs-font); color: var(--gs-ink); animation: gsFade 0.16s ease-out; }
+.tsg-note { width: 280px; max-width: calc(100vw - 16px); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tsg-note-title { font-size: 13.5px; font-weight: 600; }
+.tsg-note-hours { font-size: 13.5px; font-weight: 600; }
+.tsg-note-text { margin: 0; font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.tsg-note .tsg-help { margin: -4px 0 0; font-size: 12px; }
+.tsg-help { display: block; }
+/* "+ Task or project" picker (board TS-Picker): 380 px, the search on top, companies, projects with a count pill. */
+.popover.tsg-picker { width: 380px; max-width: calc(100vw - 16px); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.tsg-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); color: var(--gs-text-2); }
+.tsg-search:focus-within { outline: 2px solid var(--gs-green); }
+.tsg-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; }
+.tsg-picker-list { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; }
+.tsg-picker-note { padding: 10px 8px; font-size: 13px; color: var(--gs-text-2); }
+.tsg-picker-note.error { color: var(--gs-danger-dark); }
+.tsg-picker-client { padding: 8px 8px 2px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gs-text-2); }
+.tsg-picker-proj { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 9px; }
+.tsg-picker-proj:hover { background: var(--ts-tint); }
+.tsg-picker-name { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--gs-ink); text-align: left; cursor: pointer; padding: 6px 0; overflow-wrap: anywhere; }
+.tsg-picker-count { flex: none; min-width: 26px; height: 22px; padding: 0 8px; border: 0; border-radius: 999px; background: var(--gs-chip); font: inherit; font-size: 12px; color: var(--gs-ink-3); cursor: pointer; }
+.tsg-picker-count[aria-expanded='true'] { background: var(--gs-chip-2); }
+.tsg-picker-task { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 32px; padding: 6px 8px 6px 24px; box-sizing: border-box; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); text-align: left; cursor: pointer; }
+.tsg-picker-task:hover, .tsg-picker-task:focus-visible { background: var(--ts-tint); }
+.tsg-picker-task .tsg-sub { flex: none; font-size: 12.5px; }
+.tsg-picker-task-name { min-width: 0; overflow-wrap: anywhere; }
+.tsg-picker-task-name .tsg-sub { white-space: normal; }
+
+/* Copy last week: two choice cards, the picked one white with an amber ring. */
+.tsg-choices { display: flex; flex-direction: column; gap: 8px; }
+.tsg-choice { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1px var(--gs-outline); cursor: pointer; }
+.tsg-choice.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
+.tsg-choice input { margin: 2px 0 0; accent-color: var(--gs-green); }
+.tsg-choice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tsg-choice-text b { font-size: 14px; font-weight: 600; }
+.tsg-choice-text .tsg-sub { white-space: normal; }
+
+/* The phone view (board TS-Phone, 600 px and below): day chips, one day's card, the week total, the buttons stacked. */
+.tsg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tsg-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(25% - 6px); min-width: 0; padding: 8px 4px; box-sizing: border-box; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px var(--ts-cell-line); font: inherit; font-size: 12px; color: var(--gs-ink-3); cursor: pointer; }
+.tsg-chip b { font-size: 13.5px; color: var(--gs-ink); }
+.tsg-chip.on { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
+.tsg-day-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 10px; padding: 14px 16px 6px; }
+.tsg-day-head h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+.tsg-day-head span { font-size: 13.5px; font-weight: 600; }
+.tsg-day-row { display: flex; align-items: center; gap: 12px; min-height: 60px; box-sizing: border-box; padding: 10px 16px; border-top: 1px solid var(--gs-divider); }
+.tsg-day-row:first-child { border-top: 0; }
+.tsg-day-row .tsg-lab { flex: 1; }
+.tsg-day-row .tsg-sub { white-space: normal; }
+.tsg-day-row > .tsg-cw { flex: none; width: 84px; }
+.tsg-week-total { display: flex; justify-content: space-between; gap: 12px; padding: 0 4px; font-size: 14px; }
+.tsg-week-total span { color: var(--gs-text-2); }
+.tsg-phone-actions { display: flex; flex-direction: column; gap: 8px; }
+.tsg-phone-actions .gs-btn { width: 100%; height: 40px; }
+.tsg-page.one-day .tsg-due { flex-basis: 100%; }
+@media (max-width: 600px) {
+  .tsg-page .tsg-help { margin-top: 0; }
+}
+/* The on-behalf breadcrumb: "Approvals" grey, the person in ink, both links. */
+.tsg-crumb a { color: var(--gs-text-2); text-decoration: none; }
+.tsg-crumb a.cp-crumb-here { color: var(--gs-ink); }
+.tsg-crumb a:hover { text-decoration: underline; }
