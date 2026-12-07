@@ -73,6 +73,8 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
   const managers = (s.peoplePickers?.employees ?? []).filter((e) => e.status !== 'inactive').map((e) => ({ value: e.id, label: e.fullName }));
   const shade = (date: string) => (holidays.has(date) ? 'hol' : isWeekend(date) ? 'off' : undefined);
   const onScroll = (e: UIEvent<HTMLDivElement>) => setScrolled(e.currentTarget.scrollLeft > 0);
+  // No legend without rows ("Nobody to show.") or when the month could not be loaded; it stays while a month loads.
+  const nobody = !!error || (!!data && data.month === month && data.employees.length === 0);
 
   const body = () => {
     if (error)
@@ -176,26 +178,28 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
         {body()}
       </section>
 
-      <div className="tot-legend" data-testid="calendar-legend">
-        {TIMELINE_KINDS.map((k) => (
-          <span key={k} data-kind={k}>
-            <Square kind={k} pending={false} />
-            {kindName(k, names)}
+      {!nobody && (
+        <div className="tot-legend" data-testid="calendar-legend">
+          {TIMELINE_KINDS.map((k) => (
+            <span key={k} data-kind={k}>
+              <Square kind={k} pending={false} />
+              {kindName(k, names)}
+            </span>
+          ))}
+          <span>
+            <Square kind="vacation" pending />
+            Pending
           </span>
-        ))}
-        <span>
-          <Square kind="vacation" pending />
-          Pending
-        </span>
-        <span>
-          <i className="tot-key off" aria-hidden />
-          Weekend
-        </span>
-        <span>
-          <i className="tot-key hol" aria-hidden />
-          Holiday
-        </span>
-      </div>
+          <span>
+            <i className="tot-key off" aria-hidden />
+            Weekend
+          </span>
+          <span>
+            <i className="tot-key hol" aria-hidden />
+            Holiday
+          </span>
+        </div>
+      )}
     </div>
   );
 }

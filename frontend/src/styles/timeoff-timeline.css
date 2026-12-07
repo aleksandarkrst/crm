@@ -8,6 +8,7 @@
   --tot-vacation: #0C7C76; --tot-paid: #2FBFB0; --tot-unpaid: #E0A030; --tot-sick: #5B6B7F;
   --tot-weekend: rgba(120, 120, 128, 0.07); --tot-holiday: rgba(120, 120, 128, 0.14);
   --tot-hatch: rgba(255, 255, 255, 0.75);
+  --tot-card: rgba(255, 255, 255, 0.96); --tot-card-solid: #FFFFFF;
 }
 
 /* The first row: ‹ › and the month, then the Unit and Manager chips (Admins). */
@@ -16,22 +17,24 @@
 .tot-arrow { width: 32px; height: 32px; }
 .tot-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-/* The month card: the table scrolls sideways inside it when the month doesn't fit; the page never does. */
-.tot-card { overflow: hidden; }
+/* The month card: near-solid white, so the teal page doesn't tint the days; the table scrolls sideways inside it
+   when the month doesn't fit (below about 1280 px); the page never does. */
+.tog-card.tot-card { overflow: hidden; background: var(--tot-card); }
 .tot-empty { margin: 0; padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
 .tot-scroll { overflow-x: auto; }
-/* Fixed layout: the name column is 190 px and the days share the rest, never under 26 px (the card scrolls then). */
-.tot-table { width: 100%; min-width: calc(190px + var(--tot-days, 31) * 26px); table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
-.tot-table th, .tot-table td { padding: 0; height: 34px; min-width: 26px; text-align: center; border-top: 1px solid var(--to-row-line); }
+/* Fixed layout: the name column is 160 px and the days share the rest, never under 24 px (the card scrolls then). */
+.tot-table { width: 100%; min-width: calc(160px + var(--tot-days, 31) * 24px); table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.tot-table th, .tot-table td { padding: 0; height: 34px; min-width: 24px; text-align: center; border-top: 1px solid var(--to-row-line); }
 .tot-table thead th { border-top: 0; height: 40px; font-size: 12px; font-weight: 600; line-height: 14px; color: var(--gs-ink); }
 .tot-table thead th span { display: block; font-size: 10px; font-weight: 500; color: var(--gs-text-2); }
 .tot-table .off { background: var(--tot-weekend); }
 .tot-table .hol { background: var(--tot-holiday); }
 .tot-table thead th.off { background: var(--tot-weekend); }
-/* The name column (190 px) stays put while the days scroll; it turns solid once they do. */
-.tot-table .tot-nm { position: sticky; left: 0; z-index: 1; width: 190px; min-width: 190px; max-width: 190px; padding: 0 10px 0 16px; text-align: left; white-space: nowrap; font-size: 13px; }
+/* The name column (160 px) stays put and opaque while the days scroll under it; a hairline and a soft shadow mark
+   its edge once they do. */
+.tot-table .tot-nm { position: sticky; left: 0; z-index: 1; width: 160px; min-width: 160px; max-width: 160px; padding: 0 10px 0 16px; background: var(--tot-card-solid); transition: box-shadow 0.15s ease; text-align: left; white-space: nowrap; font-size: 13px; }
 .tot-table thead .tot-nm { font-weight: 600; }
-.tot-scroll.scrolled .tot-nm { background: rgba(255, 255, 255, 0.94); box-shadow: 1px 0 0 var(--to-line); }
+.tot-scroll.scrolled .tot-nm { box-shadow: 1px 0 0 var(--to-line), 6px 0 10px -6px rgba(13, 36, 28, 0.14); }
 .tot-nm-in { display: block; overflow: hidden; text-overflow: ellipsis; }
 .gs a.tot-name, .tot-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
 .gs a.tot-name:hover, .tot-name:hover { color: var(--gs-green); }

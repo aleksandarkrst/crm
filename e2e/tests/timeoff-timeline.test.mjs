@@ -69,6 +69,7 @@ describe('time off: timeline', () => {
     const unit = async (name) => (await api(owner, '/people/org-units', { method: 'POST', body: JSON.stringify({ levelId: lvl.id, name }) })).unit;
     ids.data = (await unit('Data team')).id;
     ids.finance = (await unit('Finance')).id;
+    ids.sales = (await unit('Sales')).id;
     for (const [id, unitId, managerId] of [
       [ids.owner, ids.finance, null],
       [ids.mila, ids.data, ids.owner],
@@ -168,8 +169,29 @@ describe('time off: timeline', () => {
     assert.equal(new URL(owner.url()).searchParams.get('month'), `${YEAR}-02`);
   });
 
-  step('the Unit chip shows a unit\'s people, the Manager chip a manager\'s; All shows everyone again', async () => {
+  step('at 1280 px the whole month fits in the card; the name column is opaque and keeps its place when the days scroll', async () => {
+    await owner.setViewport({ width: 1280, height: 900 });
     await timeline(owner);
+    const fit = await owner.$eval('.tot-scroll', (el) => el.scrollWidth - el.clientWidth);
+    assert.ok(fit <= 0, `the month overflows the card by ${fit}px at 1280`);
+    await owner.setViewport({ width: 1024, height: 900 });
+    await owner.$eval('.tot-scroll', (el) => el.scrollBy(200, 0));
+    await owner.waitForSelector('.tot-scroll.scrolled');
+    const name = await owner.$eval(`[data-testid=calendar-row][data-id="${ids.nina}"] td.tot-nm`, (el) => ({ bg: getComputedStyle(el).backgroundColor, left: Math.round(el.getBoundingClientRect().left - el.closest('.tot-scroll').getBoundingClientRect().left) }));
+    assert.deepEqual(name, { bg: 'rgb(255, 255, 255)', left: 0 });
+    assert.equal(await owner.$eval('[data-testid=calendar-table] thead th.tot-nm', (el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+    assert.match(await owner.$eval('[data-testid=calendar-card]', (el) => getComputedStyle(el).backgroundColor), /rgba\(255, 255, 255, 0\.9/);
+    await owner.setViewport({ width: 1400, height: 1000 });
+  });
+
+  step('the Unit chip shows a unit\'s people, the Manager chip a manager\'s; All shows everyone again; nobody hides the legend', async () => {
+    await timeline(owner);
+    await click(owner, '[data-testid=filter-chip-unit]');
+    await owner.waitForSelector('[data-testid=filter-pop-unit]');
+    await click(owner, `[data-testid=filter-pop-unit] [data-testid=filter-option][data-value="${ids.sales}"]`);
+    await owner.waitForSelector('[data-testid=calendar-empty]');
+    assert.equal(await owner.$eval('[data-testid=calendar-empty]', (el) => el.textContent), 'Nobody to show.');
+    assert.equal(await owner.$('[data-testid=calendar-legend]'), null, 'no legend without rows');
     await click(owner, '[data-testid=filter-chip-unit]');
     await owner.waitForSelector('[data-testid=filter-pop-unit]');
     await click(owner, `[data-testid=filter-pop-unit] [data-testid=filter-option][data-value="${ids.finance}"]`);
