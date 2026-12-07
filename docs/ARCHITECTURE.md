@@ -1939,7 +1939,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   open 423 "Project is closed"; a Done task 423. Each raises `check_violation` naming the rule
   (`errors.ts`, `TIMESHEET_LOCKS`), so the rule holds whichever code writes entries. A cascade
   from deleting the employee isn't checked (the employee is gone by then).
-- **Rules** (`timesheet-rules.ts`, pure and unit-tested): a week is its Monday, labelled "Week 41 ·
+- **Rules** (`timesheet-rules.ts`, pure and unit-tested): a week is its Monday, labelled "Week 41,
   5 to 11 Oct 2026" (ISO week); expected hours are the standard day on working days within
   employment, minus holidays; a day is required when hours are expected or entered; the week's status is derived
   from its days (spec 5.4, first match wins: No entry needed, Rejected (N days), Draft / Not

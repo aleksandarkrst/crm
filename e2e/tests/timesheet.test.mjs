@@ -43,7 +43,7 @@ describe('timesheet', () => {
     await page.goto(BASE_URL + '/approvals', { waitUntil: 'networkidle0' });
     await click(page, 'nav a[href="/timesheet"]');
     await page.waitForSelector('[data-testid=ts-grid]');
-    assert.match(await page.$eval('[data-testid=ts-week-label]', (el) => el.textContent), /^Week \d+ · /);
+    assert.match(await page.$eval('[data-testid=ts-week-label]', (el) => el.textContent), /^Week \d+, /);
     // From Friday 17:00 to Sunday the week's deadline has passed (CD-155), so the toolbar says so instead.
     assert.match(await page.$eval('.ts-toolbar', (el) => el.textContent), /Submit by Fri \d+ \w{3}, 17:00|Deadline passed/);
     assert.equal((await page.$$('[data-testid=ts-row]')).length, 0);

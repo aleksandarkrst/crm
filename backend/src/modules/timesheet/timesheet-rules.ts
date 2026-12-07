@@ -77,13 +77,13 @@ export function isoWeek(date: string): number {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Week 41 · 5 to 11 Oct 2026" (spec 2), the first month only when the week spans two. */
+/** "Week 41, 5 to 11 Oct 2026" (spec 2), the first month only when the week spans two. */
 export function weekLabel(monday: string): string {
   const sunday = addDays(monday, 6);
   const day = (d: string) => Number(d.slice(8));
   const month = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1]!;
   const from = month(monday) === month(sunday) ? `${day(monday)}` : `${day(monday)} ${month(monday)}`;
-  return `Week ${isoWeek(monday)} · ${from} to ${day(sunday)} ${month(sunday)} ${sunday.slice(0, 4)}`;
+  return `Week ${isoWeek(monday)}, ${from} to ${day(sunday)} ${month(sunday)} ${sunday.slice(0, 4)}`;
 }
 
 /**

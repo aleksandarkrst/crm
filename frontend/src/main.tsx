@@ -6,6 +6,7 @@ import { startAnalytics } from './lib/analytics';
 import { reportError, startErrorTracking } from './lib/monitoring';
 import './styles/global.css';
 import './styles/employee-timesheet.css';
+import './styles/timesheet.css';
 
 /** A render error the router caught: thrown on, so React's own handler below reports it as before. */
 function Rethrow(): never {

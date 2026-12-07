@@ -36,9 +36,9 @@ describe('weeks (CD-152)', () => {
   });
 
   it('labels the week as the design does', () => {
-    expect(weekLabel('2026-10-05')).toBe('Week 41 · 5 to 11 Oct 2026');
-    expect(weekLabel('2026-09-28')).toBe('Week 40 · 28 Sep to 4 Oct 2026');
-    expect(weekLabel('2026-12-28')).toBe('Week 53 · 28 Dec to 3 Jan 2027');
+    expect(weekLabel('2026-10-05')).toBe('Week 41, 5 to 11 Oct 2026');
+    expect(weekLabel('2026-09-28')).toBe('Week 40, 28 Sep to 4 Oct 2026');
+    expect(weekLabel('2026-12-28')).toBe('Week 53, 28 Dec to 3 Jan 2027');
   });
 
   it('is due on Friday 17:00 of the same week by default', () => {
