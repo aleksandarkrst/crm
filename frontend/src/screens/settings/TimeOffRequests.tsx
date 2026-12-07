@@ -451,7 +451,7 @@ function EditSickModal({ type, name: current, onClose }: { type: SickType | null
     }
   };
   return (
-    <Modal title={`Edit ${current}`} onClose={() => onClose(false)} testId="sick-dialog">
+    <Modal title={`Edit ${current}`} onClose={() => onClose(false)} wide testId="sick-dialog">
       <NameField
         value={name}
         error={(tried ? nameProblem(name) : '') || apiError || undefined}
@@ -463,7 +463,7 @@ function EditSickModal({ type, name: current, onClose }: { type: SickType | null
       <KindShown kind="sick" />
       <label className="gs-label">
         Who pays
-        <input className="gs-input" value={payer} maxLength={200} placeholder="e.g. Employer pays 100%" onChange={(e) => setPayer(e.target.value)} data-testid="sick-payer" />
+        <input className="gs-input" value={payer} maxLength={300} placeholder="e.g. Employer pays 100%" onChange={(e) => setPayer(e.target.value)} data-testid="sick-payer" />
         <span className="gs-sub">Information for payroll; nothing is calculated from it.</span>
       </label>
       <Actions busy={busy} label="Save" onSave={() => void save()} onCancel={() => onClose(false)} />
@@ -493,7 +493,7 @@ function EditUnpaidModal({ name: current, onSaveName, onClose }: { name: string;
     }
   };
   return (
-    <Modal title={`Edit ${current}`} onClose={onClose} testId="unpaid-dialog">
+    <Modal title={`Edit ${current}`} onClose={onClose} wide testId="unpaid-dialog">
       <NameField
         value={name}
         error={(tried ? nameProblem(name) : '') || apiError || undefined}

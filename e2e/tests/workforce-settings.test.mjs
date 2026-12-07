@@ -31,11 +31,11 @@ describe('workforce settings', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=holiday-add-dates-calendar]'));
   };
   const timesheet = async () => (await api(page, '/workspace')).timesheet;
-  /** Shows a year in Time off → Holidays (a segmented control of last, this and next year). */
+  /** Shows a year in Time off → Holidays (a glass dropdown of last, this and next year, CD-582). */
   const showYear = async (year) => {
-    if ((await page.$eval('[data-testid=holidays-year]', (el) => el.textContent)) === String(year)) return;
-    await click(page, `[data-testid=holidays-years] button::-p-text(${year})`);
-    await page.waitForFunction((y) => document.querySelector('[data-testid=holidays-year]')?.textContent === y, {}, String(year));
+    if ((await page.$eval('[data-testid=holidays-year]', (el) => el.dataset.value)) === String(year)) return;
+    await chooseOption(page, '[data-testid=holidays-year]', String(year));
+    await page.waitForFunction((y) => document.querySelector('[data-testid=holidays-year]')?.dataset.value === y, {}, String(year));
   };
 
   step('sets up a task to log time on', async () => {
@@ -104,7 +104,14 @@ describe('workforce settings', () => {
 
   step('a holiday spans days and repeats every year (CD-318): no Copy from last year', async () => {
     await page.goto(BASE_URL + '/settings/timeoff', { waitUntil: 'networkidle0' });
-    const year = Number(await page.$eval('[data-testid=holidays-year]', (el) => el.textContent));
+    const year = Number(await page.$eval('[data-testid=holidays-year]', (el) => el.dataset.value));
+    assert.equal(year, new Date().getFullYear(), 'the current year by default');
+    // The year dropdown offers only last, this and next year (CD-582).
+    await click(page, '[data-testid=holidays-year]');
+    await page.waitForSelector('.gs-menu [role=option]');
+    assert.deepEqual(await page.$$eval('.gs-menu [role=option]', (els) => els.map((el) => el.textContent.trim())), [String(year - 1), String(year), String(year + 1)]);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
     await click(page, '[data-testid=holiday-add]');
     await pickDates(`${year}-12-31`, `${year + 1}-01-01`);
     await setValue(page, '[data-testid=holiday-add-name]', 'New Year');
