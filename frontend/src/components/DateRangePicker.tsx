@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Icon } from './icons';
 import { Popover } from './Popover';
-import { dmy, dmyRange, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../store/dateField';
+import { dmy, dmyRange, outOfBounds, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../store/dateField';
 import { addDays } from '../store/time';
 
 export interface DateRange {
@@ -62,6 +62,8 @@ const shiftMonth = (month: string, by: number) => {
  * range stays a button (the Calendar's period, CD-532). A typed range needs `onClear`: emptying the field clears it
  * (otherwise the range before would come back), and the form says what's missing. Something that isn't a date stays in
  * the field with a line under it naming it ("32.13.2027 isn't a date. Type dd.mm.yyyy."), as the single date says it.
+ * `min` and `max` (CD-577, yyyy-mm-dd, inclusive): the calendar's days outside them are greyed and can't be clicked;
+ * typing is left as it is, and the form still checks what it gets.
  */
 export function DateRangePicker({
   value,
@@ -76,6 +78,8 @@ export function DateRangePicker({
   glass,
   typeable,
   onBad,
+  min,
+  max,
 }: {
   value: DateRange | null;
   onChange: (r: DateRange) => void;
@@ -90,6 +94,9 @@ export function DateRangePicker({
   typeable?: boolean;
   /** Told whether the field holds something that isn't a date (its line shows), so a form can hold its button (CD-576). */
   onBad?: (bad: boolean) => void;
+  /** The first and last day the calendar offers (CD-577); days outside are greyed and not clickable. */
+  min?: string;
+  max?: string;
 } & ({ typeable?: false } | { typeable: true; onClear: () => void })) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
@@ -265,18 +272,24 @@ export function DateRangePicker({
                 {w}
               </span>
             ))}
-            {weeksOf(shown).flat().map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={'drp-day' + (d.startsWith(shown) ? '' : ' other') + (inRange(d) ? ' on' : '') + (value && (d === value.from || d === value.to) ? ' edge' : '')}
-                data-date={d}
-                aria-pressed={inRange(d)}
-                onClick={() => pick(d)}
-              >
-                {Number(d.slice(8))}
-              </button>
-            ))}
+            {weeksOf(shown).flat().map((d) => {
+              // Outside min and max (CD-577): greyed and not clickable; inline, so no stylesheet changes and no hover tint.
+              const out = outOfBounds(d, min, max);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  className={'drp-day' + (d.startsWith(shown) ? '' : ' other') + (inRange(d) ? ' on' : '') + (value && (d === value.from || d === value.to) ? ' edge' : '')}
+                  data-date={d}
+                  aria-pressed={inRange(d)}
+                  disabled={out}
+                  style={out ? { opacity: 0.3, background: 'transparent', cursor: 'default' } : undefined}
+                  onClick={() => pick(d)}
+                >
+                  {Number(d.slice(8))}
+                </button>
+              );
+            })}
           </div>
           <span className="drp-hint" onMouseDown={keepFocus}>
             {single ? 'Pick the day.' : start ? `From ${dayText(start)}: pick the last day, or the same day again.` : 'Pick the first day, then the last.'}
