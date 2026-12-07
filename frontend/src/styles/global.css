@@ -2786,16 +2786,21 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
  * column is there; a member's table keeps Used at 100 px so its bar still reads as a bar). The person block is as wide
  * as its cell at most, so a single word longer than the column (an invite named after its email) wraps onto a second
  * line, and a long job title ends in "…", instead of either running under Limit or being cut (reviewer on #281).
+ * Every header fits its column whole, also in a wide font (the v1.0.4 promote: Linux Chrome's DejaVu Sans, as wide as
+ * Verdana, cut "Approved" and "Remaining" at 1024 px): a number header is right-aligned over its numbers and takes the
+ * column's left padding too, and Approved and Remaining are as wide as their bold words (about 73 and 81 px there).
  */
 .pj-hours { min-width: 460px; table-layout: fixed; }
 @media (max-width: 900px) {
   .pj-hours { min-width: 720px; }
 }
-.pj-hours .pj-hc-limit { width: 112px; }
+.pj-hours .pj-hc-limit { width: 110px; }
 .pj-hours .pj-hc-num { width: 80px; }
-.pj-hours .pj-hc-rem { width: 96px; }
-.pj-hours .pj-hc-used { width: 128px; }
+.pj-hours .pj-hc-appr { width: 88px; }
+.pj-hours .pj-hc-rem { width: 98px; }
+.pj-hours .pj-hc-used { width: 122px; }
 .pj-hours .pj-hc-x { width: 48px; }
+.pj-hours thead th.num { padding-left: 2px; }
 .pj-hours .pj-used { display: flex; min-width: 0; width: 100%; }
 .pj-hours td:first-child { overflow: hidden; white-space: normal; }
 .pj-hours .pj-person { max-width: 100%; }
@@ -2803,24 +2808,25 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-hours td:first-child .cp-sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (min-width: 901px) {
   @container (max-width: 720px) {
-    .pj-hours .pj-hc-limit { width: 92px; }
+    .pj-hours .pj-hc-limit { width: 88px; }
     .pj-hours .pj-hc-num { width: 68px; }
-    .pj-hours .pj-hc-appr { width: 76px; }
-    .pj-hours .pj-hc-rem { width: 84px; }
-    .pj-hours .pj-hc-used { width: 100px; }
+    .pj-hours .pj-hc-appr { width: 86px; }
+    .pj-hours .pj-hc-rem { width: 94px; }
+    .pj-hours .pj-hc-used { width: 84px; }
+    .pj-hours.pj-hours-ro .pj-hc-used { width: 100px; }
     .pj-hours .pj-hc-x { width: 44px; }
     .pj-hours th:not(:first-child, :last-child), .pj-hours td:not(:first-child, :last-child) { padding-left: 8px; padding-right: 8px; }
+    .pj-hours thead th.num { padding-left: 2px; }
     .pj-hours td.num { white-space: normal; }
   }
   @container (max-width: 640px) {
-    .pj-hours .pj-hc-used { width: 84px; }
-    .pj-hours.pj-hours-ro .pj-hc-used { width: 100px; }
+    .pj-hours .pj-hc-limit { width: 76px; }
+    .pj-hours .pj-hc-used { width: 76px; }
     .pj-hours .pj-person .gs-face { display: none; }
   }
   @container (max-width: 580px) {
-    .pj-hours .pj-hc-limit { width: 80px; }
+    .pj-hours .pj-hc-limit { width: 72px; }
     .pj-hours .pj-hc-appr { width: 0; }
-    .pj-hours .pj-hc-used { width: 76px; }
     .pj-hours .pj-c-appr { padding: 0 !important; overflow: hidden; visibility: hidden; }
   }
 }

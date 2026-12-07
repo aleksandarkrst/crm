@@ -15,6 +15,17 @@ describe('task limits', () => {
 
   const logHours = (hours) => api(page, `/dev/tasks/${task.id}/hours`, { method: 'POST', body: JSON.stringify({ employeeId: me, hours }) });
   const level = () => page.$eval(`[data-testid=hours-row][data-employee="${me}"] [data-testid=used-bar]`, (el) => el.getAttribute('data-level'));
+  // People and hours is checked in the page's own font and in the widest common sans: Verdana (Windows, macOS) or
+  // DejaVu Sans (Linux, where CI's Chrome falls back; it cut "Approved" and "Remaining" at 1024 px in the v1.0.4
+  // promote while the page fitted on Windows). A layout that holds in both holds wherever the tests run.
+  const fonts = ['the page font', "Verdana, 'DejaVu Sans', sans-serif"];
+  const eachFont = async (check) => {
+    for (const font of fonts) {
+      const tag = font === fonts[0] ? null : await page.addStyleTag({ content: `:root, .gs, .gs-tokens { --gs-font: ${font} !important; }` });
+      await check(font);
+      await tag?.evaluate((el) => el.remove());
+    }
+  };
   const reopen = async () => {
     // People and hours is a tab of the task page since CD-566.
     await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
@@ -168,27 +179,38 @@ describe('task limits', () => {
       });
     // Every column of CD-566 shows (person, limit, logged, approved, remaining, used): Approved, the first to step out,
     // only goes on the narrowest cards (windows of about 1181 to 1270 px), so it is there at 1024, 1280 and 1366 px
-    // (the reviewer's Must on #278). A shown header's text fits its column.
+    // (the reviewer's Must on #278). A shown header's text fits inside its column's padding, whole: a word that runs
+    // into the padding or past the column is "cut" (the v1.0.4 promote; scrollWidth alone missed a word in the padding).
     const headers = () =>
       page.$$eval('[data-testid=people-hours] th', (ths) =>
         ths
           .filter((th) => th.textContent && getComputedStyle(th).visibility === 'visible' && th.getBoundingClientRect().width > 0)
-          .map((th) => (th.scrollWidth > th.clientWidth + 1 ? `${th.textContent} (cut)` : th.textContent)),
+          .map((th) => {
+            const style = getComputedStyle(th);
+            const box = th.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(th);
+            const text = range.getBoundingClientRect();
+            const cut = text.left < box.left + parseFloat(style.paddingLeft) - 0.5 || text.right > box.right - parseFloat(style.paddingRight) + 0.5;
+            return cut ? `${th.textContent} (cut)` : th.textContent;
+          }),
       );
     const all = ['Person', 'Limit', 'Logged', 'Approved', 'Remaining', 'Used'];
     const before = page.viewport();
-    for (const width of [1024, 1181, 1200, 1280, 1366, 1400, 1600]) {
-      await page.setViewport({ width, height: 900 });
-      assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px`);
-      const shown = await headers();
-      if (width === 1181 || width === 1200) assert.deepEqual(shown.filter((h) => h !== 'Approved'), all.filter((h) => h !== 'Approved'), `${width} px headers`);
-      else assert.deepEqual(shown, all, `${width} px headers`);
-      await click(page, `[data-testid=hours-row][data-employee="${me}"] [data-testid=limit-edit]`);
-      await page.waitForSelector('[data-testid=limit-input]');
-      assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px, a limit open`);
-      await page.keyboard.press('Escape');
-      await page.waitForFunction(() => !document.querySelector('[data-testid=limit-input]'));
-    }
+    await eachFont(async (font) => {
+      for (const width of [1024, 1100, 1181, 1200, 1240, 1270, 1280, 1366, 1400, 1600]) {
+        await page.setViewport({ width, height: 900 });
+        assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px, ${font}`);
+        const shown = await headers();
+        if (width >= 1181 && width <= 1270) assert.deepEqual(shown.filter((h) => h !== 'Approved'), all.filter((h) => h !== 'Approved'), `${width} px headers, ${font}`);
+        else assert.deepEqual(shown, all, `${width} px headers, ${font}`);
+        await click(page, `[data-testid=hours-row][data-employee="${me}"] [data-testid=limit-edit]`);
+        await page.waitForSelector('[data-testid=limit-input]');
+        assert.deepEqual(await fits(), { scrolls: false, out: [] }, `${width} px, a limit open, ${font}`);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('[data-testid=limit-input]'));
+      }
+    });
     await page.setViewport(before);
   });
 
@@ -238,10 +260,12 @@ describe('task limits', () => {
         }),
       );
     const before = page.viewport();
-    for (const width of [1024, 1100, 1181, 1200, 1240, 1270, 1280, 1366, 1400, 1440, 1600]) {
-      await page.setViewport({ width, height: 900 });
-      assert.deepEqual(await wrong(), [], `${width} px`);
-    }
+    await eachFont(async (font) => {
+      for (const width of [1024, 1100, 1181, 1200, 1240, 1270, 1280, 1366, 1400, 1440, 1600]) {
+        await page.setViewport({ width, height: 900 });
+        assert.deepEqual(await wrong(), [], `${width} px, ${font}`);
+      }
+    });
     await page.setViewport(before);
   });
 });
