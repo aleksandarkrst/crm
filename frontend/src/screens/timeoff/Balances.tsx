@@ -1,45 +1,58 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { askConfirm } from '../../components/ConfirmDialog';
-import { EmptyState } from '../../components/EmptyState';
-import { Modal, ModalHeader } from '../../components/ui';
+import { type MouseEvent, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { downloadBlob } from '../../lib/csv';
 import { paths } from '../../lib/paths';
-import { type ApiBalanceRow, type ApiBalancesTable, type ApiTimeOffPolicy, type BalancesFilters, timeOffApi } from '../../lib/timeOffApi';
+import { type ApiBalanceRow, type ApiBalancesTable, type ApiTimeOffPolicy, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
+import { balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays } from '../../store/timeOffBalances';
+import { Dropdown, Modal } from '../settings/parts';
+import { AdjustBalanceDialog } from './AdjustBalanceDialog';
+import { RowDots, ValueChip } from './parts';
+import '../../styles/timeoff-balances.css';
 
-// Time off → Balances (moved as it was from screens/TimeOff.tsx in CD-576; its redesign is CD-579).
+/** The six figures under the name on a phone card, label over value (board TO-Balances-Phone). */
+const FIGURES = ['Entitlement', 'Carried', 'Adjusted', 'Used', 'Scheduled', 'Pending'] as const;
 
-const COLS = 'minmax(170px, 1.6fr) minmax(120px, 1fr) 80px 80px 80px 70px 80px 70px 90px 90px 90px';
-
-/** Balances (spec 6.5): the table with filters, selection for the bulk actions and the CSV export. */
+/**
+ * Time off → Balances (CD-579, boards TO-Balances, TO-ChangePolicy, TO-Recalculate, TO-AdjustBalance,
+ * TO-Balances-Phone; spec 6.5 before): one row of the Year, Unit, Manager and Policy chips and Has
+ * expiring days, with (Admins and the owner) Change policy, Recalculate and Export CSV on the right;
+ * then everyone's figures for the year in a glass table, the note under it. Admins select rows for the
+ * bulk actions and have a plain row ⋯ with Adjust balance; managers read their reports' rows only. A
+ * row (outside its checkbox and ⋯) opens the employee card. At 600 px and below each row is a card.
+ */
 export function Balances({ params, go }: { params: URLSearchParams; go: (next: Partial<Record<string, string | null | undefined>>) => void }) {
   const { s, flash, employeeCard } = useStore();
-  const filters: BalancesFilters = {
-    year: params.get('year') && /^\d{4}$/.test(params.get('year')!) ? Number(params.get('year')) : undefined,
-    unitId: params.get('unit') ?? undefined,
-    managerId: params.get('manager') ?? undefined,
-    policyId: params.get('policy') ?? undefined,
-    expiring: params.get('expiring') === '1',
-  };
+  const navigate = useNavigate();
+  const filters = balancesFilters(params);
   const key = JSON.stringify(filters);
   const { data, error, reload } = useProjectsRead<ApiBalancesTable>(true, () => timeOffApi.balances(filters), `timeoff:balances:${key}`, 'timeOffRev');
   const { data: policies } = useProjectsRead<ApiTimeOffPolicy[]>(true, () => timeOffApi.policies.list(), 'timeoff:policies', 'timeOffRev');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [adjusting, setAdjusting] = useState<ApiBalanceRow['employee'] | null>(null);
   const pickers = s.peoplePickers;
   const orgRev = s.orgRev;
   useEffect(() => {
     void employeeCard.ensurePickers();
   }, [employeeCard, orgRev]);
-  if (error) return <EmptyState title="Balances could not be loaded" text={error} />;
-  if (!data) return <div className="ts-help">Loading</div>;
+  if (error)
+    return (
+      <div className="gs-glass tog-card tog-problem">
+        <h2>Balances could not be loaded</h2>
+        <p>{error}</p>
+      </div>
+    );
+  if (!data) return <p className="tog-help">Loading</p>;
 
   const year = data.year;
   const rows = data.rows;
-  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.employee.id));
+  const admin = data.canAdjust;
+  const ids = selectedShown(selected, rows);
+  const allSelected = rows.length > 0 && ids.length === rows.length;
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.employee.id)));
   const toggle = (id: string) =>
     setSelected((cur) => {
@@ -48,24 +61,21 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
       else next.add(id);
       return next;
     });
-  const ids = [...selected].filter((id) => rows.some((r) => r.employee.id === id));
 
   const changePolicy = async (target: string) => {
-    setPicking(false);
     setBusy(true);
     try {
       const res = await timeOffApi.bulkPolicy(ids, target);
-      flash(`${res.changed} ${res.changed === 1 ? 'employee' : 'employees'} moved to ${policies?.find((p) => p.id === target)?.name ?? 'the policy'}. It applies from next year; Recalculate applies it to ${year}.`);
+      flash(`${employeesCount(res.changed)} moved to ${policies?.find((p) => p.id === target)?.name ?? 'the policy'}. It applies from next year; Recalculate applies it to ${year}.`);
       setSelected(new Set());
       await reload();
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 6000, true);
     }
+    setPicking(false);
     setBusy(false);
   };
   const recalculate = async () => {
-    if (!ids.length) return;
-    if (!(await askConfirm({ title: `Recalculate ${year} for ${ids.length} ${ids.length === 1 ? 'employee' : 'employees'}?`, message: 'Each entitlement is computed again with the employee’s current policy, start date and prior experience. Years with approved days are recalculated too.', confirmLabel: 'Recalculate' }))) return;
     setBusy(true);
     try {
       const res = await timeOffApi.bulkRecalculate(ids, year);
@@ -73,8 +83,9 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
       setSelected(new Set());
       await reload();
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 6000, true);
     }
+    setAsking(false);
     setBusy(false);
   };
   const exportCsv = async () => {
@@ -82,147 +93,185 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
     try {
       downloadBlob(`pultly-vacation-balances-${year}.csv`, await timeOffApi.balancesCsv(filters));
     } catch (err) {
-      flash(projectError(err));
+      flash(projectError(err), 6000, true);
     }
     setBusy(false);
+  };
+  /** A row click opens the employee card, unless it was on the checkbox, the ⋯ (or its menu) or the name's link. */
+  const openRow = (e: MouseEvent<HTMLElement>, id: string) => {
+    const target = e.target as HTMLElement;
+    if (!e.currentTarget.contains(target) || target.closest('input, button, a, label, .gs-dd')) return;
+    navigate(paths.employee(id));
   };
 
   const units = pickers?.units ?? [];
   const managers = (pickers?.employees ?? []).filter((e) => rows.some((r) => r.managerId === e.id));
+  const years = [data.currentYear - 1, data.currentYear, data.currentYear + 1];
   return (
-    <div className="bal-page" data-testid="balances">
-      <div className="bal-filters">
-        <select className="form-input" value={filters.year ?? data.currentYear} onChange={(e) => go({ year: Number(e.target.value) === data.currentYear ? null : e.target.value })} aria-label="Year" data-testid="balances-year">
-          {[data.currentYear - 1, data.currentYear, data.currentYear + 1].map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
-        <select className="form-input" value={filters.unitId ?? ''} onChange={(e) => go({ unit: e.target.value || null })} aria-label="Unit">
-          <option value="">All units</option>
-          {units.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-        <select className="form-input" value={filters.managerId ?? ''} onChange={(e) => go({ manager: e.target.value || null })} aria-label="Manager">
-          <option value="">All managers</option>
-          {managers.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.fullName}
-            </option>
-          ))}
-        </select>
-        <select className="form-input" value={filters.policyId ?? ''} onChange={(e) => go({ policy: e.target.value || null })} aria-label="Policy">
-          <option value="">All policies</option>
-          {(policies ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-          <input type="checkbox" checked={!!filters.expiring} onChange={(e) => go({ expiring: e.target.checked ? '1' : null })} />
-          Has expiring days
-        </label>
-        {data.canAdjust && (
-          <span style={{ display: 'flex', gap: 6, marginLeft: 'auto', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-plain" disabled={busy || !ids.length || !policies?.length} onClick={() => setPicking(true)} data-testid="balances-change-policy">
+    <div className="tog-page tob-page" data-testid="balances" data-admin={admin ? 'true' : 'false'}>
+      <div className="tog-bar tob-bar">
+        <div className="tob-chips">
+          <ValueChip id="year" label="Year" value={String(year)} options={years.map((y) => ({ value: String(y), label: String(y) }))} onPick={(v) => go({ year: !v || Number(v) === data.currentYear ? null : v })} />
+          <ValueChip id="unit" label="Unit" allLabel="All" value={filters.unitId ?? null} options={units.map((u) => ({ value: u.id, label: u.name }))} onPick={(v) => go({ unit: v })} />
+          <ValueChip id="manager" label="Manager" allLabel="All" value={filters.managerId ?? null} options={managers.map((m) => ({ value: m.id, label: m.fullName }))} onPick={(v) => go({ manager: v })} />
+          <ValueChip id="policy" label="Policy" allLabel="All" value={filters.policyId ?? null} options={(policies ?? []).map((p) => ({ value: p.id, label: p.name }))} onPick={(v) => go({ policy: v })} />
+          <label className={'fr-chip tob-check' + (filters.expiring ? ' on' : '')} data-testid="filter-chip-expiring">
+            <input type="checkbox" checked={!!filters.expiring} onChange={(e) => go({ expiring: e.target.checked ? '1' : null })} data-testid="balances-expiring" />
+            Has expiring days
+          </label>
+        </div>
+        {admin && (
+          <div className="tob-actions">
+            <button type="button" className="gs-btn tob-bulk" disabled={busy || !ids.length || !policies?.length} onClick={() => setPicking(true)} data-testid="balances-change-policy">
               Change policy{ids.length ? ` (${ids.length})` : ''}
             </button>
-            <button type="button" className="btn-plain" disabled={busy || !ids.length} onClick={() => void recalculate()} data-testid="balances-recalculate">
+            <button type="button" className="gs-btn tob-bulk" disabled={busy || !ids.length} onClick={() => setAsking(true)} data-testid="balances-recalculate">
               Recalculate{ids.length ? ` (${ids.length})` : ''}
             </button>
-            <button type="button" className="btn-plain" disabled={busy} onClick={() => void exportCsv()} data-testid="balances-csv">
+            <button type="button" className="gs-btn tob-csv" disabled={busy} onClick={() => void exportCsv()} data-testid="balances-csv">
               Export CSV
             </button>
-          </span>
+          </div>
         )}
       </div>
-      <div className="ap-table">
-        <div className="table-head bal-row" style={{ gridTemplateColumns: COLS }}>
-          <span className="th" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {data.canAdjust && <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all" />}
-            Employee
-          </span>
-          <span className="th">Policy</span>
-          <span className="th num">Entitlement</span>
-          <span className="th num">Carried</span>
-          <span className="th num">Adjust.</span>
-          <span className="th num">Used</span>
-          <span className="th num">Scheduled</span>
-          <span className="th num">Pending</span>
-          <span className="th num">Remaining</span>
-          <span className="th num">Expiring 30 Jun</span>
-          <span className="th">Two-week part</span>
-        </div>
-        {rows.length === 0 && <div className="ts-help" style={{ padding: 16 }}>Nobody matches these filters.</div>}
-        {rows.map((r) => (
-          <BalanceLine key={r.employee.id} r={r} canSelect={data.canAdjust} selected={selected.has(r.employee.id)} onToggle={() => toggle(r.employee.id)} />
-        ))}
-      </div>
-      <span className="emp-note">Managers see their direct and indirect reports; Admins see everyone. A row opens the employee card.</span>
-      {picking && policies && <ChangePolicyDialog policies={policies} count={ids.length} onClose={() => setPicking(false)} onPick={(id) => void changePolicy(id)} />}
+
+      <section className="gs-glass tog-card tob-card">
+        {rows.length === 0 ? (
+          <p className="tog-card-empty tob-empty" data-testid="balances-empty">
+            Nobody matches these filters.
+          </p>
+        ) : (
+          <div className="tog-scroll">
+            <table className={'tog-table tob-table' + (admin ? ' admin' : '')} data-testid="balances-table">
+              <thead>
+                <tr>
+                  <th>
+                    {admin ? (
+                      <label className="tog-check tob-all">
+                        <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all" data-testid="balances-select-all" />
+                        Employee
+                      </label>
+                    ) : (
+                      'Employee'
+                    )}
+                  </th>
+                  <th>Policy</th>
+                  <th className="num">Entitlement</th>
+                  <th className="num">Carried</th>
+                  <th className="num">Adjusted</th>
+                  <th className="num">Used</th>
+                  <th className="num">Scheduled</th>
+                  <th className="num">Pending</th>
+                  <th className="num">Remaining</th>
+                  <th className="num">Expiring 30 Jun</th>
+                  <th>Two-week part</th>
+                  {admin && (
+                    <th className="end">
+                      <span className="tog-hidden">Actions</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const f = r.figures;
+                  const sub = rowSubLine(r);
+                  const values = [f.entitlement, f.carriedOver, signedDays(f.adjustments), f.used, f.scheduled, f.pending];
+                  return (
+                    <tr key={r.employee.id} className="tob-row" data-testid="balance-row" data-employee={r.employee.id} aria-selected={admin ? selected.has(r.employee.id) : undefined} onClick={(e) => openRow(e, r.employee.id)}>
+                      <td className="tob-who">
+                        <span className="tob-who-in">
+                          {admin && <input type="checkbox" className="tob-pick" checked={selected.has(r.employee.id)} onChange={() => toggle(r.employee.id)} aria-label={`Select ${r.employee.fullName}`} data-testid="balance-select" />}
+                          <span className="tog-cell2">
+                            <Link className="tob-name" to={paths.employee(r.employee.id)}>
+                              {r.employee.fullName}
+                            </Link>
+                            <span className="tog-sub tob-desk" data-testid="balance-sub">
+                              {sub}
+                            </span>
+                            <span className="tog-sub tob-phone">{[sub, r.policy.name].filter(Boolean).join(', ')}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td className="tob-policy">{r.policy.name}</td>
+                      {values.map((v, i) => (
+                        <td key={FIGURES[i]} className="num tob-fig" data-label={FIGURES[i]}>
+                          {v}
+                        </td>
+                      ))}
+                      <td className="num tob-remaining" data-testid="balance-remaining">
+                        <b>{f.remaining}</b>
+                        <span className="tog-sub tob-phone">remaining</span>
+                      </td>
+                      <td className="num tob-expiring" data-testid="balance-expiring">
+                        {expiringLabel(f.carryRemaining)}
+                      </td>
+                      <td className="tob-two">
+                        <span className="tob-desk">{f.twoWeekPart ? 'Taken' : 'Not yet'}</span>
+                        <span className="tog-sub tob-phone">Two-week part: {f.twoWeekPart ? 'taken' : 'not yet'}</span>
+                      </td>
+                      {admin && (
+                        <td className="end tob-menu">
+                          <RowDots label={`Actions for ${r.employee.fullName}`} items={[{ label: 'Adjust balance', onClick: () => setAdjusting(r.employee), testId: 'balance-adjust' }]} testId="balance-menu" />
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <p className="tob-note">Managers see their direct and indirect reports; Admins see everyone. A row opens the employee card.</p>
+
+      {picking && policies && <ChangePolicyDialog policies={policies} count={ids.length} busy={busy} onClose={() => !busy && setPicking(false)} onPick={(id) => void changePolicy(id)} />}
+      {asking && (
+        <Modal title={`Recalculate ${year} for ${employeesCount(ids.length)}?`} desc="Each entitlement is computed again with the employee’s current policy, start date and prior experience. Years with approved days are recalculated too." onClose={() => !busy && setAsking(false)} narrow testId="glass-confirm">
+          <div className="gs-sheet-actions">
+            <button type="button" className="gs-btn" disabled={busy} onClick={() => setAsking(false)}>
+              Back
+            </button>
+            <button type="button" className="gs-btn primary" disabled={busy} data-testid="gs-confirm" autoFocus onClick={() => void recalculate()}>
+              Recalculate
+            </button>
+          </div>
+        </Modal>
+      )}
+      {adjusting && (
+        <AdjustBalanceDialog
+          employee={adjusting}
+          year={year}
+          currentYear={data.currentYear}
+          onClose={(saved) => {
+            setAdjusting(null);
+            if (saved) void reload();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-/** The bulk "Change policy" (spec 5.5): pick a policy for the selected employees. */
-function ChangePolicyDialog({ policies, count, onClose, onPick }: { policies: ApiTimeOffPolicy[]; count: number; onClose: () => void; onPick: (policyId: string) => void }) {
+/** Change policy (board TO-ChangePolicy): the policies in a glass select, the default first picked and marked. */
+function ChangePolicyDialog({ policies, count, busy, onClose, onPick }: { policies: ApiTimeOffPolicy[]; count: number; busy: boolean; onClose: () => void; onPick: (policyId: string) => void }) {
   const [policyId, setPolicyId] = useState(policies.find((p) => p.isDefault)?.id ?? policies[0]?.id ?? '');
   return (
-    <Modal maxWidth={420} onBackdrop={onClose}>
-      <ModalHeader title="Change policy" sub={`${count} ${count === 1 ? 'employee' : 'employees'} · the new policy applies from next year; Recalculate applies it to this year`} />
-      <label className="policy-field">
-        <span className="th">Policy</span>
-        <select className="form-input" value={policyId} onChange={(e) => setPolicyId(e.target.value)} data-testid="bulk-policy-select">
-          {policies.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-              {p.isDefault ? ' (default)' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
-          Cancel
+    <Modal title="Change policy" desc={`${employeesCount(count)}. The new policy applies from next year; Recalculate applies it to this year.`} onClose={onClose} narrow testId="bulk-policy-dialog">
+      <div className="tog-form">
+        <div className="gs-label">
+          <span>Policy</span>
+          <Dropdown label="Policy" value={policyId} width="100%" testId="bulk-policy-select" options={policies.map((p) => ({ value: p.id, label: p.isDefault ? `${p.name} (default)` : p.name }))} onChange={setPolicyId} />
+        </div>
+      </div>
+      <div className="gs-sheet-actions">
+        <button type="button" className="gs-btn" disabled={busy} onClick={onClose}>
+          Back
         </button>
-        <button type="button" className="btn btn-primary" disabled={!policyId} onClick={() => onPick(policyId)} data-testid="bulk-policy-go">
+        <button type="button" className="gs-btn primary" disabled={busy || !policyId} onClick={() => onPick(policyId)} data-testid="bulk-policy-go">
           Change policy
         </button>
       </div>
     </Modal>
-  );
-}
-
-function BalanceLine({ r, canSelect, selected, onToggle }: { r: ApiBalanceRow; canSelect: boolean; selected: boolean; onToggle: () => void }) {
-  const f = r.figures;
-  return (
-    <div className="table-row bal-row" style={{ gridTemplateColumns: COLS }} data-testid="balance-row" data-employee={r.employee.id}>
-      <span style={{ display: 'flex', gap: 8, alignItems: 'center', minWidth: 0 }}>
-        {canSelect && <input type="checkbox" checked={selected} onChange={onToggle} aria-label={`Select ${r.employee.fullName}`} />}
-        <span className="ap-who">
-          <Link className="ap-name" to={paths.employee(r.employee.id)}>
-            {r.employee.fullName}
-          </Link>
-          <span className="emp-note">{[r.unit?.name, r.employee.hasStartDate ? null : 'Start date missing'].filter(Boolean).join(' · ') || r.employee.jobTitle || ''}</span>
-        </span>
-      </span>
-      <span>{r.policy.name}</span>
-      <span className="num">{f.entitlement}</span>
-      <span className="num">{f.carriedOver}</span>
-      <span className="num">{f.adjustments ? (f.adjustments > 0 ? `+${f.adjustments}` : f.adjustments) : '0'}</span>
-      <span className="num">{f.used}</span>
-      <span className="num">{f.scheduled}</span>
-      <span className="num">{f.pending}</span>
-      <span className="num" style={{ fontWeight: 600 }}>
-        {f.remaining}
-      </span>
-      <span className="num">{f.carryRemaining || ''}</span>
-      <span>{f.twoWeekPart ? 'Taken' : 'Not yet'}</span>
-    </div>
   );
 }
