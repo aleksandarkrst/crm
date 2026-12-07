@@ -59,7 +59,9 @@ const shiftMonth = (month: string, by: number) => {
  * names that action ("No date" for a meeting's next step, CD-541).
  * `glass typeable` (CD-576, Time off's dialogs): a range is typed too, as "09.11.2026 – 13.11.2026" (one date is a
  * single day), with the same rules as a typed single date; the calendar still takes two clicks. Without it a glass
- * range stays a button (the Calendar's period, CD-532).
+ * range stays a button (the Calendar's period, CD-532). A typed range needs `onClear`: emptying the field clears it
+ * (otherwise the range before would come back), and the form says what's missing. Something that isn't a date stays in
+ * the field with a line under it naming it ("32.13.2027 isn't a date. Type dd.mm.yyyy."), as the single date says it.
  */
 export function DateRangePicker({
   value,
@@ -85,7 +87,7 @@ export function DateRangePicker({
   single?: boolean;
   glass?: boolean;
   typeable?: boolean;
-}) {
+} & ({ typeable?: false } | { typeable: true; onClear: () => void })) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
   useEscape(open, () => {
@@ -100,6 +102,7 @@ export function DateRangePicker({
   const typedRange = typed && !single;
   const box = useRef<HTMLDivElement>(null);
   const [text, setText] = useState<string | null>(null);
+  /** The line under the field when what was typed isn't a date (or a range). */
   const [bad, setBad] = useState<string | null>(null);
   const errorId = useId();
   // Another record's date (the Task, Project and Work order pages keep the field mounted between records): no old error.
@@ -124,13 +127,15 @@ export function DateRangePicker({
     if (raw === null) return;
     if (typedRange) {
       const range = readTypedRange(raw, value, today());
-      setBad(range.kind === 'bad' ? raw.trim() : null);
+      setBad(range.kind === 'bad' ? range.message : null);
+      // What isn't a date stays in the field, so it can be corrected (review of CD-582).
+      if (range.kind === 'bad') setText(raw);
       if (range.kind === 'range') onChange({ from: range.from, to: range.to });
       else if (range.kind === 'clear' && onClear) onClear();
       return;
     }
     const read = readTypedDay(raw, value?.from ?? null, today());
-    setBad(read.kind === 'bad' ? raw.trim() : null);
+    setBad(read.kind === 'bad' ? `${raw.trim()} isn't a date. Type dd.mm.yyyy.` : null);
     if (read.kind === 'day') onChange({ from: read.iso, to: read.iso });
     else if (read.kind === 'clear' && onClear) onClear();
   };
@@ -222,7 +227,7 @@ export function DateRangePicker({
       )}
       {bad && (
         <span id={errorId} className="gs-error drp-error" role="alert" data-testid={testId ? `${testId}-error` : undefined}>
-          {typedRange ? `${bad} isn't a range of dates. Type dd.mm.yyyy – dd.mm.yyyy.` : `${bad} isn't a date. Type dd.mm.yyyy.`}
+          {bad}
         </span>
       )}
       {/* The shared popover (CD-355): at the top of the page, placed under the field or above it. */}
