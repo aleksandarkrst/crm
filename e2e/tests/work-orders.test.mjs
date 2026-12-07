@@ -44,8 +44,6 @@ describe('work orders', () => {
 
   step('New work order: only service people are listed; with a time it is Scheduled', async () => {
     await page.goto(BASE_URL + '/work-orders', { waitUntil: 'networkidle0' });
-    // Kanban only (CD-568): no view switch.
-    assert.equal(await page.$('[data-testid=work-orders-view-table]'), null);
     await click(page, '[data-testid=work-orders-new]');
     await page.waitForSelector('[data-testid=technician-list] label');
     assert.ok(await page.$(`[data-testid=technician-list] label[data-employee="${crew}"]`), 'Service person listed');

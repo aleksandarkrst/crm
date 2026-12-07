@@ -6,12 +6,17 @@ import { JobsService } from '../../shared/events/jobs.service';
 import { type AbsenceLine, holidaysBetween, type PendingAbsenceSource, pendingAbsenceRegistry, TimesheetAbsencesService, timesheetSettings } from '../timesheet';
 import { addDays } from './request-rules';
 import { countedEnd } from './sick-leave-rules';
+import { DEFAULT_TIMEOFF_NAMES, type TimeoffNames, timeoffNames } from './timeoff-names';
 import { workspaceToday } from './today';
 
 const isoWeekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 export const TYPE_LABEL = { vacation: 'Vacation', paid_leave: 'Paid leave', unpaid_leave: 'Unpaid leave', other_absence: 'Other absence' } as const;
-/** "Vacation", "Paid leave: Marriage", "Other absence: Maternity leave". */
-export const labelOf = (type: keyof typeof TYPE_LABEL, reason: string | null) => (reason && (type === 'paid_leave' || type === 'other_absence') ? `${TYPE_LABEL[type]}: ${reason}` : TYPE_LABEL[type]);
+/**
+ * "Vacation", "Paid leave: Marriage", "Other absence: Maternity leave". Vacation and Unpaid leave
+ * carry the workspace's names for them (CD-584, CD-582).
+ */
+export const labelOf = (type: keyof typeof TYPE_LABEL, reason: string | null, names: TimeoffNames = DEFAULT_TIMEOFF_NAMES) =>
+  reason && (type === 'paid_leave' || type === 'other_absence') ? `${TYPE_LABEL[type]}: ${reason}` : type === 'vacation' ? names.vacation : type === 'unpaid_leave' ? names.unpaidLeave : TYPE_LABEL[type];
 
 /**
  * Time off in the timesheet (CD-170, spec 14.1). Every change that affects absences queues
@@ -38,6 +43,11 @@ export class TimesheetSyncService implements PendingAbsenceSource, OnModuleInit 
     return this.jobs.send('timeoff.sync-timesheet', { tenantId, employeeId, from: from < to ? from : to, to: from < to ? to : from }, tx);
   }
 
+  /** Everyone's lines between two dates (CD-584: a built-in type was renamed, so the labels follow from today on). */
+  queueAll(tx: Tx, tenantId: string, from: string, to: string): Promise<void> {
+    return this.jobs.send('timeoff.sync-timesheet', { tenantId, from, to }, tx);
+  }
+
   /**
    * The job: one person, or (without `employeeId`, after a holiday change) everyone with approved
    * time off or sick leave in the period. Returns the dates that changed.
@@ -60,6 +70,7 @@ export class TimesheetSyncService implements PendingAbsenceSource, OnModuleInit 
       return settings.dayMinutes - (h ? Math.min(settings.dayMinutes, h.minutes ?? settings.dayMinutes) : 0);
     };
     const lines = new Map<string, AbsenceLine>();
+    const names = await timeoffNames(tx, tenantId);
     const days = await tx
       .select({ date: timeoffRequestDays.date, requestId: timeoffRequests.id, type: timeoffRequests.type, reason: sql<string | null>`(select x.name from ${timeoffReasons} x where x.id = ${timeoffRequests}.reason_id)` })
       .from(timeoffRequestDays)
@@ -67,7 +78,7 @@ export class TimesheetSyncService implements PendingAbsenceSource, OnModuleInit 
       .where(and(eq(timeoffRequestDays.employeeId, employeeId), eq(timeoffRequestDays.state, 'counted'), eq(timeoffRequests.status, 'approved'), between(timeoffRequestDays.date, from, to)));
     for (const d of days) {
       const minutes = minutesOn(d.date);
-      if (minutes > 0) lines.set(d.date, { date: d.date, kind: d.type, label: labelOf(d.type, d.reason), minutes, sourceId: d.requestId });
+      if (minutes > 0) lines.set(d.date, { date: d.date, kind: d.type, label: labelOf(d.type, d.reason, names), minutes, sourceId: d.requestId });
     }
     const today = await workspaceToday(tx, tenantId);
     const sick = await tx
@@ -79,7 +90,7 @@ export class TimesheetSyncService implements PendingAbsenceSource, OnModuleInit 
       for (let d = s.startDate < from ? from : s.startDate; d <= last && d <= to; d = addDays(d, 1)) {
         const minutes = minutesOn(d);
         // The type never goes to the timesheet (spec 14.1).
-        if (settings.workingDays.includes(isoWeekday(d)) && minutes > 0) lines.set(d, { date: d, kind: 'sick_leave', label: 'Sick leave', minutes, sourceId: s.id });
+        if (settings.workingDays.includes(isoWeekday(d)) && minutes > 0) lines.set(d, { date: d, kind: 'sick_leave', label: names.sickLeave, minutes, sourceId: s.id });
       }
     }
     return [...lines.values()];
@@ -92,7 +103,8 @@ export class TimesheetSyncService implements PendingAbsenceSource, OnModuleInit 
       .from(timeoffRequestDays)
       .innerJoin(timeoffRequests, eq(timeoffRequests.id, timeoffRequestDays.requestId))
       .where(and(eq(timeoffRequestDays.employeeId, employeeId), eq(timeoffRequestDays.state, 'counted'), eq(timeoffRequests.status, 'pending'), between(timeoffRequestDays.date, from, to)));
-    return new Map(rows.map((r) => [r.date, `${labelOf(r.type, r.reason)} pending`]));
+    const names = rows.length ? await timeoffNames(tx) : DEFAULT_TIMEOFF_NAMES;
+    return new Map(rows.map((r) => [r.date, `${labelOf(r.type, r.reason, names)} pending`]));
   }
 
   private async affected(tx: Tx, from: string, to: string): Promise<string[]> {

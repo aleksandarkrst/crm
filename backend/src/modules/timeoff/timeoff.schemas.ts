@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ADJUSTMENT_KINDS, MAX_BASE_DAYS, MIN_BASE_DAYS, REASON_KINDS, TIMEOFF_REQUEST_STATUSES, TIMEOFF_TYPES } from '../../shared/database/schema';
+import { ADJUSTMENT_KINDS, MAX_BASE_DAYS, MIN_BASE_DAYS, REASON_KINDS, SICK_LEAVE_STATUSES, type SickLeaveStatus, TIMEOFF_REQUEST_STATUSES, TIMEOFF_TYPES } from '../../shared/database/schema';
 import { nonEmptyPatch, optionalText } from '../../shared/validation/common';
 
 /** "From N years: +X days" (spec 5.2). */
@@ -100,6 +100,9 @@ export const UpdateTimeoffSettings = nonEmptyPatch(
         .array(z.email('Not a valid email address').max(254).transform((e) => e.toLowerCase()))
         .max(5, 'Up to 5 addresses')
         .refine((a) => new Set(a).size === a.length, 'Each address once'),
+      // The workspace's names for the built-in Vacation and Unpaid leave types (CD-584, CD-582).
+      vacationName: z.string().trim().min(1, 'Give the request type a name').max(100, 'Up to 100 characters'),
+      unpaidLeaveName: z.string().trim().min(1, 'Give the request type a name').max(100, 'Up to 100 characters'),
     })
     .partial(),
 );
@@ -109,7 +112,8 @@ export type UpdateTimeoffSettings = z.infer<typeof UpdateTimeoffSettings>;
 
 export const DecisionsQuery = z.object({
   year: z.coerce.number().int().min(2000).max(2100).optional(),
-  state: z.enum(['valid', 'outdated', 'cancelled', 'superseded']).optional(),
+  // `archived` (CD-584, CD-580): superseded and outdated versions; the two old values still filter by what is stored.
+  state: z.enum(['valid', 'archived', 'outdated', 'cancelled', 'superseded']).optional(),
   employeeId: z.uuid().optional(),
 });
 export type DecisionsQuery = z.infer<typeof DecisionsQuery>;
@@ -248,11 +252,12 @@ export const CreateSickLeave = z.strictObject({
   employeeId: z.uuid().optional(),
   startDate: z.iso.date(),
   endDate: z.iso.date().nullish(),
-  // Admins only:
+  // The employee for themselves, their direct manager and Admins (CD-584, CD-576):
+  note: sickNote.optional(),
+  // Admins only (`confirm` without a type uses the workspace's default type, CD-584):
   typeId: z.uuid().optional(),
   continuationOfId: z.uuid().optional(),
   sickNoteRef: sickNoteRef.optional(),
-  note: sickNote.optional(),
   confirm: z.boolean().optional(),
 });
 export type CreateSickLeave = z.infer<typeof CreateSickLeave>;
@@ -269,8 +274,9 @@ export const UpdateSickLeave = nonEmptyPatch(
 );
 export type UpdateSickLeave = z.infer<typeof UpdateSickLeave>;
 
+/** Without `typeId` the record gets the workspace's default type, "Sick leave" (CD-584, CD-577). */
 export const ConfirmSickLeave = z.strictObject({
-  typeId: z.uuid(),
+  typeId: z.uuid().optional(),
   endDate: z.iso.date().nullable().optional(),
   continuationOfId: z.uuid().nullable().optional(),
   sickNoteRef: sickNoteRef.optional(),
@@ -280,16 +286,20 @@ export type ConfirmSickLeave = z.infer<typeof ConfirmSickLeave>;
 export const CancelSickLeave = z.strictObject({ reason: z.string().trim().min(1, 'Say why it is cancelled').max(300) });
 export type CancelSickLeave = z.infer<typeof CancelSickLeave>;
 
+/** POST /api/timeoff/sick-leave/:id/reject (CD-584, CD-577): the comment the employee reads. */
+export const RejectSickLeave = z.strictObject({ reason: z.string().trim().min(1, 'A comment is needed: the employee reads it').max(300) });
+export type RejectSickLeave = z.infer<typeof RejectSickLeave>;
+
 export const SickLeaveQuery = z.object({
   employeeId: z.uuid().optional(),
   all: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-  status: z.enum(['reported', 'confirmed', 'cancelled']).optional(),
+  status: z.enum(SICK_LEAVE_STATUSES).optional(),
   open: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use yyyy-mm').optional(),
   typeId: z.uuid().optional(),
   unitId: z.uuid().optional(),
 });
-export type SickLeaveQuery = { employeeId?: string; all?: boolean; status?: 'reported' | 'confirmed' | 'cancelled'; open?: boolean; month?: string; typeId?: string; unitId?: string };
+export type SickLeaveQuery = { employeeId?: string; all?: boolean; status?: SickLeaveStatus; open?: boolean; month?: string; typeId?: string; unitId?: string };
 
 export const CreateSickLeaveType = z.strictObject({ name: z.string().trim().min(1).max(100), payerNote: z.string().trim().max(300).nullish() });
 export type CreateSickLeaveType = z.infer<typeof CreateSickLeaveType>;

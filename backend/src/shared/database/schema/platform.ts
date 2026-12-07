@@ -73,6 +73,9 @@ export const tenants = pgTable(
     holidayPreload: text('holiday_preload', { enum: ['none', 'serbia'] }).notNull().default('none'),
     /** Paid leave: working days per calendar year for the reasons that count toward the group limit (spec 7.2, A10). */
     timeoffPaidLeaveYearlyLimit: integer('timeoff_paid_leave_yearly_limit').notNull().default(5),
+    /** The workspace's names for the built-in Vacation and Unpaid leave types (CD-584, CD-582); null is the default name. */
+    timeoffVacationName: text('timeoff_vacation_name'),
+    timeoffUnpaidLeaveName: text('timeoff_unpaid_leave_name'),
     /**
      * The company's country (CD-167, Settings → Workspace), ISO 3166-1 alpha-2, or null when not
      * set. Serbia ('RS') turns the vacation decision document on: Serbian employers must issue one.
@@ -142,6 +145,8 @@ export const tenants = pgTable(
     check('tenants_hour_limit_mode_ck', sql`${t.hourLimitMode} in ('warn', 'block')`),
     check('tenants_holiday_preload_ck', sql`${t.holidayPreload} in ('none', 'serbia')`),
     check('tenants_timeoff_paid_leave_limit_ck', sql`${t.timeoffPaidLeaveYearlyLimit} between 0 and 60`),
+    check('tenants_timeoff_vacation_name_ck', sql`${t.timeoffVacationName} is null or length(btrim(${t.timeoffVacationName})) between 1 and 100`),
+    check('tenants_timeoff_unpaid_leave_name_ck', sql`${t.timeoffUnpaidLeaveName} is null or length(btrim(${t.timeoffUnpaidLeaveName})) between 1 and 100`),
     check('tenants_fiscal_month_ck', sql`${t.fiscalYearStartMonth} between 1 and 12`),
     // `workforce` (before CD-521) stays for one release, in step with its three modules (`storedModules`), so a rolled-back app keeps working.
     check('tenants_modules_ck', sql`${t.modules} <@ '{planning,crm,projects,employees,timesheet,timeoff,workforce,finance,reporting}'::text[]`),

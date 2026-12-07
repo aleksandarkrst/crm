@@ -207,7 +207,8 @@ export class HrDocumentsService {
     const sent: string[] = [...done];
     for (const to of recipients) {
       const forEmployee = to === facts.employeeEmail;
-      const text = `${intro}\n\nThe document is attached as a PDF (${file.name}).${forEmployee ? `\n\nPlease confirm receipt on your request in Pultly: ${link}` : ` Sent to ${facts.employeeName}${facts.employeeEmail ? '' : ' (no email address: hand it over in person)'} and, as a copy, to you.`}\n\nWorkspace: ${facts.workspaceName}`;
+      // The employee's copy no longer asks to confirm receipt (CD-584, CD-576): Confirm receipt left the UI.
+      const text = `${intro}\n\nThe document is attached as a PDF (${file.name}).${forEmployee ? '' : ` Sent to ${facts.employeeName}${facts.employeeEmail ? '' : ' (no email address: hand it over in person)'} and, as a copy, to you.`}\n\nWorkspace: ${facts.workspaceName}`;
       try {
         const result = await mailer.send({ to, subject, text, html: html(text), attachments: [attachment] });
         if (!result.rejected.includes(to)) sent.push(to);
