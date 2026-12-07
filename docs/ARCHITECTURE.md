@@ -2510,10 +2510,24 @@ vacation. Spec sections 10 to 12.
   { email }` (Admins: a new version from today's data, the same number, the earlier version
   superseded and still downloadable). Request views carry `decision` for the employee and Admins
   only.
-- **Screens**: the request list shows the decision with Download PDF and Confirm receipt; Time off
-  gets a **Decisions** tab for Admins (Download, Generate again with "email it"); Settings →
-  Workspace gets Country and the Company details card; Settings → Time off gets Vacation
-  decisions.
+- **Screens**: the request list shows the decision with Download PDF and Confirm receipt; Settings → Workspace gets
+  Country and the Company details card; Settings → Time off gets Vacation decisions.
+- **Decisions page** (`/timeoff/decisions`, CD-580, boards TO-Decisions and TO-Decisions-Phone;
+  `screens/timeoff/Decisions.tsx`, `styles/timeoff-decisions.css`, logic in
+  `store/timeOffDecisions.ts`): owners and admins of a Serbian workspace; anyone else lands on My
+  time off. One row of chips: Year (next year, this year and the two before; `?year=`, this year
+  by default) and State (All, Valid, Archived, Cancelled; `?state=`). The page reads the year's
+  versions once and the State chip filters them there (Archived is `archived`, and `superseded`
+  or `outdated` from an older API). One glass table, a row per version in the API's order:
+  Decision (the number, "version n" under it from version 2), Employee (a link to the card),
+  Dates, Working days, PDF (Ready, Generating, or Failed with the error in red), Sent ("Emailed to
+  …", "Not emailed" once ready, "-" before), the state tag and the row ⋯ with Download PDF, only
+  on a ready version. No Generate again (commented out; the regenerate and acknowledge APIs stay)
+  and no receipt text. The list reads again on any time off change, so a new version going from
+  Generating to Ready shows without a reload (`hr_documents` notifies `timeoff`). At 600 px and
+  below each row is its own glass card: "number, version n", the name, the dates with the working
+  days and a PDF line ("PDF ready, emailed to …"), the tag and the ⋯ on the right. e2e:
+  `e2e/tests/timeoff-decisions.test.mjs`.
 - **Tests**: `test/integration/timeoff-decisions.spec.ts` (settings validation and permissions,
   the failure without company details and its email, regeneration keeping the number, the email
   with the PDF attached, download and receipt per role and workspace, the recipients, two
