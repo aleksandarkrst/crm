@@ -166,15 +166,25 @@ describe('task limits', () => {
 
   step('People and hours fits its card from 1024 px up, a limit open too: Used and the × in view (CD-566 staging QA)', async () => {
     // At 1280 px the table scrolled inside its card and hid Used and the ×. 1181 px is the narrowest main column
-    // (the side column starts there); phones may still scroll inside the card.
+    // (the side column starts there); phones may still scroll inside the card. One row without a limit (the default):
+    // "No limit" stays on one line in the narrow Limit column (the reviewer's Must on #286: "No / limit" in DejaVu).
+    await api(page, `/tasks/${task.id}/assignees/${crew}`, { method: 'PATCH', body: JSON.stringify({ hourLimit: null }) });
     await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
     await page.waitForSelector(`[data-testid=hours-row][data-employee="${me}"] [data-testid=used-bar]`);
+    await page.waitForFunction((id) => document.querySelector(`[data-testid=hours-row][data-employee="${id}"] [data-testid=limit-edit]`)?.textContent === 'No limit', {}, crew);
     const fits = () =>
       page.$eval('[data-testid=people-hours] .cl-scroll', (box) => {
         const right = box.getBoundingClientRect().right + 1;
-        const out = [...box.querySelectorAll('[data-testid=hours-row]')].flatMap((row) =>
-          [...row.querySelectorAll('[data-testid=used-bar], .pj-x-cell button')].filter((el) => el.getBoundingClientRect().right > right).map((el) => el.className),
-        );
+        const out = [...box.querySelectorAll('[data-testid=hours-row]')].flatMap((row) => [
+          ...[...row.querySelectorAll('[data-testid=used-bar], .pj-x-cell button')].filter((el) => el.getBoundingClientRect().right > right).map((el) => el.className),
+          ...[...row.querySelectorAll('[data-testid=limit-edit]')]
+            .filter((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size > 1;
+            })
+            .map((el) => `${el.textContent} wraps`),
+        ]);
         return { scrolls: box.scrollWidth > box.clientWidth + 1, out };
       });
     // Every column of CD-566 shows (person, limit, logged, approved, remaining, used): Approved, the first to step out,

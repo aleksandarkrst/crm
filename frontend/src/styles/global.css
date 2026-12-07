@@ -2801,6 +2801,9 @@ textarea.pj-title:disabled { opacity: 1; -webkit-text-fill-color: currentColor; 
 .pj-hours .pj-hc-used { width: 122px; }
 .pj-hours .pj-hc-x { width: 48px; }
 .pj-hours thead th.num { padding-left: 2px; }
+/* "No limit" stays on one line in the narrow Limit column: the text fits the cell, only the button's own right padding
+   made it wrap in a wide font (the reviewer on #286). */
+.pj-hours .pj-limit { white-space: nowrap; }
 .pj-hours .pj-used { display: flex; min-width: 0; width: 100%; }
 .pj-hours td:first-child { overflow: hidden; white-space: normal; }
 .pj-hours .pj-person { max-width: 100%; }
