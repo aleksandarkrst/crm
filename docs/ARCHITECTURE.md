@@ -2108,9 +2108,15 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     CD-159, entering for someone else CD-317.
   - **Screens** (`screens/Approvals.tsx`, `screens/approvals/`; Workforce → Approvals, for owners,
     admins and managers who see their team; `useApprovals`, `useApproverWeek` in
-    `store/timesheet.ts`, re-read on `timesheetRev`): the list with week navigation, the panels
-    Not submitted / Late / Rejected, one row per employee (status badge, Late and Auto-submitted,
-    a square per day, "32 of 40 h", Approve week or "Approve all (n)"), and one person's week
+    `store/timesheet.ts`, re-read on `timesheetRev`): the list (CD-572, in the amber Timesheet glass
+    shell; `styles/approvals.css`, `store/approvalList.ts`) with ‹ Latest due › and the deadline, one
+    Status chip (the CRM filter row, one value at a time, remembered per person: Any, Not submitted,
+    Late, Rejected, Waiting for me, the last only where the caller is the person's approver, not an
+    Admin's override), a glass table with one row per employee (the status tags, Late, Auto-submitted,
+    Resubmitted, Entered on behalf, a square per day titled "Mon 5 Oct: Submitted", "32 of 40 h",
+    secondary Approve week or "Approve all (n)", off with its reason until the week can be approved,
+    "Read only" without the right, and Open) and a card per person at 600 px and below; Approve asks in
+    a glass dialog ("5 days, 40 h entered"); and one person's week
     (`/approvals/:id?week=`): the badges, "39.5 h entered · 3 days waiting for you", one block per
     required day with Project · Task or work order · Hours · Note, the return comment or "Approved
     by … · locked", Approve / Reject per day in Day by day mode, Approve week / Reject week in
