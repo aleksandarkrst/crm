@@ -2312,10 +2312,19 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
   `POST /api/dev/timeoff/daily { now? }` answers `{ changed, expired, reminders }`.
 - **Screens**: Workforce → **Time off** (`/timeoff`, `screens/TimeOff.tsx`): *My time off* (the
   balance card for a year with the year buttons and the balance history; requests come with
-  CD-165) and, for managers and Admins, *Balances* (`?tab=balances`): the table with filters (year,
-  unit, manager, policy, "Has expiring days"), a checkbox per row for the Admin actions Change
-  policy (a dialog) and Recalculate (after `askConfirm`), Export CSV (fetched with the session
-  headers and saved by the browser); a row opens the employee card. The balance card
+  CD-165) and, for managers and Admins, *Balances* (`/timeoff/balances` since CD-579, `?tab=balances`
+  redirects; `screens/timeoff/Balances.tsx`, `styles/timeoff-balances.css`, pure parts in
+  `store/timeOffBalances.ts`): one row of single-value chips (Year, Unit, Manager, Policy; in the URL as
+  `year`, `unit`, `manager`, `policy`) and "Has expiring days" (`expiring=1`), with the Admin buttons
+  Change policy (n), Recalculate (n) and Export CSV on the right; a glass table (Employee with the unit
+  and "Start date missing" under the name, Policy, Entitlement, Carried, Adjusted, Used, Scheduled,
+  Pending, Remaining, Expiring 30 Jun with "-" for none, Two-week part), a checkbox per row and a plain
+  row ⋯ with **Adjust balance** for Admins (`AdjustBalanceDialog.tsx`, the glass twin of the balance
+  card's dialog: pool year, type, days, reason); Change policy is a glass dialog and Recalculate a glass
+  confirm, both with Back. Export CSV is fetched with the session headers and saved by the browser; a
+  row (outside its checkbox and ⋯) opens the employee card. Managers read their reports' rows with no
+  checkboxes, buttons or ⋯. At 600 px and below each row is a glass card (remaining days on the right,
+  six figures under the name). e2e: `e2e/tests/timeoff-balances.test.mjs`. The balance card
   (`screens/timeoff/BalanceCard.tsx`): Remaining ("of which n carried over (expire 30 Jun)"),
   Available to request, Used, Scheduled, then Entitlement, Carried over, Adjustments, Total and
   Expired, the two-week part and the policy's carry-over rule; Admins **Adjust balance** (a modal:

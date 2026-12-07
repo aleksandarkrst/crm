@@ -16,14 +16,15 @@
 .gs .fr-chip.tob-check.on { color: var(--gs-ink); }
 
 /* The table: wide enough for every column; the card scrolls sideways when the page is narrower. */
-.tob-table { min-width: 1080px; }
+.tob-table { min-width: 1040px; }
+.tob-table th, .tob-table td { padding-left: 11px; padding-right: 11px; }
 .tob-table th .tob-all { font-size: 12px; font-weight: 600; color: var(--gs-text-2); }
 .tob-row { cursor: pointer; transition: background 0.12s ease; }
 .tob-row:hover { background: var(--to-tint); }
 .tob-who-in { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .tob-pick { width: 16px; height: 16px; margin: 0; flex: none; cursor: pointer; }
-.tob-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
-.tob-name:hover { text-decoration: underline; }
+.gs .tob-table a.tob-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
+.gs .tob-table a.tob-name:hover { text-decoration: underline; }
 .tob-policy, .tob-two { white-space: nowrap; }
 .tob-remaining b { font-weight: 600; }
 .tob-table .num { color: var(--gs-ink); }
@@ -62,6 +63,7 @@
   .tob-table td.tob-remaining { grid-row: 1; grid-column: 3; display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 2px; }
   .tob-table.admin td.tob-remaining { padding-right: 34px !important; }
   .tob-remaining b { font-size: 20px; line-height: 24px; font-weight: 700; }
+  .tob-remaining .tob-phone { text-align: right; }
   .tob-table td.tob-menu { position: absolute; top: 10px; right: 10px; width: auto; }
   .tob-table td.tob-policy, .tob-table td.tob-expiring { display: none; }
   .tob-table td.tob-fig { display: flex; flex-direction: column; text-align: left; font-size: 14px; font-weight: 600; color: var(--gs-ink); }

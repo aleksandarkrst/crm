@@ -28,7 +28,7 @@ export function AdjustBalanceDialog({ employee, year, currentYear, onClose }: { 
     setProblem(null);
     try {
       await timeOffApi.adjust(employee.id, { poolYear, days: n, kind, reason: reason.trim() });
-      flash(`${signedDays(n)}${Math.abs(n) === 1 ? 'day' : 'days'} on the ${poolYear} pool of ${employee.fullName}`);
+      flash(`${signedDays(n)} ${Math.abs(n) === 1 ? 'day' : 'days'} on the ${poolYear} pool of ${employee.fullName}`);
       onClose(true);
     } catch (err) {
       setProblem(projectError(err));
