@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { FilterEmpty, FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { addDays, type ApiApprovalRow, type ApiApprovals, approvalsApi, dayLabel, shortHours } from '../lib/timesheetApi';
-import { approvalFields, approvalFilterSet, approveLabel, approveState, approveTexts, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../store/approvalList';
+import { approvalFields, approvalFilterSet, approveLabel, approveTexts, canDecide, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../store/approvalList';
 import { applyFilters, clearAll, type FilterValue } from '../store/filters';
 import { projectError } from '../store/projects';
 import { useStore } from '../store/store';
 import { useApprovals } from '../store/timesheet';
 import { usePageFilters } from '../store/usePageFilters';
 import { DaySquares } from './approvals/parts';
+import { RejectDialog } from './approvals/RejectDialog';
+import { RowMenu } from './settings/parts';
 import { askTimesheetConfirm, TimesheetConfirmHost } from './timesheet/confirm';
 import { Tag, WEEK_TONE } from './timesheet/tags';
 import '../styles/approvals.css';
@@ -29,20 +31,10 @@ function usePhoneCards(): boolean {
   return phone;
 }
 
-const NOT_YET = 'Approve the week once every required day is submitted';
-
 function Arrow({ dir }: { dir: 'left' | 'right' }) {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={dir === 'left' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
-    </svg>
-  );
-}
-
-function Tick() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12l5 5L20 7" />
     </svg>
   );
 }
@@ -67,9 +59,9 @@ function StatusTags({ r }: { r: ApiApprovalRow }) {
  * timesheets the caller approves, for one week. One row: the week switch, the deadline and the
  * Status chip (Any, Not submitted, Late, Rejected, Waiting for me; one at a time, remembered). Then
  * a glass table, one row per person: name and job title, the status tags, a square per day, the
- * hours, and Approve week (secondary; disabled until it can be approved) with Open. The name and
- * Open go to the person's Approval week, where days are approved or rejected one by one. At phone
- * width each person is a card.
+ * hours and a plain ⋯ (Aleksandar, 7 Dec: row actions live in a ⋯ menu) with Details, Approve and
+ * Reject. The name and Details go to the person's Approval week, where days are approved or
+ * rejected one by one. At phone width each person is a card with the ⋯ top right.
  */
 export function Approvals() {
   const { s, flash } = useStore();
@@ -79,7 +71,8 @@ export function Approvals() {
   const fields = useMemo(approvalFields, []);
   const [filters, saveFilters] = usePageFilters('approvals', clearAll(fields));
   const setFilters = (v: FilterValue) => saveFilters(normalizeApprovalFilter(v));
-  const [busy, setBusy] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<ApiApprovalRow | null>(null);
+  const navigate = useNavigate();
   const phone = usePhoneCards();
   const go = (monday: string | null) => setParams(monday ? { week: monday } : {});
 
@@ -87,7 +80,6 @@ export function Approvals() {
   const approve = async (a: ApiApprovals, r: ApiApprovalRow) => {
     const t = approveTexts(a.approvalMode, a.weekNumber, r.employee.name, r.waiting, shortHours(r.enteredMinutes, a.timeFormat));
     if (!(await askTimesheetConfirm({ title: t.title, text: t.text, confirmLabel: 'Approve' }))) return;
-    setBusy(r.employee.id);
     try {
       await approvalsApi.approve(r.employee.id, a.weekStart);
       set(await approvalsApi.list(weekParam));
@@ -95,7 +87,19 @@ export function Approvals() {
     } catch (err) {
       flash(projectError(err), 5000, true);
     }
-    setBusy(null);
+  };
+
+  /** Whole week mode's Reject (the reject-week dialog, its comment required); the dialog shows a failure itself. */
+  const reject = async (a: ApiApprovals, r: ApiApprovalRow, comment: string): Promise<string | null> => {
+    try {
+      await approvalsApi.return(r.employee.id, a.weekStart, comment);
+      setRejecting(null);
+      set(await approvalsApi.list(weekParam));
+      flash(`Week ${a.weekNumber} rejected for ${r.employee.name}`);
+      return null;
+    } catch (err) {
+      return projectError(err);
+    }
   };
 
   // Approvals is for managers, Admins and the owner (CD-521): anyone else lands on their own Timesheet.
@@ -115,29 +119,26 @@ export function Approvals() {
   const rows = applyFilters(a.rows, fields, filters, { today: a.thisWeek });
   const hours = (r: ApiApprovalRow) => `${shortHours(r.enteredMinutes, a.timeFormat)} of ${shortHours(r.expectedMinutes, a.timeFormat)} h`;
   const week = (r: ApiApprovalRow) => paths.approval(r.employee.id, a.weekStart);
-  const approveButton = (r: ApiApprovalRow, card = false) => {
-    const state = approveState(r, a.approvalMode);
-    // On a phone card a row that can't be approved yet shows only Open (board AP-Phone).
-    if (!state || (card && state === 'off')) return null;
+  /** The row's ⋯: Details always; Approve and Reject (red) only when the caller can decide days that wait. Day by day's Reject opens the week, where the days are picked. */
+  const menu = (r: ApiApprovalRow) => {
+    const decide = canDecide(r, a.approvalMode);
     return (
-      <button
-        type="button"
-        className={'gs-btn tsg-apl-btn' + (card ? ' fill' : '')}
-        disabled={state === 'off' || busy === r.employee.id}
-        title={state === 'off' ? NOT_YET : undefined}
-        data-testid="ap-approve"
-        onClick={() => void approve(a, r)}
-      >
-        <Tick />
-        {approveLabel(a.approvalMode, r.waiting)}
-      </button>
+      <RowMenu
+        label={`Actions for ${r.employee.name}, week ${a.weekNumber}`}
+        testId="ap-row-menu"
+        buttonClass="tsg-apl-more"
+        items={[
+          { label: 'Details', testId: 'ap-details', onClick: () => navigate(week(r)) },
+          ...(decide
+            ? [
+                { label: approveLabel(a.approvalMode, r.waiting), testId: 'ap-approve', onClick: () => void approve(a, r) },
+                { label: 'Reject', danger: true, testId: 'ap-reject', onClick: () => (a.approvalMode === 'week' ? setRejecting(r) : navigate(week(r))) },
+              ]
+            : []),
+        ]}
+      />
     );
   };
-  const open = (r: ApiApprovalRow, card = false) => (
-    <Link to={week(r)} className={'gs-btn tsg-apl-btn' + (card ? ' fill' : '')} data-testid="ap-open">
-      Open
-    </Link>
-  );
   const who = (r: ApiApprovalRow) => (
     <span className="tsg-apl-who">
       <Link to={week(r)} className="tsg-apl-name">
@@ -199,14 +200,11 @@ export function Approvals() {
                 <span className="tsg-apl-person-head">
                   {who(r)}
                   <b className="tsg-apl-hours">{hours(r)}</b>
+                  {menu(r)}
                 </span>
                 <StatusTags r={r} />
                 <DaySquares days={r.days} />
-                <span className="tsg-apl-actions is-card">
-                  {approveButton(r, true)}
-                  {readOnly(r)}
-                  {open(r, true)}
-                </span>
+                {readOnly(r)}
               </section>
             ))}
           </div>
@@ -238,9 +236,8 @@ export function Approvals() {
                       <td className="tsg-apl-c-entered">{hours(r)}</td>
                       <td>
                         <span className="tsg-apl-actions">
-                          {approveButton(r)}
                           {readOnly(r)}
-                          {open(r)}
+                          {menu(r)}
                         </span>
                       </td>
                     </tr>
@@ -259,6 +256,7 @@ export function Approvals() {
       </div>
 
       <TimesheetConfirmHost />
+      {rejecting && <RejectDialog dates={[]} whole firstName={rejecting.employee.name.split(' ')[0]!} onClose={() => setRejecting(null)} onReject={(comment) => reject(a, rejecting, comment)} />}
     </Screen>
   );
 }

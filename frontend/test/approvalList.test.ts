@@ -1,7 +1,7 @@
 // Approvals list (CD-572): the Status chip, the row button and the texts of the confirm and the squares.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { approvalFields, approvalFilterSet, approvalStatusKeys, approveLabel, approveState, approveTexts, daySquareTitle, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../src/store/approvalList.ts';
+import { approvalFields, approvalFilterSet, approvalStatusKeys, approveLabel, approveTexts, canDecide, daySquareTitle, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../src/store/approvalList.ts';
 import { applyFilters, canClear, clearAll, setField, valueText } from '../src/store/filters.ts';
 
 type Row = Parameters<typeof approvalStatusKeys>[0] & { id: string };
@@ -55,19 +55,18 @@ describe('the Approvals Status chip (CD-572)', () => {
 });
 
 describe('the Approvals row and confirm texts (CD-572)', () => {
-  it('turns Approve on, off until the week can be approved, or leaves it out', () => {
-    const r = { right: 'approver' as const, status: 'submitted' as const, approvable: true, waiting: 5, missing: [] as string[], returned: 0 };
-    assert.equal(approveState(r, 'week'), 'on');
-    assert.equal(approveState({ ...r, status: 'draft', approvable: false, waiting: 0, missing: ['2026-10-05'] }, 'week'), 'off');
-    // Days back with the employee: no button at all (board AP-List).
-    assert.equal(approveState({ ...r, status: 'rejected', approvable: false, waiting: 4, returned: 1 }, 'week'), null);
-    assert.equal(approveState({ ...r, status: 'rejected', approvable: false, waiting: 0, returned: 5 }, 'week'), null);
-    assert.equal(approveState({ ...r, status: 'rejected', approvable: true, waiting: 4, returned: 1 }, 'day'), 'on');
-    // Day by day: nothing waiting is nothing to approve, not a disabled "Approve all (0)".
-    assert.equal(approveState({ ...r, status: 'draft', approvable: false, waiting: 0, missing: ['2026-10-05'] }, 'day'), null);
-    assert.equal(approveState({ ...r, status: 'approved', approvable: false, waiting: 0 }, 'week'), null);
-    assert.equal(approveState({ ...r, right: null }, 'week'), null);
-    assert.equal(approveState({ ...r, right: 'override' }, 'week'), 'on');
+  it('offers Approve and Reject in the ⋯ only when the caller can decide days that wait', () => {
+    const r = { right: 'approver' as const, approvable: true, waiting: 5 };
+    assert.equal(canDecide(r, 'week'), true);
+    assert.equal(canDecide({ ...r, right: 'override' }, 'week'), true);
+    // Not submitted, back with the employee, already approved or read only: Details only, nothing disabled.
+    assert.equal(canDecide({ ...r, approvable: false, waiting: 0 }, 'week'), false);
+    assert.equal(canDecide({ ...r, approvable: false, waiting: 4 }, 'week'), false);
+    assert.equal(canDecide({ ...r, waiting: 0 }, 'week'), false);
+    assert.equal(canDecide({ ...r, right: null }, 'week'), false);
+    // Day by day: the waiting days can be decided whatever the other days are.
+    assert.equal(canDecide({ ...r, approvable: false, waiting: 4 }, 'day'), true);
+    assert.equal(canDecide({ ...r, waiting: 0 }, 'day'), false);
   });
 
   it('tags an open week with hours "Not submitted", not "Draft"', () => {
@@ -76,8 +75,8 @@ describe('the Approvals row and confirm texts (CD-572)', () => {
     assert.equal(weekTagLabel('rejected', 'Rejected (1 day)'), 'Rejected (1 day)');
   });
 
-  it('names the row button by the approval mode', () => {
-    assert.equal(approveLabel('week', 5), 'Approve week');
+  it('names the menu Approve by the approval mode', () => {
+    assert.equal(approveLabel('week', 5), 'Approve');
     assert.equal(approveLabel('day', 3), 'Approve all (3)');
   });
 

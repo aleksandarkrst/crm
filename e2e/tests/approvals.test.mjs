@@ -15,6 +15,13 @@ describe('approvals', () => {
   const people = {};
   let monday;
 
+  /** Opens a list row's ⋯ (CD-572) and returns its items, in order; the menu stays open. */
+  async function rowMenu(row) {
+    await click(manager, `${row} [data-testid=ap-row-menu]`);
+    await manager.waitForSelector('.gs-float[role=menu]');
+    return manager.$$eval('.gs-float[role=menu] [role=menuitem]', (els) => els.map((el) => el.textContent.trim()));
+  }
+
   /** Invites `label`, who joins, becomes the manager's report and submits a week of hours. */
   async function report(label, name) {
     const { token } = await api(manager, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email(label), role: 'member' }) });
@@ -94,9 +101,23 @@ describe('approvals', () => {
     const dragan = `[data-testid=ap-row][data-employee="${people['ap-dragan'].id}"]`;
     assert.equal(await manager.$eval(`${dragan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=submitted]').length), 5);
     assert.match(await manager.$eval(`${dragan} [data-testid=ap-squares] [data-status=submitted]`, (el) => el.title), /^Mon \d+ \w+: Submitted$/);
-    // Secondary buttons only: no primary button on the page.
+    // Row actions live in a plain ⋯ (Aleksandar, 7 Dec): no buttons in the rows, no primary button on the page.
     assert.equal(await manager.$('.gs-main .gs-btn.primary, .gs-main .btn-primary'), null);
-    await click(manager, `${dragan} [data-testid=ap-approve]`);
+    assert.equal(await manager.$('[data-testid=ap-row] .gs-btn, [data-testid=ap-row] button:not([data-testid=ap-row-menu])'), null);
+    const bojanRow = `[data-testid=ap-row][data-employee="${people['ap-bojan'].id}"]`;
+    assert.deepEqual(await rowMenu(bojanRow), ['Details', 'Approve', 'Reject']);
+    assert.match(await manager.$eval(`${bojanRow} [data-testid=ap-row-menu]`, (el) => el.getAttribute('aria-label')), /^Actions for Bojan Đurić, week \d+$/);
+    // Reject (Whole week mode) opens the reject-week dialog with its required comment; Cancel leaves the week as it was.
+    await click(manager, '[data-testid=ap-reject]');
+    await manager.waitForSelector('[data-testid=ap-reject-comment]');
+    await click(manager, '.modal .btn-plain');
+    await manager.waitForFunction(() => !document.querySelector('[data-testid=ap-reject-comment]'));
+    // The manager's own row: Read only, and the ⋯ has Details only.
+    const ownRow = `[data-testid=ap-row][data-employee="${await manager.$$eval('[data-testid=ap-row]', (els) => els.find((el) => el.textContent.includes('Marko Ilić')).dataset.employee)}"]`;
+    assert.deepEqual(await rowMenu(ownRow), ['Details']);
+    await manager.keyboard.press('Escape');
+    assert.deepEqual(await rowMenu(dragan), ['Details', 'Approve', 'Reject']);
+    await click(manager, '[data-testid=ap-approve]');
     // The Timesheet's shared glass confirm (CD-571): a plain sheet with the amber Approve.
     await manager.waitForSelector('[data-testid=glass-confirm]');
     assert.match(await manager.$eval('[data-testid=glass-confirm]', (el) => el.textContent), /Approve week \d+ for Dragan Milić\?5 days, 40 h entered/);
@@ -104,7 +125,9 @@ describe('approvals', () => {
     await manager.waitForFunction((sel) => document.querySelector(sel)?.dataset.status === 'approved', {}, dragan);
     assert.match(await manager.$eval('.toast', (el) => el.textContent), /Week \d+ approved for Dragan Milić/);
     assert.equal(await manager.$eval(`${dragan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=approved]').length), 5);
-    assert.equal(await manager.$(`${dragan} [data-testid=ap-approve]`), null);
+    // Approved: Details only.
+    assert.deepEqual(await rowMenu(dragan), ['Details']);
+    await manager.keyboard.press('Escape');
   });
 
   step("Bojan's week: every entry with its project, task, hours and note; Reject week needs a comment", async () => {
@@ -143,12 +166,15 @@ describe('approvals', () => {
     const bojan = `[data-testid=ap-row][data-employee="${people['ap-bojan'].id}"]`;
     assert.equal(await manager.$eval(`${bojan} [data-testid=ap-week-tag]`, (el) => el.textContent), 'Rejected (5 days)');
     assert.equal(await manager.$eval(`${bojan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=rejected]').length), 5);
-    // The days are back with him: no Approve week on his row (board AP-List), only Open.
-    assert.equal(await manager.$(`${bojan} [data-testid=ap-approve]`), null);
-    assert.ok(await manager.$(`${bojan} [data-testid=ap-open]`));
+    // The days are back with him: his ⋯ has Details only, which opens his week.
+    assert.deepEqual(await rowMenu(bojan), ['Details']);
+    await manager.keyboard.press('Escape');
     assert.ok(!(await manager.$eval('.gs-main', (el) => el.textContent)).includes('·'));
     await pickOption(manager, 'status', 'any');
     await closePopover(manager);
+    await rowMenu(bojan);
+    await click(manager, '[data-testid=ap-details]');
+    await manager.waitForFunction((path) => location.pathname + location.search === path, {}, `/approvals/${people['ap-bojan'].id}?week=${monday}`);
   });
 
   step('Bojan sees the comment on his timesheet and resubmits the rejected days with a reply (CD-158)', async () => {

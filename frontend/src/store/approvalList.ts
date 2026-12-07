@@ -50,23 +50,18 @@ export const approvalFilterSet = (v: FilterValue): boolean => {
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 /**
- * The row's Approve button: on when days wait and can be approved; in Whole week mode off (with its
- * reason) while the week can't be approved yet (a required day still Draft or back with the
- * employee: then none); none once approved, with nothing to approve in Day by day mode, or without the right.
+ * Whether the row's ⋯ offers Approve and Reject (Aleksandar's local check, 7 Dec: row actions live in
+ * a ⋯ menu, Details always first): the caller may approve (the approver, or an Admin's override) and
+ * days are waiting; in Whole week mode only once the week can be approved (no required day still
+ * Draft or back with the employee). Otherwise the menu has Details only: no disabled items.
  */
-export function approveState(r: Pick<ApiApprovalRow, 'right' | 'status' | 'approvable' | 'waiting' | 'missing' | 'returned'>, mode: 'week' | 'day'): 'on' | 'off' | null {
-  if (!r.right || r.status === 'approved' || r.status === 'no_entry') return null;
-  if (r.approvable && r.waiting > 0) return 'on';
-  // Days back with the employee: no button at all (board AP-List, Marko's pre-review 7 Dec).
-  if (mode === 'day' || r.returned > 0) return null;
-  return r.waiting > 0 || r.missing.length > 0 ? 'off' : null;
-}
+export const canDecide = (r: Pick<ApiApprovalRow, 'right' | 'approvable' | 'waiting'>, mode: 'week' | 'day'): boolean => !!r.right && r.waiting > 0 && (mode === 'day' || r.approvable);
 
 /** The week's tag: an open week with hours reads "Not submitted", like the filter (no "Draft" tag for the default state). */
 export const weekTagLabel = (status: ApiApprovalRow['status'], label: string) => (status === 'draft' ? 'Not submitted' : label);
 
-/** The row button: "Approve week", or in Day by day mode "Approve all (3)". */
-export const approveLabel = (mode: 'week' | 'day', waiting: number) => (mode === 'week' ? 'Approve week' : `Approve all (${waiting})`);
+/** The menu's Approve: "Approve" (the whole week), or in Day by day mode "Approve all (3)". */
+export const approveLabel = (mode: 'week' | 'day', waiting: number) => (mode === 'week' ? 'Approve' : `Approve all (${waiting})`);
 
 /** The confirm and the toast after it. `hours` is the entered time as the workspace shows it ("40"). */
 export function approveTexts(mode: 'week' | 'day', weekNumber: number, name: string, waiting: number, hours: string) {

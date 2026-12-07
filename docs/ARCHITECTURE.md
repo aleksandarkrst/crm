@@ -2114,9 +2114,11 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     Late, Rejected, Waiting for me, the last only where the caller is the person's approver, not an
     Admin's override), a glass table with one row per employee (the status tags, Late, Auto-submitted,
     Resubmitted, Entered on behalf, a square per day titled "Mon 5 Oct: Submitted", "32 of 40 h",
-    secondary Approve week or "Approve all (n)", off with its reason until the week can be approved,
-    "Read only" without the right, and Open) and a card per person at 600 px and below; Approve asks in
-    a glass dialog ("5 days, 40 h entered"); and one person's week
+    "Read only" without the right, and a plain ⋯ with Details, then Approve ("Approve all (n)" day by
+    day) and Reject in red only when the caller can decide waiting days; Reject opens the reject-week
+    dialog, or the person's week day by day) and a card per person at 600 px and below, the ⋯ top
+    right; Approve asks in the Timesheet's glass confirm ("5 days, 40 h entered"). Without `?week=`
+    it opens the latest week whose own deadline passed (`latestDueWeek`); and one person's week
     (`/approvals/:id?week=`): the badges, "39.5 h entered · 3 days waiting for you", one block per
     required day with Project · Task or work order · Hours · Note, the return comment or "Approved
     by … · locked", Approve / Reject per day in Day by day mode, Approve week / Reject week in
