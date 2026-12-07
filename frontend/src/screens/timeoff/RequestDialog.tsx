@@ -161,6 +161,10 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setStartDate(range.from);
                 setEndDate(openEnded ? '' : range.to);
               }}
+              onClear={() => {
+                setStartDate('');
+                setEndDate('');
+              }}
               testId="sick-dates"
             />
             <label className="tog-check">
@@ -192,6 +196,10 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setStartDate(range.from);
                 setEndDate(range.to);
                 setProblem(null);
+              }}
+              onClear={() => {
+                setStartDate('');
+                setEndDate('');
               }}
               testId="request-dates"
             />
