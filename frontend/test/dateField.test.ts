@@ -76,9 +76,10 @@ describe('typed ranges (CD-576)', () => {
   it('clears on an empty field and says so for what is not a range', () => {
     assert.deepEqual(readTypedRange('  ', { from: '2026-11-09', to: '2026-11-09' }, TODAY), { kind: 'clear' });
     assert.deepEqual(readTypedRange('', null, TODAY), { kind: 'same' });
-    assert.deepEqual(readTypedRange('31.02.2027 – 03.03.2027', null, TODAY), { kind: 'bad' });
-    assert.deepEqual(readTypedRange('next week', null, TODAY), { kind: 'bad' });
-    assert.deepEqual(readTypedRange('09.11.2026 –', null, TODAY), { kind: 'bad' });
+    assert.deepEqual(readTypedRange('31.02.2027 – 03.03.2027', null, TODAY), { kind: 'bad', message: "31.02.2027 isn't a date. Type dd.mm.yyyy." });
+    assert.deepEqual(readTypedRange('32.13.2027', { from: '2027-01-04', to: '2027-01-05' }, TODAY), { kind: 'bad', message: "32.13.2027 isn't a date. Type dd.mm.yyyy." });
+    assert.deepEqual(readTypedRange('next week', null, TODAY), { kind: 'bad', message: "next week isn't a date. Type dd.mm.yyyy." });
+    assert.deepEqual(readTypedRange('09.11.2026 –', null, TODAY), { kind: 'bad', message: "09.11.2026 – isn't a range of dates. Type dd.mm.yyyy – dd.mm.yyyy." });
   });
 
   it('takes a range typed out in full while typing, not a half-typed one', () => {
