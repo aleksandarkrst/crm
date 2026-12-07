@@ -77,9 +77,10 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
   const y = year && /^\d{4}$/.test(year) ? Number(year) : undefined;
   const { data, error } = useBalance(employeeId ?? '', y);
   const shownYear = y ?? data?.currentYear;
-  const { data: requests, reload: reloadRequests } = useProjectsRead<ApiTimeOffRequest[]>(
+  // Kept with the year it was read for, so another year's rows never show while the picked one loads.
+  const { data: yearRequests, reload: reloadRequests } = useProjectsRead<{ year: number | undefined; list: ApiTimeOffRequest[] }>(
     !!employeeId && !!shownYear,
-    () => timeOffApi.requests.list({ employeeId: employeeId ?? undefined, year: shownYear }),
+    async () => ({ year: shownYear, list: await timeOffApi.requests.list({ employeeId: employeeId ?? undefined, year: shownYear }) }),
     `timeoff:requests:${employeeId ?? ''}:${shownYear ?? ''}`,
     'timeOffRev',
   );
@@ -102,18 +103,41 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
   if (data === null) return <p className="tog-help">You have no employee record in this workspace, so there is no time off.</p>;
   if (!employeeId || !data) return <p className="tog-help">Loading</p>;
 
+  const years = Array.from(new Set([...data.years, data.currentYear])).sort((a, b) => b - a);
+  const wantedYear = y ?? data.currentYear;
+  const bar = (
+    <div className="tog-bar">
+      <ValueChip id="year" label="Year" value={String(wantedYear)} options={years.map((yr) => ({ value: String(yr), label: String(yr) }))} onPick={(v) => onYear(!v || Number(v) === data.currentYear ? null : v)} />
+      <span className="tog-bar-spacer" />
+      <button type="button" className="gs-btn primary tog-new" onClick={onNew} data-testid="request-new">
+        New request
+      </button>
+    </div>
+  );
+  const requests = yearRequests?.year === wantedYear ? yearRequests.list : null;
+  // Another year was picked: its tiles and rows show once they are read, not the year before's (CD-576 review).
+  if (data.year !== wantedYear || !requests || !sick)
+    return (
+      <div className="tog-page tog-my" data-testid="my-timeoff">
+        {bar}
+        <p className="tog-help" data-testid="timeoff-loading">
+          Loading
+        </p>
+      </div>
+    );
+
   const today = todayIn(s.workspace?.timezone);
-  const usage = usageOf(requests ?? [], data.year, today);
+  const usage = usageOf(requests, data.year, today);
   const f = data.figures;
   // Rejected and cancelled sick leave count nowhere (CD-577's rejected state too).
   const counts = (r: ApiSickLeave) => r.status !== 'cancelled' && (r.status as string) !== 'rejected';
-  const sickOfYear = (sick ?? []).filter((r) => r.startDate.startsWith(String(data.year)));
+  const sickOfYear = sick.filter((r) => r.startDate.startsWith(String(data.year)));
   const sickThisYear = sickOfYear.filter(counts);
   const sickDays = sickThisYear.reduce((a, r) => a + r.workingDays, 0);
-  const openSick = (sick ?? []).find((r) => counts(r) && !r.endDate);
+  // Only one that started in the year shown, whose days the tile counts (CD-576 review).
+  const openSick = sickThisYear.find((r) => !r.endDate);
   const limited = (reasons ?? []).filter((r) => r.active && r.maxDays !== null).sort((a, b) => a.position - b.position);
   const unpaid = { used: usage.unpaid_leave.used + usage.other_absence.used, scheduled: usage.unpaid_leave.scheduled + usage.other_absence.scheduled, pending: usage.unpaid_leave.pending + usage.other_absence.pending };
-  const years = Array.from(new Set([...data.years, data.currentYear])).sort((a, b) => b - a);
   const reloadAll = () => {
     void reloadRequests();
     void reloadSick();
@@ -124,10 +148,9 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
   };
 
   const rows: Row[] = newestFirst<Row>([
-    ...(requests ?? []).map((r): Row => ({ id: r.id, start: r.startDate, kind: 'request', request: r })),
+    ...requests.map((r): Row => ({ id: r.id, start: r.startDate, kind: 'request', request: r })),
     ...sickOfYear.map((r): Row => ({ id: r.id, start: r.startDate, kind: 'sick', sick: r })),
   ]);
-  const loading = !requests || !sick;
 
   /** The row's type name, dates, the line under the name, its status and its ⋯ items. */
   const describe = (row: Row): { name: string; dates: string; days: number; sub: string | null; status: TimeOffStatus; items: MenuItem[] } => {
@@ -165,13 +188,7 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
 
   return (
     <div className="tog-page tog-my" data-testid="my-timeoff">
-      <div className="tog-bar">
-        <ValueChip id="year" label="Year" value={String(data.year)} options={years.map((yr) => ({ value: String(yr), label: String(yr) }))} onPick={(v) => onYear(!v || Number(v) === data.currentYear ? null : v)} />
-        <span className="tog-bar-spacer" />
-        <button type="button" className="gs-btn primary tog-new" onClick={onNew} data-testid="request-new">
-          New request
-        </button>
-      </div>
+      {bar}
 
       <div className="tog-tiles" data-testid="timeoff-policies">
         <Tile
@@ -213,9 +230,7 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
         <div className="tog-card-head">
           <h2>Requests</h2>
         </div>
-        {loading ? (
-          <p className="tog-card-empty">Loading</p>
-        ) : rows.length === 0 ? (
+        {rows.length === 0 ? (
           <p className="tog-card-empty" data-testid="requests-empty">
             No requests yet.
           </p>

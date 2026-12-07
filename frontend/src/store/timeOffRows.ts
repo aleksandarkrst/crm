@@ -58,3 +58,13 @@ export const workingDays = (n: number): string => `${n} ${n === 1 ? 'working day
 
 /** "1 day", "8 days". */
 export const days = (n: number): string => `${n} ${n === 1 ? 'day' : 'days'}`;
+
+/**
+ * An API message with its ISO dates written as the pages write them: "Overlaps your request of
+ * 2027-01-11 to 2027-01-12" reads "Overlaps your request of 11 to 12 Jan 2027"; a single date "4 Jun 2026".
+ */
+export function readableDates(text: string): string {
+  return text
+    .replace(/(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})/g, (_, a: string, b: string) => rangeLabel(a, b))
+    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, a: string) => dayLabel(a));
+}

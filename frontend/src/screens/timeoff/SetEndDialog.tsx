@@ -5,6 +5,7 @@ import { projectError } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { dayLabel } from '../../store/timeOffRows';
 import { Modal } from '../settings/parts';
+import { useTimeOffNames } from './parts';
 
 /**
  * Set the end date of an open sick leave (CD-577's spec, board TO-Sick-SetEnd; built here as both pages
@@ -12,7 +13,11 @@ import { Modal } from '../settings/parts';
  * day, a single date from the first sick day on. Back and Save; an error stays in the dialog.
  */
 export function SetEndDialog({ record, onClose }: { record: ApiSickLeave; onClose: (done?: boolean) => void }) {
-  const { flash } = useStore();
+  const { s, flash } = useStore();
+  const names = useTimeOffNames();
+  // One's own sick leave doesn't name the person, as Cancel leave doesn't.
+  const what = `${names.sickLeave}, from ${dayLabel(record.startDate)}${record.endDate ? '' : ', still open'}`;
+  const desc = s.myEmployeeId === record.employee.id ? what : `${record.employee.fullName}, ${what}`;
   const [endDate, setEndDate] = useState(record.endDate ?? '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -31,7 +36,7 @@ export function SetEndDialog({ record, onClose }: { record: ApiSickLeave; onClos
     }
   };
   return (
-    <Modal title="Set the end date" desc={`${record.employee.fullName}, from ${dayLabel(record.startDate)}${record.endDate ? '' : ', open'}`} onClose={() => !busy && onClose()} narrow testId="sick-end-dialog">
+    <Modal title="Set the end date" desc={desc} onClose={() => !busy && onClose()} narrow testId="sick-end-dialog">
       <div className="tog-form">
         <div className="gs-label">
           <span>
