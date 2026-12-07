@@ -35,6 +35,7 @@ import {
   Recalculate,
   Regenerate,
   Reject,
+  RejectSickLeave,
   RequestsQuery,
   Shorten,
   SickLeaveQuery,
@@ -137,6 +138,14 @@ export class TimeoffController {
   @HttpCode(200)
   confirmSickLeave(@Tenant() ctx: TenantContext, @Param('id', Id) id: string, @Body(new ZodPipe(ConfirmSickLeave)) body: ConfirmSickLeave) {
     return this.sick.confirm(ctx, id, body);
+  }
+
+  /** Turn down a reported record (CD-584, CD-577): it reads Rejected and counts nowhere. */
+  @Post('sick-leave/:id/reject')
+  @RequireTenant('admin')
+  @HttpCode(200)
+  rejectSickLeave(@Tenant() ctx: TenantContext, @Param('id', Id) id: string, @Body(new ZodPipe(RejectSickLeave)) body: RejectSickLeave) {
+    return this.sick.reject(ctx, id, body);
   }
 
   @Post('sick-leave/:id/cancel')

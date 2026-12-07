@@ -36,6 +36,8 @@ export interface DecidedEmailInput {
   endDate: string;
   workingDays: number;
   comment: string | null;
+  /** The workspace's name for Vacation (CD-584), "Vacation" by default. */
+  vacationName?: string;
   /** Vacation: days left after approval. */
   remaining: number | null;
 }
@@ -45,7 +47,7 @@ export function decidedEmail(i: DecidedEmailInput): MailMessage {
   const period = periodLabel(i.startDate, i.endDate);
   const subject = `Time off ${i.decision}: ${period} (${plural(i.workingDays, 'working day')})`;
   const intro = i.decision === 'approved' ? `${i.deciderName} approved your ${i.what} in ${i.workspaceName}: ${period}, ${plural(i.workingDays, 'working day')}.` : `${i.deciderName} rejected your ${i.what} in ${i.workspaceName}: ${period}, ${plural(i.workingDays, 'working day')}. The days are back in your balance.`;
-  const rows = [...(i.comment ? [`Comment: ${i.comment}`] : []), ...(i.decision === 'approved' && i.remaining !== null ? [`Vacation days left: ${i.remaining}`] : [])];
+  const rows = [...(i.comment ? [`Comment: ${i.comment}`] : []), ...(i.decision === 'approved' && i.remaining !== null ? [`${i.vacationName ?? 'Vacation'} days left: ${i.remaining}`] : [])];
   return mail(i.to, subject, `Hi ${first(i.employeeName)},`, [intro], rows, { label: 'Open My time off', url: link(i.appUrl, '/timeoff') }, 'You get this email about every decision on your time off. It cannot be turned off.', i.appUrl);
 }
 

@@ -8,7 +8,7 @@ import { useStore } from '../../store/store';
 import { dateLabel } from '../employee/parts';
 import { periodLabel } from './RequestsList';
 
-const STATE_BADGE: Record<ApiDecision['state'], string> = { valid: 'badge badge-brand', outdated: 'badge badge-warn', cancelled: 'badge badge-neutral', superseded: 'badge badge-neutral' };
+const STATE_BADGE: Record<ApiDecision['state'], string> = { valid: 'badge badge-brand', archived: 'badge badge-neutral', outdated: 'badge badge-warn', cancelled: 'badge badge-neutral', superseded: 'badge badge-neutral' };
 
 /** Downloads a decision's PDF; returns an error to show, or null. */
 export async function downloadDecision(d: Pick<ApiDecision, 'id' | 'number' | 'version'>): Promise<string | null> {

@@ -1,6 +1,7 @@
 import { buttonHtml, escapeHtml, layoutHtml } from '../../infrastructure/mail/html';
 import type { MailMessage } from '../../infrastructure/mail/mailer';
 import type { AdjustmentKind } from '../../shared/database/schema';
+import { midSentence } from './timeoff-names';
 
 /**
  * The balance emails of milestone 16 (spec 15.2), pure and unit-tested (test/timeoff-balance-emails.spec.ts):
@@ -18,6 +19,8 @@ const FOOTER = 'You get this email because of the "Time off balance" setting in 
 
 export interface BalanceAdjustedEmailInput {
   to: string;
+  /** The workspace's name for Vacation (CD-584), "Vacation" by default. */
+  vacationName?: string;
   employeeName: string;
   /** Who adjusted it (null: the system). */
   actorName: string | null;
@@ -34,9 +37,10 @@ export interface BalanceAdjustedEmailInput {
 
 export function balanceAdjustedEmail(input: BalanceAdjustedEmailInput): MailMessage {
   const who = input.actorName ?? 'Pultly';
-  const subject = `Your vacation balance for ${input.poolYear} was adjusted: ${signed(input.days)} ${Math.abs(input.days) === 1 ? 'day' : 'days'}`;
+  const vacation = midSentence(input.vacationName ?? 'Vacation');
+  const subject = `Your ${vacation} balance for ${input.poolYear} was adjusted: ${signed(input.days)} ${Math.abs(input.days) === 1 ? 'day' : 'days'}`;
   const greeting = `Hi ${input.employeeName.split(' ')[0]},`;
-  const intro = `${who} adjusted your vacation balance in ${input.workspaceName}.`;
+  const intro = `${who} adjusted your ${vacation} balance in ${input.workspaceName}.`;
   const rows = [`${ADJUSTMENT_LABEL[input.kind]}: ${signed(input.days)} ${Math.abs(input.days) === 1 ? 'day' : 'days'} on the ${input.poolYear} pool`, `Reason: ${input.reason}`, `Remaining now: ${plural(input.remaining, 'day')} (${plural(input.available, 'day')} available to request)`];
   const url = link(input.appUrl, '/timeoff');
   const text = [greeting, '', intro, '', ...rows.map((r) => `- ${r}`), '', `Open My time off: ${url}`, '', FOOTER].join('\n');
@@ -56,6 +60,8 @@ export interface CarryOverExpiringEmailInput {
   year: number;
   /** Carry-over days still unused. */
   expiring: number;
+  /** The workspace's name for Vacation (CD-584), "Vacation" by default. */
+  vacationName?: string;
 }
 
 export interface RequestedEmailInput {
@@ -72,6 +78,8 @@ export interface RequestedEmailInput {
   note: string | null;
   /** Vacation: the balance after approval, from the preview. */
   balanceAfter: number | null;
+  /** The workspace's name for Vacation (CD-584), "Vacation" by default. */
+  vacationName?: string;
   requestId: string;
 }
 
@@ -83,7 +91,7 @@ export function requestedEmail(input: RequestedEmailInput): MailMessage {
   const subject = `Time off requested: ${input.employeeName}, ${period} (${plural(input.workingDays, 'working day')})`;
   const greeting = `Hi ${input.approverName.split(' ')[0]},`;
   const intro = `${input.employeeName} requested ${input.what} in ${input.workspaceName}: ${period}, ${plural(input.workingDays, 'working day')}.`;
-  const rows = [...(input.note ? [`Note: ${input.note}`] : []), ...(input.balanceAfter !== null ? [`Vacation days left after approval: ${input.balanceAfter}`] : [])];
+  const rows = [...(input.note ? [`Note: ${input.note}`] : []), ...(input.balanceAfter !== null ? [`${input.vacationName ?? 'Vacation'} days left after approval: ${input.balanceAfter}`] : [])];
   const url = link(input.appUrl, `/timeoff?tab=requests&request=${input.requestId}`);
   const footer = 'You get this email because you approve this person\'s time off. It cannot be turned off.';
   const text = [greeting, '', intro, ...(rows.length ? ['', ...rows.map((r) => `- ${r}`)] : []), '', `Open the request: ${url}`, '', footer].join('\n');
@@ -97,7 +105,7 @@ export function requestedEmail(input: RequestedEmailInput): MailMessage {
 
 /** "Carry-over expiring" (spec 15.2): on 1 May and 1 June, to employees with unused carry-over. */
 export function carryOverExpiringEmail(input: CarryOverExpiringEmailInput): MailMessage {
-  const subject = `${plural(input.expiring, 'vacation day')} from ${input.year - 1} expire on 30 June`;
+  const subject = `${plural(input.expiring, `${midSentence(input.vacationName ?? 'Vacation')} day`)} from ${input.year - 1} expire on 30 June`;
   const greeting = `Hi ${input.employeeName.split(' ')[0]},`;
   const intro = `You still have ${plural(input.expiring, 'day')} carried over from ${input.year - 1} in ${input.workspaceName}. They can be used until 30 June ${input.year}; after that they expire.`;
   const hint = 'Request the days now if you want to use them.';
