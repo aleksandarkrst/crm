@@ -1,4 +1,4 @@
-import type { TimesheetSettings, WeekDay } from './timesheet-rules';
+import { addDays, type TimesheetSettings, type WeekDay } from './timesheet-rules';
 
 /**
  * The approval rules (CD-157, spec 8.3 and 5.3 T3/T4) as pure functions, unit-tested without a
@@ -70,4 +70,16 @@ export function unlockableDays(days: readonly WeekDay[], dates?: string[]): DayP
   if (dates && dates.some((d) => !approved.includes(d))) return { error: 'Only approved days can be unlocked' };
   const chosen = dates ?? approved;
   return chosen.length ? { dates: chosen } : { error: 'Nothing to unlock' };
+}
+
+/**
+ * The week Approvals opens on without `?week=` (CD-572, spec: "the latest week whose deadline
+ * passed"): this week, the one before or the one before that, the first whose own deadline has
+ * passed. A deadline in the next week (Monday 10:00) means last week isn't due until Monday 10:00,
+ * so before then it is the week before last. A deadline is at most a week after its week ends, so
+ * two weeks back has always passed.
+ */
+export function latestDueWeek(thisWeek: string, passed: (monday: string) => boolean): string {
+  for (const back of [0, -7]) if (passed(addDays(thisWeek, back))) return addDays(thisWeek, back);
+  return addDays(thisWeek, -14);
 }

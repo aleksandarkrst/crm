@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { approvableDays, approvalRight, returnableDays, unlockableDays } from '../src/modules/timesheet/approval-rules';
-import type { WeekDay } from '../src/modules/timesheet/timesheet-rules';
+import { approvableDays, approvalRight, latestDueWeek, returnableDays, unlockableDays } from '../src/modules/timesheet/approval-rules';
+import { deadlineInstant, deadlineOf, type TimesheetSettings, type WeekDay } from '../src/modules/timesheet/timesheet-rules';
+import { zonedDayStart } from '../src/shared/time/zoned-time';
 
 const day = (date: string, status: WeekDay['status'], required = true, minutes = 480): WeekDay => ({ date, status, required, minutes });
 const week = (...statuses: WeekDay['status'][]): WeekDay[] => [
@@ -64,5 +65,28 @@ describe('returnableDays (spec 5.3 T4)', () => {
     expect(returnableDays(days, ['2026-10-05'])).toEqual({ dates: ['2026-10-05'] });
     expect(returnableDays(days, ['2026-10-09'])).toEqual({ error: 'This week changed, please review it again', conflict: true });
     expect(returnableDays(week('approved', 'approved', 'approved', 'approved', 'approved'))).toEqual({ error: 'Nothing to return' });
+  });
+});
+
+describe('latestDueWeek (CD-572: Approvals opens on the latest week whose deadline passed)', () => {
+  const passedAt = (now: string, deadline: TimesheetSettings['deadline']) => (monday: string) => {
+    const due = deadlineOf(monday, { deadline } as TimesheetSettings);
+    return deadlineInstant(zonedDayStart(due.date, 'Europe/Belgrade'), due.time) <= new Date(now);
+  };
+  const nextMonday10 = { weekday: 1, time: '10:00', week: 'next' } as const;
+
+  it('on a Monday before a next-Monday 10:00 deadline, last week is not due yet: the week before last', () => {
+    // Mon 7 Dec 2026, 01:27 in Belgrade (UTC+1): week 49 is due today at 10:00.
+    expect(latestDueWeek('2026-12-07', passedAt('2026-12-07T00:27:00Z', nextMonday10))).toBe('2026-11-23');
+  });
+
+  it('from 10:00 that Monday, last week', () => {
+    expect(latestDueWeek('2026-12-07', passedAt('2026-12-07T09:00:00Z', nextMonday10))).toBe('2026-11-30');
+  });
+
+  it('this week once its own deadline (Friday 17:00, same week) has passed, else last week', () => {
+    const friday17 = { weekday: 5, time: '17:00', week: 'same' } as const;
+    expect(latestDueWeek('2026-12-07', passedAt('2026-12-11T16:30:00Z', friday17))).toBe('2026-12-07');
+    expect(latestDueWeek('2026-12-07', passedAt('2026-12-09T10:00:00Z', friday17))).toBe('2026-11-30');
   });
 });
