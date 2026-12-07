@@ -19,7 +19,8 @@ const pick = async (page, chip, value) => {
   await click(page, `[data-testid=filter-chip-${chip}]`);
   await click(page, `[data-testid=filter-pop-${chip}] [data-testid=filter-option][data-value="${value}"]`);
 };
-const settle = (page) => page.waitForFunction(() => !!document.querySelector('[data-testid=balance-row], [data-testid=balances-empty]'));
+/** The table for the filters in the URL is on screen (while another filter's table loads, the card is `data-loading`). */
+const settle = (page) => page.waitForFunction(() => !!document.querySelector('[data-testid=balance-row], [data-testid=balances-empty]') && !document.querySelector('[data-loading=true]'));
 
 describe('time off: balances', () => {
   const browser = useBrowser();
@@ -90,7 +91,8 @@ describe('time off: balances', () => {
     const heads = await admin.$$eval('[data-testid=balances-table] thead th:not(.end)', (els) => els.map((el) => el.innerText.trim()));
     assert.deepEqual(heads, ['Employee', 'Policy', 'Entitlement', 'Carried', 'Adjusted', 'Used', 'Scheduled', 'Pending', 'Remaining', 'Expiring 30 Jun', 'Two-week part']);
     const rows = await rowsOf(admin);
-    assert.deepEqual(rows.map((r) => r.name).sort(), ['Ana Marković', 'Bea Balić', 'Dragan Popović', 'Luka Đurić']);
+    // Serbian order by last name: Đurić after Balić, before Marković (the API's code-point order put Đ after Z).
+    assert.deepEqual(rows.map((r) => r.name), ['Bea Balić', 'Luka Đurić', 'Ana Marković', 'Dragan Popović']);
     assert.equal(rows.find((r) => r.id === ids.dragan).sub, 'Data team, Start date missing');
     assert.equal(rows.find((r) => r.id === ids.ana).sub, 'Data team');
     assert.ok(!(await admin.$eval('[data-testid=balances]', (el) => el.innerText)).includes('·'), 'no middle dot');
@@ -101,6 +103,10 @@ describe('time off: balances', () => {
       assert.equal(n.align, 'right');
       assert.equal(n.color, ink, 'numbers in plain ink');
     }
+    // Every header is the same grey, the number headers too.
+    const headColors = await admin.$$eval('[data-testid=balances-table] thead th:not(.end)', (els) => [...new Set(els.map((el) => getComputedStyle(el).color))]);
+    assert.equal(headColors.length, 1, JSON.stringify(headColors));
+    assert.notEqual(headColors[0], ink);
   });
 
   step('the Unit and Manager chips filter the table, stay in the URL after a reload, and All clears them', async () => {
@@ -123,12 +129,20 @@ describe('time off: balances', () => {
 
   step('Has expiring days and the Year chip go into the URL; the current year removes ?year=', async () => {
     await click(admin, '[data-testid=balances-expiring]');
+    // The table on screen is dimmed and can't be used until the filtered one is read.
+    await admin.waitForSelector('.tob-card[data-loading=true]');
+    assert.equal(await admin.$eval('[data-testid=balances-change-policy]', (el) => el.disabled), true);
     await admin.waitForFunction(() => new URL(location.href).searchParams.get('expiring') === '1');
+    await settle(admin);
     // Only people with carried days still to use by 30 June (none in December, when they have expired).
     await admin.waitForFunction(() => !!document.querySelector('[data-testid=balances-empty]') || [...document.querySelectorAll('[data-testid=balance-expiring]')].every((el) => el.textContent !== '-'));
     if (!(await admin.$('[data-testid=balance-row]'))) assert.equal(await admin.$eval('[data-testid=balances-empty]', (el) => el.textContent.trim()), 'Nobody matches these filters.');
     await click(admin, '[data-testid=balances-expiring]');
     await admin.waitForFunction(() => !new URL(location.href).searchParams.has('expiring'));
+    await click(admin, '[data-testid=filter-chip-year]');
+    assert.deepEqual(await admin.$$eval('[data-testid=filter-pop-year] [data-testid=filter-option]', (els) => els.map((el) => el.dataset.value)), [String(year + 1), String(year), String(year - 1)]);
+    await admin.keyboard.press('Escape');
+    await admin.waitForFunction(() => !document.querySelector('[data-testid=filter-pop-year]'));
     await pick(admin, 'year', String(year + 1));
     await admin.waitForFunction((y) => new URL(location.href).searchParams.get('year') === y, {}, String(year + 1));
     await admin.reload({ waitUntil: 'networkidle0' });
@@ -136,8 +150,19 @@ describe('time off: balances', () => {
     assert.match(await admin.$eval('[data-testid=filter-chip-year]', (el) => el.innerText.replace(/\s+/g, ' ')), new RegExp(`Year ${year + 1}`));
     await pick(admin, 'year', String(year));
     await admin.waitForFunction(() => !new URL(location.href).searchParams.has('year'));
-    // The chip reads the year of the table shown: wait for this year's table, not the one still on screen.
-    await admin.waitForFunction((y) => document.querySelector('[data-testid=filter-chip-year]')?.innerText.replace(/\s+/g, ' ').includes(`Year ${y}`), {}, year);
+    // The chip shows the picked year at once; the table follows once it is read.
+    assert.match(await admin.$eval('[data-testid=filter-chip-year]', (el) => el.innerText.replace(/\s+/g, ' ')), new RegExp(`Year ${year}`));
+    await settle(admin);
+  });
+
+  step('at 1280 px the whole table fits its card: no sideways scroll, the row ⋯ in view', async () => {
+    await admin.setViewport({ width: 1280, height: 900 });
+    await settle(admin);
+    const fit = await admin.$eval('[data-testid=balances-table]', (t) => ({ table: t.scrollWidth, box: t.parentElement.clientWidth }));
+    assert.ok(fit.table <= fit.box, JSON.stringify(fit));
+    const dots = await admin.$eval('[data-testid=balance-menu]', (el) => el.getBoundingClientRect().right);
+    assert.ok(dots <= 1280 - 16, String(dots));
+    await admin.setViewport({ width: 1400, height: 1100 });
   });
 
   step('selecting two rows: "Change policy (2)" opens the glass dialog; Back, then Change policy moves them and clears the selection', async () => {
@@ -196,6 +221,9 @@ describe('time off: balances', () => {
     assert.equal(await dialog.evaluate((el) => el.querySelector('.gs-sub').textContent), 'Ana Marković. A new entry in the balance history; a wrong one is undone by an opposite one.');
     assert.equal(await admin.$eval('[data-testid=adjust-year]', (el) => el.dataset.value), String(year));
     assert.equal(await admin.$eval('[data-testid=adjust-kind]', (el) => el.textContent), 'Correction');
+    // The selects are as tall as the inputs (offsetHeight: the dialog's opening animation scales the rects).
+    assert.equal(await admin.$eval('[data-testid=adjust-kind]', (el) => el.offsetHeight), 38);
+    assert.equal(await admin.$eval('[data-testid=adjust-days]', (el) => el.offsetHeight), 38);
     await click(admin, '[data-testid=adjust-year]');
     assert.deepEqual(await admin.$$eval('.gs-menu [role=option]', (els) => els.map((el) => el.textContent.trim())), [`${year - 1} (carry-over)`, String(year), String(year + 1)]);
     await admin.keyboard.press('Escape');

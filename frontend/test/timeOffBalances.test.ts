@@ -2,7 +2,7 @@
 // adjustments, Adjust balance's Days rule, the filters from the URL and the selection kept after a filter. `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { adjustDays, balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays } from '../src/store/timeOffBalances.ts';
+import { adjustDays, balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays, sortByName } from '../src/store/timeOffBalances.ts';
 
 const emp = (over: Partial<{ hasStartDate: boolean; jobTitle: string | null }> = {}) => ({ id: 'e-1', fullName: 'Luka Đurić', jobTitle: 'Analyst', hasStartDate: true, ...over });
 
@@ -46,6 +46,13 @@ describe('balances: filters and selection', () => {
   it('reads the filters from the URL', () => {
     assert.deepEqual(balancesFilters(new URLSearchParams('year=2025&unit=u1&manager=m1&policy=p1&expiring=1')), { year: 2025, unitId: 'u1', managerId: 'm1', policyId: 'p1', expiring: true });
     assert.deepEqual(balancesFilters(new URLSearchParams('year=nope')), { year: undefined, unitId: undefined, managerId: undefined, policyId: undefined, expiring: false });
+  });
+  it('sorts by last name in Serbian order: Č after C, Đ after D, Ž after Z', () => {
+    const rows = ['Luka Đurić', 'Jelena Savić', 'Dragan Dimić', 'Ana Čolić', 'Mia Colić', 'Zoran Žikić', 'Ivan Zec'].map((fullName) => ({ employee: { fullName } }));
+    assert.deepEqual(
+      sortByName(rows).map((r) => r.employee.fullName),
+      ['Mia Colić', 'Ana Čolić', 'Dragan Dimić', 'Luka Đurić', 'Jelena Savić', 'Ivan Zec', 'Zoran Žikić'],
+    );
   });
   it('keeps only the selected rows still shown, in the table order', () => {
     const rows = [{ employee: emp({}) }, { employee: { ...emp(), id: 'e-3' } }];

@@ -15,9 +15,29 @@
 .tob-check input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
 .gs .fr-chip.tob-check.on { color: var(--gs-ink); }
 
-/* The table: wide enough for every column; the card scrolls sideways when the page is narrower. */
-.tob-table { min-width: 1040px; }
-.tob-table th, .tob-table td { padding-left: 11px; padding-right: 11px; }
+/*
+ * The table: fixed column widths, so a filter never moves them; Employee takes what is left. It fits a
+ * 1280 px window (a 950 px card); below 900 px the card scrolls sideways. Long headers wrap.
+ */
+.tob-table { min-width: 900px; table-layout: fixed; }
+.tob-table th, .tob-table td { box-sizing: border-box; padding-left: 8px; padding-right: 8px; }
+.tob-table th { vertical-align: bottom; white-space: normal; line-height: 15px; }
+.tob-table th:nth-child(2) { width: 100px; }
+.tob-table th:nth-child(3) { width: 80px; }
+.tob-table th:nth-child(4) { width: 58px; }
+.tob-table th:nth-child(5) { width: 66px; }
+.tob-table th:nth-child(6) { width: 48px; }
+.tob-table th:nth-child(7) { width: 74px; }
+.tob-table th:nth-child(8) { width: 62px; }
+.tob-table th:nth-child(9) { width: 74px; }
+.tob-table th:nth-child(10) { width: 70px; }
+.tob-table th:nth-child(11) { width: 80px; }
+.tob-table th:nth-child(12) { width: 48px; }
+.tob-table .tob-menu, .tob-table th.end { padding-left: 0; }
+.tob-table .tog-cell2 .tog-sub { max-width: none; white-space: normal; overflow: visible; }
+.tob-table .tob-name { overflow-wrap: anywhere; }
+/* While another filter's table loads, the one on screen is dimmed and can't be used. */
+.tob-card.loading .tog-scroll, .tob-card.loading .tob-empty { opacity: 0.45; pointer-events: none; transition: opacity 0.15s ease; }
 .tob-table th .tob-all { font-size: 12px; font-weight: 600; color: var(--gs-text-2); }
 .tob-row { cursor: pointer; transition: background 0.12s ease; }
 .tob-row:hover { background: var(--to-tint); }
@@ -25,15 +45,15 @@
 .tob-pick { width: 16px; height: 16px; margin: 0; flex: none; cursor: pointer; }
 .gs .tob-table a.tob-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
 .gs .tob-table a.tob-name:hover { text-decoration: underline; }
-.tob-policy, .tob-two { white-space: nowrap; }
+.tob-policy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tob-remaining b { font-weight: 600; }
-.tob-table .num { color: var(--gs-ink); }
-.tob-table .tob-menu { width: 44px; }
+.tob-table td.num { color: var(--gs-ink); }
 .tob-phone { display: none; }
 .tob-empty { padding: 18px; }
 .tob-note { margin: 0; font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
 
-/* Adjust balance: the email note under the fields. */
+/* The dialogs: the glass selects as tall as the inputs (38 px); Adjust balance's email note under the fields. */
+.tob-dialog .gs-ddb { height: 38px; font-size: 14px; }
 .tob-adjust .tob-note { font-size: 13px; line-height: 18px; }
 
 /* 600 px and below (board TO-Balances-Phone): the chips wrap, the buttons get a row of their own, one glass card per person. */
@@ -47,7 +67,7 @@
   .tob-card { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0; }
   .tob-card .tog-scroll { overflow: visible; }
   .tob-card .tob-empty { padding: 16px; border-radius: 18px; background: var(--gs-glass); border: 1px solid var(--gs-glass-line); }
-  .tob-table { min-width: 0; }
+  .tob-table { min-width: 0; table-layout: auto; }
   .tob-table thead { display: none; }
   .tob-table tbody { display: flex; flex-direction: column; gap: 10px; }
   .tob-table tr.tob-row {

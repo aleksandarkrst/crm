@@ -39,5 +39,16 @@ export function balancesFilters(params: URLSearchParams): BalancesFilters {
   };
 }
 
+const serbian = new Intl.Collator('sr-Latn', { sensitivity: 'base' });
+const lastName = (fullName: string) => fullName.trim().split(/\s+/).pop() ?? '';
+
+/**
+ * The rows in Serbian alphabetical order by last name, then by the full name (the API orders by
+ * last and first name in code-point order, which puts Đurić after Savić).
+ */
+export function sortByName<R extends { employee: { fullName: string } }>(rows: readonly R[]): R[] {
+  return [...rows].sort((a, b) => serbian.compare(lastName(a.employee.fullName), lastName(b.employee.fullName)) || serbian.compare(a.employee.fullName, b.employee.fullName));
+}
+
 /** The selected ids still shown (a filter change keeps only rows still in the table). */
 export const selectedShown = (selected: ReadonlySet<string>, rows: readonly Pick<ApiBalanceRow, 'employee'>[]): string[] => rows.map((r) => r.employee.id).filter((id) => selected.has(id));

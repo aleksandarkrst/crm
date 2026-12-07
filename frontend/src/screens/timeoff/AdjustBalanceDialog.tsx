@@ -20,6 +20,8 @@ export function AdjustBalanceDialog({ employee, year, currentYear, onClose }: { 
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The long placeholder doesn't fit a phone's field (375 px).
+  const [phone] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 600px)').matches);
   const save = async () => {
     const n = adjustDays(daysText);
     if (n === null) return setProblem('Enter a whole number of days between -60 and 60, not 0');
@@ -37,7 +39,7 @@ export function AdjustBalanceDialog({ employee, year, currentYear, onClose }: { 
   };
   return (
     <Modal title="Adjust balance" desc={`${employee.fullName}. A new entry in the balance history; a wrong one is undone by an opposite one.`} onClose={() => !busy && onClose()} testId="adjust-dialog">
-      <div className="tog-form tob-adjust">
+      <div className="tog-form tob-dialog tob-adjust">
         <div className="gs-label">
           <span>Pool year</span>
           <Dropdown
@@ -55,7 +57,7 @@ export function AdjustBalanceDialog({ employee, year, currentYear, onClose }: { 
         </div>
         <label className="gs-label">
           <span>Days</span>
-          <input className="gs-input" inputMode="numeric" value={daysText} placeholder="e.g. -5 for days used before Pultly, 2 for extra days" onChange={(e) => setDaysText(e.target.value)} data-testid="adjust-days" />
+          <input className="gs-input" inputMode="numeric" value={daysText} placeholder={phone ? 'e.g. -5 or 2' : 'e.g. -5 for days used before Pultly, 2 for extra days'} onChange={(e) => setDaysText(e.target.value)} data-testid="adjust-days" />
         </label>
         <label className="gs-label">
           <span>

@@ -5,7 +5,7 @@ import { paths } from '../../lib/paths';
 import { type ApiBalanceRow, type ApiBalancesTable, type ApiTimeOffPolicy, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays } from '../../store/timeOffBalances';
+import { balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays, sortByName } from '../../store/timeOffBalances';
 import { Dropdown, Modal } from '../settings/parts';
 import { AdjustBalanceDialog } from './AdjustBalanceDialog';
 import { RowDots, ValueChip } from './parts';
@@ -27,7 +27,8 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
   const navigate = useNavigate();
   const filters = balancesFilters(params);
   const key = JSON.stringify(filters);
-  const { data, error, reload } = useProjectsRead<ApiBalancesTable>(true, () => timeOffApi.balances(filters), `timeoff:balances:${key}`, 'timeOffRev');
+  // Kept with the filters it was read for: while another filter's table loads, the one on screen is dimmed and can't be acted on.
+  const { data: read, error, reload } = useProjectsRead<{ key: string; table: ApiBalancesTable }>(true, async () => ({ key, table: await timeOffApi.balances(filters) }), `timeoff:balances:${key}`, 'timeOffRev');
   const { data: policies } = useProjectsRead<ApiTimeOffPolicy[]>(true, () => timeOffApi.policies.list(), 'timeoff:policies', 'timeOffRev');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -46,10 +47,12 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
         <p>{error}</p>
       </div>
     );
-  if (!data) return <p className="tog-help">Loading</p>;
+  if (!read) return <p className="tog-help">Loading</p>;
 
+  const data = read.table;
+  const stale = read.key !== key;
   const year = data.year;
-  const rows = data.rows;
+  const rows = sortByName(data.rows);
   const admin = data.canAdjust;
   const ids = selectedShown(selected, rows);
   const allSelected = rows.length > 0 && ids.length === rows.length;
@@ -106,12 +109,13 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
 
   const units = pickers?.units ?? [];
   const managers = (pickers?.employees ?? []).filter((e) => rows.some((r) => r.managerId === e.id));
-  const years = [data.currentYear - 1, data.currentYear, data.currentYear + 1];
+  // Newest first, as on My time off.
+  const years = [data.currentYear + 1, data.currentYear, data.currentYear - 1];
   return (
     <div className="tog-page tob-page" data-testid="balances" data-admin={admin ? 'true' : 'false'}>
       <div className="tog-bar tob-bar">
         <div className="tob-chips">
-          <ValueChip id="year" label="Year" value={String(year)} options={years.map((y) => ({ value: String(y), label: String(y) }))} onPick={(v) => go({ year: !v || Number(v) === data.currentYear ? null : v })} />
+          <ValueChip id="year" label="Year" value={String(filters.year ?? data.currentYear)} options={years.map((y) => ({ value: String(y), label: String(y) }))} onPick={(v) => go({ year: !v || Number(v) === data.currentYear ? null : v })} />
           <ValueChip id="unit" label="Unit" allLabel="All" value={filters.unitId ?? null} options={units.map((u) => ({ value: u.id, label: u.name }))} onPick={(v) => go({ unit: v })} />
           <ValueChip id="manager" label="Manager" allLabel="All" value={filters.managerId ?? null} options={managers.map((m) => ({ value: m.id, label: m.fullName }))} onPick={(v) => go({ manager: v })} />
           <ValueChip id="policy" label="Policy" allLabel="All" value={filters.policyId ?? null} options={(policies ?? []).map((p) => ({ value: p.id, label: p.name }))} onPick={(v) => go({ policy: v })} />
@@ -122,20 +126,20 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
         </div>
         {admin && (
           <div className="tob-actions">
-            <button type="button" className="gs-btn tob-bulk" disabled={busy || !ids.length || !policies?.length} onClick={() => setPicking(true)} data-testid="balances-change-policy">
+            <button type="button" className="gs-btn tob-bulk" disabled={busy || stale || !ids.length || !policies?.length} onClick={() => setPicking(true)} data-testid="balances-change-policy">
               Change policy{ids.length ? ` (${ids.length})` : ''}
             </button>
-            <button type="button" className="gs-btn tob-bulk" disabled={busy || !ids.length} onClick={() => setAsking(true)} data-testid="balances-recalculate">
+            <button type="button" className="gs-btn tob-bulk" disabled={busy || stale || !ids.length} onClick={() => setAsking(true)} data-testid="balances-recalculate">
               Recalculate{ids.length ? ` (${ids.length})` : ''}
             </button>
-            <button type="button" className="gs-btn tob-csv" disabled={busy} onClick={() => void exportCsv()} data-testid="balances-csv">
+            <button type="button" className="gs-btn tob-csv" disabled={busy || stale} onClick={() => void exportCsv()} data-testid="balances-csv">
               Export CSV
             </button>
           </div>
         )}
       </div>
 
-      <section className="gs-glass tog-card tob-card">
+      <section className={'gs-glass tog-card tob-card' + (stale ? ' loading' : '')} aria-busy={stale} data-loading={stale ? 'true' : undefined}>
         {rows.length === 0 ? (
           <p className="tog-card-empty tob-empty" data-testid="balances-empty">
             Nobody matches these filters.
@@ -148,7 +152,7 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
                   <th>
                     {admin ? (
                       <label className="tog-check tob-all">
-                        <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all" data-testid="balances-select-all" />
+                        <input type="checkbox" checked={allSelected} disabled={stale} onChange={toggleAll} aria-label="Select all" data-testid="balances-select-all" />
                         Employee
                       </label>
                     ) : (
@@ -181,7 +185,7 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
                     <tr key={r.employee.id} className="tob-row" data-testid="balance-row" data-employee={r.employee.id} aria-selected={admin ? selected.has(r.employee.id) : undefined} onClick={(e) => openRow(e, r.employee.id)}>
                       <td className="tob-who">
                         <span className="tob-who-in">
-                          {admin && <input type="checkbox" className="tob-pick" checked={selected.has(r.employee.id)} onChange={() => toggle(r.employee.id)} aria-label={`Select ${r.employee.fullName}`} data-testid="balance-select" />}
+                          {admin && <input type="checkbox" className="tob-pick" checked={selected.has(r.employee.id)} disabled={stale} onChange={() => toggle(r.employee.id)} aria-label={`Select ${r.employee.fullName}`} data-testid="balance-select" />}
                           <span className="tog-cell2">
                             <Link className="tob-name" to={paths.employee(r.employee.id)}>
                               {r.employee.fullName}
@@ -193,7 +197,9 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
                           </span>
                         </span>
                       </td>
-                      <td className="tob-policy">{r.policy.name}</td>
+                      <td className="tob-policy" title={r.policy.name}>
+                        {r.policy.name}
+                      </td>
                       {values.map((v, i) => (
                         <td key={FIGURES[i]} className="num tob-fig" data-label={FIGURES[i]}>
                           {v}
@@ -258,7 +264,7 @@ function ChangePolicyDialog({ policies, count, busy, onClose, onPick }: { polici
   const [policyId, setPolicyId] = useState(policies.find((p) => p.isDefault)?.id ?? policies[0]?.id ?? '');
   return (
     <Modal title="Change policy" desc={`${employeesCount(count)}. The new policy applies from next year; Recalculate applies it to this year.`} onClose={onClose} narrow testId="bulk-policy-dialog">
-      <div className="tog-form">
+      <div className="tog-form tob-dialog">
         <div className="gs-label">
           <span>Policy</span>
           <Dropdown label="Policy" value={policyId} width="100%" testId="bulk-policy-select" options={policies.map((p) => ({ value: p.id, label: p.isDefault ? `${p.name} (default)` : p.name }))} onChange={setPolicyId} />
