@@ -2020,10 +2020,10 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     gone (a partial expression index on the employee). `GET approvals/:employeeId/history?week=`
     answers `{ events, changes }` oldest first (the day events, and the entry changes with today's
     task or work order name, "Deleted task" when it went) to the employee, their approvers and
-    Admins. **Screens:** the approver's week has Unlock day on an approved day (Admins; a dialog
-    with the reason), "Approved by … · at approval 8 of 8 h · locked", the Changes list under a
-    resubmitted day (entry changes since it was last returned or unlocked, spec 5.6), and a History
-    button (`screens/approvals/HistoryPanel.tsx`); the Timesheet page has no History since CD-571.
+    Admins. **Screens:** the approver's week has a small Unlock link in an approved day's column
+    header (Admins; a dialog with the reason), and since CD-573 no History: the history API only
+    feeds the blue "changed on resubmit" rings (entry changes since the day was last returned or
+    unlocked, spec 5.6; `store/approverWeek.ts`). The Timesheet page has no History since CD-571.
     Not built: the system return when a trip changes (spec 9.3, milestone 17; time off changes are
     traced instead, CD-170) and the
     payroll "Changes to earlier periods" (CD-160).
@@ -2041,8 +2041,8 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     Employees without an app account are now listed on Approvals. Screens: "Enter time on behalf"
     on the approver's week (Admins) and the employee card opens `/timesheet?employee=<id>`: the
     Timesheet with a banner, the employee's name in the title, Recall disabled, every call carrying
-    the id; the week shows "Entered on behalf" to the employee and the approver; the History panel
-    reads "by <Admin> on behalf of <employee>".
+    the id; the week shows "Entered on behalf" to the employee and the approver; the history's
+    `onBehalf` stays in the API (no screen shows it since CD-573).
   - **Late** (CD-155, spec 5.5): the week answers `deadlinePassed` and `lateIfSubmitted` (days Submit
     week would submit that never went in, after the deadline). Submitting one of them (the week or
     a single day) sets `timesheet_weeks.late_at` once (`markLate`); recalling and resubmitting days
@@ -2112,11 +2112,22 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     `store/timesheet.ts`, re-read on `timesheetRev`): the list with week navigation, the panels
     Not submitted / Late / Rejected, one row per employee (status badge, Late and Auto-submitted,
     a square per day, "32 of 40 h", Approve week or "Approve all (n)"), and one person's week
-    (`/approvals/:id?week=`): the badges, "39.5 h entered · 3 days waiting for you", one block per
-    required day with Project · Task or work order · Hours · Note, the return comment or "Approved
-    by … · locked", Approve / Reject per day in Day by day mode, Approve week / Reject week in
-    Whole week mode; Reject opens a dialog with the required comment. Not built: Send reminder,
-    the sidebar badge, warnings per row, bulk approval of several people and the Changes view.
+    (`/approvals/:id?week=`, `screens/approvals/ApproverWeek.tsx`, redesigned in CD-573, boards AW-*):
+    the breadcrumb "Approvals / name", ‹ › the week and its tags, one hint line (Admin override,
+    days the caller entered on behalf, "You can see this week but not approve it."), one amber strip
+    line per rejection (days with the same comment and resubmission share a line; the reply after
+    it; no quotes), then the Timesheet's `Grid` read-only: each day's status once as its header tag,
+    no status colours, a blue ring on a resubmitted day's cells whose hours changed since the return
+    or unlock (`changedCells`), a red ring past the person's hour limit (`overLimitCells`), the ⋮ for
+    a note (read-only popover); under it the legend, "Approved by … on …" (one sentence per approval
+    time) and the day flags. Whole week mode: Reject week (dialog with only the required comment)
+    and Approve week; Day by day mode: Reject days (a checkbox per waiting day with its hours, "Reject
+    n days") and "Approve all waiting days (n)", nothing per day in the grid. Approve asks in the
+    glass confirm; Approve is off with the reason on days the caller entered on behalf. Admins:
+    "Enter time on behalf" and Unlock (`RejectDialog.tsx`, `UnlockDialog.tsx`, glass). At 600 px and
+    below one day at a time: chips for the days that need an entry or have hours, that day's strip
+    line, its rows, the buttons stacked. Styles in `styles/approval-week.css` (`aw-*`). Not built:
+    Send reminder, the sidebar badge, bulk approval of several people.
   - **Entries** (CD-276; the task and work order pages): `POST entries` `{ taskId | workOrderId,
     date, minutes | startTime + endTime, note? }`, `PATCH entries/:id` (date, hours, Start → End,
     note), `DELETE entries/:id`. Always the caller's own (someone else's entry is 404); the same
@@ -2603,10 +2614,10 @@ Spec 14. Approved time off and sick leave fill the timesheet, so nobody logs tho
 - **Submitted and approved days** (spec 14.3): absences are authoritative, so the sync writes
   through the lock (lines aren't time entries; task hours are never touched). On a Submitted or
   Approved day each change is an `absence_changed` day event by "Time off" ("Sick leave added"),
-  shown in the History panel. The week's days carry `flags` (`absenceFlags`, unit-tested):
+  kept in the week's history. The week's days carry `flags` (`absenceFlags`, unit-tested):
   "Changed after submission: …", "Changed after approval: …", "Conflict: absence and task hours"
   (approved, with both), "Missing hours after absence removed" (approved, left without hours). The
-  approver's week shows them as badges; the Timesheet lists them under the grid.
+  approver's week and the Timesheet list them under the grid.
 - **Screens**: the Timesheet grid gets one read-only row per absence ("From Time off") and a row per
   pending hint; cells on absence days take no input. The approver's week shows the absence and
   the flags on the day.
