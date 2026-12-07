@@ -103,14 +103,14 @@ body.ts-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); 
 
 /* The popovers (the Note, the picker): glass, portalled. */
 .tsg-pop { position: fixed; z-index: 45; box-sizing: border-box; border-radius: 16px; background: var(--gs-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--gs-pop-shadow); font-family: var(--gs-font); color: var(--gs-ink); animation: gsFade 0.16s ease-out; }
-.tsg-note { width: 280px; max-width: calc(100vw - 16px); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tsg-note { width: 280px; max-width: calc(100vw - 32px); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .tsg-note-title { font-size: 13.5px; font-weight: 600; }
 .tsg-note-hours { font-size: 13.5px; font-weight: 600; }
 .tsg-note-text { margin: 0; font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .tsg-note .tsg-help { margin: -4px 0 0; font-size: 12px; }
 .tsg-help { display: block; }
 /* "+ Task or project" picker (board TS-Picker): 380 px, the search on top, companies, projects with a count pill. */
-.popover.tsg-picker { width: 380px; max-width: calc(100vw - 16px); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.popover.tsg-picker { width: 380px; max-width: calc(100vw - 32px); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
 .tsg-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); color: var(--gs-text-2); }
 .tsg-search:focus-within { outline: 2px solid var(--gs-green); }
 .tsg-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; }

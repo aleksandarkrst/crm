@@ -204,7 +204,7 @@ export function TimeCell({
 /** Where a popover goes: under the anchor, inside the window with an 8 px margin, above it when there's no room below. */
 function placeUnder(anchor: HTMLElement, width: number, height: number) {
   const a = anchor.getBoundingClientRect();
-  const left = Math.max(8, Math.min(a.left, window.innerWidth - width - 8));
+  const left = Math.max(16, Math.min(a.left, window.innerWidth - width - 16));
   const below = a.bottom + 6;
   const top = below + height + 8 > window.innerHeight && a.top - height - 6 > 8 ? a.top - height - 6 : below;
   return { top, left };
