@@ -114,7 +114,25 @@ describe('workforce settings', () => {
     await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
     await click(page, '[data-testid=holiday-add]');
     // The dates are typed this time (CD-582: the glass range field takes "dd.mm.yyyy – dd.mm.yyyy").
-    await setValue(page, '[data-testid=holiday-add-dates-input]', `31.12.${year} – 01.01.${year + 1}`);
+    const dates = '[data-testid=holiday-add-dates-input]';
+    const leave = () => page.$eval(dates, (el) => el.blur());
+    // A date that isn't one stays in the field and says so.
+    await page.focus(dates);
+    await setValue(page, dates, '32.13.2027');
+    await leave();
+    await page.waitForSelector('[data-testid=holiday-add-dates-error]');
+    assert.equal(await page.$eval(dates, (el) => el.value), '32.13.2027');
+    // A typed range can be cleared: emptied, the dialog asks for the dates again.
+    await page.focus(dates);
+    await setValue(page, dates, `24.12.${year} – 25.12.${year}`);
+    await leave();
+    await page.focus(dates);
+    await setValue(page, dates, '');
+    await leave();
+    await click(page, '[data-testid=holiday-add-go]');
+    await page.waitForSelector('::-p-text(Pick the dates.)');
+    await page.focus(dates);
+    await setValue(page, dates, `31.12.${year} – 01.01.${year + 1}`);
     await setValue(page, '[data-testid=holiday-add-name]', 'New Year');
     await click(page, '[data-testid=holiday-add-go]');
     await page.waitForSelector(`[data-testid=holiday-row][data-date="${year}-12-31"]`);
