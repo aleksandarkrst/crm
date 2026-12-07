@@ -139,7 +139,7 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${tenantId}:sick_leave_default`}))`);
     const again = await find();
     if (again) return again;
-    const [named] = await tx.update(sickLeaveTypes).set({ isDefault: true, active: true }).where(sql`lower(btrim(${sickLeaveTypes.name})) = lower(${DEFAULT_SICK_LEAVE_TYPE.name})`).returning({ id: sickLeaveTypes.id });
+    const [named] = await tx.update(sickLeaveTypes).set({ isDefault: true, active: true }).where(sql`lower(${sickLeaveTypes.name}) = lower(${DEFAULT_SICK_LEAVE_TYPE.name})`).returning({ id: sickLeaveTypes.id });
     if (named) return named.id;
     const [row] = await tx.insert(sickLeaveTypes).values({ tenantId, ...DEFAULT_SICK_LEAVE_TYPE, position: 0, isDefault: true }).returning({ id: sickLeaveTypes.id });
     return row!.id;
