@@ -95,7 +95,7 @@ describe('timesheet', () => {
     await page.keyboard.up('Shift');
     await page.waitForSelector('[data-testid=ts-note]');
     assert.match(await page.$eval('[data-testid=ts-note]', (el) => el.textContent), /^T-\d+, Mon \d+ \w{3}/);
-    assert.equal(await page.$eval('[data-testid=ts-note-hours]', (el) => el.value), '7.50');
+    assert.equal(await page.$eval('[data-testid=ts-note-hours]', (el) => el.value), '7.5');
     await page.type('[data-testid=ts-note-text]', 'Waited for the seal kit');
     await click(page, '[data-testid=ts-note-save]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=ts-note]'));
@@ -152,6 +152,8 @@ describe('timesheet', () => {
     assert.match(await page.$eval(`[data-testid=ts-day][data-date="${monday}"]`, (el) => el.textContent), /^Mon\d+ \w{3}Submitted$/);
     // Locked: grey, not editable, no colour of its own (CD-571).
     assert.ok(await page.$eval(cell(task.id, monday), (el) => el.readOnly && el.classList.contains('locked') && el.tabIndex === -1));
+    // Nothing is left to submit, so the days the API would still take hours on (the weekend) are locked too (CD-571 review).
+    assert.ok(await page.$eval(cell(task.id, addDays(monday, 6)), (el) => el.readOnly && el.classList.contains('locked')));
     // The whole week is with the manager: the state line says so.
     assert.match(await page.$eval('[data-testid=ts-state-line]', (el) => el.textContent), /^The whole week is with your manager\./);
     await waitForToastToClear(page);

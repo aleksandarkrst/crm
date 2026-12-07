@@ -163,3 +163,7 @@ body.ts-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); 
 .tsg-crumb a { color: var(--gs-text-2); text-decoration: none; }
 .tsg-crumb a.cp-crumb-here { color: var(--gs-ink); }
 .tsg-crumb a:hover { text-decoration: underline; }
+/* On a phone the picker spans the window with a 16 px gutter each side, like the Note popover (the shared placement keeps 8 px). */
+@media (max-width: 600px) {
+  .popover.tsg-picker { left: 16px !important; width: calc(100vw - 32px); }
+}
