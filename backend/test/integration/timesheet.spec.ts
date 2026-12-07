@@ -93,7 +93,7 @@ describe('the week', () => {
     expect(w.employee?.id).toBe(anaId);
     expect(w.days.map((d) => d.expectedMinutes)).toEqual([480, 480, 480, 480, 480, 0, 0]);
     expect(w.deadline).toEqual({ date: addDays(monday, 4), time: '17:00' });
-    expect(w.label).toMatch(/^Week \d+ · /);
+    expect(w.label).toMatch(/^Week \d+, /);
     expect(w.status).toBe('not_submitted');
     expect(w.rows).toEqual([]);
   });
