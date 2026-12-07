@@ -238,7 +238,9 @@ function EmployeePick({ value, people, onPick }: { value: string; people: { id: 
   const [q, setQ] = useState('');
   const ref = useRef<HTMLButtonElement>(null);
   const query = fold(q.trim());
-  const shown = query ? people.filter((p) => foldIncludes(p.fullName, query)) : people;
+  // By full name, A to Z in Serbian order (Đ after D, Š after S), as the person is written (CD-577 review).
+  const sorted = [...people].sort((a, b) => a.fullName.localeCompare(b.fullName, 'sr'));
+  const shown = query ? sorted.filter((p) => foldIncludes(p.fullName, query)) : sorted;
   const current = people.find((p) => p.id === value);
   const close = () => {
     setOpen(false);
@@ -256,29 +258,32 @@ function EmployeePick({ value, people, onPick }: { value: string; people: { id: 
         <Chevron />
       </button>
       {open && (
-        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick the employee" testId="request-employee-pop">
-          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" data-testid="request-employee-search" autoFocus />
-          <div className="nd-list">
-            {shown.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={'gs-opt' + (p.id === value ? ' on' : '')}
-                data-testid="request-employee-option"
-                data-value={p.id}
-                aria-current={p.id === value}
-                onClick={() => {
-                  onPick(p.id);
-                  close();
-                }}
-              >
-                <span>{p.fullName}</span>
-                <span className="ok">
-                  <Icon name="check" size={12} />
-                </span>
-              </button>
-            ))}
-            {!shown.length && <span className="nd-none">{query ? `Nobody matches “${q.trim()}”.` : 'Nobody to pick.'}</span>}
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop tog-person-pop" label="Pick the employee" testId="request-employee-pop">
+          {/* As wide as the field (the list is 320 px otherwise); 12 px is the list's padding. */}
+          <div className="tog-person-list" style={{ width: Math.max(220, (ref.current?.offsetWidth ?? 332) - 12) }}>
+            <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" data-testid="request-employee-search" autoFocus />
+            <div className="nd-list">
+              {shown.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={'gs-opt' + (p.id === value ? ' on' : '')}
+                  data-testid="request-employee-option"
+                  data-value={p.id}
+                  aria-current={p.id === value}
+                  onClick={() => {
+                    onPick(p.id);
+                    close();
+                  }}
+                >
+                  <span>{p.fullName}</span>
+                  <span className="ok">
+                    <Icon name="check" size={12} />
+                  </span>
+                </button>
+              ))}
+              {!shown.length && <span className="nd-none">{query ? `Nobody matches “${q.trim()}”.` : 'Nobody to pick.'}</span>}
+            </div>
           </div>
         </Popover>
       )}
