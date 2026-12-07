@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Icon } from './icons';
 import { Popover } from './Popover';
-import { dmy, readTypedDay, wholeDay } from '../store/dateField';
+import { dmy, dmyRange, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../store/dateField';
 import { addDays } from '../store/time';
 
 export interface DateRange {
@@ -57,6 +57,9 @@ const shiftMonth = (month: string, by: number) => {
  * an emptied field clears the date when it can be cleared (`onClear`), else the date comes back.
  * `onClear` (CD-536, the opportunity's Closing date): a set value can be cleared from the calendar; `clearLabel`
  * names that action ("No date" for a meeting's next step, CD-541).
+ * `glass typeable` (CD-576, Time off's dialogs): a range is typed too, as "09.11.2026 – 13.11.2026" (one date is a
+ * single day), with the same rules as a typed single date; the calendar still takes two clicks. Without it a glass
+ * range stays a button (the Calendar's period, CD-532).
  */
 export function DateRangePicker({
   value,
@@ -69,6 +72,7 @@ export function DateRangePicker({
   label,
   single,
   glass,
+  typeable,
 }: {
   value: DateRange | null;
   onChange: (r: DateRange) => void;
@@ -80,6 +84,7 @@ export function DateRangePicker({
   label: string;
   single?: boolean;
   glass?: boolean;
+  typeable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
@@ -90,8 +95,9 @@ export function DateRangePicker({
   const [shown, setShown] = useState(value?.from.slice(0, 7) ?? month);
   const [start, setStart] = useState<string | null>(null);
   const field = useRef<HTMLButtonElement>(null);
-  // The typed field (glass single): its box anchors the calendar; `text` is what is being typed (null shows the date).
-  const typed = !!glass && !!single;
+  // The typed field (glass single, or a glass range with `typeable`): its box anchors the calendar; `text` is what is being typed (null shows the date).
+  const typed = !!glass && (!!single || !!typeable);
+  const typedRange = typed && !single;
   const box = useRef<HTMLDivElement>(null);
   const [text, setText] = useState<string | null>(null);
   const [bad, setBad] = useState<string | null>(null);
@@ -116,6 +122,13 @@ export function DateRangePicker({
   const commit = (raw: string | null) => {
     setText(null);
     if (raw === null) return;
+    if (typedRange) {
+      const range = readTypedRange(raw, value, today());
+      setBad(range.kind === 'bad' ? raw.trim() : null);
+      if (range.kind === 'range') onChange({ from: range.from, to: range.to });
+      else if (range.kind === 'clear' && onClear) onClear();
+      return;
+    }
     const read = readTypedDay(raw, value?.from ?? null, today());
     setBad(read.kind === 'bad' ? raw.trim() : null);
     if (read.kind === 'day') onChange({ from: read.iso, to: read.iso });
@@ -130,6 +143,8 @@ export function DateRangePicker({
       return;
     }
     if (!start) return setStart(day);
+    setText(null);
+    setBad(null);
     onChange(day < start ? { from: day, to: start } : { from: start, to: day });
     setStart(null);
     setOpen(false);
@@ -149,9 +164,9 @@ export function DateRangePicker({
             aria-invalid={!!bad}
             aria-describedby={bad ? errorId : undefined}
             autoComplete="off"
-            maxLength={24}
+            maxLength={typedRange ? 32 : 24}
             placeholder={placeholder}
-            value={text ?? (value ? dmy(value.from) : '')}
+            value={text ?? (value ? (typedRange ? dmyRange(value) : dmy(value.from)) : '')}
             // The date is selected on entering the field, so typing replaces it (as the typed time does).
             onFocus={(e) => e.target.select()}
             onMouseUp={(e) => e.preventDefault()}
@@ -163,6 +178,14 @@ export function DateRangePicker({
               setText(raw);
               setBad(null);
               // "15.03.2027" typed out in full counts at once (a button that waits on the date is enabled), and the calendar follows it.
+              if (typedRange) {
+                const range = wholeRange(raw, today());
+                if (range) {
+                  setShown(range.from.slice(0, 7));
+                  if (range.from !== value?.from || range.to !== value?.to) onChange(range);
+                }
+                return;
+              }
               const iso = wholeDay(raw, today());
               if (iso) {
                 setShown(iso.slice(0, 7));
@@ -199,7 +222,7 @@ export function DateRangePicker({
       )}
       {bad && (
         <span id={errorId} className="gs-error drp-error" role="alert" data-testid={testId ? `${testId}-error` : undefined}>
-          {bad} isn't a date. Type dd.mm.yyyy.
+          {typedRange ? `${bad} isn't a range of dates. Type dd.mm.yyyy – dd.mm.yyyy.` : `${bad} isn't a date. Type dd.mm.yyyy.`}
         </span>
       )}
       {/* The shared popover (CD-355): at the top of the page, placed under the field or above it. */}
