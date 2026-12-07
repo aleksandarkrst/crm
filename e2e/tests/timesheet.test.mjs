@@ -194,4 +194,26 @@ describe('timesheet', () => {
     await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
     await page.waitForFunction((id) => /22\.75 h/.test(document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`)?.textContent ?? ''), {}, me);
   });
+
+  step('a future week takes hours, but has no Submit until it starts (Aleksandar, 7 Dec)', async () => {
+    const next = addDays(monday, 7);
+    await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=ts-next]');
+    await page.waitForFunction((d) => new URL(location.href).searchParams.get('week') === d, {}, next);
+    // "+ Task or project" is offered and adds the task to next week.
+    await click(page, '[data-testid=ts-add-row]');
+    await page.waitForSelector('[data-testid=ts-picker-search]');
+    await page.type('[data-testid=ts-picker-search]', 'spare');
+    // The company alone, and a chevron (no count) opens a project (Aleksandar, 7 Dec).
+    await page.waitForSelector(`[data-testid=ts-picker-task][data-id="${task.id}"]`);
+    assert.equal(await page.$eval('[data-testid=ts-picker] .tsg-picker-client', (el) => el.textContent), 'Kovin Pančevo');
+    assert.equal(await page.$eval('[data-testid=ts-picker-expand]', (el) => el.textContent), '');
+    await click(page, `[data-testid=ts-picker-task][data-id="${task.id}"]`);
+    await page.waitForSelector(cell(task.id, next));
+    await typeInto(cell(task.id, next), '3');
+    await page.keyboard.press('Tab');
+    await eventually(async () => (await week(next)).rows.find((r) => r.id === task.id)?.cells[next]?.minutes === 180);
+    assert.equal(await page.$('[data-testid=ts-future]'), null);
+    assert.equal(await page.$('[data-testid=ts-submit]'), null);
+  });
 });

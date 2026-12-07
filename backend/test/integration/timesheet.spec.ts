@@ -153,7 +153,12 @@ describe('rows and hours', () => {
     expect(JSON.stringify(over.body)).toContain('Maximum 12 h per day');
     await ok('PUT', '/timesheet/cells', { ...as(), body: { date: day, workOrderId: order, minutes: 120 } });
     expect((await setCell({ date: day, taskId: task, minutes: 10 })).status).toBe(400);
-    expect((await setCell({ date: addDays(monday, 7), taskId: task, minutes: 60 })).status).toBe(400);
+    // A future week takes hours too (CD-571); cleared again at once.
+    const ahead = await setCell({ date: addDays(monday, 7), taskId: task, minutes: 60 });
+    expect(ahead.status).toBe(200);
+    expect(cell(ahead.body, task, addDays(monday, 7))?.minutes).toBe(60);
+    expect(ahead.body.submittable).toEqual([]);
+    await ok('PUT', '/timesheet/cells', { ...as(), body: { date: addDays(monday, 7), taskId: task, minutes: 0 } });
     expect((await setCell({ date: day, taskId: task, workOrderId: order, minutes: 60 })).status).toBe(400);
     // Clean up for the next tests.
     await ok('PUT', '/timesheet/cells', { ...as(), body: { date: day, taskId: task, minutes: 0 } });
