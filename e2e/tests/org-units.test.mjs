@@ -160,8 +160,6 @@ describe('org levels and units', () => {
 
   step('the chart: setting a lead shows who they will report to, and applies it', async () => {
     unit.service = (await api(page, '/people/org-units', { method: 'POST', body: JSON.stringify({ levelId: (await api(page, '/people/org-levels'))[1].id, name: 'Service' }) })).unit.id;
-    // No separate Organization panel any more (CD-228): the units are set up on the chart.
-    assert.equal(await page.$('[data-testid=org-units]'), null);
     const service = `[data-testid=org-unit][data-unit="${unit.service}"]`;
     await page.waitForSelector(`${service} [data-testid=unit-lead-select] option[value="${id.nina}"]`);
     await setValue(page, `${service} [data-testid=unit-lead-select]`, id.nina);

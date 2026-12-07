@@ -17,6 +17,7 @@ import { EntitlementsService } from './entitlements.service';
 import { ReasonsService } from './reasons.service';
 import { checkRequest, paidLeaveWarnings, type RequestRefusal, workingDaysBetween } from './request-rules';
 import { readHistory, type TimeoffHistoryEntry } from './timeoff-history';
+import { DEFAULT_TIMEOFF_NAMES, midSentence, type TimeoffNames, timeoffNames } from './timeoff-names';
 import { workspaceToday } from './today';
 import type { CreateRequest, PreviewRequest, RequestsQuery } from './timeoff.schemas';
 
@@ -82,7 +83,8 @@ export interface RequestPreview {
 const OPEN: TimeoffRequestStatus[] = ['pending', 'approved'];
 
 /** "vacation", "paid leave (Marriage)", "unpaid leave", "an absence (Maternity leave)". */
-export const describeType = (type: TimeoffType, reason: string | null) => (type === 'vacation' ? 'vacation' : type === 'paid_leave' ? `paid leave (${reason ?? 'reason'})` : type === 'unpaid_leave' ? 'unpaid leave' : `an absence (${reason ?? 'reason'})`);
+/** The type inside a sentence ("your vacation"), with the workspace's names for Vacation and Unpaid leave (CD-584). */
+export const describeType = (type: TimeoffType, reason: string | null, names: TimeoffNames = DEFAULT_TIMEOFF_NAMES) => (type === 'vacation' ? midSentence(names.vacation) : type === 'paid_leave' ? `paid leave (${reason ?? 'reason'})` : type === 'unpaid_leave' ? midSentence(names.unpaidLeave) : `an absence (${reason ?? 'reason'})`);
 
 /**
  * Time off requests (CD-165, spec 8): submit (the employee, or an Admin for anyone, who may also
@@ -167,13 +169,12 @@ export class RequestsService {
       .withTenant(ctx.tenantId, async (tx) => {
         const access = await this.access.of(ctx, tx);
         const employeeId = await this.target(access, input.employeeId);
-        if (input.type === 'other_absence' && !access.isAdmin) throw new ForbiddenException('Only Admins record an other absence');
         if (input.record && !access.isAdmin) throw new ForbiddenException('Only Admins record time off as approved');
         // One writer per employee: the balance check and the insert can't interleave (spec 8.3).
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${employeeId}))`);
         const facts = await this.facts(tx, ctx, employeeId, input, access.isAdmin);
         const p = facts.preview;
-        if (facts.overlap) throw new ConflictException(`These dates overlap ${facts.overlap.status === 'pending' ? 'a pending' : 'an approved'} ${facts.overlap.type.replace('_', ' ')} request from ${facts.overlap.startDate} to ${facts.overlap.endDate}`);
+        if (facts.overlap) throw new ConflictException(`These dates overlap ${facts.overlap.status === 'pending' ? 'a pending' : 'an approved'} ${facts.overlap.type === 'vacation' || facts.overlap.type === 'unpaid_leave' ? describeType(facts.overlap.type, null, facts.names) : facts.overlap.type.replace('_', ' ')} request from ${facts.overlap.startDate} to ${facts.overlap.endDate}`);
         if (p.refusal) throw new BadRequestException(p.refusal.message);
         if (facts.shortfall) throw new ConflictException(`You have ${facts.shortfall.available} ${facts.shortfall.available === 1 ? 'day' : 'days'} available; this request needs ${facts.shortfall.needed}.`);
         const recorded = !!input.record;
@@ -201,8 +202,9 @@ export class RequestsService {
         if (p.dates.length) await tx.insert(timeoffRequestDays).values(p.dates.map((date) => ({ tenantId: ctx.tenantId, requestId: row!.id, employeeId, date, poolYear: poolOf.get(date) ?? null, state: 'counted' as const })));
         await this.audit.record(tx, ctx, { action: recorded ? 'timeoff.request_recorded' : approved ? 'timeoff.request_auto_approved' : 'timeoff.request_submitted', entityType: 'timeoff_request', entityId: row!.id, data: { employeeId, type: input.type, startDate: input.startDate, endDate: input.endDate, workingDays: p.workingDays, recordReason: input.record?.reason } });
         // Recorded vacation gets its decision like an approved one (spec 11.1, "Generate decision").
-        if (approved && input.type === 'vacation' && input.record?.decision !== false) await this.decisions.queueFor(tx, ctx, row!);
+        // Sick leave first, so the decision's first version leaves the interrupted days out (CD-584).
         if (approved) await this.sick.reapplyFor(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
+        if (approved && input.type === 'vacation' && input.record?.decision !== false) await this.decisions.queueFor(tx, ctx, row!);
         if (approved) await this.timesheet.queue(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (!approved && p.approver) {
           for (const a of p.approver.approvers) {
@@ -238,9 +240,10 @@ export class RequestsService {
         const approver = await this.approver(tx, ctx.tenantId, row.employeeId, row.startDate);
         const [employee] = await tx.select({ fullName: employees.fullName }).from(employees).where(eq(employees.id, row.employeeId));
         const reason = row.reasonId ? (await tx.select({ name: timeoffReasons.name }).from(timeoffReasons).where(eq(timeoffReasons.id, row.reasonId)))[0]?.name : null;
+        const names = await timeoffNames(tx, ctx.tenantId);
         for (const a of approver?.approvers ?? []) {
           if (a.userId === ctx.userId) continue;
-          await this.jobs.send('timeoff.notice-email', { tenantId: ctx.tenantId, kind: 'withdrawn', requestId: id, recipientUserId: a.userId, employeeName: employee?.fullName ?? 'An employee', what: describeType(row.type, reason ?? null), startDate: row.startDate, endDate: row.endDate }, tx);
+          await this.jobs.send('timeoff.notice-email', { tenantId: ctx.tenantId, kind: 'withdrawn', requestId: id, recipientUserId: a.userId, employeeName: employee?.fullName ?? 'An employee', what: describeType(row.type, reason ?? null, names), startDate: row.startDate, endDate: row.endDate }, tx);
         }
       }
       const [view] = await this.views(tx, ctx, access, [updated!]);
@@ -270,7 +273,8 @@ export class RequestsService {
     const settings = await timesheetSettings(tx, ctx.tenantId);
     const holidays = await holidaysBetween(tx, input.startDate, input.endDate);
     const wd = workingDaysBetween(input.startDate, input.endDate, { workingWeekdays: settings.workingDays, holidays });
-    const refusal = checkRequest({ type: input.type, startDate: input.startDate, endDate: input.endDate, today, byAdmin, employmentStart: e.startDate, workingDays: wd.dates.length });
+    const names = await timeoffNames(tx, ctx.tenantId);
+    const refusal = checkRequest({ type: input.type, startDate: input.startDate, endDate: input.endDate, today, byAdmin, employmentStart: e.startDate, workingDays: wd.dates.length, vacationName: names.vacation });
     const [overlap] = await tx
       .select({ id: timeoffRequests.id, type: timeoffRequests.type, status: timeoffRequests.status, startDate: timeoffRequests.startDate, endDate: timeoffRequests.endDate })
       .from(timeoffRequests)
@@ -325,7 +329,7 @@ export class RequestsService {
       warnings,
       approver,
     };
-    return { preview, reason, overlap: overlap ?? null, assignment, shortfall };
+    return { preview, reason, overlap: overlap ?? null, assignment, shortfall, names };
   }
 
   private async reason(tx: Tx, input: PreviewRequest) {
