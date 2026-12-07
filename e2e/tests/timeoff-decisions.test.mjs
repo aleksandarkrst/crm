@@ -216,4 +216,55 @@ describe('time off: decisions', () => {
     await waitForToastToClear(page);
     await page.setViewport({ width: 1400, height: 1000 });
   });
+
+  step('a failed PDF reads "Failed: the error" with only the error in red, wrapping in its cell; no ⋯ and Sent "-"', async () => {
+    const ws = await api(page, '/workspace');
+    await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ company: { signatoryName: null } }) });
+    try {
+      const me = (await api(page, '/people/access')).employeeId;
+      const april = `${year}-04-14`;
+      const failing = await api(page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ employeeId: me, type: 'vacation', startDate: april, endDate: april, record: { reason: 'Entered from the paper form', decision: true } }) });
+      await eventually(async () => (await api(page, `/timeoff/requests/${failing.id}`)).decision?.status === 'failed', { timeout: 30_000, interval: 500 });
+    } finally {
+      await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ company: { signatoryName: ws.company.signatoryName } }) });
+    }
+    await page.goto(`${BASE_URL}/timeoff/decisions?year=${year}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=decision-row][data-status=failed]');
+    const failed = await page.$eval('[data-testid=decision-row][data-status=failed]', (el) => {
+      const pdf = el.querySelector('[data-testid=decision-pdf]');
+      const red = pdf.querySelector('.tod-failed');
+      return { pdf: pdf.innerText, red: red?.textContent, redColor: red && getComputedStyle(red).color, pdfColor: getComputedStyle(pdf).color, menu: !!el.querySelector('[data-testid=decision-menu]'), sent: el.querySelector('[data-testid=decision-sent]').textContent, fits: pdf.scrollWidth <= pdf.clientWidth + 1 };
+    });
+    assert.match(failed.pdf, /^Failed: Company details are missing/);
+    assert.match(failed.red, /^Company details are missing/);
+    assert.equal(failed.redColor, 'rgb(176, 0, 26)');
+    assert.notEqual(failed.pdfColor, failed.redColor, '"Failed:" itself is not red');
+    assert.ok(failed.fits, 'the error wraps inside its cell');
+    assert.equal(failed.menu, false);
+    assert.equal(failed.sent, '-');
+  });
+
+  step('the table fits its card from 1024 px up (Working days under the dates, Sent under the PDF at 1024); the columns stay put when the State chip changes', async () => {
+    const fit = () =>
+      page.evaluate(() => {
+        const scroll = document.querySelector('[data-testid=decisions] .tog-scroll');
+        const cols = [...document.querySelectorAll('[data-testid=decisions] thead th')].filter((th) => getComputedStyle(th).display !== 'none');
+        return { over: scroll.scrollWidth - scroll.clientWidth, heads: cols.map((th) => th.textContent), widths: cols.map((th) => Math.round(th.getBoundingClientRect().width)) };
+      });
+    for (const width of [1024, 1280, 1440]) {
+      await page.setViewport({ width, height: 900 });
+      await page.goto(`${BASE_URL}/timeoff/decisions?year=${year}`, { waitUntil: 'networkidle0' });
+      await rowCount(page, 3);
+      const all = await fit();
+      assert.ok(all.over <= 0, `no sideways scroll at ${width} px (${all.over})`);
+      if (width === 1024) assert.deepEqual(all.heads, ['Decision', 'Employee', 'Dates', 'PDF', 'State', 'Actions']);
+      else assert.deepEqual(all.heads, ['Decision', 'Employee', 'Dates', 'Working days', 'PDF', 'Sent', 'State', 'Actions']);
+      // The decision number keeps to one line.
+      assert.ok(await page.$$eval('[data-testid=decision-row] .tod-number .tod-wide b', (els) => els.every((el) => el.getClientRects().length === 1)), 'one line per number');
+      await page.goto(`${BASE_URL}/timeoff/decisions?year=${year}&state=cancelled`, { waitUntil: 'networkidle0' });
+      await rowCount(page, 1);
+      assert.deepEqual((await fit()).widths, all.widths, `the columns don't move at ${width} px`);
+    }
+    await page.setViewport({ width: 1400, height: 1000 });
+  });
 });

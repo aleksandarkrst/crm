@@ -12,6 +12,27 @@ import { dateLabel } from '../employee/parts';
 import { Tag } from '../timesheet/tags';
 import { periodLabel, RowDots, ValueChip } from './parts';
 
+/** A span of dates that breaks only at " to ": each date stays whole ("29 Dec 2026 to / 2 Jan 2027"). */
+const keepDates = (period: string) =>
+  period
+    .split(' to ')
+    .map((p) => p.replace(/ /g, '\u00a0'))
+    .join(' to ');
+
+/** "Failed: the error" (or "PDF failed: the error" on a phone card): only the error in red. */
+function PdfFailed({ prefix, error }: { prefix: string; error: string | null }) {
+  return (
+    <>
+      {prefix}
+      {error && (
+        <>
+          : <span className="tod-failed">{error}</span>
+        </>
+      )}
+    </>
+  );
+}
+
 /** The state tags (CD-580): Valid green, Archived and Cancelled grey; 20 px, as wide as their text. */
 const VIEW_TONE: Record<DecisionView, 'green' | 'grey'> = { valid: 'green', archived: 'grey', cancelled: 'grey' };
 
@@ -125,14 +146,14 @@ export function DecisionsTab() {
               <table className="tog-table tod-table">
                 <thead>
                   <tr>
-                    <th>Decision</th>
-                    <th>Employee</th>
-                    <th>Dates</th>
-                    <th className="num">Working days</th>
-                    <th>PDF</th>
-                    <th>Sent</th>
-                    <th>State</th>
-                    <th className="end">
+                    <th className="tod-c-number">Decision</th>
+                    <th className="tod-c-employee">Employee</th>
+                    <th className="tod-c-dates">Dates</th>
+                    <th className="num tod-c-days tod-roomy">Working days</th>
+                    <th className="tod-c-pdf">PDF</th>
+                    <th className="tod-c-sent tod-roomy">Sent</th>
+                    <th className="tod-c-state">State</th>
+                    <th className="end tod-c-menu">
                       <span className="tog-hidden">Actions</span>
                     </th>
                   </tr>
@@ -158,21 +179,25 @@ export function DecisionsTab() {
                             <span className="tog-sub">
                               {period}, {workingDays(d.workingDays)}
                             </span>
-                            <span className={'tog-sub' + (d.status === 'failed' ? ' tod-failed' : '')}>{pdfLine(d)}</span>
+                            <span className="tog-sub">{d.status === 'failed' ? <PdfFailed prefix="PDF failed" error={d.error} /> : pdfLine(d)}</span>
                           </span>
                         </td>
-                        <td className="tod-wide">
+                        <td className="tod-wide tod-employee">
                           <Link className="tod-name" to={paths.employee(d.employee.id)}>
                             {d.employee.fullName}
                           </Link>
                         </td>
-                        <td className="tod-wide tod-dates">{period}</td>
-                        <td className="tod-wide num">{d.workingDays}</td>
-                        <td className="tod-wide tod-pdf" data-testid="decision-pdf">
-                          {pdfLabel(d)}
-                          {d.status === 'failed' && d.error && <span className="tod-failed">: {d.error}</span>}
+                        <td className="tod-wide tod-dates">
+                          {keepDates(period)}
+                          {/* Below ~860 px of card the working days go under the dates and Sent under the PDF (the table fits from 1024 px up). */}
+                          <span className="tog-sub tod-compact">{workingDays(d.workingDays)}</span>
                         </td>
-                        <td className="tod-wide tod-sent" data-testid="decision-sent">
+                        <td className="tod-wide tod-roomy num">{d.workingDays}</td>
+                        <td className="tod-wide tod-pdf" data-testid="decision-pdf">
+                          {d.status === 'failed' ? <PdfFailed prefix={pdfLabel(d)} error={d.error} /> : pdfLabel(d)}
+                          {sentLabel(d) !== '-' && <span className="tog-sub tod-compact">{sentLabel(d)}</span>}
+                        </td>
+                        <td className="tod-wide tod-roomy tod-sent" data-testid="decision-sent">
                           {sentLabel(d)}
                         </td>
                         <td className="tod-state">

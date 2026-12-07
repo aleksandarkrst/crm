@@ -4,15 +4,48 @@
  * row ⋯ are the module's shared parts (styles/timeoff.css, `tog-*`); this file adds the Decisions table's
  * columns and, at 600 px and below, turns each row into its own glass card.
  */
-.tod-table { min-width: 1000px; }
-.tod-dates { white-space: nowrap; }
+/* Fixed columns (they don't move when the State chip changes the rows); Sent takes what is left and wraps.
+   The card is ~950 px at 1280 and ~650 px at 1024: below 860 px of card (the container query) Working days
+   goes under the dates and Sent under the PDF, so the table fits from 1024 px up and scrolls only below 600. */
+.tod-card { container-type: inline-size; }
+.tod-table { table-layout: fixed; min-width: 600px; }
+.tod-table th, .tod-table td { box-sizing: border-box; }
+.tod-c-number { width: 122px; }
+.tod-c-employee { width: 140px; }
+.tod-c-dates { width: 160px; }
+.tod-c-days { width: 84px; }
+.tod-table th.tod-c-days { white-space: normal; }
+.tod-c-pdf { width: 96px; }
+.tod-c-state { width: 100px; }
+.tod-table .tod-c-menu { width: 52px; }
+/* The number and the name stay on one line (a long name ends in …); a span of dates breaks only at " to ". */
+.tod-number b, .tod-employee { white-space: nowrap; }
+.tod-employee { overflow: hidden; text-overflow: ellipsis; }
 .tod-table a.tod-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
 .tod-table a.tod-name:hover { color: var(--gs-green); }
-.tod-sent { font-size: 13px; overflow-wrap: anywhere; }
+/* Sent wraps between addresses, and inside one only when it alone is too long. */
+.tod-sent { font-size: 13px; overflow-wrap: break-word; }
+/* A failed PDF's error wraps in its cell and is the only red part. */
+.tod-pdf { overflow-wrap: break-word; }
 .tod-failed { color: var(--gs-danger-dark); }
-.tod-state, .tod-pdf { white-space: nowrap; }
+.tod-state { white-space: nowrap; }
 .tod-table .tog-cell2 .tog-sub { max-width: none; }
-.tod-table .tog-phone-only { display: none; }
+.tod-table .tog-phone-only, .tod-table .tod-compact { display: none; }
+
+@container (max-width: 859px) {
+  .tod-table .tod-roomy { display: none; }
+  .tod-table .tod-compact { display: block; margin-top: 2px; white-space: normal; overflow-wrap: break-word; }
+  .tod-table th, .tod-table td { padding-left: 10px; padding-right: 10px; }
+  .tod-table th:first-child, .tod-table td:first-child { padding-left: 16px; }
+  .tod-table th:last-child, .tod-table td:last-child { padding-right: 12px; }
+  .tod-c-number { width: 116px; }
+  .tod-c-employee { width: 116px; }
+  .tod-c-dates { width: 140px; }
+  .tod-c-state { width: 88px; }
+  .tod-table .tod-c-menu { width: 40px; }
+  /* PDF takes what is left, with the Sent line under it. */
+  .tod-c-pdf { width: auto; }
+}
 
 /* 600 px and below (TO-Decisions-Phone): no card around the table; one glass card per decision, the
    title and name on the left, the tag and the ⋯ on the right, then the dates and the PDF line. */
