@@ -22,14 +22,14 @@ const Req = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
-/** A type's kind, shown and never changed after it was created. */
-function KindShown({ kind, hint }: { kind: RequestKind; hint?: string }) {
+/** A type's kind, shown and never changed after it was created: a read-only field with no chevron, so it doesn't look like a menu. */
+function KindShown({ kind }: { kind: RequestKind }) {
   return (
-    <div className="gs-label">
+    <label className="gs-label">
       Kind
-      <Dropdown label="Kind" value={kind} options={[{ value: kind, label: KIND_LABEL[kind] }]} onChange={() => undefined} width="100%" disabled testId="request-type-kind" />
-      {hint && <span className="gs-sub">{hint}</span>}
-    </div>
+      <input className="gs-input" value={KIND_LABEL[kind]} disabled readOnly data-testid="request-type-kind" />
+      <span className="gs-sub">Set when the type was created</span>
+    </label>
   );
 }
 
@@ -296,7 +296,7 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
         }}
       />
       {reason ? (
-        <KindShown kind={reason.kind === 'paid_leave' ? 'paid' : 'unpaid'} hint="Set when the type was created" />
+        <KindShown kind={reason.kind === 'paid_leave' ? 'paid' : 'unpaid'} />
       ) : (
         <div className="gs-label">
           <Req>Kind</Req>
@@ -312,10 +312,15 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
         <>
           <label className="gs-label">
             Days per occasion
-            <input className="gs-input" inputMode="numeric" style={{ maxWidth: 160 }} value={days} placeholder="No limit" aria-invalid={!!daysError} onChange={(e) => setDays(e.target.value)} data-testid="request-type-days" />
-            {daysError && (
-              <span className="gs-error" role="alert">
+            <input className="gs-input" inputMode="numeric" maxLength={2} style={{ maxWidth: 160 }} value={days} placeholder="No limit" aria-invalid={!!daysError} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} data-testid="request-type-days" />
+            {daysError ? (
+              // The help line's height (18 px), so the dialog doesn't move when the error takes its place.
+              <span className="gs-error" role="alert" style={{ lineHeight: '18px' }} data-testid="request-type-days-error">
                 {daysError}
+              </span>
+            ) : (
+              <span className="gs-sub" style={{ lineHeight: '18px' }}>
+                1 to 60 days, or empty for no limit
               </span>
             )}
           </label>
@@ -633,11 +638,11 @@ function PolicyModal({ policy, onClose, onDelete }: { policy?: ApiTimeOffPolicy;
         Extra days by years of service
         <span className="gs-sub">Rows don't add up: the highest row the employee reaches applies.</span>
         {d.rules.map((r, i) => (
-          <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', color: 'var(--gs-ink)', fontWeight: 400 }} data-testid="policy-rule">
+          <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', whiteSpace: 'nowrap', color: 'var(--gs-ink)', fontWeight: 400 }} data-testid="policy-rule">
             From
-            <input className="gs-input s" style={{ width: 64 }} inputMode="numeric" value={r.fromYears} onChange={(e) => setRule(i, { fromYears: e.target.value })} aria-label="From years" />
+            <input className="gs-input s" style={{ width: 52 }} inputMode="numeric" maxLength={2} value={r.fromYears} onChange={(e) => setRule(i, { fromYears: e.target.value.replace(/\D/g, '') })} aria-label="From years" />
             years: +
-            <input className="gs-input s" style={{ width: 64 }} inputMode="numeric" value={r.extraDays} onChange={(e) => setRule(i, { extraDays: e.target.value })} aria-label="Extra days" />
+            <input className="gs-input s" style={{ width: 52 }} inputMode="numeric" maxLength={2} value={r.extraDays} onChange={(e) => setRule(i, { extraDays: e.target.value.replace(/\D/g, '') })} aria-label="Extra days" />
             days
             <RemoveX label="Remove row" onClick={() => set({ rules: d.rules.filter((_, j) => j !== i) })} />
           </span>

@@ -75,22 +75,56 @@ function DocumentationSection({ settings, setSettings }: { settings: NamedSettin
             />
           </Row>
           {s.workspace.country === 'RS' && (
-            <Row label="Legal basis" desc={'Serbian decisions start with "Na osnovu". Update it when the gazette numbers of the Labor Law change.'}>
-              <TextField
-                key={`legalBasis:${company.round}`}
-                label="Legal basis on vacation decisions"
-                testId="company-legalBasis"
-                width={320}
-                value={company.value('legalBasis')}
-                disabled={company.readOnly}
-                validate={(v) => (v.trim().length >= 10 ? '' : 'The legal basis is needed on every decision; write at least 10 characters.')}
-                onSave={(v) => void company.save('legalBasis', v)}
-              />
-            </Row>
+            // The law reference is long: its own full-width text box under the label, at every width.
+            <div className="gs-row">
+              <div className="gs-row-text">
+                <b>Legal basis</b>
+                <span className="gs-sub">Serbian decisions start with "Na osnovu". Update it when the gazette numbers of the Labor Law change.</span>
+              </div>
+              <LegalBasisField key={`legalBasis:${company.round}`} value={company.value('legalBasis')} disabled={company.readOnly} onSave={(v) => void company.save('legalBasis', v)} />
+            </div>
           )}
         </Card>
       )}
     </Section>
+  );
+}
+
+/**
+ * The legal basis as a full-width text box (CD-582): the whole law reference stays readable. It saves
+ * when left, as the other settings fields do; under 10 characters it isn't saved and says why.
+ */
+function LegalBasisField({ value, disabled, onSave }: { value: string; disabled: boolean; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [tried, setTried] = useState(false);
+  const problem = draft.trim().length >= 10 ? '' : 'The legal basis is needed on every decision; write at least 10 characters.';
+  return (
+    <span className="gs-field" style={{ flex: '1 1 100%' }}>
+      <textarea
+        className="gs-input"
+        rows={2}
+        maxLength={1000}
+        aria-label="Legal basis on vacation decisions"
+        aria-invalid={tried && !!problem}
+        value={draft}
+        disabled={disabled}
+        data-testid="company-legalBasis"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (tried && e.target.value.trim().length >= 10) setTried(false);
+        }}
+        onBlur={() => {
+          if (draft === value) return;
+          if (problem) return setTried(true);
+          onSave(draft);
+        }}
+      />
+      {tried && problem && (
+        <span className="gs-error" role="alert" data-testid="company-legalBasis-error">
+          {problem}
+        </span>
+      )}
+    </span>
   );
 }
 
