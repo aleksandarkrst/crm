@@ -8,7 +8,7 @@ import { projectError } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { useApproverWeek, useWeekHistory } from '../../store/timesheet';
 import { askTimesheetConfirm, TimesheetConfirmHost } from '../timesheet/confirm';
-import { type CellMark, DayChips, dayTotal, Grid, longDay, NotePopover, readOnlySubLine, rowLabel, TimeCell, useOneDay } from '../timesheet/Grid';
+import { type CellMark, DayChips, dayExpected, dayTotal, Grid, longDay, NotePopover, readOnlySubLine, rowLabel, TimeCell, useOneDay } from '../timesheet/Grid';
 import { Tag, WEEK_TONE } from '../timesheet/tags';
 import { when } from './parts';
 import { RejectDialog } from './RejectDialog';
@@ -167,7 +167,7 @@ export function ApproverWeek() {
   /** The Approved tag's hover text (CD-573): "Approved by Dragan Popović on Mon 12 Oct, 09:30, at approval 8 of 8 h". */
   const tagTitle = (d: ApiTimesheetDay) =>
     d.status === 'approved' && d.approvedAt
-      ? `Approved${d.approvedBy ? ` by ${d.approvedBy}` : ''} on ${at(d.approvedAt)}${d.approvedMinutes !== null && d.approvedExpectedMinutes !== null ? `, at approval ${shortHours(d.approvedMinutes, format)} of ${shortHours(d.approvedExpectedMinutes, format)} h` : ''}`
+      ? `Approved${d.approvedBy ? ` by ${d.approvedBy}` : ''} on ${at(d.approvedAt)}${d.approvedMinutes !== null && d.approvedExpectedMinutes !== null ? `, at approval ${shortHours(d.approvedMinutes + (d.holiday?.minutes ?? 0), format)} of ${shortHours(d.approvedExpectedMinutes + (d.holiday?.minutes ?? 0), format)} h` : ''}`
       : undefined;
   const approved = approvalLine(w.days, { label: dayLabel, when: at });
 
@@ -297,9 +297,10 @@ export function ApproverWeek() {
               <section className="gs-glass tsg-card tsg-day-card" aria-label={longDay(day)} data-testid="ap-day-card">
                 <div className="tsg-day-head">
                   <h2>{longDay(day)}</h2>
-                  <span data-testid="ap-day-hours">
+                  {/* As the Total row counts: a holiday's hours on both sides (dayTotal, dayExpected). */}
+                  <span data-testid="ap-day-hours" title={dayExpected(phoneDay) ? `${shortHours(dayTotal(phoneDay), format)} of ${shortHours(dayExpected(phoneDay), format)} h expected` : undefined}>
                     {shortHours(dayTotal(phoneDay), format)}
-                    {phoneDay.expectedMinutes ? ` of ${shortHours(phoneDay.expectedMinutes, format)}` : ''} h
+                    {dayExpected(phoneDay) ? ` of ${shortHours(dayExpected(phoneDay), format)}` : ''} h
                   </span>
                   {unlockLink(phoneDay, true)}
                 </div>
@@ -328,7 +329,7 @@ export function ApproverWeek() {
                           onClick={ringed ? (e) => !(e.target as HTMLElement).closest('.tsg-dots') && toggle() : undefined}
                           onKeyDown={ringed ? (e) => (e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('.tsg-dots') && (e.preventDefault(), toggle()) : undefined}
                         >
-                          <TimeCell row={row} day={phoneDay} cell={row.cells[day] ?? EMPTY_CELL} format={format} r={0} c={0} readOnly mark={mark} onNote={(anchor) => setNote({ key: row.key, date: day, anchor })} />
+                          <TimeCell key={day} row={row} day={phoneDay} cell={row.cells[day] ?? EMPTY_CELL} format={format} r={0} c={0} readOnly mark={mark} onNote={(anchor) => setNote({ key: row.key, date: day, anchor })} />
                         </span>
                       </div>
                     );
