@@ -24,7 +24,9 @@ describe('phones and tablets', () => {
     await api(page, '/onboarding/sample-data', { method: 'POST' });
     const deals = await api(page, '/crm/deals');
     deal = deals.find((d) => d.deal.title.startsWith('Kestrel')).deal;
-    screens = ['/overview', '/pipeline', '/today', '/companies', '/contacts', '/products', '/settings/general', '/settings/crm', '/settings/timeoff', '/profile', '/profile/preferences', '/profile/notifications', `/deals/${deal.id}`, `/contacts/${deal.primaryContactId}`, `/companies/${deal.companyId}`];
+    screens = ['/overview', '/pipeline', '/today', '/companies', '/contacts', '/products', '/settings/general', '/settings/crm', '/settings/timeoff', '/profile', '/profile/preferences', '/profile/notifications', `/deals/${deal.id}`, `/contacts/${deal.primaryContactId}`, `/companies/${deal.companyId}`,
+      // Time off's pages in the teal glass shell (CD-576); Decisions lands on My time off outside Serbia.
+      '/timeoff', '/timeoff/approvals', '/timeoff/timeline', '/timeoff/balances', '/timeoff/decisions'];
   });
 
   for (const [label, viewport] of [

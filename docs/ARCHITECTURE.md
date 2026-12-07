@@ -2378,7 +2378,7 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
   - API: `GET /api/timeoff/requests?employeeId=&year=&status=&type=` (own; a report's for
     managers; anyone's for Admins; `all=true` everyone the caller may see), `GET requests/:id` (with
     the history), `POST requests/preview`, `POST requests`, `POST requests/:id/withdraw`.
-- **Screens**: Time off → My time off has **New request** (`screens/timeoff/RequestDialog.tsx`:
+- **Screens** (before CD-576; the redesign is in "Time off pages and shell (CD-576)" below): Time off → My time off has **New request** (`screens/timeoff/RequestDialog.tsx`:
   type, reason, dates, note; a live preview "6 working days (excludes 1 May Praznik rada)", the
   vacation days available now and after, the warnings, "Your request goes to …"; Admins pick the
   employee and may record as approved) and the year's requests (`RequestsList.tsx`: type and
@@ -2613,6 +2613,46 @@ Spec 14. Approved time off and sick leave fill the timesheet, so nobody logs tho
   removal on cancel; recorded paid leave and sick leave with task hours refused; idempotent sync;
   flags on submitted and approved days with the trace in the history; a holiday removing a line),
   `test/timesheet-absence-flags.spec.ts`.
+
+### Time off pages and shell (CD-576)
+
+v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). CD-576 carries the shell and My time off.
+
+- **Shell**: one more `GLASS` entry in `components/Layout.tsx` (`timeoff`: `body.to-mod`, teal #0C7C76, amber,
+  green and blue blobs, `timeoff-sidebar`). `styles/timeoff.css` points the green tokens at teal for the page and what
+  it portals (menus, dialogs, the white date picker); new class names are `tog-*` (the older `.to-*`, `.bal-*`,
+  `.req-*` stay for the employee card and the pages not redesigned yet). The top bar searches "people"; its + is
+  "Create in Time off" with "Time off request" (`?new=request` on the page you are on), left out without an employee
+  record.
+- **Routes**: `/timeoff` (My time off), `/timeoff/approvals`, `/timeoff/timeline`, `/timeoff/balances`,
+  `/timeoff/decisions` (`App.tsx` `timeoff/*`, host `screens/TimeOff.tsx`, builders in `lib/paths.ts`). Who sees
+  what is `store/timeOffTabs.ts`: Approvals and Balances for managers (the caller's own access) and Admins, Decisions
+  for Admins in a workspace whose country is RS; the sidebar uses the same rule (`navFor`'s `serbianAdmins`). Old
+  `?tab=` links (`approvals`, `requests`, `sick`, `timeline`, `calendar`, `balances`, `decisions`) redirect with
+  their other parameters; a page the caller can't open lands on My time off; a manager's link waits for their access
+  first (CD-503). Approvals carries the waiting count (`usePendingApprovals`).
+- **Shared parts** (`screens/timeoff/parts.tsx`): the status tag (Timesheet's `Tag`: Pending amber, Approved green,
+  Rejected red, Withdrawn and Cancelled grey; a sick leave reported is Pending, confirmed Approved, rejected Rejected,
+  cancelled Cancelled), the plain row ⋯ (`RowDots`), the single-value chip (`ValueChip`, `filter-chip-<id>`), the
+  workspace's names for Vacation, Sick leave and Unpaid leave (`useTimeOffNames`, falling back to those names until
+  the API sends them) and `periodLabel`. Dates read "23 to 25 Dec 2026" and "From 12 Oct 2026, still open"
+  (`store/timeOffRows.ts`).
+- **Shared dialogs**: New request (`RequestDialog.tsx`: one flat Request type list, Vacation, Sick leave, the paid
+  types with "up to n days", Unpaid leave, the unpaid types; the typed range date field; the preview; sick leave with
+  "The last day isn't known yet"; with `employees` it is Approvals' Request for an employee, managers Sick leave only),
+  Details (`DetailsModal.tsx`, an `actions` slot for Approvals), Withdraw, Cancel leave, Shorten and Set end date.
+  Every dialog says Back. The glass date picker types ranges with `typeable` (and then needs `onClear`).
+- **My time off** (`MyTimeOff.tsx`): the Year chip and New request, four tiles (Vacation, Paid time off, Unpaid time
+  off counting unpaid leave and the other absence types, Sick leave), one Requests table of the year's requests and
+  sick leave, newest first, each row's ⋯ holding Details, Download PDF, Set end date, Shorten leave, Withdraw and
+  Cancel leave as they apply; one block per row at 600 px and below. Report sick leave and Confirm receipt are gone
+  from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
+- **Backend this page relies on** (the v1.0.6 backend lane): the employee's own sick leave note (today Admins only, so
+  a member's note is refused), unpaid absence types for everyone (today Admins only), the names in
+  `GET /timeoff/settings` and the default sick leave type, and the `rejected` sick leave state.
+- **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);
+  e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
+  date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
 
 ### Today's status (CD-162)
 

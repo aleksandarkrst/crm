@@ -49,7 +49,7 @@ export function TimeOff() {
   const requesting = params.get('new') === 'request' && !!s.myEmployeeId;
   return (
     <Screen title={TITLE[page]}>
-      {page === 'my' && <MyTimeOff employeeId={s.myEmployeeId} year={params.get('year')} onYear={(y) => go({ year: y })} />}
+      {page === 'my' && <MyTimeOff employeeId={s.myEmployeeId} year={params.get('year')} onYear={(y) => go({ year: y })} onNew={() => go({ new: 'request' })} />}
       {page === 'approvals' && <RequestsTable admin={admin} myEmployeeId={s.myEmployeeId ?? null} />}
       {page === 'timeline' && <CalendarTab month={month} onMonth={(m) => go({ month: m })} />}
       {page === 'balances' && <Balances params={params} go={go} />}

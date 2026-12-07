@@ -110,3 +110,30 @@ body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(-
 @media (max-width: 600px) {
   .tog-details-row { grid-template-columns: 96px minmax(0, 1fr); }
 }
+
+/* ---------------------------------------------------------------- My time off (CD-576, boards TO-My, TO-My-Empty, TO-My-Phone) */
+.tog-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tog-phone-only { display: none; }
+.tog-my-table { min-width: 640px; }
+.tog-my-dates { white-space: nowrap; }
+.tog-problem { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; }
+.tog-problem h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.tog-problem p { margin: 0; font-size: 13.5px; color: var(--gs-text-2); }
+
+/* 600 px and below (board TO-My-Phone): New request full width under the chip; one block per request. */
+@media (max-width: 600px) {
+  .tog-my .tog-bar .tog-bar-spacer { display: none; }
+  .tog-my .tog-new { width: 100%; }
+  .tog-my-table { min-width: 0; }
+  .tog-my-table thead { display: none; }
+  .tog-my-table tbody, .tog-my-table tr { display: block; }
+  .tog-my-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; padding: 12px 12px 12px 16px; border-top: 1px solid var(--to-row-line); }
+  .tog-my-table tbody tr:first-child { border-top: 0; }
+  .tog-my-table td { display: block; padding: 0 !important; border: 0; }
+  .tog-my-type { grid-column: 1; grid-row: 1; }
+  .tog-my-menu { grid-column: 2; grid-row: 1; align-self: start; }
+  .tog-my-status { grid-column: 1; grid-row: 2; margin-top: 2px; }
+  .tog-my-dates, .tog-my-days { display: none !important; }
+  .tog-my-table .tog-phone-only { display: block; }
+  .tog-my-table .tog-cell2 .tog-sub { max-width: none; white-space: normal; }
+}
