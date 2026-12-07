@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Icon } from './icons';
 import { Popover } from './Popover';
@@ -75,6 +75,7 @@ export function DateRangePicker({
   single,
   glass,
   typeable,
+  onBad,
 }: {
   value: DateRange | null;
   onChange: (r: DateRange) => void;
@@ -87,6 +88,8 @@ export function DateRangePicker({
   single?: boolean;
   glass?: boolean;
   typeable?: boolean;
+  /** Told whether the field holds something that isn't a date (its line shows), so a form can hold its button (CD-576). */
+  onBad?: (bad: boolean) => void;
 } & ({ typeable?: false } | { typeable: true; onClear: () => void })) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
@@ -104,6 +107,9 @@ export function DateRangePicker({
   const [text, setText] = useState<string | null>(null);
   /** The line under the field when what was typed isn't a date (or a range). */
   const [bad, setBad] = useState<string | null>(null);
+  const tellBad = useRef(onBad);
+  tellBad.current = onBad;
+  useEffect(() => tellBad.current?.(!!bad), [bad]);
   const errorId = useId();
   // Another record's date (the Task, Project and Work order pages keep the field mounted between records): no old error.
   const valueKey = value ? `${value.from}/${value.to}` : null;
