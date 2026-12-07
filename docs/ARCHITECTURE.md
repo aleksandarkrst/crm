@@ -2350,10 +2350,12 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
   with "paid by employer". The defaults of 7.2 and 7.3 are provisioned (`ReasonsService.provision`)
   and were backfilled. `GET /api/timeoff/reasons?kind=` (members), `POST`, `PATCH /:id`,
   `DELETE /:id` (Admins; a used reason is 409: deactivate it), `GET/PATCH /api/timeoff/settings`
-  (`paidLeaveYearlyLimit`). Limits are warnings, never blocks (`paidLeaveWarnings`, pure).
+  (`paidLeaveYearlyLimit`; since CD-584 also `vacationName` and `unpaidLeaveName`, see "Built-in
+  names" below). Limits are warnings, never blocks (`paidLeaveWarnings`, pure).
 - **Requests** (spec 8; `timeoff_requests` and `timeoff_request_days`, `drizzle/0099`, RLS,
   versions, history (`timeoff_request`) and the `timeoff` hint in `0100`): type (vacation, paid
-  leave, unpaid leave, other absence: Admins only), reason (paid leave and other absence), dates,
+  leave, unpaid leave, other absence: every employee for themselves since CD-584, Admins for
+  anyone), reason (paid leave and other absence), dates,
   `working_days`, note, status (`pending`, `approved`, `rejected`, `withdrawn`, `cancelled`), who
   submitted it and when, `recorded` with `record_reason` (an Admin recorded it as approved, spec
   8.7), and CD-166's decision fields. One row per working day in `timeoff_request_days` with the
@@ -2493,11 +2495,18 @@ vacation. Spec sections 10 to 12.
   the legal remedy note and the signatory. Dates as `16.10.2026.`.
 - **When** (`DecisionsService`): approving a vacation request in a Serbian workspace queues one
   decision in the approval's transaction. Not for other types (spec Q5). Cancelling approved leave
-  marks every version Cancelled, shortening marks it Outdated; the PDF is never changed and
-  documents are never deleted.
+  marks every version Cancelled. A change to the approved leave (shortened, or sick leave taking
+  or giving back its days) makes a **new version by itself** (CD-584, CD-580:
+  `DecisionsService.sourceRevised`, in the change's transaction): the current version becomes
+  superseded and the new one, with the same number, is generated and emailed as the first one was.
+  No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
+  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). On approval
+  the sick leave interruption runs before the decision is queued, so the first version already
+  leaves those days out. The PDF is never changed and documents are never deleted.
 - **Routes** (`/api/timeoff/decisions`): `GET` the Decisions tab (Admins, filters year and
   state), `GET :id/pdf` (the employee's own and Admins; 404 for managers and anyone else, 409 while
-  not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only), `POST :id/regenerate
+  not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only; no UI and no email
+  line since CD-584), `POST :id/regenerate
   { email }` (Admins: a new version from today's data, the same number, the earlier version
   superseded and still downloadable). Request views carry `decision` for the employee and Admins
   only.
@@ -2519,19 +2528,30 @@ are refused with 400, and the note carries the hint "Do not enter a diagnosis or
 information".
 
 - **Tables**: `sick_leave_types` (name, payer note, active; five defaults from spec 13.3,
-  provisioned for new workspaces and inserted for existing ones in 0105) and `sick_leaves`
-  (employee, start, end or null for "open, until return", type, continuation of an earlier record,
-  sick note reference, note, status reported, confirmed or cancelled with a reason). Both with RLS,
+  provisioned for new workspaces and inserted for existing ones in 0105; since CD-584
+  `is_default`, one per workspace by a partial unique index: "Sick leave", position 0, added to
+  every workspace by 0138 and provisioned first) and `sick_leaves` (employee, start, end or null
+  for "open, until return", type, continuation of an earlier record, sick note reference, note,
+  status reported, confirmed, **rejected** (CD-584) or cancelled, the last two with a reason in
+  `cancel_reason`). Both with RLS,
   composite FKs, history (note and reference left out) and live hints. `timeoff_request_days`
   gains `sick_leave_id`: the record that interrupted the day.
 - **Who** (spec 15.1, with Administration and Payroll folded into Admins by CD-225): the employee
-  reports their own and a manager their direct reports', up to 60 days back, without type, note
-  or reference; Admins create any (and Confirmed at once with `confirm` and a type), confirm,
-  edit every field and cancel with a reason. The employee and the direct manager may set the end
+  reports their own and a manager their direct reports', up to 60 days back, with a note but no
+  type or reference (the note since CD-584); Admins create any (and Confirmed at once with
+  `confirm`), confirm, reject a reported one, edit every field and cancel with a reason.
+  **Confirming without a type** gives the workspace's default type (CD-584); a workspace made by
+  older code gets its default on demand (its "Sick leave" type in any case, or a new one). The
+  default can be renamed, never deactivated or deleted (409 "Sick leave is needed for sick
+  leave records"). **Reject** (`POST sick-leave/:id/reject`, Admins, `{ reason }`): only a
+  reported record (409 otherwise); audit `timeoff.sick_leave_rejected`; its interrupted days
+  still ahead go back and the timesheet follows. A rejected record, like a cancelled one
+  (`isVoidSickLeave`), counts nowhere: no days, no calendar, no continuation, no edit, no emails. The employee and the direct manager may set the end
   date while it isn't set or the record isn't confirmed.
 - **Visibility** (spec 13.6, enforced in the views): dates and status for the employee, their
-  managers and Admins; the type for the employee and Admins, never managers; note and sick note
-  reference for Admins only. Other people get 404.
+  managers and Admins; the type for the employee and Admins, never managers; the note for the
+  employee, their managers and Admins (CD-584: the approver reads it in Details); the sick note
+  reference for Admins only. The view has `canReject` (Admins, while reported). Other people get 404.
 - **Calculated**: calendar and working days (the workspace's working week and holidays), an open
   record counting up to today; the **day-31 date** across the records a record continues
   (`continuation_of_id`, at most 20 links); a suggested continuation for Admins when an earlier
@@ -2545,7 +2565,7 @@ information".
   while open) become `interrupted` and go back to the balance; days it no longer covers that are
   still ahead become `counted` again unless the employee booked that day meanwhile (cancel answers
   `notRestored` for the rest). The request stays Approved with its working days recounted and its
-  vacation decision marked Outdated. Each newly interrupted request emails the employee, the
+  vacation decision gets a new version (CD-584). Each newly interrupted request emails the employee, the
   approvers and the Admins.
 - **Daily job**: open records reach the new day (`extendOpen`, interrupting the time off on it);
   on Mondays each Admin with an employee record gets the "Sick leave to check" list (records
@@ -2558,7 +2578,8 @@ information".
   "Time off interrupted by sick leave" (can't be turned off), the weekly check. The toggle is
   `memberships.notify_sick_leave` ("Sick leave notices"). No email names the type.
 - **Routes** (`/api/timeoff`): `GET/POST sick-leave`, `GET sick-leave/:id`, `PATCH sick-leave/:id`,
-  `POST sick-leave/:id/confirm|cancel` (Admins), `GET sick-leave/csv` (Admins),
+  `POST sick-leave/:id/confirm|reject|cancel` (Admins), `GET sick-leave/csv` (Admins; Status
+  reads `rejected` too),
   `GET/POST/PATCH/DELETE sick-leave-types` (Admins change).
 - **Screens**: My time off and the employee card get a Sick leave section with "Report sick
   leave"; Time off gets a **Sick leave** tab for managers and Admins (filters, CSV, Confirm, Edit,
@@ -2569,7 +2590,26 @@ information".
 - **Tests**: `test/integration/timeoff-sick-leave.spec.ts` (types, reporting per role and the
   refused fields, visibility per role, confirm, overlap, interruption and restore with the email,
   the open record extended by the daily job and the end date email, day 31 and the suggestion, the
-  calendar and the absent manager, the weekly check, another workspace).
+  calendar and the absent manager, the weekly check, another workspace; CD-584: the default type,
+  confirming without a type, rejecting, the note) and `timeoff-default-sick-type.spec.ts` (0138's
+  data step replayed and rolled back, the default made on demand).
+
+### Built-in names (CD-584)
+
+The workspace's names for the three built-in types (CD-582's settings page writes them):
+`tenants.timeoff_vacation_name` and `timeoff_unpaid_leave_name` (nullable, 1 to 100 characters;
+null is "Vacation", "Unpaid leave"; migration 0137) through `GET/PATCH /api/timeoff/settings`
+(`vacationName`, `unpaidLeaveName`, defaults filled in; an empty name is 400 "Give the request
+type a name"), and the default sick leave type's own name. `timeoff-names.ts` reads them
+(`timeoffNames`) and writes them mid-sentence (`midSentence`: "godišnji odmor", "PTO" kept). They
+replace the fixed words in the request, decision, withdrawn, changed and reminder emails
+(`describeType`), "Vacation days left", the balance and carry-over emails, the sick leave emails,
+the first-month refusal and the overlap message, the timesheet's time off and sick leave lines and
+"… pending" hints (`labelOf`), and Today's status. A rename of Vacation, Unpaid leave or the
+default sick leave type queues `timeoff.sync-timesheet` for everyone from today to the end of next
+year, so current and future weeks carry the new name; past weeks keep theirs. Not renamed: the
+vacation decision PDF and its subject, the CSV headers, the kind names. Tests:
+`test/timeoff-names.spec.ts` (pure) and `test/integration/timeoff-names.spec.ts`.
 
 ### Time off in the timesheet (CD-170)
 

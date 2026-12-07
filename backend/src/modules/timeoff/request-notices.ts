@@ -8,6 +8,7 @@ import type { JobPayloads } from '../../shared/events/job-types';
 import { BalancesService } from './balances.service';
 import { approvalReminderEmail, changedEmail, decidedEmail, managerAbsentEmail, type WaitingRequest, withdrawnEmail } from './request-emails';
 import { describeType } from './requests.service';
+import { type TimeoffNames, timeoffNames } from './timeoff-names';
 
 type Payload = JobPayloads['timeoff.notice-email'];
 type Of<K extends Payload['kind']> = Extract<Payload, { kind: K }>;
@@ -70,13 +71,14 @@ export class TimeoffRequestMailer {
       const to = await this.employeeAddress(tx, r);
       if (!to) return 'nobody to email';
       const decider = r.decidedByUserId ? await this.userName(tx, r.decidedByUserId) : null;
+      const names = await timeoffNames(tx, data.tenantId);
       let remaining: number | null = null;
       if (r.status === 'approved' && r.type === 'vacation') {
         const year = Number(r.startDate.slice(0, 4));
         const pc = await this.balances.poolContext(tx, data.tenantId, r.employeeId, [year - 1, year]);
         remaining = pc ? pc.balance(year).remaining : null;
       }
-      return decidedEmail({ to, employeeName: r.employeeName, deciderName: decider ?? 'Pultly', workspaceName: r.workspaceName, appUrl: this.env.APP_URL, decision: r.status, what: describeType(r.type, r.reasonName), startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays, comment: r.decisionComment, remaining });
+      return decidedEmail({ to, employeeName: r.employeeName, deciderName: decider ?? 'Pultly', workspaceName: r.workspaceName, appUrl: this.env.APP_URL, decision: r.status, what: describeType(r.type, r.reasonName, names), startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays, comment: r.decisionComment, remaining, vacationName: names.vacation });
     });
     await this.deliver(sent, data.kind);
   }
@@ -108,8 +110,9 @@ export class TimeoffRequestMailer {
       if (!to) return 'nobody to email';
       const returned = (await tx.select({ n: sql<number>`count(*)::int` }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, r.id), inArray(timeoffRequestDays.state, ['cancelled', 'returned']))))[0]?.n ?? 0;
       // The original last day: the shortened request now ends earlier, the returned days tell the old one.
+      const names = await timeoffNames(tx, data.tenantId);
       const [last] = await tx.select({ date: sql<string>`max(${timeoffRequestDays.date})` }).from(timeoffRequestDays).where(eq(timeoffRequestDays.requestId, r.id));
-      return changedEmail({ to, recipientName, self, employeeName: r.employeeName, actorName, workspaceName: r.workspaceName, appUrl: this.env.APP_URL, change: data.change, what: describeType(r.type, r.reasonName), startDate: r.startDate, endDate: last?.date ?? r.endDate, newEndDate: data.change === 'shortened' ? r.endDate : null, returnedDays: returned, comment: r.decisionComment });
+      return changedEmail({ to, recipientName, self, employeeName: r.employeeName, actorName, workspaceName: r.workspaceName, appUrl: this.env.APP_URL, change: data.change, what: describeType(r.type, r.reasonName, names), startDate: r.startDate, endDate: last?.date ?? r.endDate, newEndDate: data.change === 'shortened' ? r.endDate : null, returnedDays: returned, comment: r.decisionComment });
     });
     await this.deliver(sent, data.kind);
   }
@@ -120,7 +123,8 @@ export class TimeoffRequestMailer {
       if (!to) return 'nobody to email, or turned off';
       const requests = (await this.requestsIn(tx, data.requestIds)).filter((r) => r.status === 'pending');
       if (!requests.length) return 'nothing pending any more';
-      return approvalReminderEmail({ to: to.email, approverName: to.name, workspaceName: requests[0]!.workspaceName, appUrl: this.env.APP_URL, requests: requests.map(waiting) });
+      const names = await timeoffNames(tx, data.tenantId);
+      return approvalReminderEmail({ to: to.email, approverName: to.name, workspaceName: requests[0]!.workspaceName, appUrl: this.env.APP_URL, requests: requests.map((r) => waiting(r, names)) });
     });
     await this.deliver(sent, data.kind);
   }
@@ -131,9 +135,10 @@ export class TimeoffRequestMailer {
       if (!to) return 'nobody to email';
       const requests = (await this.requestsIn(tx, data.requestIds)).filter((r) => r.status === 'pending');
       if (!requests.length) return 'nothing pending any more';
+      const names = await timeoffNames(tx, data.tenantId);
       const managerIds = [...new Set(requests.map((r) => r.managerId).filter((x): x is string => !!x))];
       const managers = new Map(managerIds.length ? (await tx.select({ id: employees.id, name: employees.fullName }).from(employees).where(inArray(employees.id, managerIds))).map((m) => [m.id, m.name]) : []);
-      return managerAbsentEmail({ to: to.email, adminName: to.name, workspaceName: requests[0]!.workspaceName, appUrl: this.env.APP_URL, requests: requests.map((r) => ({ ...waiting(r), managerName: (r.managerId && managers.get(r.managerId)) || 'their manager' })) });
+      return managerAbsentEmail({ to: to.email, adminName: to.name, workspaceName: requests[0]!.workspaceName, appUrl: this.env.APP_URL, requests: requests.map((r) => ({ ...waiting(r, names), managerName: (r.managerId && managers.get(r.managerId)) || 'their manager' })) });
     });
     await this.deliver(sent, data.kind);
   }
@@ -198,4 +203,4 @@ export class TimeoffRequestMailer {
   }
 }
 
-const waiting = (r: RequestFacts): WaitingRequest => ({ employeeName: r.employeeName, what: describeType(r.type, r.reasonName), startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays, submittedAt: r.submittedAt.toISOString() });
+const waiting = (r: RequestFacts, names: TimeoffNames): WaitingRequest => ({ employeeName: r.employeeName, what: describeType(r.type, r.reasonName, names), startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays, submittedAt: r.submittedAt.toISOString() });

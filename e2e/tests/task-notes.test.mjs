@@ -3,7 +3,12 @@
 // "Linked to: T-1"; a comment posted and deleted, with the empty texts.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
+import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { api, BASE_URL, click, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+
+const FILES_HIDDEN = "a task's Files tab is hidden since CD-566 (Aleksandar, 6 Dec) until it comes back";
 
 describe('task notes', () => {
   const browser = useBrowser();
@@ -46,23 +51,23 @@ describe('task notes', () => {
     assert.equal(await page.$('[data-testid=task-files]'), null);
   });
 
-  // The Files tab is commented out (Aleksandar's local check of CD-566, round 3); this step comes back with it:
-  // step('"New file" adds a file to the task, and the Documents tab links it to T-1', async () => {
-  //   await click(page, '[data-testid=task-tab-files]');
-  //   await page.waitForSelector('[data-testid=task-files]');
-  //   assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /No files yet\. Files you add here also appear in the project's Documents\./);
-  //   const path = join(tmpdir(), `survey-${Date.now()}.pdf`);
-  //   await writeFile(path, '%PDF-1.4 survey');
-  //   await waitForToastToClear(page);
-  //   const input = await page.waitForSelector('[data-testid=task-file-input]');
-  //   await input.uploadFile(path);
-  //   await page.waitForSelector('[data-testid=task-file]');
-  //   assert.match(await page.$eval('[data-testid=task-file] .file-tile', (el) => el.textContent), /PDF/);
-  //   // The project's Documents tab is commented out (CD-565): the file is the project's, linked to T-1.
-  //   const files = await api(page, '/projects/' + project.id + '/files');
-  //   assert.equal(files.length, 1);
-  //   assert.equal(files[0].taskId, task.id);
-  // });
+  // The Files tab is commented out (Aleksandar's local check of CD-566, round 3); this step waits, skipped, for it.
+  step.skip('"New file" adds a file to the task, and the Documents tab links it to T-1', FILES_HIDDEN, async () => {
+    await click(page, '[data-testid=task-tab-files]');
+    await page.waitForSelector('[data-testid=task-files]');
+    assert.match(await page.$eval('[data-testid=task-files]', (el) => el.textContent), /No files yet\. Files you add here also appear in the project's Documents\./);
+    const path = join(tmpdir(), `survey-${Date.now()}.pdf`);
+    await writeFile(path, '%PDF-1.4 survey');
+    await waitForToastToClear(page);
+    const input = await page.waitForSelector('[data-testid=task-file-input]');
+    await input.uploadFile(path);
+    await page.waitForSelector('[data-testid=task-file]');
+    assert.match(await page.$eval('[data-testid=task-file] .file-tile', (el) => el.textContent), /PDF/);
+    // The project's Documents tab is commented out (CD-565): the file is the project's, linked to T-1.
+    const files = await api(page, '/projects/' + project.id + '/files');
+    assert.equal(files.length, 1);
+    assert.equal(files[0].taskId, task.id);
+  });
 
   step('comments: the empty text, post one, delete it', async () => {
     await page.goto(BASE_URL + '/tasks/' + task.id, { waitUntil: 'networkidle0' });

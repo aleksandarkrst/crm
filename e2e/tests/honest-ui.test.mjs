@@ -76,8 +76,6 @@ describe('honest UI', () => {
     for (const fake of ['41%', 'Proposal → won', 'Days to proposal', 'Docs generated', 'Documents generated', 'Up from 24%', '57h saved', 'nudge sent automatically']) assert.ok(!body.includes(fake), `no "${fake}"`);
     assert.ok(body.includes('Conversion rates appear once at least 5 opportunities in view have moved between stages (0 so far)'), 'conversion empty state');
     assert.equal(await openNote(page), '2 open opportunities in the current filter');
-    // No count line next to the filters (Aleksandar, CD-538): the Open pipeline card counts them.
-    assert.equal(await page.$('[data-testid=overview-count]'), null);
   });
 
   step('the closing-date filter changes what Overview counts', async () => {

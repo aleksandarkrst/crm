@@ -74,7 +74,8 @@ export function dayStatus(input: StatusInput): StatusResult {
   if (input.holiday && fullDay(input.holiday, input.dayMinutes)) return { status: 'public_holiday', label: STATUS_LABEL.public_holiday, detail: input.holiday.name };
 
   const sick = input.absences.find((a) => a.kind === 'sick_leave');
-  if (sick) return { status: 'sick_leave', label: STATUS_LABEL.sick_leave, detail: sick.to ? `Until ${shortDate(sick.to)}` : `Since ${shortDate(sick.from)}` };
+  // The workspace's name for Sick leave (CD-584) comes as the absence's label.
+  if (sick) return { status: 'sick_leave', label: sick.label || STATUS_LABEL.sick_leave, detail: sick.to ? `Until ${shortDate(sick.to)}` : `Since ${shortDate(sick.from)}` };
   const off = input.absences.find((a) => a.kind === 'time_off');
   if (off) return { status: 'time_off', label: off.label, detail: off.to ? `Back on ${shortDate(input.nextWorkingDay(off.to))}` : null };
   const trip = input.absences.find((a) => a.kind === 'business_trip');

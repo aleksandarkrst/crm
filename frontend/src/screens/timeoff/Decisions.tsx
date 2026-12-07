@@ -88,7 +88,7 @@ export function DecisionsTab() {
     else next.delete(key);
     setParams(next);
   };
-  // One read per year; the State chip filters it here (Archived is superseded and outdated alike until the API says `archived`, CD-584).
+  // One read per year; the State chip filters it here, so switching is instant (the same rows as `?state=`: Archived is superseded and outdated alike, CD-584).
   const { data, error } = useProjectsRead<ApiDecisionRow[]>(true, () => timeOffApi.decisions.list({ year }), `timeoff:decisions:${year}`, 'timeOffRev');
   const rows = data ? filterDecisions(data, state) : null;
   const download = (d: ApiDecisionRow) => void downloadDecision(d).then((e) => e && flash(e, 6000, true));
