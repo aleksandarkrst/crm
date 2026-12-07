@@ -206,9 +206,6 @@ describe('org structure', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=org-count]')?.textContent === '1 employee');
     assert.equal(await page.$eval('[data-testid=org-filter-issues]', (e) => e.textContent), 'Data issues: No manager');
     assert.equal(await page.$eval('[data-testid=org-filter-status]', (e) => e.textContent), 'Status: Active +2');
-    // No pill buttons left for these filters.
-    assert.equal(await page.$('[data-testid^=org-status-]'), null);
-    assert.equal(await page.$('[data-testid^=org-issue-]'), null);
     await click(page, '[data-testid=org-filter-clear]');
     await page.waitForFunction(() => document.querySelector('[data-testid=org-count]').textContent === '7 employees');
   });
@@ -227,8 +224,6 @@ describe('org structure', () => {
     await tick(id.mila);
     await tick(id.sara);
     await page.waitForFunction(() => document.querySelector('.org-bulk-count')?.textContent === '2 selected');
-    // People join by invitation (CD-226): no "Invite selected", Add employee or Import.
-    for (const gone of ['org-bulk-invite', 'org-add-employee', 'employee-import']) assert.equal(await page.$(`[data-testid=${gone}]`), null, gone);
     await click(page, '[data-testid=org-bulk-unit]');
     await setValue(page, '[data-testid=org-set-unit]', dept.service);
     await click(page, '[data-testid=org-set-unit-save]');

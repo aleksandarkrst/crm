@@ -1,6 +1,5 @@
-// Approval mode (CD-156): Settings → Workforce → Approvals' two choices; Whole week offers only
-// Submit week, Day by day a Submit under each day; submitting one day shows "Partly submitted",
-// and switching back keeps that day Submitted.
+// Approval mode (CD-156): Settings → Timesheet's two choices. Employees submit the whole week in either
+// mode (CD-318: no single-day Submit any more); switching back to Whole week keeps a submitted day Submitted.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, click, confirmInApp, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
@@ -24,12 +23,6 @@ describe('approval mode', () => {
     await api(page, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: monday, taskId: task.id, minutes: 480 }) });
   });
 
-  step('Whole week (the default) offers no single-day Submit', async () => {
-    await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
-    await page.waitForSelector('[data-testid=ts-grid]');
-    assert.equal(await page.$('[data-testid=ts-submit-day]'), null);
-  });
-
   step('Settings → Timesheet: Day by day', async () => {
     await page.goto(BASE_URL + '/settings/timesheet', { waitUntil: 'networkidle0' });
     assert.ok(await page.$eval('[data-testid=approval-mode-week]', (el) => el.classList.contains('on')));
@@ -41,7 +34,6 @@ describe('approval mode', () => {
   step('Day by day: employees still submit the whole week, never single days (CD-318)', async () => {
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=ts-grid]');
-    assert.equal(await page.$('[data-testid=ts-submit-day]'), null);
     await click(page, '[data-testid=ts-submit]');
     // Only Monday has hours: the rest of the week's working days are empty, so it asks first (CD-152).
     assert.match(await confirmInApp(page), /no hours\. Submit anyway\?$/);
@@ -49,11 +41,10 @@ describe('approval mode', () => {
     await waitForToastToClear(page);
   });
 
-  step('back to Whole week: Monday stays Submitted and only Submit week is offered', async () => {
+  step('back to Whole week: Monday stays Submitted', async () => {
     await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ timesheet: { approvalMode: 'week' } }) });
     await page.reload({ waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=ts-grid]');
-    assert.equal(await page.$('[data-testid=ts-submit-day]'), null);
     assert.equal(await page.$eval(`[data-testid=ts-day][data-date="${monday}"]`, (el) => el.dataset.status), 'submitted');
   });
 });

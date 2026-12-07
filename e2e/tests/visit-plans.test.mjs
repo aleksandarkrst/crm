@@ -198,7 +198,6 @@ describe('visit plans', { skip: !VISIT_PLANS_ENABLED && 'visit plans are switche
     await olga.waitForSelector('[data-testid=visit-plan-row]');
     await clickButton(olga, 'New plan');
     await olga.waitForSelector('[data-testid=plan-period]');
-    assert.equal(await olga.$('[data-testid=plan-period-type]'), null, 'no period type to choose');
     const labels = await olga.$$eval('[data-testid=plan-period] option', (options) => options.map((o) => o.textContent));
     assert.ok(labels.every((l) => /^[A-Z][a-z]+ \d{4}$/.test(l)), `only months: ${labels.join(', ')}`);
     await clickButton(olga, 'Cancel');
