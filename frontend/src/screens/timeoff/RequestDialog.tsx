@@ -7,7 +7,7 @@ import { type ApiRequestPreview, type ApiTimeOffReason, type ReasonKind, type Ti
 import { projectError, useProjectsRead } from '../../store/projects';
 import { fold, foldIncludes } from '../../store/search';
 import { useStore } from '../../store/store';
-import { dayLabel, days, workingDays } from '../../store/timeOffRows';
+import { dayLabel, days, readableDates, workingDays } from '../../store/timeOffRows';
 import { Dropdown, Modal, useEscape } from '../settings/parts';
 import { useTimeOffNames } from './parts';
 
@@ -58,6 +58,8 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The date field holds something that isn't a date: no preview, and nothing to send until it's fixed. */
+  const [datesBad, setDatesBad] = useState(false);
   const paid = useReasons('paid_leave', !sickOnly);
   const unpaid = useReasons('other_absence', !sickOnly);
   const sick = pick === 'sick';
@@ -77,7 +79,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
 
   // The live preview, a moment after the last change (requests only: sick leave has none).
   useEffect(() => {
-    if (!request || !employee || !startDate || !endDate || endDate < startDate) {
+    if (!request || !employee || !startDate || !endDate || endDate < startDate || datesBad) {
       setPreview(null);
       setPreviewError(null);
       return;
@@ -95,7 +97,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
     };
     // `request` is rebuilt from `pick` on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [employee, pick, startDate, endDate]);
+  }, [employee, pick, startDate, endDate, datesBad]);
 
   const choose = (v: TypePick) => {
     setPick(v);
@@ -109,7 +111,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
 
   const hasDates = !!startDate && (sick ? openEnded || !!endDate : !!endDate);
   const waiting = !!request && hasDates && !!employee && !preview && !previewError;
-  const blocked = !!request && (!!preview?.refusal || !!preview?.shortfall || waiting);
+  const blocked = datesBad || (!!request && (!!preview?.refusal || !!preview?.shortfall || waiting));
 
   const submit = async () => {
     if (forSomeone && !employee) return setProblem('Pick the employee');
@@ -126,7 +128,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
       }
       onClose(true);
     } catch (err) {
-      setProblem(projectError(err));
+      setProblem(readableDates(projectError(err)));
       setBusy(false);
     }
   };
@@ -165,6 +167,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setStartDate('');
                 setEndDate('');
               }}
+              onBad={setDatesBad}
               testId="sick-dates"
             />
             <label className="tog-check">
@@ -201,6 +204,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setStartDate('');
                 setEndDate('');
               }}
+              onBad={setDatesBad}
               testId="request-dates"
             />
           </div>
@@ -291,7 +295,7 @@ function Preview({ preview, error, vacation, forOther, vacationName }: { preview
     return (
       <div className="tog-preview" data-testid="request-preview">
         <span className="gs-error" data-testid="request-refusal">
-          {error}
+          {readableDates(error)}
         </span>
       </div>
     );
@@ -330,7 +334,7 @@ function Preview({ preview, error, vacation, forOther, vacationName }: { preview
       )}
       {preview.refusal && (
         <span className="gs-error" data-testid="request-refusal">
-          {preview.refusal.message}
+          {readableDates(preview.refusal.message)}
         </span>
       )}
       {preview.shortfall && !preview.refusal && (
@@ -340,7 +344,7 @@ function Preview({ preview, error, vacation, forOther, vacationName }: { preview
       )}
       {preview.warnings.map((w) => (
         <span key={w} className="tog-sub tog-warn">
-          {w}
+          {readableDates(w)}
         </span>
       ))}
       {vacation && !preview.refusal && !preview.shortfall && !preview.autoApproved && <span className="tog-sub">{forOther ? 'The decision is issued when the manager approves.' : 'The decision is issued when your manager approves.'}</span>}

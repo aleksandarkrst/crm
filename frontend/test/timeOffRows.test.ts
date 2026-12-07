@@ -1,7 +1,7 @@
 // Unit tests of Time off's rows and date labels (CD-576). `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dayLabel, days, newestFirst, rangeLabel, requestedLabel, sickDatesLabel, workingDays } from '../src/store/timeOffRows.ts';
+import { dayLabel, days, newestFirst, rangeLabel, readableDates, requestedLabel, sickDatesLabel, workingDays } from '../src/store/timeOffRows.ts';
 
 describe('Time off date labels', () => {
   it('writes a day and a span, the month and year once where they are the same', () => {
@@ -21,6 +21,12 @@ describe('Time off date labels', () => {
     assert.equal(requestedLabel('2026-10-12T07:40:00Z', 'Europe/Belgrade'), 'Mon 12 Oct 2026, 09:40');
     assert.equal(requestedLabel('2026-10-11T23:15:00Z', 'Europe/Belgrade'), 'Mon 12 Oct 2026, 01:15');
     assert.equal(requestedLabel('nonsense', 'Europe/Belgrade'), '');
+  });
+
+  it('writes the ISO dates of an API message as the pages do', () => {
+    assert.equal(readableDates('Overlaps your vacation 2027-01-11 to 2027-01-12.'), 'Overlaps your vacation 11 to 12 Jan 2027.');
+    assert.equal(readableDates('Since 2026-06-04, and 2026-12-29 to 2027-01-02'), 'Since 4 Jun 2026, and 29 Dec 2026 to 2 Jan 2027');
+    assert.equal(readableDates('No dates here'), 'No dates here');
   });
 
   it('counts days', () => {
