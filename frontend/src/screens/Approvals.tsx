@@ -256,7 +256,17 @@ export function Approvals() {
       </div>
 
       <TimesheetConfirmHost />
-      {rejecting && <RejectDialog dates={[]} whole firstName={rejecting.employee.name.split(' ')[0]!} onClose={() => setRejecting(null)} onReject={(comment) => reject(a, rejecting, comment)} />}
+      {rejecting && (
+        <RejectDialog
+          weekNumber={a.weekNumber}
+          waiting={rejecting.days.filter((d) => d.status === 'submitted').map((d) => ({ date: d.date, minutes: d.minutes }))}
+          dayMode={false}
+          firstName={rejecting.employee.name.split(' ')[0]!}
+          format={a.timeFormat}
+          onClose={() => setRejecting(null)}
+          onReject={(comment) => reject(a, rejecting, comment)}
+        />
+      )}
     </Screen>
   );
 }

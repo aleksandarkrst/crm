@@ -109,9 +109,12 @@ describe('approvals', () => {
     assert.match(await manager.$eval(`${bojanRow} [data-testid=ap-row-menu]`, (el) => el.getAttribute('aria-label')), /^Actions for Bojan Đurić, week \d+$/);
     // Reject (Whole week mode) opens the reject-week dialog with its required comment; Cancel leaves the week as it was.
     await click(manager, '[data-testid=ap-reject]');
-    await manager.waitForSelector('[data-testid=ap-reject-comment]');
-    await click(manager, '.modal .btn-plain');
-    await manager.waitForFunction(() => !document.querySelector('[data-testid=ap-reject-comment]'));
+    // CD-573's glass Reject week dialog: no "(required)" in the title, Reject week off until there is a comment.
+    await manager.waitForSelector('[data-testid=ap-reject-dialog]');
+    assert.match(await manager.$eval('[data-testid=ap-reject-dialog] h2', (el) => el.textContent), /^Reject week \d+\?$/);
+    assert.deepEqual(await manager.$eval('[data-testid=ap-reject-confirm]', (el) => ({ disabled: el.disabled, title: el.title, text: el.textContent })), { disabled: true, title: 'Write a comment', text: 'Reject week' });
+    await clickButton(manager, 'Cancel');
+    await manager.waitForFunction(() => !document.querySelector('[data-testid=ap-reject-dialog]'));
     // The manager's own row: Read only, and the ⋯ has Details only.
     const ownRow = `[data-testid=ap-row][data-employee="${await manager.$$eval('[data-testid=ap-row]', (els) => els.find((el) => el.textContent.includes('Marko Ilić')).dataset.employee)}"]`;
     assert.deepEqual(await rowMenu(ownRow), ['Details']);
@@ -140,9 +143,10 @@ describe('approvals', () => {
     assert.match(wednesday, /T-\d+ Inspect engine/);
     assert.match(wednesday, /Customer signed 5 h/);
     await click(manager, '[data-testid=ap-reject-week]');
-    await manager.waitForSelector('[data-testid=ap-reject-comment]');
-    await click(manager, '[data-testid=ap-reject-confirm]');
-    assert.match(await manager.$eval('.modal', (el) => el.textContent), /Enter a comment/);
+    await manager.waitForSelector('[data-testid=ap-reject-dialog]');
+    assert.match(await manager.$eval('[data-testid=ap-reject-dialog] h2', (el) => el.textContent), /^Reject week \d+\?$/);
+    assert.equal(await manager.$('[data-testid=ap-reject-day-option]'), null);
+    assert.deepEqual(await manager.$eval('[data-testid=ap-reject-confirm]', (el) => ({ disabled: el.disabled, title: el.title, text: el.textContent })), { disabled: true, title: 'Write a comment', text: 'Reject week' });
     await manager.type('[data-testid=ap-reject-comment]', 'The Agrokop inspection is missing.');
     await click(manager, '[data-testid=ap-reject-confirm]');
     await manager.waitForFunction(() => document.querySelector('[data-testid=ap-week-status]')?.textContent === 'Rejected (5 days)');

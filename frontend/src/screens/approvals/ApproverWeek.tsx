@@ -325,12 +325,15 @@ export function ApproverWeek() {
         <HistoryPanel employeeId={employee.id} employeeName={employee.name} week={w.weekStart} weekNumber={w.weekNumber} format={w.settings.timeFormat} timeZone={timeZone} onClose={() => setShowHistory(false)} />
       )}
       {rejecting && (
+        // CD-573's glass RejectDialog (copied into CD-572); CD-573 rewrites this page.
         <RejectDialog
-          dates={rejecting.dates}
-          whole={rejecting.whole && !dayMode}
+          weekNumber={w.weekNumber}
+          waiting={w.days.filter((d) => rejecting.dates.includes(d.date)).map((d) => ({ date: d.date, minutes: d.minutes }))}
+          dayMode={!(rejecting.whole && !dayMode)}
           firstName={firstName}
+          format={w.settings.timeFormat}
           onClose={() => setRejecting(null)}
-          onReject={(comment) => reject(w, rejecting.dates, rejecting.whole && !dayMode, comment)}
+          onReject={(comment, dates) => reject(w, dates ?? rejecting.dates, rejecting.whole && !dayMode, comment)}
         />
       )}
     </Screen>
