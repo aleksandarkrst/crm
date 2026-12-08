@@ -102,12 +102,16 @@ describe('the Approvals count with sick leave (Aleksandar, 8 Dec, CD-584)', () =
     // The manager: the request, not the sick leave (only Admins confirm it).
     expect((await ok('GET', '/timeoff/approvals/count', as(mgr))).pending).toBe(base.mgr + 1);
     expect((await ok('GET', '/timeoff/approvals/count', as(emp))).pending).toBe(0);
-    // The Admin decides the request, though the rule names the manager.
-    expect((await ok('POST', `/timeoff/requests/${o.id}/approve`, { ...as(owner), body: {} }, 200)).status).toBe('approved');
+    // The Admin approves and rejects the manager's people's requests: an override, recorded (audit and decidedBy).
+    const approved = await ok('POST', `/timeoff/requests/${o.id}/approve`, { ...as(owner), body: {} }, 200);
+    expect(approved).toMatchObject({ status: 'approved', decidedBy: { userId: owner.userId, override: true } });
+    const x = await submit(emp, { type: 'unpaid_leave', startDate: d('04-12'), endDate: d('04-12') });
+    const rejected = await ok('POST', `/timeoff/requests/${x.id}/reject`, { ...as(owner), body: { comment: 'Busy week' } }, 200);
+    expect(rejected).toMatchObject({ status: 'rejected', decidedBy: { userId: owner.userId, override: true } });
+    expect((await ok('GET', `/timeoff/requests/${x.id}`, as(emp))).decidedBy.override).toBe(true);
     await ok('POST', `/timeoff/sick-leave/${sick.id}/confirm`, { ...as(owner), body: {} }, 200);
     expect((await ok('GET', '/timeoff/approvals/count', as(owner))).pending).toBe(base.owner);
     expect((await ok('GET', '/timeoff/approvals/count', as(mgr))).pending).toBe(base.mgr);
-    await ok('POST', `/timeoff/requests/${o.id}/cancel`, { ...as(owner), body: { comment: 'Test' } }, 200);
     await ok('POST', `/timeoff/sick-leave/${sick.id}/cancel`, { ...as(owner), body: { reason: 'Test' } }, 200);
   });
 });
@@ -116,7 +120,7 @@ describe('approve (spec 9.3, AC 9.6.2)', () => {
   it('approves: days charged to the pool for good, the entitlement frozen, the employee emailed with the days left', async () => {
     const [pending] = await ok('GET', `/timeoff/requests?employeeId=${id.emp}&status=pending`, as(mgr));
     const r = await ok('POST', `/timeoff/requests/${pending.id}/approve`, { ...as(mgr), body: {} }, 200);
-    expect(r).toMatchObject({ status: 'approved', decidedBy: { userId: mgr.userId }, approver: null, canWithdraw: false });
+    expect(r).toMatchObject({ status: 'approved', decidedBy: { userId: mgr.userId, override: false }, approver: null, canWithdraw: false });
     expect(r.days.every((x: { poolYear: number; state: string }) => x.poolYear === NEXT && x.state === 'counted')).toBe(true);
     const profile = await ok('GET', `/timeoff/employees/${id.emp}/profile`, as(owner));
     expect(profile.entitlements.find((e: { year: number }) => e.year === NEXT).frozen).toBe(true);

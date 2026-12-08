@@ -2380,7 +2380,9 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
 `ApprovalsService` (spec 9). Who decides is the approver rule of milestone 13 (`PeopleAccess.approversFor`),
 resolved with today's date on every read and decision, never stored: the direct manager, else the
 Admins, and the requester alone when they are the only Admin. Since 8 Dec (Aleksandar, CD-584)
-any Admin also approves and rejects every pending request but their own (`isApprover`).
+any Admin also approves and rejects every pending request but their own: an **override** when the
+rule doesn't name them, recorded as `override` in the audit row and shown as `decidedBy.override`
+(`requireApprover`, as timesheets record theirs).
 
 - **Absent manager** (spec 9.1): `AbsenceService` answers `absentOn` from the counted days of
   approved requests (sick leave joins in CD-169) and registers itself with the people module's

@@ -79,8 +79,8 @@ export class ApprovalsService {
       .withTenant(ctx.tenantId, async (tx) => {
         const access = await this.access.of(ctx, tx);
         const row = await this.pending(tx, access, id);
-        await this.requireApprover(tx, ctx, access, row);
-        return this.approveIn(tx, ctx, access, row, comment);
+        const right = await this.requireApprover(tx, ctx, access, row);
+        return this.approveIn(tx, ctx, access, row, comment, right === 'override');
       })
       .catch(mapDbError);
   }
@@ -100,7 +100,7 @@ export class ApprovalsService {
     return { approved, failed };
   }
 
-  private async approveIn(tx: Tx, ctx: TenantContext, access: CallerAccess, row: TimeoffRequestRow, comment: string | null): Promise<RequestView> {
+  private async approveIn(tx: Tx, ctx: TenantContext, access: CallerAccess, row: TimeoffRequestRow, comment: string | null, override = false): Promise<RequestView> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${row.employeeId}))`);
     const days = await tx.select().from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, row.id), eq(timeoffRequestDays.state, 'counted'))).orderBy(asc(timeoffRequestDays.date));
     if (row.type === 'vacation' && days.length) {
@@ -120,7 +120,7 @@ export class ApprovalsService {
       await tx.update(vacationEntitlements).set({ frozen: true }).where(and(eq(vacationEntitlements.employeeId, row.employeeId), inArray(vacationEntitlements.year, pools), eq(vacationEntitlements.frozen, false)));
     }
     const [updated] = await tx.update(timeoffRequests).set({ status: 'approved', decidedByUserId: ctx.userId, decidedAt: new Date(), decisionComment: comment }).where(eq(timeoffRequests.id, row.id)).returning();
-    await this.audit.record(tx, ctx, { action: 'timeoff.request_approved', entityType: 'timeoff_request', entityId: row.id, data: { employeeId: row.employeeId, workingDays: days.length, comment } });
+    await this.audit.record(tx, ctx, { action: 'timeoff.request_approved', entityType: 'timeoff_request', entityId: row.id, data: { employeeId: row.employeeId, workingDays: days.length, comment, override } });
     await this.jobs.send('timeoff.notice-email', { tenantId: ctx.tenantId, kind: 'decided', requestId: row.id }, tx);
     // Approved on days sick leave already covers: those days are interrupted at once (spec 13.4),
     // before the decision is queued, so its first version already leaves them out (CD-584).
@@ -136,10 +136,10 @@ export class ApprovalsService {
     return this.database.withTenant(ctx.tenantId, async (tx) => {
       const access = await this.access.of(ctx, tx);
       const row = await this.pending(tx, access, id);
-      await this.requireApprover(tx, ctx, access, row);
+      const right = await this.requireApprover(tx, ctx, access, row);
       const [updated] = await tx.update(timeoffRequests).set({ status: 'rejected', decidedByUserId: ctx.userId, decidedAt: new Date(), decisionComment: comment }).where(eq(timeoffRequests.id, id)).returning();
       await tx.update(timeoffRequestDays).set({ state: 'cancelled' }).where(and(eq(timeoffRequestDays.requestId, id), eq(timeoffRequestDays.state, 'counted')));
-      await this.audit.record(tx, ctx, { action: 'timeoff.request_rejected', entityType: 'timeoff_request', entityId: id, data: { employeeId: row.employeeId, comment } });
+      await this.audit.record(tx, ctx, { action: 'timeoff.request_rejected', entityType: 'timeoff_request', entityId: id, data: { employeeId: row.employeeId, comment, override: right === 'override' } });
       await this.jobs.send('timeoff.notice-email', { tenantId: ctx.tenantId, kind: 'decided', requestId: id }, tx);
       const [view] = await this.requests.views(tx, ctx, access, [updated!]);
       return view!;
@@ -362,15 +362,17 @@ export class ApprovalsService {
    * The approver rule's approvers (spec 9.1), and since 8 Dec (Aleksandar, CD-584) any Admin for
    * someone else's request. Nobody decides their own unless the rule names them.
    */
-  private async isApprover(tx: Tx, ctx: TenantContext, row: TimeoffRequestRow, access?: CallerAccess): Promise<boolean> {
-    if (access?.isAdmin && !access.isSelf(row.employeeId)) return true;
+  private async isApprover(tx: Tx, ctx: TenantContext, row: TimeoffRequestRow): Promise<boolean> {
     const approver = await this.requests.approver(tx, ctx.tenantId, row.employeeId, await workspaceToday(tx, ctx.tenantId));
     return !!approver?.approvers.some((a) => a.userId === ctx.userId);
   }
 
   /** Nobody approves their own request (spec 9.1), except the single Admin the rule names. */
-  private async requireApprover(tx: Tx, ctx: TenantContext, access: CallerAccess, row: TimeoffRequestRow): Promise<void> {
-    if (!(await this.isApprover(tx, ctx, row, access))) throw new ForbiddenException('Only the approver of this request decides it');
+  private async requireApprover(tx: Tx, ctx: TenantContext, access: CallerAccess, row: TimeoffRequestRow): Promise<'approver' | 'override'> {
+    if (await this.isApprover(tx, ctx, row)) return 'approver';
+    // An Admin decides anyone else's request (Aleksandar, 8 Dec, CD-584), recorded as an override as timesheets do.
+    if (access.isAdmin && !access.isSelf(row.employeeId)) return 'override';
+    throw new ForbiddenException('Only the approver of this request or an Admin decides it');
   }
 
   /** The pending requests the caller decides (the rule's approvers, and Admins for anyone else's; CD-584), with the resolved approver. */
