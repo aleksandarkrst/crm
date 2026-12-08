@@ -231,7 +231,7 @@ describe('time off: timeline', () => {
     assert.equal(await member.$('[data-testid=calendar-row]'), null, 'no table');
     const strips = await member.$$eval('[data-testid=calendar-strip]', (els) => els.map((el) => ({ text: el.querySelector('.tot-line')?.textContent, days: el.querySelectorAll('.tot-strip i').length })));
     const short = (d) => `${dayNum(d)}`;
-    assert.deepEqual(strips, [{ text: `Data team, Vacation ${short(plus(MONDAY, 1))} to ${short(plus(MONDAY, 3))} Mar, Sick leave ${short(plus(MONDAY, 8))} to ${short(plus(MONDAY, 9))} Mar, Vacation ${short(plus(MONDAY, 14))} to ${short(plus(MONDAY, 15))} Mar, pending`, days: 31 }]);
+    assert.deepEqual(strips, [{ text: `Data team, Vacation ${short(plus(MONDAY, 1))} to ${short(plus(MONDAY, 3))} Mar, Sick leave ${short(plus(MONDAY, 8))} to ${short(plus(MONDAY, 9))} Mar, Vacation ${short(plus(MONDAY, 14))} to ${short(plus(MONDAY, 15))} Mar (pending)`, days: 31 }]);
     assert.ok((await sideways(member)) <= 0, `scrolls sideways by ${await sideways(member)}px`);
     const pending = await member.$eval(`[data-testid=calendar-strip] .tot-strip i:nth-child(${Number(dayNum(plus(MONDAY, 14)))})`, (el) => getComputedStyle(el).backgroundImage);
     assert.match(pending, /repeating-linear-gradient/);

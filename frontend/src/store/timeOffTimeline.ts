@@ -59,7 +59,7 @@ interface Cell {
 
 /**
  * One person's absences in the month, in words for the phone (board TO-Timeline-Phone): one entry per request
- * or sick leave record, by its first day: "Vacation 26 to 28 Oct", "Vacation 29 to 30 Oct, pending", and
+ * or sick leave record, by its first day: "Vacation 26 to 28 Oct", "Vacation 29 to 30 Oct (pending)" (as the hover text, answered 8 Dec), and
  * "Unpaid time off all month" when it covers every working day of the month (weekdays that aren't holidays).
  */
 export function absenceLines(cells: readonly Cell[], month: string, holidays: ReadonlySet<string>, names: TimelineNames): string[] {
@@ -81,7 +81,7 @@ export function absenceLines(cells: readonly Cell[], month: string, holidays: Re
       const last = r.dates[r.dates.length - 1]!;
       const all = working.length > 0 && working.every((d) => r.dates.includes(d));
       const when = all ? 'all month' : first === last ? `${day(first)} ${short}` : `${day(first)} to ${day(last)} ${short}`;
-      return `${kindName(r.kind, names)} ${when}${r.pending ? ', pending' : ''}`;
+      return `${kindName(r.kind, names)} ${when}${r.pending ? ' (pending)' : ''}`;
     });
 }
 

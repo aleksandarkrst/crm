@@ -2671,7 +2671,7 @@ names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It rea
   (`useTimeOffNames`). The card is near-solid white. The table has a fixed layout (name 160 px, days at least 24 px, so a month fits at 1280 px) and scrolls sideways inside
   the card below that; the name column stays put, opaque, with an edge once scrolled. The legend follows the card, left out when nobody is shown.
 - **600 px and below**: one block per person, the unit and that person's absences in words ("Data team, Vacation 26
-  to 28 Oct, Vacation 29 to 30 Oct, pending", "all month" when every working day is covered), then a strip of the
+  to 28 Oct, Vacation 29 to 30 Oct (pending)", "all month" when every working day is covered), then a strip of the
   month's days.
 - **Logic** in `store/timeOffTimeline.ts` (kinds, names, month dates, the phone lines); tests
   `frontend/test/timeOffTimeline.test.ts` and e2e `timeoff-timeline.test.mjs` (the shell, ‹ ›, colours and hatching,

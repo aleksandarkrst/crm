@@ -49,11 +49,11 @@ describe('Timeline phone lines', () => {
 
   it('writes each request once, by its first day, pending ones marked', () => {
     const cells = [c('2026-10-30', 'vacation', 'pending', 'b'), c('2026-10-26', 'vacation', 'approved', 'a'), c('2026-10-28', 'vacation', 'approved', 'a'), c('2026-10-27', 'vacation', 'approved', 'a'), c('2026-10-29', 'vacation', 'pending', 'b')];
-    assert.deepEqual(absenceLines(cells, '2026-10', new Set(), names), ['Vacation 26 to 28 Oct', 'Vacation 29 to 30 Oct, pending']);
+    assert.deepEqual(absenceLines(cells, '2026-10', new Set(), names), ['Vacation 26 to 28 Oct', 'Vacation 29 to 30 Oct (pending)']);
   });
 
   it('writes a single day, and a sick leave by the workspace name', () => {
-    assert.deepEqual(absenceLines([c('2026-10-12', 'sick_leave', 'pending', 's')], '2026-10', new Set(), renamed), ['Bolovanje 12 Oct, pending']);
+    assert.deepEqual(absenceLines([c('2026-10-12', 'sick_leave', 'pending', 's')], '2026-10', new Set(), renamed), ['Bolovanje 12 Oct (pending)']);
   });
 
   it('says all month when every working day is covered, holidays aside', () => {
