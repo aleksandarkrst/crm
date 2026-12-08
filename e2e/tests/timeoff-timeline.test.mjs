@@ -21,18 +21,48 @@ const MONDAY = (() => {
 const dayNum = (date) => String(Number(date.slice(8, 10)));
 const sideways = (page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
 const rows = (page) => page.$$eval('[data-testid=calendar-row] .tot-nm-in', (els) => els.map((el) => el.textContent));
-const square = (page, id, date) =>
+/** The bar that starts on `date` in a person's row (Aleksandar, 8 Dec: one bar per absence). */
+const bar = (page, id, date) =>
   page.evaluate(
     (id, date) => {
-      const td = document.querySelector(`[data-testid=calendar-row][data-id="${id}"] td[data-date="${date}"]`);
-      const sq = td?.querySelector('.tot-ab');
-      if (!sq) return null;
-      const css = getComputedStyle(sq);
-      return { kind: sq.dataset.kind, status: sq.dataset.status, title: td.title, color: css.backgroundColor, image: css.backgroundImage, width: sq.getBoundingClientRect().width };
+      const row = document.querySelector(`[data-testid=calendar-row][data-id="${id}"]`);
+      const b = row?.querySelector(`.tot-abar[data-start="${date}"]`);
+      if (!b) return null;
+      const css = getComputedStyle(b);
+      const r = b.getBoundingClientRect();
+      const cell = row.querySelector(`td[data-date="${date}"]`).getBoundingClientRect();
+      return {
+        kind: b.dataset.kind,
+        status: b.dataset.status,
+        span: Number(b.dataset.span),
+        title: b.title,
+        aria: b.getAttribute('aria-label'),
+        color: css.backgroundColor,
+        image: css.backgroundImage,
+        radius: [css.borderTopLeftRadius, css.borderTopRightRadius],
+        height: Math.round(r.height),
+        // How far the bar reaches past its first cell, in cells (a bar of n days covers about n cells).
+        cells: Math.round(r.width / cell.width),
+        left: r.left,
+        right: r.right,
+      };
     },
     id,
     date,
   );
+const bars = (page, id) => page.$$eval(`[data-testid=calendar-row][data-id="${id}"] .tot-abar`, (els) => els.map((b) => `${b.dataset.kind}:${b.dataset.start}:${b.dataset.span}`));
+/** The last weekday of March and the first weekday of April. */
+const lastMarchWeekday = (() => {
+  const d = new Date(Date.UTC(YEAR, 2, 31));
+  while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1);
+  return iso(d);
+})();
+const firstAprilWeekday = (() => {
+  const d = new Date(Date.UTC(YEAR, 3, 1));
+  while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
+  return iso(d);
+})();
+const MARCH_31 = `${YEAR}-03-31`;
 const timeline = async (page, query = `?month=${MONTH}`) => {
   await page.goto(BASE_URL + '/timeoff/timeline' + query, { waitUntil: 'networkidle0' });
   await page.waitForSelector('[data-testid=calendar-row], [data-testid=calendar-strip], [data-testid=calendar-empty]');
@@ -86,13 +116,16 @@ describe('time off: timeline', () => {
     await api(manager, `/timeoff/requests/${vac.id}/approve`, { method: 'POST', body: JSON.stringify({ comment: null }) });
     await request(member, { type: 'vacation', startDate: plus(MONDAY, 14), endDate: plus(MONDAY, 15) });
     ids.sick = (await api(member, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: plus(MONDAY, 8), endDate: plus(MONDAY, 9) }) })).id;
-    // Mila: an other absence the owner records (amber, as unpaid time off), still pending.
+    // Mila: an other absence the owner records (amber, as unpaid time off), still pending, from Thursday of week 2 to
+    // Monday of week 3, over the holiday (Friday) and the weekend; and a vacation from March's last weekday into April.
     const reasons = await api(owner, '/timeoff/reasons');
     const other = reasons.find((r) => r.kind === 'other_absence' && r.active) ?? (await api(owner, '/timeoff/reasons', { method: 'POST', body: JSON.stringify({ kind: 'other_absence', name: 'Military exercise' }) }));
-    await request(owner, { type: 'other_absence', employeeId: ids.mila, reasonId: other.id, startDate: plus(MONDAY, 16), endDate: plus(MONDAY, 17) });
-    // Tamara: paid time off, recorded as approved.
+    await request(owner, { type: 'other_absence', employeeId: ids.mila, reasonId: other.id, startDate: plus(MONDAY, 10), endDate: plus(MONDAY, 14) });
+    await request(owner, { type: 'vacation', employeeId: ids.mila, startDate: lastMarchWeekday, endDate: firstAprilWeekday, record: { reason: 'Booked by phone', decision: false } });
+    // Tamara: paid time off on Monday of week 4 and a vacation on the next two days, both recorded as approved.
     const paid = reasons.find((r) => r.kind === 'paid_leave' && r.active);
     await request(owner, { type: 'paid_leave', employeeId: ids.owner, reasonId: paid.id, startDate: plus(MONDAY, 21), endDate: plus(MONDAY, 21), record: { reason: 'Booked by phone', decision: false } });
+    await request(owner, { type: 'vacation', employeeId: ids.owner, startDate: plus(MONDAY, 22), endDate: plus(MONDAY, 23), record: { reason: 'Booked by phone', decision: false } });
   });
 
   step('the page is in the Time off shell: Timeline lit, "Timeline" on top, ‹ › and the month, the Unit and Manager chips', async () => {
@@ -125,44 +158,62 @@ describe('time off: timeline', () => {
     assert.equal(await owner.$eval(`[data-testid=calendar-table] thead th[data-date="${sat}"]`, (el) => el.className), 'off');
   });
 
-  step('an approved vacation is solid teal, a pending one hatched teal; a sick leave not confirmed is hatched slate, "Sick leave (pending)"', async () => {
-    const approved = await square(owner, ids.nina, plus(MONDAY, 1));
-    assert.equal(approved.kind, 'vacation');
-    assert.equal(approved.title, 'Vacation');
-    assert.equal(approved.color, 'rgb(12, 124, 118)');
-    assert.equal(approved.image, 'none');
-    assert.equal(Math.round(approved.width), 18);
-    const pending = await square(owner, ids.nina, plus(MONDAY, 14));
-    assert.equal(pending.title, 'Vacation (pending)');
+  step('each absence is one bar: an approved vacation solid teal over its three days, a pending one hatched, a sick leave not confirmed hatched slate', async () => {
+    const mar = (n) => `${dayNum(plus(MONDAY, n))} Mar`;
+    assert.deepEqual(await bars(owner, ids.nina), [`vacation:${plus(MONDAY, 1)}:3`, `sick:${plus(MONDAY, 8)}:2`, `vacation:${plus(MONDAY, 14)}:2`]);
+    const approved = await bar(owner, ids.nina, plus(MONDAY, 1));
+    assert.equal(approved.title, `Vacation, ${dayNum(plus(MONDAY, 1))} to ${mar(3)}`);
+    assert.equal(approved.aria, `Nina Nikolić: ${approved.title}`);
+    assert.deepEqual([approved.color, approved.image, approved.height, approved.cells], ['rgb(12, 124, 118)', 'none', 18, 3]);
+    assert.deepEqual(approved.radius, ['5px', '5px'], 'rounded at both ends');
+    const pending = await bar(owner, ids.nina, plus(MONDAY, 14));
+    assert.equal(pending.title, `Vacation, ${dayNum(plus(MONDAY, 14))} to ${mar(15)} (pending)`);
     assert.match(pending.image, /repeating-linear-gradient\(45deg, rgb\(12, 124, 118\)/);
-    const sick = await square(owner, ids.nina, plus(MONDAY, 8));
-    assert.equal(sick.kind, 'sick');
-    assert.equal(sick.title, 'Sick leave (pending)');
+    const sick = await bar(owner, ids.nina, plus(MONDAY, 8));
+    assert.equal(sick.title, `Sick leave, ${dayNum(plus(MONDAY, 8))} to ${mar(9)} (pending)`);
     assert.match(sick.image, /repeating-linear-gradient\(45deg, rgb\(91, 107, 127\)/);
   });
 
-  step('four colours: paid time off light teal, an other absence amber as unpaid time off; the legend', async () => {
-    const paid = await square(owner, ids.owner, plus(MONDAY, 21));
-    assert.deepEqual([paid.kind, paid.title, paid.color], ['paid', 'Paid time off', 'rgb(47, 191, 176)']);
-    const other = await square(owner, ids.mila, plus(MONDAY, 16));
-    assert.deepEqual([other.kind, other.title], ['unpaid', 'Unpaid time off (pending)']);
+  step('a bar runs straight through the holiday and the weekend inside it; two absences on adjacent days stay two bars', async () => {
+    const other = await bar(owner, ids.mila, plus(MONDAY, 10));
+    assert.deepEqual([other.kind, other.span, other.cells], ['unpaid', 5, 5], 'Thursday to Monday, one piece');
+    assert.equal(other.title, `Unpaid time off, ${dayNum(plus(MONDAY, 10))} to ${dayNum(plus(MONDAY, 14))} Mar (pending)`);
     assert.match(other.image, /rgb\(224, 160, 48\)/);
+    assert.deepEqual(await bars(owner, ids.owner), [`paid:${plus(MONDAY, 21)}:1`, `vacation:${plus(MONDAY, 22)}:2`]);
+    const paid = await bar(owner, ids.owner, plus(MONDAY, 21));
+    const vac = await bar(owner, ids.owner, plus(MONDAY, 22));
+    assert.deepEqual([paid.kind, paid.title, paid.color], ['paid', `Paid time off, ${dayNum(plus(MONDAY, 21))} Mar`, 'rgb(47, 191, 176)']);
+    assert.ok(vac.left - paid.right >= 4, `a gap between the two bars (${vac.left - paid.right}px)`);
     const legend = await owner.$$eval('[data-testid=calendar-legend] > span', (els) => els.map((el) => el.textContent.trim()));
     assert.deepEqual(legend, ['Vacation', 'Paid time off', 'Unpaid time off', 'Sick leave', 'Pending', 'Weekend', 'Holiday']);
+    assert.equal(await owner.$eval('[data-testid=calendar-legend] .tot-ab', (el) => Math.round(el.getBoundingClientRect().width)), 14, 'the swatches stay small squares');
   });
 
-  step('once the sick leave is confirmed its days are solid', async () => {
+  step('an absence that goes on into the next month runs to the month\'s edge, square there, labelled with its whole span', async () => {
+    const edge = await bar(owner, ids.mila, lastMarchWeekday);
+    const toEnd = Number(dayNum(MARCH_31)) - Number(dayNum(lastMarchWeekday)) + 1;
+    assert.equal(edge.span, toEnd, 'to the 31st, weekend days included');
+    assert.deepEqual(edge.radius, ['5px', '0px'], 'square at the right end');
+    assert.equal(edge.title, `Vacation, ${dayNum(lastMarchWeekday)} Mar to ${dayNum(firstAprilWeekday)} Apr`);
+  });
+
+  step('once the sick leave is confirmed its bar is solid', async () => {
     const [type] = await api(owner, '/timeoff/sick-leave-types');
     await api(owner, `/timeoff/sick-leave/${ids.sick}/confirm`, { method: 'POST', body: JSON.stringify({ typeId: type.id }) });
-    await owner.waitForFunction((id, date) => document.querySelector(`[data-testid=calendar-row][data-id="${id}"] td[data-date="${date}"] .tot-ab`)?.dataset.status === 'approved', { timeout: 10_000 }, ids.nina, plus(MONDAY, 8));
-    const sick = await square(owner, ids.nina, plus(MONDAY, 8));
-    assert.deepEqual([sick.title, sick.color, sick.image], ['Sick leave', 'rgb(91, 107, 127)', 'none']);
+    await owner.waitForFunction((id, date) => document.querySelector(`[data-testid=calendar-row][data-id="${id}"] .tot-abar[data-start="${date}"]`)?.dataset.status === 'approved', { timeout: 10_000 }, ids.nina, plus(MONDAY, 8));
+    const sick = await bar(owner, ids.nina, plus(MONDAY, 8));
+    assert.deepEqual([sick.title.endsWith('(pending)'), sick.color, sick.image], [false, 'rgb(91, 107, 127)', 'none']);
   });
 
   step('‹ and › change the month and the URL', async () => {
     await click(owner, '[data-testid=calendar-next]');
     await owner.waitForFunction((y) => document.querySelector('[data-testid=calendar-month]')?.textContent === `April ${y}`, {}, YEAR);
     assert.equal(new URL(owner.url()).searchParams.get('month'), `${YEAR}-04`);
+    // In April, Mila's vacation comes in from March: it starts at the month's edge, square there.
+    await owner.waitForSelector(`[data-testid=calendar-row][data-id="${ids.mila}"] .tot-abar[data-start="${YEAR}-04-01"]`);
+    const fromMarch = await bar(owner, ids.mila, `${YEAR}-04-01`);
+    assert.deepEqual(fromMarch.radius, ['0px', '5px']);
+    assert.equal(fromMarch.span, Number(dayNum(firstAprilWeekday)));
     await click(owner, '[data-testid=calendar-prev]');
     await click(owner, '[data-testid=calendar-prev]');
     await owner.waitForFunction((y) => document.querySelector('[data-testid=calendar-month]')?.textContent === `February ${y}`, {}, YEAR);
@@ -250,8 +301,13 @@ describe('time off: timeline', () => {
     const short = (d) => `${dayNum(d)}`;
     assert.deepEqual(strips, [{ text: `Data team, Vacation ${short(plus(MONDAY, 1))} to ${short(plus(MONDAY, 3))} Mar, Sick leave ${short(plus(MONDAY, 8))} to ${short(plus(MONDAY, 9))} Mar, Vacation ${short(plus(MONDAY, 14))} to ${short(plus(MONDAY, 15))} Mar (pending)`, days: 31 }]);
     assert.ok((await sideways(member)) <= 0, `scrolls sideways by ${await sideways(member)}px`);
-    const pending = await member.$eval(`[data-testid=calendar-strip] .tot-strip i:nth-child(${Number(dayNum(plus(MONDAY, 14)))})`, (el) => getComputedStyle(el).backgroundImage);
-    assert.match(pending, /repeating-linear-gradient/);
+    // The strip's days join into one bar per absence too, laid over the day cells.
+    const stripBars = await member.$$eval('[data-testid=calendar-strip] .tot-strip .tot-abar', (els) => els.map((b) => ({ id: `${b.dataset.kind}:${b.dataset.start}:${b.dataset.span}`, column: getComputedStyle(b).gridColumnStart, hatched: getComputedStyle(b).backgroundImage.includes('repeating-linear-gradient') })));
+    assert.deepEqual(stripBars, [
+      { id: `vacation:${plus(MONDAY, 1)}:3`, column: dayNum(plus(MONDAY, 1)), hatched: false },
+      { id: `sick:${plus(MONDAY, 8)}:2`, column: dayNum(plus(MONDAY, 8)), hatched: false },
+      { id: `vacation:${plus(MONDAY, 14)}:2`, column: dayNum(plus(MONDAY, 14)), hatched: true },
+    ]);
     await member.setViewport({ width: 1400, height: 1000 });
   });
 });

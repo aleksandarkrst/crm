@@ -6,7 +6,7 @@ import { useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
 import type { FilterValue } from '../../store/filters';
 import { usePageFilters } from '../../store/usePageFilters';
-import { absenceLines, cellTitle, isWeekend, kindName, kindOf, monthDates, monthTitle, personLine, shiftMonth, TIMELINE_KINDS, type TimelineKind, weekdayShort } from '../../store/timeOffTimeline';
+import { absenceBars, absenceLines, isWeekend, kindName, monthDates, monthTitle, personLine, shiftMonth, TIMELINE_KINDS, type TimelineBar, type TimelineKind, weekdayShort } from '../../store/timeOffTimeline';
 import { useTimeOffNames, ValueChip } from './parts';
 import '../../styles/timeoff-timeline.css';
 
@@ -35,10 +35,18 @@ const Chevron = ({ d }: { d: string }) => (
   </svg>
 );
 
-/** An absence's square: solid in its kind's colour, hatched when pending (`tot-ab`, `data-kind`, `data-status`). */
-const Square = ({ kind, pending, label }: { kind: TimelineKind; pending: boolean; label?: string }) => (
-  <span className="tot-ab" data-kind={kind} data-status={pending ? 'pending' : 'approved'} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
-);
+/** A legend swatch: a small rounded square, solid in its kind's colour or hatched (`tot-ab`). */
+const Square = ({ kind, pending }: { kind: TimelineKind; pending: boolean }) => <span className="tot-ab" data-kind={kind} data-status={pending ? 'pending' : 'approved'} aria-hidden />;
+
+/** An absence's bar (Aleksandar, 8 Dec): `data-*` for the kind, the status, its first day and span; square ends at the month's edges. */
+const barProps = (b: TimelineBar, dates: string[]) => ({
+  className: 'tot-abar' + (b.openStart ? ' open-start' : '') + (b.openEnd ? ' open-end' : ''),
+  'data-kind': b.kind,
+  'data-status': b.pending ? 'pending' : 'approved',
+  'data-start': dates[b.start],
+  'data-span': b.span,
+  title: b.label,
+});
 
 /**
  * Time off → Timeline (CD-578, boards TO-Timeline and TO-Timeline-Phone; the team calendar of CD-166
@@ -69,6 +77,12 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
     `timeoff:calendar:${month}:${unitId ?? ''}:${managerId ?? ''}`,
     'timeOffRev',
   );
+  // The months either side, so an absence that goes on past the month's edge runs to it, square there (cached as one moves).
+  const prev = shiftMonth(month, -1);
+  const next = shiftMonth(month, 1);
+  const filters = { unitId: unitId ?? undefined, managerId: managerId ?? undefined };
+  const before = useProjectsRead<ApiCalendar>(true, () => timeOffApi.calendar(prev, filters), `timeoff:calendar:${prev}:${unitId ?? ''}:${managerId ?? ''}`, 'timeOffRev').data;
+  const after = useProjectsRead<ApiCalendar>(true, () => timeOffApi.calendar(next, filters), `timeoff:calendar:${next}:${unitId ?? ''}:${managerId ?? ''}`, 'timeOffRev').data;
   const orgRev = s.orgRev;
   useEffect(() => {
     if (admin) void employeeCard.ensurePickers();
@@ -78,8 +92,8 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
   const dates = data && data.month === month ? monthDates(month) : [];
   const holidays = new Map((data?.holidays ?? []).map((h) => [h.date, h.name]));
   const holidaySet = new Set(holidays.keys());
-  const byCell = new Map<string, Cell>((data?.cells ?? []).map((c) => [`${c.employeeId}:${c.date}`, c]));
-  const cellsOf = (employeeId: string) => (data?.cells ?? []).filter((c) => c.employeeId === employeeId);
+  const cellsOf = (employeeId: string, from: ApiCalendar | null | undefined = data) => (from?.cells ?? []).filter((c): c is Cell => c.employeeId === employeeId);
+  const barsOf = (employeeId: string) => absenceBars(cellsOf(employeeId), month, [...cellsOf(employeeId, before), ...cellsOf(employeeId, after)], names);
   const units = (s.peoplePickers?.units ?? []).map((u) => ({ value: u.id, label: u.name }));
   const managers = (s.peoplePickers?.employees ?? []).filter((e) => e.status !== 'inactive').map((e) => ({ value: e.id, label: e.fullName }));
   const shade = (date: string) => (holidays.has(date) ? 'hol' : isWeekend(date) ? 'off' : undefined);
@@ -114,10 +128,12 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
               {line && <span className="tot-line">{line}</span>}
             </span>
             <span className="tot-strip" style={{ gridTemplateColumns: `repeat(${dates.length}, minmax(0, 1fr))` }} aria-hidden>
-              {dates.map((date) => {
-                const cell = byCell.get(`${e.id}:${date}`);
-                return <i key={date} className={shade(date)} data-kind={cell ? kindOf(cell.type) : undefined} data-status={cell?.status} />;
-              })}
+              {dates.map((date, i) => (
+                <i key={date} className={shade(date)} style={{ gridColumn: i + 1 }} />
+              ))}
+              {barsOf(e.id).map((b) => (
+                <b key={`${b.key}:${b.start}`} {...barProps(b, dates)} style={{ gridColumn: `${b.start + 1} / span ${b.span}` }} />
+              ))}
             </span>
           </div>
         );
@@ -137,28 +153,29 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
             </tr>
           </thead>
           <tbody>
-            {data.employees.map((e) => (
-              <tr key={e.id} data-testid="calendar-row" data-id={e.id}>
-                <td className="tot-nm">
-                  <span className="tot-nm-in" title={e.unitName ? `${e.fullName}, ${e.unitName}` : e.fullName}>
-                    <Link to={paths.employee(e.id)} className="tot-name">
-                      {e.fullName}
-                    </Link>
-                    {e.unitName && <span className="tot-unit">, {e.unitName}</span>}
-                  </span>
-                </td>
-                {dates.map((date) => {
-                  const cell = byCell.get(`${e.id}:${date}`);
-                  const kind = cell && kindOf(cell.type);
-                  const title = cell && kind ? cellTitle(kind, cell.status === 'pending', names) : holidays.get(date);
-                  return (
-                    <td key={date} className={shade(date)} title={title} data-date={date}>
-                      {cell && kind && <Square kind={kind} pending={cell.status === 'pending'} label={`${e.fullName}: ${title}`} />}
-                    </td>
+            {data.employees.map((e) => {
+              const bars = new Map(barsOf(e.id).map((b) => [b.start, b]));
+              return (
+                <tr key={e.id} data-testid="calendar-row" data-id={e.id}>
+                  <td className="tot-nm">
+                    <span className="tot-nm-in" title={e.unitName ? `${e.fullName}, ${e.unitName}` : e.fullName}>
+                      <Link to={paths.employee(e.id)} className="tot-name">
+                        {e.fullName}
+                      </Link>
+                      {e.unitName && <span className="tot-unit">, {e.unitName}</span>}
+                    </span>
+                  </td>
+                  {dates.map((date, i) => {
+                    const bar = bars.get(i);
+                    return (
+                      <td key={date} className={[shade(date), bar && 'has-bar'].filter(Boolean).join(' ') || undefined} title={holidays.get(date)} data-date={date}>
+                        {bar && <span {...barProps(bar, dates)} role="img" aria-label={`${e.fullName}: ${bar.label}`} style={{ '--span': bar.span } as CSSProperties} />}
+                      </td>
                   );
                 })}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
