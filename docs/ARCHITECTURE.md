@@ -2109,9 +2109,17 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     CD-159, entering for someone else CD-317.
   - **Screens** (`screens/Approvals.tsx`, `screens/approvals/`; Workforce → Approvals, for owners,
     admins and managers who see their team; `useApprovals`, `useApproverWeek` in
-    `store/timesheet.ts`, re-read on `timesheetRev`): the list with week navigation, the panels
-    Not submitted / Late / Rejected, one row per employee (status badge, Late and Auto-submitted,
-    a square per day, "32 of 40 h", Approve week or "Approve all (n)"), and one person's week
+    `store/timesheet.ts`, re-read on `timesheetRev`): the list (CD-572, in the amber Timesheet glass
+    shell; `styles/approvals.css`, `store/approvalList.ts`) with ‹ Latest due › and the deadline, one
+    Status chip (the CRM filter row, one value at a time, remembered per person: Any, Not submitted,
+    Late, Rejected, Waiting for me, the last only where the caller is the person's approver, not an
+    Admin's override), a glass table with one row per employee (the status tags, Late, Auto-submitted,
+    Resubmitted, Entered on behalf, a square per day titled "Mon 5 Oct: Submitted", "32 of 40 h",
+    "Read only" without the right, and a plain ⋯ with Details, then Approve ("Approve all (n)" day by
+    day) and Reject in red only when the caller can decide waiting days; Reject opens the reject-week
+    dialog, or the person's week day by day) and a card per person at 600 px and below, the ⋯ top
+    right; Approve asks in the Timesheet's glass confirm ("5 days, 40 h entered"). Without `?week=`
+    it opens the latest week whose own deadline passed (`latestDueWeek`); and one person's week
     (`/approvals/:id?week=`, `screens/approvals/ApproverWeek.tsx`, redesigned in CD-573, boards AW-*):
     the breadcrumb "Approvals / name", ‹ › the week and its tags, one hint line (Admin override,
     days the caller entered on behalf, "You can see this week but not approve it."), one amber strip
@@ -2124,7 +2132,8 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     and Approve week; Day by day mode: Reject days (a checkbox per waiting day with its hours, "Reject
     n days") and "Approve all waiting days (n)", nothing per day in the grid. Approve asks in the
     glass confirm; Approve is off with the reason on days the caller entered on behalf. Admins:
-    "Enter time on behalf" and Unlock (`RejectDialog.tsx`, `UnlockDialog.tsx`, glass). At 600 px and
+    Unlock (`RejectDialog.tsx`, shared with the list, its day choices in `approvals.css`; `UnlockDialog.tsx`;
+    glass). "Enter time on behalf" is hidden (commented out, Aleksandar 8 Dec; `/timesheet?employee=` stays). At 600 px and
     below one day at a time: chips for the days that need an entry or have hours, that day's strip
     line, its rows, the buttons stacked. Styles in `styles/approval-week.css` (`aw-*`). Not built:
     Send reminder, the sidebar badge, bulk approval of several people.

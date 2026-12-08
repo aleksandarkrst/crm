@@ -13,6 +13,8 @@ import { Tag, WEEK_TONE } from '../timesheet/tags';
 import { when } from './parts';
 import { RejectDialog } from './RejectDialog';
 import { UnlockDialog } from './UnlockDialog';
+// The Reject dialog's day choices are in approvals.css (shared with the list, CD-572); the pages load in separate chunks.
+import '../../styles/approvals.css';
 import '../../styles/approval-week.css';
 
 const arrow = (d: string) => (
