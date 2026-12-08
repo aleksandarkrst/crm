@@ -86,17 +86,17 @@ export class DecisionsService implements OnModuleInit {
   }
 
   /**
-   * The approved request was shortened (CD-584, CD-580; sick leave never calls this, Aleksandar, 8 Dec):
+   * The approved request was shortened (CD-584, CD-580):
    * its current decision, unless cancelled or replaced, gets a new version from the request as it
    * is now, in the same transaction. The previous version becomes superseded (it reads Archived);
    * the new one is generated and emailed to the employee and the recipients, as the first one was.
    * Nothing happens without a decision, or when the workspace is no longer Serbian.
    */
-  async sourceRevised(tx: Tx, tenantId: string, requestId: string, actorUserId: string | null): Promise<void> {
+  async sourceRevised(tx: Tx, tenantId: string, requestId: string, actorUserId: string): Promise<void> {
     const current = (await this.documents.currentFor(tx, TYPE, [requestId])).get(requestId);
     if (!current || current.state === 'cancelled' || current.state === 'superseded') return;
     // Read again under the row lock newVersion takes: an Admin's "Generate again" committed in between
-    // would make newVersion throw and roll back the shorten or the whole daily run; here it just ends.
+    // would make newVersion throw and roll back the shorten; here it just ends.
     const [locked] = await tx.select({ state: hrDocuments.state }).from(hrDocuments).where(eq(hrDocuments.id, current.id)).for('update');
     if (!locked || locked.state === 'cancelled' || locked.state === 'superseded') return;
     const [request] = await tx.select().from(timeoffRequests).where(eq(timeoffRequests.id, requestId));
@@ -185,7 +185,9 @@ export class DecisionsService implements OnModuleInit {
       .where(eq(tenants.id, tenantId));
     if (t?.country !== 'RS') return null;
     const [e] = await tx.select({ fullName: employees.fullName, jobTitle: employees.jobTitle }).from(employees).where(eq(employees.id, row.employeeId));
-    const days = await tx.select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, row.id), eq(timeoffRequestDays.state, 'counted'))).orderBy(asc(timeoffRequestDays.date));
+    // The request's own approved days: counted, and interrupted by sick leave too. A decision follows the
+    // request, never sick leave (Aleksandar, 8 Dec, CD-584); shortened and cancelled days are left out.
+    const days = await tx.select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, row.id), inArray(timeoffRequestDays.state, ['counted', 'interrupted']))).orderBy(asc(timeoffRequestDays.date));
     const byPool = new Map<number, number>();
     for (const d of days) {
       const year = d.poolYear ?? Number(d.date.slice(0, 4));

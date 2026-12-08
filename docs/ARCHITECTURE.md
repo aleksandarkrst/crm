@@ -2382,7 +2382,9 @@ resolved with today's date on every read and decision, never stored: the direct 
 Admins, and the requester alone when they are the only Admin. Since 8 Dec (Aleksandar, CD-584)
 any Admin also approves and rejects every pending request but their own: an **override** when the
 rule doesn't name them, recorded as `override` in the audit row and shown as `decidedBy.override`
-(`requireApprover`, as timesheets record theirs).
+(`requireApprover`, as timesheets record theirs; the lookup uses the partial index
+`audit_logs_timeoff_decision_idx`, migration 0139). An Admin refused on their own request reads
+"You can't decide your own request; another Admin or your manager does."
 
 - **Absent manager** (spec 9.1): `AbsenceService` answers `absentOn` from the counted days of
   approved requests (sick leave joins in CD-169) and registers itself with the people module's
@@ -2486,11 +2488,11 @@ vacation. Spec sections 10 to 12.
   (CD-584, CD-580:
   `DecisionsService.sourceRevised`, in the change's transaction): the current version becomes
   superseded and the new one, with the same number, is generated and emailed as the first one was.
-  Sick leave over the leave's days never changes its decision: decisions follow time off requests
+  Sick leave over the leave's days never changes its decision, and a decision covers all the
+  request's own approved days, interrupted ones included (`snapshot`: counted and interrupted
+  days; shortened and cancelled ones left out): decisions follow time off requests
   only (Aleksandar, 8 Dec). No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
-  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). On approval
-  the sick leave interruption runs before the decision is queued, so the first version already
-  leaves those days out. The PDF is never changed and documents are never deleted.
+  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). The PDF is never changed and documents are never deleted.
 - **Routes** (`/api/timeoff/decisions`): `GET` the Decisions tab (Admins, filters year and
   state), `GET :id/pdf` (the employee's own and Admins; 404 for managers and anyone else, 409 while
   not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only; no UI and no email
