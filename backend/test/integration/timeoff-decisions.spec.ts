@@ -179,7 +179,7 @@ describe('generation, delivery and receipt (spec 11)', () => {
     expect((await pdfOf(emp, v2.id)).status).toBe(200);
   });
 
-  it('sick leave over approved vacation days makes a new version the same way (CD-584)', async () => {
+  it('sick leave over approved vacation days leaves the decision as it was issued (Aleksandar, 8 Dec)', async () => {
     const days = [d('09-06'), d('09-07'), d('09-08'), d('09-09'), d('09-10')];
     const r = await submit(emp, { startDate: days[0], endDate: days[4] });
     await approve(r.id);
@@ -187,9 +187,21 @@ describe('generation, delivery and receipt (spec 11)', () => {
     const sickDay = days.slice(1).find((x) => ![0, 6].includes(new Date(`${x}T00:00:00Z`).getUTCDay()))!;
     const sick = await ok<{ id: string; status: string }>('POST', '/timeoff/sick-leave', { ...as(owner), body: { employeeId: id.emp, startDate: sickDay, endDate: sickDay, confirm: true } });
     expect(sick.status).toBe('confirmed');
-    const v2 = await decisionOf(r.id);
-    expect(v2).toMatchObject({ number: v1.number, version: 2, state: 'valid' });
-    expect((await ok<Decision[]>('GET', '/timeoff/decisions', as(owner))).filter((x) => x.number === v1.number).map((x) => [x.version, x.state])).toEqual([[2, 'valid'], [1, 'archived']]);
+    // The interruption itself happens: the day goes back and the request has one working day fewer.
+    const after = await ok<{ workingDays: number; days: { date: string; state: string }[]; decision: Decision }>('GET', `/timeoff/requests/${r.id}`, as(emp));
+    expect(after.days.find((x) => x.date === sickDay)?.state).toBe('interrupted');
+    // The decision doesn't move: no new version, the same state.
+    expect(after.decision).toMatchObject({ id: v1.id, version: 1, state: 'valid' });
+    const versions = () => ok<Decision[]>('GET', '/timeoff/decisions', as(owner)).then((all) => all.filter((x) => x.number === v1.number).map((x) => [x.version, x.state]));
+    expect(await versions()).toEqual([[1, 'valid']]);
+    // Nor when the sick leave is cancelled and the day comes back.
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/cancel`, { ...as(owner), body: { reason: 'Wrong day' } }, 200);
+    expect((await ok<{ days: { date: string; state: string }[] }>('GET', `/timeoff/requests/${r.id}`, as(emp))).days.find((x) => x.date === sickDay)?.state).toBe('counted');
+    expect(await versions()).toEqual([[1, 'valid']]);
+    // A reported one rejected: the same.
+    const rep = await ok<{ id: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: sickDay, endDate: sickDay } });
+    await ok('POST', `/timeoff/sick-leave/${rep.id}/reject`, { ...as(owner), body: { reason: 'No sick note' } }, 200);
+    expect(await versions()).toEqual([[1, 'valid']]);
   });
 
   it('the state filter "archived" lists superseded and outdated versions; the stored values still filter (CD-584)', async () => {

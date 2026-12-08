@@ -56,8 +56,9 @@ const WEEKDAY = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 
  * The vacation decision document (CD-167, spec 11): queued by the approval of a vacation request
  * in a Serbian workspace (Settings → Workspace → Country), generated and emailed by the
  * hr-documents engine. The employee sees and downloads their own, Admins everyone's; managers
- * never (spec 15.1). Cancelling marks it cancelled; a change to the approved leave (shortened,
- * interrupted by sick leave) makes a new version by itself (CD-584, CD-580), emailed like the first.
+ * never (spec 15.1). Cancelling marks it cancelled; shortening the approved leave makes a new
+ * version by itself (CD-584, CD-580), emailed like the first. Sick leave never touches a decision
+ * (Aleksandar, 8 Dec).
  */
 @Injectable()
 export class DecisionsService implements OnModuleInit {
@@ -85,7 +86,7 @@ export class DecisionsService implements OnModuleInit {
   }
 
   /**
-   * The approved request changed (shortened, or sick leave took or gave back days; CD-584, CD-580):
+   * The approved request was shortened (CD-584, CD-580; sick leave never calls this, Aleksandar, 8 Dec):
    * its current decision, unless cancelled or replaced, gets a new version from the request as it
    * is now, in the same transaction. The previous version becomes superseded (it reads Archived);
    * the new one is generated and emailed to the employee and the recipients, as the first one was.
