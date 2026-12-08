@@ -127,7 +127,10 @@ describe('the task Time card', () => {
     expect(over.status).toBe(400);
     expect(JSON.stringify(over.body)).toContain('Maximum 12 h per day');
     expect((await log(petar, { taskId: task, date: day, minutes: 60 })).status).toBe(403);
-    expect((await log(ana, { taskId: task, date: addDays(monday, 7), minutes: 60 })).status).toBe(400);
+    // A future week takes hours too (CD-571); deleted again at once.
+    const ahead = await log(ana, { taskId: task, date: addDays(monday, 7), minutes: 60 });
+    expect(ahead.status).toBe(201);
+    await ok('DELETE', `/timesheet/entries/${ahead.body.id}`, as(ana), 204);
     expect((await log(ana, { taskId: task, date: day })).status).toBe(400);
   });
 

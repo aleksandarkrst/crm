@@ -115,7 +115,7 @@ export interface DayView {
   expectedMinutes: number;
   minutes: number;
   required: boolean;
-  /** The person can change its hours: Draft or Rejected, within employment, not after the current week. */
+  /** The person can change its hours: Draft or Rejected, within employment (any week, future ones too since CD-571). */
   editable: boolean;
   /** A public holiday on a working day (CD-153): its name and the hours off; it lowers the expected hours. */
   holiday: { name: string; minutes: number } | null;
@@ -412,7 +412,7 @@ export class TimesheetService {
 
   /**
    * One cell: sets the caller's hours (0 clears them) and note on a task or work order and day.
-   * Refused after the current week, above the daily maximum, on a row they can't log on (except
+   * Any week, also a future one (CD-571). Refused above the daily maximum, on a row they can't log on (except
    * correcting hours already there, spec 4.4) and on a cell with several entries (made on the task
    * or work order page, CD-276). The trigger refuses locked days and closed rows.
    */
@@ -423,7 +423,6 @@ export class TimesheetService {
         const employeeId = this.ownEmployee(caller);
         const kind = kindOfTarget({ taskId: input.taskId ?? null, workOrderId: input.workOrderId ?? null, projectId: input.projectId ?? null });
         const id = idOfTarget({ taskId: input.taskId ?? null, workOrderId: input.workOrderId ?? null, projectId: input.projectId ?? null });
-        if (input.date > caller.thisWeekEnd) throw new BadRequestException('Hours can be entered up to the end of this week');
         if (!employed(input.date, caller.employment)) throw new BadRequestException("You weren't employed on this day");
         await lockDay(tx, employeeId, input.date);
         const target = kind === 'task' ? eq(timeEntries.taskId, id) : kind === 'project' ? eq(timeEntries.projectId, id) : eq(timeEntries.workOrderId, id);
@@ -461,8 +460,8 @@ export class TimesheetService {
   }
 
   /**
-   * An entry from the task or work order page (CD-276), the caller's own: on a day up to the end of
-   * this week, within employment and the daily maximum, on a task or work order they can log on now.
+   * An entry from the task or work order page (CD-276), the caller's own: on any day (future weeks
+   * too since CD-571), within employment and the daily maximum, on a task or work order they can log on now.
    * The lock trigger refuses submitted and approved days.
    */
   createEntry(ctx: TenantContext, input: CreateEntry): Promise<EntryView> {
@@ -557,8 +556,7 @@ export class TimesheetService {
     return entry;
   }
 
-  private checkDate(caller: Caller & { thisWeekEnd: string }, date: string) {
-    if (date > caller.thisWeekEnd) throw new BadRequestException('Hours can be entered up to the end of this week');
+  private checkDate(caller: Caller, date: string) {
     if (!employed(date, caller.employment)) throw new BadRequestException("You weren't employed on this day");
   }
 
@@ -788,7 +786,7 @@ export class TimesheetService {
    * else's (CD-317, spec 9.4): Admins only (403 otherwise), any employee of the workspace (404
    * when there is none), marked `onBehalf` so every action says so in the history.
    */
-  private async caller(ctx: TenantContext, tx: Tx, forEmployeeId?: string): Promise<Caller & { thisWeekEnd: string }> {
+  private async caller(ctx: TenantContext, tx: Tx, forEmployeeId?: string): Promise<Caller> {
     const access = await this.people.of(ctx, tx);
     const [tenant] = await tx.select({ timezone: tenants.timezone }).from(tenants).where(eq(tenants.id, ctx.tenantId));
     const now = new Date();
@@ -809,7 +807,7 @@ export class TimesheetService {
       name = e?.name ?? '';
       employment = { start: e?.start ?? null, end: e?.end ?? null };
     }
-    return { employeeId, name, employment, today, settings, timeZone, now, onBehalf, thisWeekEnd: addDays(mondayOf(today), 6) };
+    return { employeeId, name, employment, today, settings, timeZone, now, onBehalf };
   }
 
   /** Last week's rows (entries and added rows), with why each can't be copied. */
@@ -858,7 +856,8 @@ export class TimesheetService {
     }
     return {
       monday: weekStart,
-      lastDate: addDays(mondayOf(caller.today), 6),
+      // Hours can go on any day of the target week, a future one too (CD-571).
+      lastDate: addDays(weekStart, 6),
       cellMinutes: (key: string, date: string) => cells.get(`${key}|${date}`) ?? 0,
       dayMinutes,
       dayStatus: Object.fromEntries(dayRows.map((d) => [d.date, d.status])),
@@ -945,7 +944,6 @@ export async function rowFacts(tx: Tx, employeeId: string, taskIds: string[], or
 export async function readWeek(tx: Tx, caller: Caller, monday: string): Promise<WeekView> {
   const dates = weekDates(monday);
   const sunday = dates[6]!;
-  const lastDate = addDays(mondayOf(caller.today), 6);
   const settings = caller.settings;
   // The week's holidays, and those a deadline in the next weeks may move past.
   const holidays = await holidaysBetween(tx, monday, addDays(monday, 45));
@@ -1092,7 +1090,8 @@ export async function readWeek(tx: Tx, caller: Caller, monday: string): Promise<
       expectedMinutes: expected,
       minutes,
       required: isRequired(expected, minutes),
-      editable: (status === 'draft' || status === 'rejected') && date <= lastDate && employed(date, caller.employment),
+      // Future weeks take hours too (CD-571); submitting waits for the week to start (`submittableDays`).
+      editable: (status === 'draft' || status === 'rejected') && employed(date, caller.employment),
     };
   });
   const weekDays: WeekDay[] = days.map((d) => ({ date: d.date, status: d.status, required: d.required, minutes: d.minutes }));
