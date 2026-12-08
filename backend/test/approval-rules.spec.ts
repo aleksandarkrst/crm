@@ -84,6 +84,19 @@ describe('latestDueWeek (CD-572: Approvals opens on the latest week whose deadli
     expect(latestDueWeek('2026-12-07', passedAt('2026-12-07T09:00:00Z', nextMonday10))).toBe('2026-11-30');
   });
 
+  it('goes further back when holidays move the deadlines of the last two weeks past now', () => {
+    // A company shutdown from Mon 30 Nov to Fri 11 Dec moves the Monday deadlines of weeks 48 and 49 to Mon 14 Dec.
+    const shutdown = (d: string) => d >= '2026-11-30' && d <= '2026-12-11';
+    const settings = { deadline: nextMonday10, workingDays: [1, 2, 3, 4, 5] } as unknown as TimesheetSettings;
+    const passed = (monday: string) => {
+      const due = deadlineOf(monday, settings, shutdown);
+      return deadlineInstant(zonedDayStart(due.date, 'Europe/Belgrade'), due.time) <= new Date('2026-12-07T12:00:00Z');
+    };
+    expect(latestDueWeek('2026-12-07', passed)).toBe('2026-11-16');
+    // Nothing due in the weeks it looks at: the oldest of them.
+    expect(latestDueWeek('2026-12-07', () => false)).toBe('2026-11-02');
+  });
+
   it('this week once its own deadline (Friday 17:00, same week) has passed, else last week', () => {
     const friday17 = { weekday: 5, time: '17:00', week: 'same' } as const;
     expect(latestDueWeek('2026-12-07', passedAt('2026-12-11T16:30:00Z', friday17))).toBe('2026-12-07');

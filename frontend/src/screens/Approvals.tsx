@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { FilterEmpty, FilterRow } from '../components/FilterRow';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
 import { addDays, type ApiApprovalRow, type ApiApprovals, approvalsApi, dayLabel, shortHours } from '../lib/timesheetApi';
-import { approvalFields, approvalFilterSet, approveLabel, approveTexts, canDecide, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../store/approvalList';
+import { approvalFields, approvalFilterSet, approveLabel, approveTexts, normalizeApprovalFilter, phoneWeekLabel, rowActions, weekTagLabel } from '../store/approvalList';
 import { applyFilters, clearAll, type FilterValue } from '../store/filters';
 import { projectError } from '../store/projects';
 import { useStore } from '../store/store';
@@ -73,19 +73,29 @@ export function Approvals() {
   const setFilters = (v: FilterValue) => saveFilters(normalizeApprovalFilter(v));
   const [rejecting, setRejecting] = useState<ApiApprovalRow | null>(null);
   const navigate = useNavigate();
+  // One Approve at a time per person: from the confirm until the list is read again (review on #293).
+  const approving = useRef(new Set<string>());
+  const [, setApproving] = useState(0);
   const phone = usePhoneCards();
   const go = (monday: string | null) => setParams(monday ? { week: monday } : {});
 
   /** Asks in the Timesheet's shared glass confirm (CD-571: plain sheet, amber Approve), then approves and reloads the list. */
   const approve = async (a: ApiApprovals, r: ApiApprovalRow) => {
+    const id = r.employee.id;
+    if (approving.current.has(id)) return;
     const t = approveTexts(a.approvalMode, a.weekNumber, r.employee.name, r.waiting, shortHours(r.enteredMinutes, a.timeFormat));
-    if (!(await askTimesheetConfirm({ title: t.title, text: t.text, confirmLabel: 'Approve' }))) return;
+    approving.current.add(id);
+    setApproving((n) => n + 1);
     try {
-      await approvalsApi.approve(r.employee.id, a.weekStart);
+      if (!(await askTimesheetConfirm({ title: t.title, text: t.text, confirmLabel: 'Approve' }))) return;
+      await approvalsApi.approve(id, a.weekStart);
       set(await approvalsApi.list(weekParam));
       flash(t.done);
     } catch (err) {
       flash(projectError(err), 5000, true);
+    } finally {
+      approving.current.delete(id);
+      setApproving((n) => n + 1);
     }
   };
 
@@ -119,9 +129,13 @@ export function Approvals() {
   const rows = applyFilters(a.rows, fields, filters, { today: a.thisWeek });
   const hours = (r: ApiApprovalRow) => `${shortHours(r.enteredMinutes, a.timeFormat)} of ${shortHours(r.expectedMinutes, a.timeFormat)} h`;
   const week = (r: ApiApprovalRow) => paths.approval(r.employee.id, a.weekStart);
-  /** The row's ⋯: Details always; Approve and Reject (red) only when the caller can decide days that wait. Day by day's Reject opens the week, where the days are picked. */
+  /**
+   * The row's ⋯: Details always; Reject (red) when days wait for a caller with a right; Approve when, in
+   * Whole week mode, the week can also be approved, and off while that person's Approve is running.
+   * Day by day's Reject opens the week, where the days are picked.
+   */
   const menu = (r: ApiApprovalRow) => {
-    const decide = canDecide(r, a.approvalMode);
+    const can = rowActions(r, a.approvalMode);
     return (
       <RowMenu
         label={`Actions for ${r.employee.name}, week ${a.weekNumber}`}
@@ -129,12 +143,8 @@ export function Approvals() {
         buttonClass="tsg-apl-more"
         items={[
           { label: 'Details', testId: 'ap-details', onClick: () => navigate(week(r)) },
-          ...(decide
-            ? [
-                { label: approveLabel(a.approvalMode, r.waiting), testId: 'ap-approve', onClick: () => void approve(a, r) },
-                { label: 'Reject', danger: true, testId: 'ap-reject', onClick: () => (a.approvalMode === 'week' ? setRejecting(r) : navigate(week(r))) },
-              ]
-            : []),
+          ...(can.approve ? [{ label: approveLabel(a.approvalMode, r.waiting), testId: 'ap-approve', disabled: approving.current.has(r.employee.id), onClick: () => void approve(a, r) }] : []),
+          ...(can.reject ? [{ label: 'Reject', danger: true, testId: 'ap-reject', onClick: () => (a.approvalMode === 'week' ? setRejecting(r) : navigate(week(r))) }] : []),
         ]}
       />
     );

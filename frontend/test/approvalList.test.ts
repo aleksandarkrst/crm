@@ -1,7 +1,7 @@
 // Approvals list (CD-572): the Status chip, the row button and the texts of the confirm and the squares.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { approvalFields, approvalFilterSet, approvalStatusKeys, approveLabel, approveTexts, canDecide, daySquareTitle, normalizeApprovalFilter, phoneWeekLabel, weekTagLabel } from '../src/store/approvalList.ts';
+import { approvalFields, approvalFilterSet, approvalStatusKeys, approveLabel, approveTexts, daySquareTitle, normalizeApprovalFilter, phoneWeekLabel, rowActions, weekTagLabel } from '../src/store/approvalList.ts';
 import { applyFilters, canClear, clearAll, setField, valueText } from '../src/store/filters.ts';
 
 type Row = Parameters<typeof approvalStatusKeys>[0] & { id: string };
@@ -55,18 +55,19 @@ describe('the Approvals Status chip (CD-572)', () => {
 });
 
 describe('the Approvals row and confirm texts (CD-572)', () => {
-  it('offers Approve and Reject in the ⋯ only when the caller can decide days that wait', () => {
+  it('offers Reject whenever days wait for a caller with a right, Approve only once the week can be approved', () => {
     const r = { right: 'approver' as const, approvable: true, waiting: 5 };
-    assert.equal(canDecide(r, 'week'), true);
-    assert.equal(canDecide({ ...r, right: 'override' }, 'week'), true);
-    // Not submitted, back with the employee, already approved or read only: Details only, nothing disabled.
-    assert.equal(canDecide({ ...r, approvable: false, waiting: 0 }, 'week'), false);
-    assert.equal(canDecide({ ...r, approvable: false, waiting: 4 }, 'week'), false);
-    assert.equal(canDecide({ ...r, waiting: 0 }, 'week'), false);
-    assert.equal(canDecide({ ...r, right: null }, 'week'), false);
+    assert.deepEqual(rowActions(r, 'week'), { approve: true, reject: true });
+    assert.deepEqual(rowActions({ ...r, right: 'override' }, 'week'), { approve: true, reject: true });
+    // Whole week, days waiting but a required day Draft again or back with the employee: Reject only.
+    assert.deepEqual(rowActions({ ...r, approvable: false, waiting: 4 }, 'week'), { approve: false, reject: true });
+    // Not submitted, already approved or read only: Details only, nothing disabled.
+    assert.deepEqual(rowActions({ ...r, approvable: false, waiting: 0 }, 'week'), { approve: false, reject: false });
+    assert.deepEqual(rowActions({ ...r, waiting: 0 }, 'week'), { approve: false, reject: false });
+    assert.deepEqual(rowActions({ ...r, right: null }, 'week'), { approve: false, reject: false });
     // Day by day: the waiting days can be decided whatever the other days are.
-    assert.equal(canDecide({ ...r, approvable: false, waiting: 4 }, 'day'), true);
-    assert.equal(canDecide({ ...r, waiting: 0 }, 'day'), false);
+    assert.deepEqual(rowActions({ ...r, approvable: false, waiting: 4 }, 'day'), { approve: true, reject: true });
+    assert.deepEqual(rowActions({ ...r, waiting: 0 }, 'day'), { approve: false, reject: false });
   });
 
   it('tags an open week with hours "Not submitted", not "Draft"', () => {

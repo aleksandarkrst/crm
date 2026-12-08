@@ -72,14 +72,19 @@ export function unlockableDays(days: readonly WeekDay[], dates?: string[]): DayP
   return chosen.length ? { dates: chosen } : { error: 'Nothing to unlock' };
 }
 
+/** How many weeks back `latestDueWeek` looks: the service reads holidays from that far back. */
+export const DUE_WEEKS_BACK = 6;
+
 /**
  * The week Approvals opens on without `?week=` (CD-572, spec: "the latest week whose deadline
- * passed"): this week, the one before or the one before that, the first whose own deadline has
- * passed. A deadline in the next week (Monday 10:00) means last week isn't due until Monday 10:00,
- * so before then it is the week before last. A deadline is at most a week after its week ends, so
- * two weeks back has always passed.
+ * passed"): going back from this week, the first whose own deadline has passed. A deadline in the
+ * next week (Monday 10:00) means last week isn't due until Monday 10:00, so before then it is the
+ * week before last. A deadline is at most a week after its week ends, but a public holiday on it
+ * moves it to the next working day that isn't one, so a run of holidays can keep two or more weeks
+ * not yet due. Holidays only move deadlines later and never past a later week's, so the first week
+ * found is the latest due one. If none of the last DUE_WEEKS_BACK weeks is due, the oldest of them.
  */
 export function latestDueWeek(thisWeek: string, passed: (monday: string) => boolean): string {
-  for (const back of [0, -7]) if (passed(addDays(thisWeek, back))) return addDays(thisWeek, back);
-  return addDays(thisWeek, -14);
+  for (let back = 0; back < DUE_WEEKS_BACK; back++) if (passed(addDays(thisWeek, -7 * back))) return addDays(thisWeek, -7 * back);
+  return addDays(thisWeek, -7 * (DUE_WEEKS_BACK - 1));
 }

@@ -50,12 +50,15 @@ export const approvalFilterSet = (v: FilterValue): boolean => {
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 /**
- * Whether the row's ⋯ offers Approve and Reject (Aleksandar's local check, 7 Dec: row actions live in
- * a ⋯ menu, Details always first): the caller may approve (the approver, or an Admin's override) and
- * days are waiting; in Whole week mode only once the week can be approved (no required day still
- * Draft or back with the employee). Otherwise the menu has Details only: no disabled items.
+ * What the row's ⋯ offers besides Details (Aleksandar's local check, 7 Dec: row actions live in a ⋯
+ * menu): Reject whenever the caller may approve (the approver, or an Admin's override) and days are
+ * waiting, as the week page does; Approve under the same condition and, in Whole week mode, only once
+ * the week can be approved (no required day still Draft or back with the employee). No disabled items.
  */
-export const canDecide = (r: Pick<ApiApprovalRow, 'right' | 'approvable' | 'waiting'>, mode: 'week' | 'day'): boolean => !!r.right && r.waiting > 0 && (mode === 'day' || r.approvable);
+export const rowActions = (r: Pick<ApiApprovalRow, 'right' | 'approvable' | 'waiting'>, mode: 'week' | 'day'): { approve: boolean; reject: boolean } => {
+  const reject = !!r.right && r.waiting > 0;
+  return { approve: reject && (mode === 'day' || r.approvable), reject };
+};
 
 /** The week's tag: an open week with hours reads "Not submitted", like the filter (no "Draft" tag for the default state). */
 export const weekTagLabel = (status: ApiApprovalRow['status'], label: string) => (status === 'draft' ? 'Not submitted' : label);
