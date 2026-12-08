@@ -85,7 +85,10 @@ describe('settings page', () => {
   step('Time off: three sections and one request types table in New request order (CD-582)', async () => {
     await page.goto(BASE_URL + '/settings/timeoff', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=request-type-row]');
-    assert.deepEqual(await page.$$eval('[data-testid=settings-content] .gs-section h2', (els) => els.map((el) => el.textContent)), ['Time off requests', 'Vacation documentation', 'Holidays']);
+    assert.deepEqual(await page.$$eval('[data-testid=settings-content] .gs-section h2', (els) => els.map((el) => el.textContent)), ['Time off policies', 'Vacation documentation', 'Holidays']);
+    // Aleksandar's names (8 Dec): New policy, and the type's kind is its "Request type".
+    assert.equal(await page.$eval('[data-testid=request-type-new]', (el) => el.textContent), 'New policy');
+    assert.deepEqual(await page.$$eval('[data-testid=request-types] th', (els) => els.map((el) => el.textContent)), ['Name', 'Request type', 'Days', 'Yearly limit', '']);
     const rows = await typeRows();
     assert.deepEqual(rows.slice(0, 2), [
       ['Vacation', 'vacation'],
@@ -109,14 +112,16 @@ describe('settings page', () => {
     }
   });
 
-  step('the yearly limit saves when left; New request type adds a paid type, Edit keeps its kind, Deactivate greys it, Delete asks (CD-582)', async () => {
+  step('the yearly limit saves when left; New policy adds a paid type, Edit keeps its kind, Deactivate greys it, Delete asks (CD-582)', async () => {
     await fillField(page, '[data-testid=paid-yearly-limit]', '6');
     assert.ok(await eventually(async () => (await api(page, '/timeoff/settings')).paidLeaveYearlyLimit === 6), 'the limit is saved');
     await waitForToastToClear(page);
     await click(page, '[data-testid=request-type-new]');
     await page.waitForSelector('[data-testid=request-type-dialog]');
+    assert.equal(await page.$eval('[data-testid=request-type-dialog] h2', (el) => el.textContent), 'New policy');
+    assert.equal(await page.$eval('[data-testid=request-type-save]', (el) => el.textContent), 'Add');
     await click(page, '[data-testid=request-type-save]');
-    assert.deepEqual(await page.$$eval('[data-testid=request-type-dialog] .gs-error', (els) => els.map((el) => el.textContent)), ['Give the request type a name', 'Pick a kind']);
+    assert.deepEqual(await page.$$eval('[data-testid=request-type-dialog] .gs-error', (els) => els.map((el) => el.textContent)), ['Give the policy a name', 'Pick a request type']);
     await setValue(page, '[data-testid=request-type-name]', 'Moving house');
     await chooseOption(page, '[data-testid=request-type-kind]', 'Paid time off');
     assert.match(await page.$eval('[data-testid=request-type-dialog]', (el) => el.textContent), /Counts toward the shared yearly limit of 6 days/);
@@ -131,6 +136,8 @@ describe('settings page', () => {
     await page.waitForSelector('[data-testid=request-type-dialog]');
     assert.equal(await page.$eval('[data-testid=request-type-dialog] h2', (el) => el.textContent), 'Edit Moving house');
     assert.equal(await page.$eval('[data-testid=request-type-kind]', (el) => el.disabled), true);
+    assert.equal(await page.$eval('[data-testid=request-type-kind]', (el) => el.value), 'Paid time off');
+    assert.match(await page.$eval('[data-testid=request-type-dialog]', (el) => el.textContent), /Request typeSet when the policy was created/);
     await setValue(page, '[data-testid=request-type-name]', 'Moving day');
     await click(page, '[data-testid=request-type-save]');
     await page.waitForSelector('[data-testid=request-type-row][data-name="Moving day"]');

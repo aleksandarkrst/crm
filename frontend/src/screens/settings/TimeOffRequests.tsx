@@ -26,9 +26,9 @@ const Req = ({ children }: { children: ReactNode }) => (
 function KindShown({ kind }: { kind: RequestKind }) {
   return (
     <label className="gs-label">
-      Kind
+      Request type
       <input className="gs-input" value={KIND_LABEL[kind]} disabled readOnly data-testid="request-type-kind" />
-      <span className="gs-sub">Set when the type was created</span>
+      <span className="gs-sub">Set when the policy was created</span>
     </label>
   );
 }
@@ -61,7 +61,7 @@ function Actions({ busy, label, onSave, onCancel }: { busy: boolean; label: stri
 }
 
 /**
- * Time off → Time off requests (CD-582): one table of every type people can request, in New
+ * Time off → Time off policies (CD-582; "Time off requests" until Aleksandar's check, 8 Dec): one table of every type people can request, in New
  * request's order, with a ⋯ on every row, and the paid time off yearly limit under it.
  */
 export function RequestTypesSection({ settings, setSettings }: { settings: NamedSettings | null; setSettings: (s: NamedSettings) => void }) {
@@ -87,7 +87,7 @@ export function RequestTypesSection({ settings, setSettings }: { settings: Named
     }
   };
   const remove = async (r: ApiTimeOffReason) => {
-    if (!(await askGlassConfirm({ title: `Delete ${r.name}?`, text: "Nobody has requested it. It can't be undone.", confirmLabel: 'Delete request type' }))) return;
+    if (!(await askGlassConfirm({ title: `Delete ${r.name}?`, text: "Nobody has requested it. It can't be undone.", confirmLabel: 'Delete policy' }))) return;
     try {
       await timeOffApi.reasons.remove(r.id);
       flash(`${r.name} deleted`);
@@ -125,17 +125,17 @@ export function RequestTypesSection({ settings, setSettings }: { settings: Named
 
   return (
     <Section
-      title="Time off requests"
+      title="Time off policies"
       desc="Every type people can request. New request lists the active ones."
       action={
         <button type="button" className="gs-btn" data-testid="request-type-new" onClick={() => setDialog({ k: 'new' })}>
-          New request type
+          New policy
         </button>
       }
       testId="timeoff-requests"
     >
       {reasons.error && <span className="gs-error">{reasons.error}</span>}
-      <Table cols={[{ label: 'Name' }, { label: 'Kind' }, { label: 'Days' }, { label: 'Yearly limit' }, { label: '', align: 'end' }]} minWidth={620} testId="request-types">
+      <Table cols={[{ label: 'Name' }, { label: 'Request type' }, { label: 'Days' }, { label: 'Yearly limit' }, { label: '', align: 'end' }]} minWidth={620} testId="request-types">
         {rows?.map((row) => (
           <tr key={row.key} data-testid="request-type-row" data-kind={row.kind} data-name={row.name} data-active={row.active} style={row.active ? undefined : { color: 'var(--gs-faint)' }}>
             <td>
@@ -245,7 +245,7 @@ const KIND_OPTIONS: { value: ReasonKind; label: string }[] = [
 ];
 
 /**
- * New request type, and Edit for a paid or unpaid type (board TO-Set-NewType): Name, Kind (paid or
+ * New policy, and Edit for a paid or unpaid type (board TO-Set-NewType): Name, Request type (paid or
  * unpaid; fixed once created), and for a paid type its days per occasion and the yearly limit switch.
  * A paid type is a paid leave reason, an unpaid one an other absence reason (`/timeoff/reasons`).
  */
@@ -261,7 +261,7 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
   const paid = kind === 'paid_leave';
   const readDays = readDaysPerOccasion(days);
   const nameError = (tried ? nameProblem(name) : '') || apiError || undefined;
-  const kindError = tried && !kind ? 'Pick a kind' : undefined;
+  const kindError = tried && !kind ? 'Pick a request type' : undefined;
   const daysError = tried && paid && 'problem' in readDays ? readDays.problem : undefined;
   const save = async () => {
     setTried(true);
@@ -271,11 +271,11 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
     try {
       if (reason) {
         await timeOffApi.reasons.update(reason.id, paid ? { name: name.trim(), maxDays, countsTowardLimit: counts } : { name: name.trim() });
-        flash('Request type saved');
+        flash('Policy saved');
       } else {
         // A paid type is paid by the employer (as the preset ones are); an unpaid one isn't.
         await timeOffApi.reasons.create({ kind, name: name.trim(), maxDays, countsTowardLimit: paid && counts, paidByEmployer: paid });
-        flash('Request type added');
+        flash('Policy added');
       }
       onClose(true);
     } catch (err) {
@@ -285,7 +285,7 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
     }
   };
   return (
-    <Modal title={reason ? `Edit ${reason.name}` : 'New request type'} onClose={() => onClose(false)} wide testId="request-type-dialog">
+    <Modal title={reason ? `Edit ${reason.name}` : 'New policy'} onClose={() => onClose(false)} wide testId="request-type-dialog">
       <NameField
         value={name}
         placeholder="e.g. Moving house"
@@ -299,8 +299,8 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
         <KindShown kind={reason.kind === 'paid_leave' ? 'paid' : 'unpaid'} />
       ) : (
         <div className="gs-label">
-          <Req>Kind</Req>
-          <Dropdown label="Kind" value={kind} options={KIND_OPTIONS} onChange={(v) => setKind(v)} width="100%" placeholder="Pick a kind" testId="request-type-kind" />
+          <Req>Request type</Req>
+          <Dropdown label="Request type" value={kind} options={KIND_OPTIONS} onChange={(v) => setKind(v)} width="100%" placeholder="Pick a request type" testId="request-type-kind" />
           {kindError && (
             <span className="gs-error" role="alert">
               {kindError}
@@ -333,7 +333,7 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
           </div>
         </>
       )}
-      <Actions busy={busy} label={reason ? 'Save' : 'Add request type'} onSave={() => void save()} onCancel={() => onClose(false)} />
+      <Actions busy={busy} label={reason ? 'Save' : 'Add'} onSave={() => void save()} onCancel={() => onClose(false)} />
     </Modal>
   );
 }
@@ -371,7 +371,7 @@ function EditVacationModal({
     setBusy(true);
     try {
       await onSaveName(name.trim());
-      flash('Request type saved');
+      flash('Policy saved');
       onClose();
     } catch (err) {
       setApiError(projectError(err));
@@ -448,7 +448,7 @@ function EditSickModal({ type, name: current, onClose }: { type: SickType | null
     setBusy(true);
     try {
       await timeOffApi.sickLeave.updateType(type.id, { name: name.trim(), payerNote: payer.trim() || null });
-      flash('Request type saved');
+      flash('Policy saved');
       onClose(true);
     } catch (err) {
       setApiError(projectError(err));
@@ -490,7 +490,7 @@ function EditUnpaidModal({ name: current, onSaveName, onClose }: { name: string;
     setBusy(true);
     try {
       await onSaveName(name.trim());
-      flash('Request type saved');
+      flash('Policy saved');
       onClose();
     } catch (err) {
       setApiError(projectError(err));

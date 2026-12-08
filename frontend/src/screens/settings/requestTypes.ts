@@ -1,7 +1,7 @@
 import type { ApiSickLeaveType, ApiTimeOffPolicy, ApiTimeOffReason, ApiTimeOffSettings } from '../../lib/timeOffApi';
 
 /**
- * Settings → Time off → Time off requests (CD-582): every type people can request in one table. It is
+ * Settings → Time off → Time off policies (CD-582): every type people can request in one table. It is
  * a UI-level merge: Vacation (the vacation policies), the workspace's one "Sick leave" type, the paid
  * leave reasons, "Unpaid leave" (the built-in request type) and the other absence reasons. Pure, so
  * `npm test` covers it (frontend/test/requestTypes.test.ts).
@@ -97,7 +97,7 @@ export function policyLine(p: Pick<ApiTimeOffPolicy, 'baseDays' | 'maxDays' | 'e
 
 /** A request type's name as typed, or why it can't be saved. */
 export function nameProblem(name: string): string {
-  return name.trim() ? '' : 'Give the request type a name';
+  return name.trim() ? '' : 'Give the policy a name';
 }
 
 /** Days per occasion as typed: '' is no limit, else 1 to 60. */

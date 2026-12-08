@@ -78,7 +78,7 @@ describe('policyLine', () => {
 
 describe('fields', () => {
   it('needs a name', () => {
-    assert.equal(nameProblem('  '), 'Give the request type a name');
+    assert.equal(nameProblem('  '), 'Give the policy a name');
     assert.equal(nameProblem('Moving house'), '');
   });
   it('reads days per occasion: empty is no limit, else 1 to 60', () => {
