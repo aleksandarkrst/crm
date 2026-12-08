@@ -1,8 +1,8 @@
 // Time off → Approvals in the teal glass shell (CD-577): the Status chip (Pending to Any), the one table of
 // requests and sick leave with its plain ⋯ per row, Details with Reject and Approve, Approve without a dialog
 // (a sick leave gets the workspace's "Sick leave" type), Reject for a request and a sick leave, Edit and
-// Cancel sick leave, Shorten leave, Request for an employee for an Admin and for a manager (direct reports,
-// Sick leave only), the sick leave CSV, and 375 px without sideways scroll.
+// Cancel sick leave, Shorten leave, the sick leave CSV, 1024 px and 375 px without sideways scroll. Request for an
+// employee is hidden (Aleksandar, 8 Dec): its steps are skipped and wait for it to come back.
 // `E2E_BASE_URL=http://localhost:5332 node --test tests/timeoff-approvals.test.mjs` against a stack with
 // RATE_LIMIT_ENABLED=false whose API has the v1.0.6 backend (CD-584: the rejected state and the default type).
 import assert from 'node:assert/strict';
@@ -109,7 +109,9 @@ describe('time off: approvals', () => {
     ids.count = (await api(admin, '/timeoff/approvals/count')).pending;
     assert.equal(await admin.$eval('[data-testid=timeoff-sidebar] .gs-nav-row.on [data-testid=nav-badge]', (el) => el.textContent), String(ids.count));
     assert.match(await admin.$eval('[data-testid=filter-chip-status]', (el) => el.innerText.replace(/\s+/g, ' ')), /Status Pending/);
-    for (const id of ['sick-csv', 'request-record-new']) assert.ok(await admin.$(`[data-testid=${id}]`), id);
+    assert.ok(await admin.$('[data-testid=sick-csv]'), 'Export sick leave CSV');
+    // Request for an employee is hidden (Aleksandar, 8 Dec): the chip and Export are the row.
+    assert.equal(await admin.$('[data-testid=request-record-new]'), null, 'Request for an employee is hidden');
     for (const id of ['sick-report', 'requests-status', 'request-approve', 'request-details-panel']) assert.equal(await admin.$(`[data-testid=${id}]`), null, `no ${id} on the page`);
     assert.deepEqual(await admin.$$eval('[data-testid=requests-table] th', (els) => els.map((el) => el.textContent)), ['Employee', 'Request type', 'Dates', 'Working days', 'Status', 'Actions']);
     const rows = await rowsOf(admin);
@@ -266,7 +268,7 @@ describe('time off: approvals', () => {
     await waitForToastToClear(admin);
   });
 
-  step('Request for an employee (Admin): Employee first, every type with Sick leave; sending adds a Pending row for that person', async () => {
+  step.skip('Request for an employee (Admin): Employee first, every type with Sick leave; sending adds a Pending row for that person', 'Request for an employee is hidden on Approvals (Aleksandar, 8 Dec; CD-577), comes back later', async () => {
     await pickStatus(admin, 'pending');
     await click(admin, '[data-testid=request-record-new]');
     await admin.waitForSelector('[data-testid=request-dialog]');
@@ -290,15 +292,7 @@ describe('time off: approvals', () => {
     await waitForToastToClear(admin);
   });
 
-  step('a manager: no Export, Request for an employee with the direct reports and Sick leave only; no Approve or Reject on sick leave; approves and rejects requests', async () => {
-    ids.sickC = (await api(people.ana.page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: pastDays(1).from, endDate: null }) })).id;
-    await manager.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
-    await manager.waitForSelector('[data-testid=requests-row]');
-    assert.equal(await manager.$('[data-testid=sick-csv]'), null, 'no Export for a manager');
-    // His own requests stay on My time off (8 Dec).
-    await pickStatus(manager, 'any');
-    assert.ok(!(await rowsOf(manager)).some((r) => r.id === ids.vacation || r.text.startsWith('Dragan Popović')), 'no own rows');
-    await pickStatus(manager, 'pending');
+  step.skip('a manager: Request for an employee with the direct reports and Sick leave only', 'Request for an employee is hidden on Approvals (Aleksandar, 8 Dec; CD-577), comes back later', async () => {
     await click(manager, '[data-testid=request-record-new]');
     await manager.waitForSelector('[data-testid=request-dialog]');
     await click(manager, '[data-testid=request-employee]');
@@ -309,6 +303,19 @@ describe('time off: approvals', () => {
     await manager.keyboard.press('Escape');
     await click(manager, '[data-testid=request-dialog] .gs-sheet-actions .gs-btn:not(.primary)');
     await manager.waitForFunction(() => !document.querySelector('[data-testid=request-dialog]'));
+  });
+
+  step('a manager: no Export, no own rows; no Approve or Reject on sick leave; approves and rejects requests', async () => {
+    ids.forLuka = (await api(people.luka.page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', startDate: forLuka.from, endDate: forLuka.to }) })).id;
+    ids.sickC = (await api(people.ana.page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: pastDays(1).from, endDate: null }) })).id;
+    await manager.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
+    await manager.waitForSelector('[data-testid=requests-row]');
+    assert.equal(await manager.$('[data-testid=sick-csv]'), null, 'no Export for a manager');
+    // His own requests stay on My time off (8 Dec).
+    await pickStatus(manager, 'any');
+    assert.ok(!(await rowsOf(manager)).some((r) => r.id === ids.vacation || r.text.startsWith('Dragan Popović')), 'no own rows');
+    await pickStatus(manager, 'pending');
+    assert.equal(await manager.$('[data-testid=request-record-new]'), null, 'Request for an employee is hidden (8 Dec)');
     await openMenu(manager, ids.sickC);
     assert.deepEqual(await menuItems(manager), ['Details', 'Set end date']);
     await closeMenu(manager);
@@ -335,17 +342,17 @@ describe('time off: approvals', () => {
     await admin.setViewport({ width: 1400, height: 1100 });
   });
 
-  step('at 375 px each row is a block with its ⋯, Request for an employee is full width, Export under the list, nothing scrolls sideways', async () => {
+  step('at 375 px each row is a block with its ⋯, Export is full width under the list, nothing scrolls sideways', async () => {
     await admin.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true });
     await admin.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
     await admin.waitForSelector('[data-testid=requests-row]');
     assert.ok((await sideways(admin)) <= 0, `scrolls sideways by ${await sideways(admin)}px`);
     const box = (sel) => admin.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; });
     const card = await box('[data-testid=requests-table]');
-    const record = await box('[data-testid=request-record-new]');
+    const chip = await box('[data-testid=filter-chip-status]');
     const csv = await box('[data-testid=sick-csv]');
-    assert.ok(Math.abs(record.width - card.width) <= 2, `Request for an employee is full width (${record.width} vs ${card.width})`);
-    assert.ok(record.bottom <= card.top, 'Request for an employee above the list');
+    assert.ok(chip.bottom <= card.top, 'the chip above the list');
+    assert.ok(Math.abs(csv.width - card.width) <= 2, `Export is full width (${csv.width} vs ${card.width})`);
     assert.ok(csv.top >= card.bottom, 'Export under the list');
     assert.equal(await admin.$eval('[data-testid=requests-table] thead', (el) => getComputedStyle(el).display), 'none');
     assert.match(await admin.$eval('[data-testid=requests-row]', (el) => el.innerText.replace(/\s+/g, ' ')), /working day/);

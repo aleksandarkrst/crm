@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { downloadBlob } from '../../lib/csv';
 import { paths } from '../../lib/paths';
 import { type ApiApprovalRow, type ApiSickLeave, type ApiTimeOffRequest, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { APPROVAL_FILTERS, type ApprovalFilter, byStartThenName, decidesRequest, emptyLine, LAST_ACTIONS, matchesFilter, RED_ACTIONS, requestablePeople, requestActions, type RowAction, type RowStatus, shownToCaller, sickActions, sickRowStatus } from '../../store/timeOffApprovals';
+import { APPROVAL_FILTERS, type ApprovalFilter, byStartThenName, decidesRequest, emptyLine, LAST_ACTIONS, matchesFilter, RED_ACTIONS, requestActions, type RowAction, type RowStatus, shownToCaller, sickActions, sickRowStatus } from '../../store/timeOffApprovals';
 import { workingDays } from '../../store/timeOffRows';
 import type { MenuItem } from '../settings/parts';
 import '../../styles/timeoff-approvals.css';
@@ -14,7 +14,8 @@ import { CancelLeaveDialog } from './CancelLeaveDialog';
 import { downloadDecision } from './Decisions';
 import { type DetailsItem, DetailsModal } from './DetailsModal';
 import { periodLabel, requestTypeName, RowDots, sickPeriodLabel, StatusTag, useTimeOffNames, ValueChip } from './parts';
-import { RequestDialog } from './RequestDialog';
+// "Request for an employee" is hidden 8 Dec (Aleksandar), comes back later: put these lines back then.
+// import { RequestDialog } from './RequestDialog';
 import { SetEndDialog } from './SetEndDialog';
 import { ShortenDialog } from './ShortenDialog';
 import { CancelSickDialog, EditSickDialog } from './SickDialogs';
@@ -51,7 +52,7 @@ const actionsOf = (row: Row, decides: (r: ApiTimeOffRequest) => boolean): RowAct
 /**
  * Time off → Approvals (`/timeoff/approvals`, CD-577, boards TO-Approvals, TO-Approvals-Menu,
  * TO-Approvals-Phone; CD-350 before): the Status chip (Pending by default) with Export sick leave CSV
- * (Admins) and Request for an employee on the right, then one glass table of every request and sick
+ * (Admins) on the right (Request for an employee is hidden since 8 Dec, Aleksandar; it comes back later), then one glass table of every request and sick
  * leave record the caller may see (managers their direct and indirect reports, Admins everyone), the
  * newest first. Each row has its tag and one plain ⋯: Details, Approve, Reject, Download PDF, Edit, Set
  * end date, Shorten leave, then Cancel leave and Cancel sick leave after a divider, each as it applies
@@ -60,7 +61,7 @@ const actionsOf = (row: Row, decides: (r: ApiTimeOffRequest) => boolean): RowAct
  * again. Styles in styles/timeoff-approvals.css (`toa-*`).
  */
 export function RequestsTable({ admin, myEmployeeId }: { admin: boolean; myEmployeeId?: string | null }) {
-  const { s, set, flash, employeeCard } = useStore();
+  const { set, flash } = useStore();
   const names = useTimeOffNames();
   const [filter, setFilter] = useState<ApprovalFilter>('pending');
   const [open, setOpen] = useState<Open | null>(null);
@@ -68,14 +69,16 @@ export function RequestsTable({ admin, myEmployeeId }: { admin: boolean; myEmplo
   const requests = useProjectsRead<ApiTimeOffRequest[]>(true, () => timeOffApi.requests.list({ all: true }), 'timeoff:requests:all:', 'timeOffRev');
   const sick = useProjectsRead<ApiSickLeave[]>(true, () => timeOffApi.sickLeave.list({ all: true }), 'timeoff:sick:all::false::', 'timeOffRev');
   const decide = useProjectsRead<ApiApprovalRow[]>(true, () => timeOffApi.approvals.list(), 'timeoff:approvals', 'timeOffRev');
-  const directReports = s.people.access?.directReportIds ?? [];
-  // Request for an employee: Admins, and managers with at least one direct report (answered 6 Dec).
-  const canRecord = admin || directReports.length > 0;
-  const orgRev = s.orgRev;
-  useEffect(() => {
-    if (canRecord) void employeeCard.ensurePickers();
-  }, [canRecord, employeeCard, orgRev]);
-  const people = requestablePeople(s.peoplePickers?.employees ?? [], admin, directReports).map((e) => ({ id: e.id, fullName: e.fullName }));
+  // "Request for an employee" is hidden 8 Dec (Aleksandar), comes back later: put these lines back then.
+  // (with requestablePeople from store/timeOffApprovals, RequestDialog, useEffect and employeeCard from the store)
+  // const directReports = s.people.access?.directReportIds ?? [];
+  // // Request for an employee: Admins, and managers with at least one direct report (answered 6 Dec).
+  // const canRecord = admin || directReports.length > 0;
+  // const orgRev = s.orgRev;
+  // useEffect(() => {
+  //   if (canRecord) void employeeCard.ensurePickers();
+  // }, [canRecord, employeeCard, orgRev]);
+  // const people = requestablePeople(s.peoplePickers?.employees ?? [], admin, directReports).map((e) => ({ id: e.id, fullName: e.fullName }));
 
   const decidable = useMemo(() => new Set((decide.data ?? []).map((r) => r.id)), [decide.data]);
   /** Admins decide every pending request but their own; managers the ones in their GET /timeoff/approvals (8 Dec). */
@@ -199,11 +202,12 @@ export function RequestsTable({ admin, myEmployeeId }: { admin: boolean; myEmplo
             Export sick leave CSV
           </button>
         )}
+        {/* Request for an employee: hidden 8 Dec (Aleksandar), comes back later.
         {canRecord && (
           <button type="button" className="gs-btn primary toa-record" onClick={() => setOpen({ kind: 'record' })} disabled={!people.length} data-testid="request-record-new">
             Request for an employee
           </button>
-        )}
+        )} */}
       </div>
 
       <section className="gs-glass tog-card toa-card" data-testid="requests-table">
@@ -285,7 +289,8 @@ export function RequestsTable({ admin, myEmployeeId }: { admin: boolean; myEmplo
       {open?.kind === 'edit' && <EditSickDialog record={open.sick} onClose={closed} />}
       {open?.kind === 'end' && <SetEndDialog record={open.sick} onClose={closed} />}
       {open?.kind === 'cancelSick' && <CancelSickDialog record={open.sick} onClose={closed} />}
-      {open?.kind === 'record' && <RequestDialog employeeId="" employees={people} admin={admin} onClose={closed} />}
+      {/* Request for an employee: hidden 8 Dec (Aleksandar), comes back later.
+      {open?.kind === 'record' && <RequestDialog employeeId="" employees={people} admin={admin} onClose={closed} />} */}
     </div>
   );
 }
