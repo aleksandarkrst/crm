@@ -91,6 +91,8 @@ describe('time off: approvals', () => {
     ids.vacation = (await api(manager, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', startDate: vacation.from, endDate: vacation.to, note: 'Family trip' }) })).id;
     ids.sickA = (await api(people.luka.page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: sickA.from, endDate: sickA.to }) })).id;
     ids.sickB = (await api(people.luka.page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: sickB.from, endDate: sickB.to }) })).id;
+    // Ana's request goes to Dragan; the Admin may still decide it (8 Dec).
+    ids.anaPending = (await api(people.ana.page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', startDate: aheadWeek(4).from, endDate: aheadWeek(4).to }) })).id;
     // Ana's leave that has started and isn't over (Shorten leave), recorded by the Admin.
     const today = iso(new Date());
     ids.started = (await api(admin, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', employeeId: people.ana.id, startDate: today, endDate: addDays(today, 14), record: { reason: 'Agreed by phone', decision: false } }) })).id;
@@ -103,14 +105,16 @@ describe('time off: approvals', () => {
     assert.ok(await admin.evaluate(() => document.body.classList.contains('to-mod')), 'the body is teal');
     assert.equal(await admin.$eval('.gs-topbar h1', (el) => el.textContent), 'Approvals');
     assert.equal(await admin.$eval('[data-testid=timeoff-sidebar] .gs-nav-row.on .label', (el) => el.textContent), 'Approvals');
-    assert.equal(await admin.$eval('[data-testid=timeoff-sidebar] .gs-nav-row.on [data-testid=nav-badge]', (el) => el.textContent), '1');
+    // The sidebar shows the API's count (CD-584 adds pending sick leave to it).
+    ids.count = (await api(admin, '/timeoff/approvals/count')).pending;
+    assert.equal(await admin.$eval('[data-testid=timeoff-sidebar] .gs-nav-row.on [data-testid=nav-badge]', (el) => el.textContent), String(ids.count));
     assert.match(await admin.$eval('[data-testid=filter-chip-status]', (el) => el.innerText.replace(/\s+/g, ' ')), /Status Pending/);
     for (const id of ['sick-csv', 'request-record-new']) assert.ok(await admin.$(`[data-testid=${id}]`), id);
     for (const id of ['sick-report', 'requests-status', 'request-approve', 'request-details-panel']) assert.equal(await admin.$(`[data-testid=${id}]`), null, `no ${id} on the page`);
     assert.deepEqual(await admin.$$eval('[data-testid=requests-table] th', (els) => els.map((el) => el.textContent)), ['Employee', 'Request type', 'Dates', 'Working days', 'Status', 'Actions']);
     const rows = await rowsOf(admin);
     assert.ok(rows.every((r) => r.status === 'pending'), JSON.stringify(rows));
-    assert.deepEqual(rows.map((r) => r.id).sort(), [ids.vacation, ids.sickA, ids.sickB].sort());
+    assert.deepEqual(rows.map((r) => r.id).sort(), [ids.vacation, ids.anaPending, ids.sickA, ids.sickB].sort());
     const sick = rows.find((r) => r.id === ids.sickA);
     assert.equal(sick.kind, 'sick');
     assert.match(sick.text, /^Luka Đurić Sick leave /);
@@ -128,7 +132,7 @@ describe('time off: approvals', () => {
     await admin.waitForSelector('[data-testid=requests-empty]');
     assert.equal(await admin.$eval('[data-testid=requests-empty]', (el) => el.textContent), 'No requests with this status.');
     await pickStatus(admin, 'any');
-    assert.equal((await rowsOf(admin)).length, 4);
+    assert.equal((await rowsOf(admin)).length, 5);
     await pickStatus(admin, 'pending');
   });
 
@@ -143,13 +147,24 @@ describe('time off: approvals', () => {
     await click(admin, '[data-testid=details-approve]');
     await toast(admin, `Approved: Dragan Popović, ${range(vacation.from, vacation.to)}`);
     await admin.waitForFunction((sel) => !document.querySelector(sel), {}, row(ids.vacation));
-    await admin.waitForFunction(() => !document.querySelector('[data-testid=timeoff-sidebar] [data-testid=nav-badge]'));
+    // The count drops by one.
+    await admin.waitForFunction((n) => (document.querySelector('[data-testid=timeoff-sidebar] [data-testid=nav-badge]')?.textContent ?? '0') === String(n), {}, ids.count - 1);
     await waitForToastToClear(admin);
     await pickStatus(admin, 'approved');
     await openMenu(admin, ids.vacation);
     assert.ok(!(await menuItems(admin)).some((x) => /Approve|Reject/.test(x)), 'neither Approve nor Reject once approved');
     await closeMenu(admin);
     await pickStatus(admin, 'pending');
+  });
+
+  step("an Admin decides a pending request whose approver is a manager: Approve and Reject in its ⋯ and in Details", async () => {
+    await openMenu(admin, ids.anaPending);
+    assert.deepEqual(await menuItems(admin), ['Details', 'Approve', 'Reject (red)']);
+    await click(admin, '.gs-menu [data-testid=request-details]');
+    await admin.waitForSelector('[data-testid=request-details-modal]');
+    assert.deepEqual(await admin.$$eval('[data-testid=request-details-modal] .gs-sheet-actions button', (els) => els.map((el) => el.textContent)), ['Reject', 'Approve']);
+    await admin.keyboard.press('Escape');
+    await admin.waitForFunction(() => !document.querySelector('[data-testid=request-details-modal]'));
   });
 
   step("an Admin's pending sick leave: Details, Approve, Reject, Edit, Set end date and no Cancel sick leave; Reject needs a comment and leaves it Rejected", async () => {
@@ -280,6 +295,10 @@ describe('time off: approvals', () => {
     await manager.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
     await manager.waitForSelector('[data-testid=requests-row]');
     assert.equal(await manager.$('[data-testid=sick-csv]'), null, 'no Export for a manager');
+    // His own requests stay on My time off (8 Dec).
+    await pickStatus(manager, 'any');
+    assert.ok(!(await rowsOf(manager)).some((r) => r.id === ids.vacation || r.text.startsWith('Dragan Popović')), 'no own rows');
+    await pickStatus(manager, 'pending');
     await click(manager, '[data-testid=request-record-new]');
     await manager.waitForSelector('[data-testid=request-dialog]');
     await click(manager, '[data-testid=request-employee]');

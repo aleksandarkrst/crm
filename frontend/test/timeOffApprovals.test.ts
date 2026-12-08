@@ -3,7 +3,7 @@
 // employee" lists. `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { APPROVAL_FILTERS, byStartThenName, emptyLine, matchesFilter, requestablePeople, requestActions, type RowStatus, sickActions, sickRowStatus, type SickLike } from '../src/store/timeOffApprovals.ts';
+import { APPROVAL_FILTERS, byStartThenName, decidesRequest, emptyLine, matchesFilter, requestablePeople, requestActions, type RowStatus, shownToCaller, sickActions, sickRowStatus, type SickLike } from '../src/store/timeOffApprovals.ts';
 
 const request = (status: RowStatus, extra: Partial<{ canShorten: boolean; canCancel: boolean; decision: { status: string } | null }> = {}) => ({ status, canShorten: false, canCancel: false, decision: null, ...extra });
 const sick = (status: string, extra: Partial<SickLike> = {}): SickLike => ({ status, endDate: null, canConfirm: false, canReject: false, canEdit: false, canSetEnd: false, canCancel: false, ...extra });
@@ -108,5 +108,22 @@ describe('the rows and the people', () => {
       requestablePeople(people, false, ['b', 'd']).map((p) => p.id),
       ['d'],
     );
+  });
+});
+
+describe('who decides and who sees (Aleksandar, 8 Dec)', () => {
+  it('an Admin decides every pending request but their own; their own only when the approver rule names them', () => {
+    assert.equal(decidesRequest('ana', false, true, 'jelena'), true);
+    assert.equal(decidesRequest('jelena', false, true, 'jelena'), false);
+    assert.equal(decidesRequest('jelena', true, true, 'jelena'), true);
+  });
+  it('a manager decides only what is in their GET /timeoff/approvals', () => {
+    assert.equal(decidesRequest('ana', true, false, 'dragan'), true);
+    assert.equal(decidesRequest('mila', false, false, 'dragan'), false);
+  });
+  it("a manager's own rows stay off the list; an Admin sees theirs", () => {
+    assert.equal(shownToCaller('dragan', false, 'dragan'), false);
+    assert.equal(shownToCaller('ana', false, 'dragan'), true);
+    assert.equal(shownToCaller('jelena', true, 'jelena'), true);
   });
 });

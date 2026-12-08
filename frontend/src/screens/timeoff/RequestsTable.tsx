@@ -5,7 +5,7 @@ import { paths } from '../../lib/paths';
 import { type ApiApprovalRow, type ApiSickLeave, type ApiTimeOffRequest, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { APPROVAL_FILTERS, type ApprovalFilter, byStartThenName, emptyLine, LAST_ACTIONS, matchesFilter, RED_ACTIONS, requestablePeople, requestActions, type RowAction, type RowStatus, sickActions, sickRowStatus } from '../../store/timeOffApprovals';
+import { APPROVAL_FILTERS, type ApprovalFilter, byStartThenName, decidesRequest, emptyLine, LAST_ACTIONS, matchesFilter, RED_ACTIONS, requestablePeople, requestActions, type RowAction, type RowStatus, shownToCaller, sickActions, sickRowStatus } from '../../store/timeOffApprovals';
 import { workingDays } from '../../store/timeOffRows';
 import type { MenuItem } from '../settings/parts';
 import '../../styles/timeoff-approvals.css';
@@ -46,7 +46,7 @@ const ITEM: Record<RowAction, { label: string; testId: string }> = {
 /** A date label that wraps only between its parts: "18 to | 22 Jan 2027", "From 7 Dec 2026, | still open". */
 const breakable = (label: string) => label.split(/( to |, )/).map((part, i) => (i % 2 ? part : <span key={i} className="toa-nowrap">{part}</span>));
 
-const actionsOf = (row: Row, decidable: ReadonlySet<string>): RowAction[] => (row.kind === 'request' ? requestActions(row.request, decidable.has(row.request.id)) : sickActions(row.sick));
+const actionsOf = (row: Row, decides: (r: ApiTimeOffRequest) => boolean): RowAction[] => (row.kind === 'request' ? requestActions(row.request, decides(row.request)) : sickActions(row.sick));
 
 /**
  * Time off → Approvals (`/timeoff/approvals`, CD-577, boards TO-Approvals, TO-Approvals-Menu,
@@ -59,7 +59,7 @@ const actionsOf = (row: Row, decidable: ReadonlySet<string>): RowAction[] => (ro
  * "Sick leave" type (CD-584). Every action bumps `timeOffRev`, so the list and the sidebar's count read
  * again. Styles in styles/timeoff-approvals.css (`toa-*`).
  */
-export function RequestsTable({ admin }: { admin: boolean; myEmployeeId?: string | null }) {
+export function RequestsTable({ admin, myEmployeeId }: { admin: boolean; myEmployeeId?: string | null }) {
   const { s, set, flash, employeeCard } = useStore();
   const names = useTimeOffNames();
   const [filter, setFilter] = useState<ApprovalFilter>('pending');
@@ -78,13 +78,15 @@ export function RequestsTable({ admin }: { admin: boolean; myEmployeeId?: string
   const people = requestablePeople(s.peoplePickers?.employees ?? [], admin, directReports).map((e) => ({ id: e.id, fullName: e.fullName }));
 
   const decidable = useMemo(() => new Set((decide.data ?? []).map((r) => r.id)), [decide.data]);
+  /** Admins decide every pending request but their own; managers the ones in their GET /timeoff/approvals (8 Dec). */
+  const decides = (r: ApiTimeOffRequest) => decidesRequest(r.employee.id, decidable.has(r.id), admin, myEmployeeId);
   const rows = useMemo<Row[]>(
     () =>
       byStartThenName<Row>([
-        ...(requests.data ?? []).map((r): Row => ({ key: `r:${r.id}`, start: r.startDate, name: r.employee.fullName, status: r.status, kind: 'request', request: r })),
-        ...(sick.data ?? []).map((r): Row => ({ key: `s:${r.id}`, start: r.startDate, name: r.employee.fullName, status: sickRowStatus(r.status), kind: 'sick', sick: r })),
+        ...(requests.data ?? []).filter((r) => shownToCaller(r.employee.id, admin, myEmployeeId)).map((r): Row => ({ key: `r:${r.id}`, start: r.startDate, name: r.employee.fullName, status: r.status, kind: 'request', request: r })),
+        ...(sick.data ?? []).filter((r) => shownToCaller(r.employee.id, admin, myEmployeeId)).map((r): Row => ({ key: `s:${r.id}`, start: r.startDate, name: r.employee.fullName, status: sickRowStatus(r.status), kind: 'sick', sick: r })),
       ]),
-    [requests.data, sick.data],
+    [requests.data, sick.data, admin, myEmployeeId],
   );
   const shown = rows.filter((r) => matchesFilter(r.status, filter));
   /** The list, the sidebar's count and the other Time off reads, after any change (this tab's own). */
@@ -123,7 +125,7 @@ export function RequestsTable({ admin }: { admin: boolean; myEmployeeId?: string
 
   /** The row's ⋯: its actions in the menu's order, the red ones red, Cancel leave and Cancel sick leave after a divider. */
   const menu = (row: Row): MenuItem[] => {
-    const actions = actionsOf(row, decidable);
+    const actions = actionsOf(row, decides);
     const run: Record<RowAction, () => void> = {
       details: () => setOpen({ kind: 'details', item: row.kind === 'request' ? { kind: 'request', request: row.request } : { kind: 'sick', sick: row.sick } }),
       approve: () => void approve(row),
@@ -152,7 +154,7 @@ export function RequestsTable({ admin }: { admin: boolean; myEmployeeId?: string
   const detailsActions = (item: DetailsItem) => {
     const row = rows.find((r) => r.key === (item.kind === 'request' ? `r:${item.request.id}` : `s:${item.sick.id}`));
     if (!row) return undefined;
-    const actions = actionsOf(row, decidable);
+    const actions = actionsOf(row, decides);
     const canReject = actions.includes('reject');
     const canApprove = actions.includes('approve');
     if (!canReject && !canApprove) return undefined;

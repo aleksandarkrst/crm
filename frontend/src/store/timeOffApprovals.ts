@@ -94,3 +94,14 @@ export function requestablePeople<P extends { id: string; status?: string | null
 
 /** The empty card's line: Pending says nothing waits; the other values that nothing has that status. */
 export const emptyLine = (filter: ApprovalFilter): string => (filter === 'pending' ? 'Nothing is waiting for a decision.' : 'No requests with this status.');
+
+/**
+ * Whether the caller decides a pending request (Aleksandar, 8 Dec): Admins decide every pending request but their
+ * own (theirs only when the approver rule names them, so it is in their `GET /timeoff/approvals`); managers decide
+ * what the rule gives them, the requests in their `GET /timeoff/approvals`.
+ */
+export const decidesRequest = (employeeId: string, inApprovals: boolean, admin: boolean, myEmployeeId: string | null | undefined): boolean =>
+  inApprovals || (admin && employeeId !== myEmployeeId);
+
+/** A row on the caller's Approvals list (8 Dec): a manager's own requests and sick leave stay on My time off; Admins see theirs too. */
+export const shownToCaller = (employeeId: string, admin: boolean, myEmployeeId: string | null | undefined): boolean => admin || !myEmployeeId || employeeId !== myEmployeeId;
