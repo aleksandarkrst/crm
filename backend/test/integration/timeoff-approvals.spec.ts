@@ -47,14 +47,15 @@ beforeAll(async () => {
 });
 
 describe('who decides (spec 9.1, AC 9.6.1)', () => {
-  it('the manager; nobody their own; an Admin who is not the approver gets 403; the list and the count follow', async () => {
+  it('the manager and, since 8 Dec, any Admin (CD-584); nobody their own; the list and the count follow', async () => {
     const r = await submit(emp, { startDate: d('06-07'), endDate: d('06-11') });
     expect(r.approver).toMatchObject({ kind: 'manager', approvers: [{ employeeId: id.mgr }] });
     expect((await call('POST', `/timeoff/requests/${r.id}/approve`, { ...as(emp), body: {} })).status).toBe(403);
-    expect((await call('POST', `/timeoff/requests/${r.id}/approve`, { ...as(owner), body: {} })).status).toBe(403);
     expect((await call('POST', `/timeoff/requests/${r.id}/approve`, { ...as(peer), body: {} })).status).toBe(404);
     expect((await ok('GET', '/timeoff/approvals/count', as(emp))).pending).toBe(0);
-    expect((await ok('GET', '/timeoff/approvals/count', as(owner))).pending).toBe(0);
+    // An Admin decides every pending request but their own (Aleksandar, 8 Dec): it is in their count and list too.
+    expect((await ok('GET', '/timeoff/approvals/count', as(owner))).pending).toBe(1);
+    expect((await ok('GET', '/timeoff/approvals', as(owner))).map((x: { id: string }) => x.id)).toEqual([r.id]);
     expect((await ok('GET', '/timeoff/approvals/count', as(mgr))).pending).toBe(1);
     const list = await ok('GET', '/timeoff/approvals', as(mgr));
     expect(list).toHaveLength(1);
@@ -87,6 +88,27 @@ describe('who decides (spec 9.1, AC 9.6.1)', () => {
     expect(row.alsoAway.map((a: { employeeId: string }) => a.employeeId)).toEqual([id.peer]);
     for (const [s, req] of [[emp, r], [peer, p], [other, o]] as const) await ok('POST', `/timeoff/requests/${req.id}/withdraw`, as(s), 200);
     await asTenantSql(tenant, `update employees set unit_id = null where id = any($1)`, [[id.emp, id.peer, id.other]]);
+  });
+});
+
+describe('the Approvals count with sick leave (Aleksandar, 8 Dec, CD-584)', () => {
+  it("an Admin counts every pending request and every reported sick leave; a manager only their people's requests", async () => {
+    const base = { owner: (await ok('GET', '/timeoff/approvals/count', as(owner))).pending, mgr: (await ok('GET', '/timeoff/approvals/count', as(mgr))).pending };
+    // A request from the manager's report (the rule names the manager, not the Admin) and a reported sick leave.
+    const o = await submit(peer, { type: 'unpaid_leave', startDate: d('04-05'), endDate: d('04-05') });
+    const sick = await ok<{ id: string; status: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: plus(-1), endDate: plus(-1) } });
+    expect(sick.status).toBe('reported');
+    expect((await ok('GET', '/timeoff/approvals/count', as(owner))).pending).toBe(base.owner + 2);
+    // The manager: the request, not the sick leave (only Admins confirm it).
+    expect((await ok('GET', '/timeoff/approvals/count', as(mgr))).pending).toBe(base.mgr + 1);
+    expect((await ok('GET', '/timeoff/approvals/count', as(emp))).pending).toBe(0);
+    // The Admin decides the request, though the rule names the manager.
+    expect((await ok('POST', `/timeoff/requests/${o.id}/approve`, { ...as(owner), body: {} }, 200)).status).toBe('approved');
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/confirm`, { ...as(owner), body: {} }, 200);
+    expect((await ok('GET', '/timeoff/approvals/count', as(owner))).pending).toBe(base.owner);
+    expect((await ok('GET', '/timeoff/approvals/count', as(mgr))).pending).toBe(base.mgr);
+    await ok('POST', `/timeoff/requests/${o.id}/cancel`, { ...as(owner), body: { comment: 'Test' } }, 200);
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/cancel`, { ...as(owner), body: { reason: 'Test' } }, 200);
   });
 });
 

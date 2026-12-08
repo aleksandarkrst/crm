@@ -5,7 +5,7 @@ import { AuditService } from '../../shared/audit/audit.service';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { employees, invitations, orgUnits, timeoffNotices, timeoffReasons, type TimeoffRequestRow, timeoffRequestDays, timeoffRequests, type TimeoffType, vacationEntitlements } from '../../shared/database/schema';
+import { employees, invitations, orgUnits, sickLeaves, timeoffNotices, timeoffReasons, type TimeoffRequestRow, timeoffRequestDays, timeoffRequests, type TimeoffType, vacationEntitlements } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
 import { type CallerAccess, PeopleAccess } from '../people';
 import { holidaysBetween } from '../timesheet';
@@ -79,7 +79,7 @@ export class ApprovalsService {
       .withTenant(ctx.tenantId, async (tx) => {
         const access = await this.access.of(ctx, tx);
         const row = await this.pending(tx, access, id);
-        await this.requireApprover(tx, ctx, row);
+        await this.requireApprover(tx, ctx, access, row);
         return this.approveIn(tx, ctx, access, row, comment);
       })
       .catch(mapDbError);
@@ -136,7 +136,7 @@ export class ApprovalsService {
     return this.database.withTenant(ctx.tenantId, async (tx) => {
       const access = await this.access.of(ctx, tx);
       const row = await this.pending(tx, access, id);
-      await this.requireApprover(tx, ctx, row);
+      await this.requireApprover(tx, ctx, access, row);
       const [updated] = await tx.update(timeoffRequests).set({ status: 'rejected', decidedByUserId: ctx.userId, decidedAt: new Date(), decisionComment: comment }).where(eq(timeoffRequests.id, id)).returning();
       await tx.update(timeoffRequestDays).set({ state: 'cancelled' }).where(and(eq(timeoffRequestDays.requestId, id), eq(timeoffRequestDays.state, 'counted')));
       await this.audit.record(tx, ctx, { action: 'timeoff.request_rejected', entityType: 'timeoff_request', entityId: id, data: { employeeId: row.employeeId, comment } });
@@ -232,12 +232,18 @@ export class ApprovalsService {
     });
   }
 
-  /** The badge: how many pending requests wait for the caller. */
+  /**
+   * The badge: how many decisions wait for the caller. Managers: their people's pending requests.
+   * Admins (Aleksandar, 8 Dec, CD-584): every pending request they may decide (all but their own,
+   * unless the rule names them) plus every reported sick leave, which only they confirm.
+   */
   async count(ctx: TenantContext): Promise<{ pending: number }> {
     return this.database.withTenant(ctx.tenantId, async (tx) => {
       const access = await this.access.of(ctx, tx);
       if (!access.isAdmin && !access.isManager) return { pending: 0 };
-      return { pending: (await this.pendingFor(tx, ctx, access)).length };
+      const requests = (await this.pendingFor(tx, ctx, access)).length;
+      const sick = access.isAdmin ? ((await tx.select({ n: sql<number>`count(*)::int` }).from(sickLeaves).where(eq(sickLeaves.status, 'reported')))[0]?.n ?? 0) : 0;
+      return { pending: requests + sick };
     });
   }
 
@@ -352,29 +358,34 @@ export class ApprovalsService {
     return row;
   }
 
-  private async isApprover(tx: Tx, ctx: TenantContext, row: TimeoffRequestRow): Promise<boolean> {
+  /**
+   * The approver rule's approvers (spec 9.1), and since 8 Dec (Aleksandar, CD-584) any Admin for
+   * someone else's request. Nobody decides their own unless the rule names them.
+   */
+  private async isApprover(tx: Tx, ctx: TenantContext, row: TimeoffRequestRow, access?: CallerAccess): Promise<boolean> {
+    if (access?.isAdmin && !access.isSelf(row.employeeId)) return true;
     const approver = await this.requests.approver(tx, ctx.tenantId, row.employeeId, await workspaceToday(tx, ctx.tenantId));
     return !!approver?.approvers.some((a) => a.userId === ctx.userId);
   }
 
   /** Nobody approves their own request (spec 9.1), except the single Admin the rule names. */
-  private async requireApprover(tx: Tx, ctx: TenantContext, row: TimeoffRequestRow): Promise<void> {
-    if (!(await this.isApprover(tx, ctx, row))) throw new ForbiddenException('Only the approver of this request decides it');
+  private async requireApprover(tx: Tx, ctx: TenantContext, access: CallerAccess, row: TimeoffRequestRow): Promise<void> {
+    if (!(await this.isApprover(tx, ctx, row, access))) throw new ForbiddenException('Only the approver of this request decides it');
   }
 
-  /** The pending requests whose approvers include the caller, with the resolved approver. */
-  private async pendingFor(tx: Tx, ctx: TenantContext, access: CallerAccess): Promise<{ row: TimeoffRequestRow; approver: ApproverView }[]> {
+  /** The pending requests the caller decides (the rule's approvers, and Admins for anyone else's; CD-584), with the resolved approver. */
+  private async pendingFor(tx: Tx, ctx: TenantContext, access: CallerAccess): Promise<{ row: TimeoffRequestRow; approver: ApproverView | null }[]> {
     if (!access.isAdmin && !access.isManager) return [];
     const rows = await tx
       .select()
       .from(timeoffRequests)
       .where(and(eq(timeoffRequests.status, 'pending'), access.isAdmin ? undefined : inArray(timeoffRequests.employeeId, [...access.reportIds])))
       .orderBy(asc(timeoffRequests.startDate));
-    const out: { row: TimeoffRequestRow; approver: ApproverView }[] = [];
+    const out: { row: TimeoffRequestRow; approver: ApproverView | null }[] = [];
     const today = await workspaceToday(tx, ctx.tenantId);
     for (const row of rows) {
       const approver = await this.requests.approver(tx, ctx.tenantId, row.employeeId, today);
-      if (approver?.approvers.some((a) => a.userId === ctx.userId)) out.push({ row, approver });
+      if ((access.isAdmin && !access.isSelf(row.employeeId)) || approver?.approvers.some((a) => a.userId === ctx.userId)) out.push({ row, approver });
     }
     return out;
   }
