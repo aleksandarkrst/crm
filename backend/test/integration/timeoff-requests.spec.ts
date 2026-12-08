@@ -171,15 +171,28 @@ describe('submitting (spec 8.3, AC 8.8)', () => {
     expect((await call('DELETE', `/timeoff/reasons/${marriage.id}`, as(owner))).status).toBe(409);
   });
 
-  it('Admins request for anyone and record leave as approved at once; other absences are theirs only', async () => {
+  it('Admins request for anyone and record leave as approved at once', async () => {
     expect((await call('POST', '/timeoff/requests', { ...as(mgr), body: { employeeId: id.emp, type: 'vacation', startDate: d('10-04'), endDate: d('10-05') } })).status).toBe(403);
-    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', startDate: d('10-04'), endDate: d('10-05') } })).status).toBe(403);
+    // An unpaid (other absence) type needs its reason, from anyone (CD-584).
+    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', startDate: d('10-04'), endDate: d('10-05') } })).status).toBe(400);
     expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: d('10-04'), endDate: d('10-05'), record: { reason: 'Mine' } } })).status).toBe(403);
     const recorded = await ok('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: `${YEAR}-02-02`, endDate: `${YEAR}-02-03`, record: { reason: 'Agreed on paper' } } });
     expect(recorded).toMatchObject({ status: 'approved', recorded: true, recordReason: 'Agreed on paper', decidedBy: { userId: owner.userId }, approver: null, canWithdraw: false });
     const b = await ok('GET', `/timeoff/employees/${id.emp}/balance`, as(emp));
     expect(b.figures.used).toBe(recorded.workingDays);
     expect((await call('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: d('10-04'), endDate: d('10-05'), record: { reason: '' } } })).status).toBe(400);
+  });
+
+  it('every employee requests an unpaid type (an other absence reason) for themselves; it goes to their approver (CD-584, CD-576)', async () => {
+    const maternity = (await ok<{ id: string; name: string }[]>('GET', '/timeoff/reasons?kind=other_absence', as(emp))).find((r) => r.name === 'Maternity leave')!;
+    const preview = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'other_absence', reasonId: maternity.id, startDate: d('10-11'), endDate: d('10-15') } }, 200);
+    expect(preview.refusal).toBeNull();
+    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', reasonId: maternity.id, startDate: d('10-11'), endDate: d('10-15'), note: 'Due in October' } });
+    expect(r).toMatchObject({ status: 'pending', type: 'other_absence', approver: { kind: 'manager' } });
+    expect((await ok('GET', '/timeoff/approvals', as(mgr))).some((a: { id: string }) => a.id === r.id)).toBe(true);
+    // For someone else it's still the Admins'.
+    expect((await call('POST', '/timeoff/requests', { ...as(mgr), body: { employeeId: id.emp, type: 'other_absence', reasonId: maternity.id, startDate: d('10-18'), endDate: d('10-18') } })).status).toBe(403);
+    await ok('POST', `/timeoff/requests/${r.id}/withdraw`, as(emp), 200);
   });
 
   it('two requests at the same moment can’t both use the last days', async () => {

@@ -50,6 +50,8 @@ export interface RequestCheckInput {
   /** The employee's employment start date, or null when unknown. */
   employmentStart: string | null;
   workingDays: number;
+  /** The workspace's name for Vacation (CD-584), "Vacation" by default. */
+  vacationName?: string;
 }
 
 export interface RequestRefusal {
@@ -75,7 +77,7 @@ export function checkRequest(input: RequestCheckInput): RequestRefusal | null {
   if (input.type === 'vacation') {
     if (!input.employmentStart) return { code: 'no_start_date', message: 'Your employment start date is missing. Ask an Admin to set it.' };
     const from = addMonths(input.employmentStart, 1);
-    if (!input.byAdmin && input.startDate < from) return { code: 'first_month', message: `Vacation can be used after one month of work, from ${dayLabel(from)}` };
+    if (!input.byAdmin && input.startDate < from) return { code: 'first_month', message: `${input.vacationName ?? 'Vacation'} can be used after one month of work, from ${dayLabel(from)}` };
   }
   return null;
 }

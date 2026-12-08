@@ -72,3 +72,6 @@ export function wholeRange(text: string, today: string): { from: string; to: str
   if (!a || !b) return null;
   return a <= b ? { from: a, to: b } : { from: b, to: a };
 }
+
+/** Outside the days a date field allows (`min` and `max`, yyyy-mm-dd, both optional and inclusive): greyed and not clickable in its calendar (CD-577). */
+export const outOfBounds = (day: string, min?: string, max?: string): boolean => (!!min && day < min) || (!!max && day > max);

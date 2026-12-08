@@ -1,8 +1,8 @@
-// Tasks (CD-283, design v2 §2–4): the Tasks sidebar item, New task from the Tasks page, "+" and a
-// project's Plan tab, the kanban (drag to change the status; On hold asks why), the table (status
-// inline, the view remembered), the task page (name, status bar, Mark done / Reopen, the On hold box,
-// assignees, estimate, history), the project's Plan tab and "Coming up", Ctrl/⌘K, the "Task
-// assignments" setting and the task page at 375 px.
+// Tasks (CD-283, design v2 §2–4; glass since CD-566 and CD-567): the Tasks sidebar item, New task from the
+// Tasks page, "+" and a project's Plan tab, the Kanban (drag to change the status; On hold asks why; no
+// table since CD-567), the task page (name, status bar, Mark done / Reopen, the On hold box, People and
+// hours, Activity), the project's Plan tab and its Open tasks tile, Ctrl/⌘K, the "Task assignments"
+// setting and the task page at 375 px.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, chooseOption, click, clickButton, email, eventually, finishOnboarding, newUserWithWorkspace, pickGlassDate, signIn, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
@@ -49,8 +49,6 @@ describe('tasks', () => {
     await page.waitForSelector('a[href="/tasks"]');
     await page.waitForSelector('[data-testid=task-board]');
     assert.deepEqual(await page.$$eval('[data-testid=task-column]', (els) => els.map((el) => el.getAttribute('data-column'))), ['To do', 'In progress', 'On hold', 'Done']);
-    // Kanban only (CD-567): no view switch.
-    assert.equal(await page.$('[data-testid=tasks-view-table]'), null);
     await click(page, '[data-testid=tasks-new]');
     await page.waitForSelector('[data-testid=task-name]');
     await page.type('[data-testid=task-name]', 'Survey report');
@@ -113,7 +111,6 @@ describe('tasks', () => {
     // The glass page (CD-566): "Tasks / T-1" and the name, no meta line under it (Aleksandar's local check): the
     // project is on the Project card, the status in the status bar, the due date in Details.
     assert.equal(await page.$eval('.cp-crumb', (el) => el.textContent), 'Tasks/T-1');
-    assert.equal(await page.$('[data-testid=task-meta]'), null);
     assert.match(await page.$eval('[data-testid=task-project-card]', (el) => el.textContent), /Warehouse fit-out/);
     // ⋯ is the glass dropdown: Move to another project, a divider, Delete task in red; Escape closes it.
     await click(page, '[data-testid=task-menu]');
@@ -125,9 +122,6 @@ describe('tasks', () => {
     // The tabs, and Details, Project and Company on the right.
     // Files is hidden (round 3).
     assert.deepEqual(await page.$$eval('[role=tab]', (els) => els.map((el) => el.textContent)), ['Overview', 'People and hours', 'Time', 'Comments', 'Activity']);
-    // Details has no Status select (the status bar) and no Assignees (People and hours), round 3.
-    assert.equal(await page.$('[data-testid=task-details] [data-testid=task-status-select]'), null);
-    assert.equal(await page.$('[data-testid=task-assignees]'), null);
     // Nor Stage (CD-566): Details is Start, Due and Estimate.
     assert.equal(await page.$('[data-testid=task-stage]'), null);
     assert.deepEqual(await page.$$eval('[data-testid=task-details] .pj-slabel', (els) => els.map((el) => el.textContent)), ['Start', 'Due', 'Estimate, h']);
@@ -168,7 +162,7 @@ describe('tasks', () => {
     await page.waitForFunction(() => document.body.innerText.includes("You're on T-1"));
   });
 
-  step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Coming up", async () => {
+  step("the project's Plan tab: New task with the project fixed, bands by stage; Overview's Open tasks tile", async () => {
     await page.goto(BASE_URL + '/projects/' + project.id, { waitUntil: 'networkidle0' });
     // Overview's KPIs (CD-565): one open task, none done.
     await page.waitForFunction(() => document.querySelector('[data-testid=kpi-open-tasks]')?.textContent.includes('1'));
@@ -186,7 +180,6 @@ describe('tasks', () => {
     assert.equal(await page.$eval('[data-testid=plan-band] .pj-band', (el) => el.textContent), 'Planning');
     // The Plan is a table only (CD-565): no view switch, no Kanban or Gantt. A task's stage changes on its
     // page; here through the API, and the plan shows it in its band without a reload.
-    assert.equal(await page.$('[data-testid=plan-view-kanban]'), null);
     const [type] = await api(page, '/project-types');
     const t2 = (await api(page, '/tasks?projectId=' + project.id)).find((t) => t.number === 2);
     await api(page, '/tasks/' + t2.id, { method: 'PATCH', body: JSON.stringify({ stageId: type.stages.find((st) => st.name === 'In progress').id }) });

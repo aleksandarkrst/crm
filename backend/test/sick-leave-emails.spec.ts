@@ -11,7 +11,9 @@ describe('sick leave emails (spec 15.2)', () => {
     expect(m.text).not.toContain('Confirm it');
     const a = sickReportedEmail({ ...base, to: 'admin@x.test', recipientName: 'Ivana', employeeName: 'Ana Petrović', reporterName: 'Marko Ilić', startDate: '2026-11-02', endDate: '2026-11-04', admin: true });
     expect(a.text).toContain('Marko Ilić reported sick leave for Ana Petrović');
-    expect(a.text).toContain('Confirm it with its type');
+    // No type to pick any more (CD-584): the default "Sick leave" type is used on confirming.
+    expect(a.text).toContain('Confirm it once the sick note arrives.');
+    expect(a.text).not.toContain('its type');
     expect(a.text).toContain('https://app.pultly.com/timeoff?tab=sick');
   });
 
@@ -23,6 +25,18 @@ describe('sick leave emails (spec 15.2)', () => {
     const approver = interruptedEmail({ ...base, to: 'm@x.test', recipientName: 'Marko', self: false, employeeName: 'Ana Petrović', what: 'unpaid leave', dates: ['2026-11-03'], vacation: false });
     expect(approver.text).toContain("interrupted Ana Petrović's unpaid leave");
     expect(approver.text).not.toContain('balance');
+  });
+
+  it('uses the workspace\'s names for Sick leave and Vacation (CD-584)', () => {
+    const names = { vacation: 'Godišnji odmor', unpaidLeave: 'Neplaćeno odsustvo', sickLeave: 'Bolovanje' };
+    const m = sickReportedEmail({ ...base, names, to: 'mgr@x.test', recipientName: 'Marko', employeeName: 'Ana Petrović', reporterName: 'Ana Petrović', startDate: '2026-11-02', endDate: null, admin: false });
+    expect(m.subject).toBe('Bolovanje reported: Ana Petrović, 2 Nov 2026, until return');
+    expect(m.text).toContain('Ana Petrović reported bolovanje in WBM');
+    expect(sickEndedEmail({ ...base, names, to: 'm@x.test', recipientName: 'Marko', employeeName: 'Ana Petrović', startDate: '2026-11-02', endDate: '2026-11-06', returnDate: '2026-11-09' }).subject).toBe('Bolovanje ended: Ana Petrović, back on 9 Nov 2026');
+    const self = interruptedEmail({ ...base, names, to: 'ana@x.test', recipientName: 'Ana Petrović', self: true, employeeName: 'Ana Petrović', what: 'godišnji odmor', dates: ['2026-11-03'], vacation: true });
+    expect(self.subject).toBe('Time off interrupted by bolovanje: Ana Petrović, 1 day');
+    expect(self.text).toContain('Bolovanje interrupted your godišnji odmor in WBM: 1 day (3 Nov 2026). The days are back in the godišnji odmor balance.');
+    expect(weeklyCheckEmail({ ...base, names, to: 'a@x.test', recipientName: 'Ivana', records: [] }).subject).toBe('Bolovanje to check: 0 records');
   });
 
   it('the weekly check lists each record with what to do', () => {

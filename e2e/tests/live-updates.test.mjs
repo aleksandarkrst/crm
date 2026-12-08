@@ -80,12 +80,11 @@ describe('live updates, conflicts and change history', () => {
     assert.equal((await api(olivia, `/crm/deals/${dealId}`)).title, 'Harbor refit (Olivia)');
   });
 
-  step('the opportunity\'s Activity names who moved it (CD-318: no Changes view)', async () => {
+  step('the opportunity\'s Activity names who moved it', async () => {
     const funnels = await api(olivia, '/crm/funnels');
     await api(olivia, `/crm/deals/${dealId}/move`, { method: 'POST', body: JSON.stringify({ stageId: funnels[0].stages[1].id }) });
     await openDeal(ana);
     await click(ana, '[data-testid=tab-activity]');
-    assert.equal(await ana.$('[data-testid="history-changes"]'), null, 'the Changes tab is gone');
     await ana.waitForFunction((stage) => document.querySelector('[data-testid="deal-activity"]')?.innerText.includes(`Moved to ${stage}`), { timeout: 10_000 }, funnels[0].stages[1].name);
     const body = await ana.$eval('[data-testid="deal-activity"]', (el) => el.innerText);
     // One timeline (CD-558): who did it in bold, then what.

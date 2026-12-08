@@ -7,6 +7,8 @@ import { employees, memberships, tenants, timeoffReasons, timeoffRequests, users
 import type { JobPayloads } from '../../shared/events/job-types';
 import { balanceAdjustedEmail, carryOverExpiringEmail, requestedEmail } from './balance-emails';
 import { TimeoffRequestMailer } from './request-notices';
+import { describeType } from './requests.service';
+import { timeoffNames } from './timeoff-names';
 
 /**
  * Sends one `timeoff.notice-email` (CD-164, spec 15.2). The address and the "Time off balance"
@@ -41,14 +43,14 @@ export class TimeoffNoticeMailer {
       if (!e) return null;
       const [m] = e.userId ? await tx.select({ wants: memberships.notifyTimeoffBalance }).from(memberships).where(and(eq(memberships.tenantId, data.tenantId), eq(memberships.userId, e.userId))) : [];
       const [actor] = data.kind === 'balance_adjusted' && data.actorUserId ? await tx.select({ name: sql<string>`coalesce(${users.displayName}, ${users.email})` }).from(users).where(eq(users.id, data.actorUserId)) : [];
-      return { ...e, wants: m ? m.wants : true, actorName: actor?.name ?? null };
+      return { ...e, wants: m ? m.wants : true, actorName: actor?.name ?? null, vacationName: (await timeoffNames(tx, data.tenantId)).vacation };
     });
     const to = row ? (row.signInEmail ?? row.workEmail) : null;
     if (!row || !to || !row.wants) {
       this.logger.log(`Time off notice ${data.kind} for employee ${data.employeeId}: ${!row || !to ? 'nobody to email' : 'turned off'}`);
       return;
     }
-    const base = { to, employeeName: row.fullName, workspaceName: row.workspaceName, appUrl: this.env.APP_URL };
+    const base = { to, employeeName: row.fullName, workspaceName: row.workspaceName, appUrl: this.env.APP_URL, vacationName: row.vacationName };
     await this.mailer.send(
       data.kind === 'balance_adjusted'
         ? balanceAdjustedEmail({ ...base, actorName: row.actorName, poolYear: data.adjustment.poolYear, days: data.adjustment.days, kind: data.adjustment.kind, reason: data.adjustment.reason, remaining: data.remaining, available: data.available })
@@ -79,13 +81,13 @@ export class TimeoffNoticeMailer {
         .from(users)
         .innerJoin(memberships, and(eq(memberships.userId, users.id), eq(memberships.tenantId, data.tenantId)))
         .where(eq(users.id, data.recipientUserId));
-      return r && u?.email ? { ...r, to: u.email, approverName: u.name } : null;
+      return r && u?.email ? { ...r, to: u.email, approverName: u.name, names: await timeoffNames(tx, data.tenantId) } : null;
     });
     if (!facts || facts.status !== 'pending') {
       this.logger.log(`Time off request ${data.requestId}: ${!facts ? 'nobody to email' : `no longer pending (${facts.status})`}`);
       return;
     }
-    const what = facts.type === 'vacation' ? 'vacation' : facts.type === 'paid_leave' ? `paid leave (${facts.reasonName ?? 'reason'})` : facts.type === 'unpaid_leave' ? 'unpaid leave' : `an absence (${facts.reasonName ?? 'reason'})`;
-    await this.mailer.send(requestedEmail({ to: facts.to, approverName: facts.approverName, employeeName: facts.employeeName, workspaceName: facts.workspaceName, appUrl: this.env.APP_URL, what, startDate: facts.startDate, endDate: facts.endDate, workingDays: facts.workingDays, note: facts.note, balanceAfter: null, requestId: data.requestId }));
+    const what = describeType(facts.type, facts.reasonName, facts.names);
+    await this.mailer.send(requestedEmail({ to: facts.to, approverName: facts.approverName, employeeName: facts.employeeName, workspaceName: facts.workspaceName, appUrl: this.env.APP_URL, what, startDate: facts.startDate, endDate: facts.endDate, workingDays: facts.workingDays, note: facts.note, balanceAfter: null, requestId: data.requestId, vacationName: facts.names.vacation }));
   }
 }
