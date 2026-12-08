@@ -98,15 +98,16 @@ body.to-mod .gs-main input[type='checkbox'], body.to-mod .gs-tokens input[type='
 .tog-details-value { min-width: 0; overflow-wrap: anywhere; }
 .tog-details-value .tsg-tag { vertical-align: middle; }
 /* The searchable Employee list of "Request for an employee". */
-.popover.nd-pop[data-testid='request-employee-pop'] { min-width: 260px; }
+.popover.nd-pop.tog-person-pop { width: auto; max-width: calc(100vw - 24px); }
+.tog-person-list { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
 
 /* The date picker in Time off is the white standard one, opening below its field (CD-576 "Date fields"):
    the picked range soft teal with teal text, its first and last day teal with white text. */
-body.to-mod .drp-pop.drp-glass { background: var(--white); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid #E2E8E4; border-radius: 10px; box-shadow: 0 16px 38px rgba(13, 36, 28, 0.16); }
+body.to-mod .drp-pop.drp-glass { background: var(--white); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); }
 body.to-mod .drp-glass .drp-day { border-radius: 6px; }
 body.to-mod .drp-glass .drp-nav { border: 0; background: transparent; border-radius: 8px; color: var(--gs-ink); }
-body.to-mod .drp-glass .drp-nav:hover { background: #F5F7F6; }
-body.to-mod .drp-glass .drp-day:hover { background: #F5F7F6; }
+body.to-mod .drp-glass .drp-nav:hover { background: var(--bg-soft); }
+body.to-mod .drp-glass .drp-day:hover { background: var(--bg-soft); }
 body.to-mod .drp-glass .drp-day.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
 body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(--white); }
 

@@ -82,7 +82,7 @@ describe('workforce settings', () => {
     assert.equal(await page.$eval(`[data-testid=ts-cell][data-row="${task.id}"][data-date="${monday}"]`, (el) => el.value), '7:30');
   });
 
-  step('Holidays: add one this week; it shows as a row and lowers Expected', async () => {
+  step('Holidays: add one this week; it shows as a row and its hours off count in the day total (CD-571)', async () => {
     // Holidays are on the Time off page; Add holiday opens a modal (CD-524).
     await page.goto(BASE_URL + '/settings/timeoff', { waitUntil: 'networkidle0' });
     const wed = addDays(monday, 2);
@@ -98,8 +98,10 @@ describe('workforce settings', () => {
     assert.match(await page.$eval('[data-testid=ts-holiday-row]', (el) => el.textContent), /Public holiday, Statehood Day/);
     assert.match(await page.$eval(`[data-testid=ts-day][data-date="${wed}"]`, (el) => el.textContent), /Holiday/);
     const expected = await page.$$eval('[data-testid=ts-day-total]', (els) => els.map((el) => el.dataset.expected));
-    assert.equal(expected[2], '0:00');
-    assert.match(await page.$eval('[data-testid=ts-expected-note]', (el) => el.textContent), /minus holidays/);
+    // The week's full expected hours, the holiday's 7:30 counted as hours like time off (CD-571 review).
+    assert.equal(expected[2], '7:30');
+    assert.equal(await page.$eval(`[data-testid=ts-day-total][data-date="${wed}"]`, (el) => el.textContent), '7:30');
+    assert.equal(await page.$eval('[data-testid=ts-expected-note]', (el) => el.textContent), 'Expected 45:00 h');
   });
 
   step('a holiday spans days and repeats every year (CD-318): no Copy from last year', async () => {

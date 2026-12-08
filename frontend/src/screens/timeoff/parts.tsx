@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Popover } from '../../components/Popover';
 import { type ApiSickLeave, type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
 import { useProjectsRead } from '../../store/projects';
-import { rangeLabel, sickDatesLabel } from '../../store/timeOffRows';
+import { dayLabel, rangeLabel, sickDatesLabel } from '../../store/timeOffRows';
 import { type MenuItem, RowMenu } from '../settings/parts';
 import { Tag, type TagTone } from '../timesheet/tags';
 
@@ -154,4 +154,14 @@ export function requestTypeName(r: Pick<ApiTimeOffRequest, 'type' | 'reason'>, n
   if (r.type === 'vacation') return names.vacation;
   if (r.type === 'unpaid_leave') return names.unpaidLeave;
   return r.reason?.name ?? (r.type === 'paid_leave' ? 'Paid time off' : 'Unpaid time off');
+}
+
+/**
+ * A sick leave's sub line in its dialogs (Set end date, Edit, Cancel; CD-576, CD-577): "Sanja Kovač, from
+ * 12 Oct 2026, open", or the person and the span once it has an end ("Sanja Kovač, 2 to 4 Feb 2026"). On
+ * one's own sick leave the type leads instead of the name ("Sick leave, from 1 Dec 2026, open").
+ */
+export function sickSub(r: Pick<ApiSickLeave, 'employee' | 'startDate' | 'endDate'>, own?: { typeName: string }): string {
+  const when = r.endDate ? sickPeriodLabel(r) : `from ${dayLabel(r.startDate)}, open`;
+  return `${own ? own.typeName : r.employee.fullName}, ${when}`;
 }

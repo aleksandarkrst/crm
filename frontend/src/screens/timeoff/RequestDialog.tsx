@@ -3,13 +3,13 @@ import { DateRangePicker } from '../../components/DateRangePicker';
 import { Icon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { Chevron } from '../../components/ui';
-import { type ApiRequestPreview, type ApiTimeOffReason, type ReasonKind, type TimeOffType, timeOffApi } from '../../lib/timeOffApi';
+import { type ApiRequestPreview, type ApiSickLeave, type ApiTimeOffReason, type ApiTimeOffRequest, type ReasonKind, type TimeOffType, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { fold, foldIncludes } from '../../store/search';
 import { useStore } from '../../store/store';
-import { dayLabel, days, readableDates, workingDays } from '../../store/timeOffRows';
+import { dayLabel, days, readableDates, type TakenSpan, takenReason, takenSpan, workingDays } from '../../store/timeOffRows';
 import { Dropdown, Modal, useEscape } from '../settings/parts';
-import { useTimeOffNames } from './parts';
+import { requestTypeName, sickStatus, useTimeOffNames } from './parts';
 
 const todayMonth = () => new Date().toISOString().slice(0, 7);
 
@@ -65,6 +65,27 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
   const sick = pick === 'sick';
   const request = asRequest(pick);
   const forOther = !!employee && employee !== s.myEmployeeId;
+  // The days the person already has (Aleksandar, 8 Dec): pending and approved requests and sick leave, this year and
+  // next, so the calendar shows them taken before anyone sends a request over them. The API's overlap check stays.
+  const taken = useProjectsRead<TakenSpan[]>(
+    !!employee,
+    async () => {
+      const year = new Date().getFullYear();
+      const [now, next, sickLeave] = await Promise.all([
+        timeOffApi.requests.list({ employeeId: employee, year }),
+        timeOffApi.requests.list({ employeeId: employee, year: year + 1 }),
+        timeOffApi.sickLeave.list({ employeeId: employee }),
+      ]);
+      const requests = [...new Map([...now, ...next].map((r): [string, ApiTimeOffRequest] => [r.id, r])).values()];
+      return [
+        ...requests.map((r) => takenSpan({ name: requestTypeName(r, names), sick: false }, r.status, r.startDate, r.endDate)),
+        ...sickLeave.map((r: ApiSickLeave) => takenSpan({ name: names.sickLeave, sick: true }, sickStatus(r.status), r.startDate, r.endDate)),
+      ].filter((x): x is TakenSpan => x !== null);
+    },
+    `timeoff:taken:${employee}:${names.vacation}:${names.sickLeave}:${names.unpaidLeave}`,
+    'timeOffRev',
+  ).data;
+  const takenFor = (sickOnly: boolean) => (taken?.length ? (day: string) => takenReason(taken, day, sickOnly) : undefined);
 
   const options: { value: TypePick; label: string }[] = sickOnly
     ? [{ value: 'sick', label: names.sickLeave }]
@@ -168,6 +189,8 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setEndDate('');
               }}
               onBad={setDatesBad}
+              disabledDates={takenFor(true)}
+              disabledMessage="Some of these days are already requested"
               testId="sick-dates"
             />
             <label className="tog-check">
@@ -205,6 +228,8 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setEndDate('');
               }}
               onBad={setDatesBad}
+              disabledDates={takenFor(false)}
+              disabledMessage="Some of these days are already requested"
               testId="request-dates"
             />
           </div>
@@ -238,7 +263,9 @@ function EmployeePick({ value, people, onPick }: { value: string; people: { id: 
   const [q, setQ] = useState('');
   const ref = useRef<HTMLButtonElement>(null);
   const query = fold(q.trim());
-  const shown = query ? people.filter((p) => foldIncludes(p.fullName, query)) : people;
+  // By full name, A to Z in Serbian order (Đ after D, Š after S), as the person is written (CD-577 review).
+  const sorted = [...people].sort((a, b) => a.fullName.localeCompare(b.fullName, 'sr'));
+  const shown = query ? sorted.filter((p) => foldIncludes(p.fullName, query)) : sorted;
   const current = people.find((p) => p.id === value);
   const close = () => {
     setOpen(false);
@@ -256,29 +283,32 @@ function EmployeePick({ value, people, onPick }: { value: string; people: { id: 
         <Chevron />
       </button>
       {open && (
-        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick the employee" testId="request-employee-pop">
-          <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" data-testid="request-employee-search" autoFocus />
-          <div className="nd-list">
-            {shown.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={'gs-opt' + (p.id === value ? ' on' : '')}
-                data-testid="request-employee-option"
-                data-value={p.id}
-                aria-current={p.id === value}
-                onClick={() => {
-                  onPick(p.id);
-                  close();
-                }}
-              >
-                <span>{p.fullName}</span>
-                <span className="ok">
-                  <Icon name="check" size={12} />
-                </span>
-              </button>
-            ))}
-            {!shown.length && <span className="nd-none">{query ? `Nobody matches “${q.trim()}”.` : 'Nobody to pick.'}</span>}
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop tog-person-pop" label="Pick the employee" testId="request-employee-pop">
+          {/* As wide as the field (the list is 320 px otherwise); 12 px is the list's padding. */}
+          <div className="tog-person-list" style={{ width: Math.max(220, (ref.current?.offsetWidth ?? 332) - 12) }}>
+            <input className="gs-input s" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" data-testid="request-employee-search" autoFocus />
+            <div className="nd-list">
+              {shown.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={'gs-opt' + (p.id === value ? ' on' : '')}
+                  data-testid="request-employee-option"
+                  data-value={p.id}
+                  aria-current={p.id === value}
+                  onClick={() => {
+                    onPick(p.id);
+                    close();
+                  }}
+                >
+                  <span>{p.fullName}</span>
+                  <span className="ok">
+                    <Icon name="check" size={12} />
+                  </span>
+                </button>
+              ))}
+              {!shown.length && <span className="nd-none">{query ? `Nobody matches “${q.trim()}”.` : 'Nobody to pick.'}</span>}
+            </div>
           </div>
         </Popover>
       )}

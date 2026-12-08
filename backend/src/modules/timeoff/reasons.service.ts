@@ -50,7 +50,8 @@ export const DEFAULT_REASONS: { kind: ReasonKind; name: string; maxDays: number 
   { kind: 'other_absence', name: 'Child care leave', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
   { kind: 'other_absence', name: 'Special child care leave', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
   { kind: 'other_absence', name: 'Military service', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
-  { kind: 'other_absence', name: 'Other', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
+  // "Other unpaid absence" (Aleksandar, 8 Dec, CD-584), not "Other": it isn't mixed up with the paid "Other, by company rules". 0138 renamed it in existing workspaces.
+  { kind: 'other_absence', name: 'Other unpaid absence', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
 ];
 
 /**
