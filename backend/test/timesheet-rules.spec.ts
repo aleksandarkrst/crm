@@ -154,7 +154,7 @@ describe('Copy last week (spec 4.7)', () => {
     ]);
   });
 
-  it('skips submitted and approved days and days after the current week', () => {
+  it('skips submitted and approved days and days past the last date of the target', () => {
     expect(copyPlan(source, target({ dayStatus: { '2026-10-05': 'submitted', '2026-10-06': 'approved' } }), true, S).cells).toEqual([]);
     expect(copyPlan(source, target({ dayStatus: { '2026-10-05': 'rejected' } }), true, S).cells).toHaveLength(2);
     expect(copyPlan(source, target({ lastDate: '2026-10-05' }), true, S).cells).toEqual([{ key: 'task:a', date: '2026-10-05', minutes: 240 }]);

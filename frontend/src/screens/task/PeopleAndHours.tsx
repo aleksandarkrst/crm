@@ -37,19 +37,16 @@ export function PeopleAndHours({ task, onChange, onUnassign, onAdd }: { task: Ap
       )}
     </div>
   );
-  if (!data)
+  // Every state has the same shape (tab, card, head first), so "Add people" stays the same button
+  // when the hours arrive and a click on it while they load is not lost (CD-575).
+  if (!data || !data.rows.length)
     return (
-      <section className="gs-glass cp-card" data-testid="people-hours">
-        {head}
-        <div className="cp-empty">Loading</div>
-      </section>
-    );
-  if (!data.rows.length)
-    return (
-      <section className="gs-glass cp-card" data-testid="people-hours">
-        {head}
-        <div className="cp-empty">No one is on this {terms.task} yet. Add people to give them hours on it.</div>
-      </section>
+      <div className="pj-tab">
+        <section className="gs-glass cp-card" data-testid="people-hours">
+          {head}
+          <div className="cp-empty">{data ? `No one is on this ${terms.task} yet. Add people to give them hours on it.` : 'Loading'}</div>
+        </section>
+      </div>
     );
   const { total } = data;
   const cols = canEdit ? 7 : 6;

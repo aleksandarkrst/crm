@@ -78,7 +78,9 @@ describe('entering time on behalf (CD-317)', () => {
 
   it("edits follow the employee's own rules and are in the history as the Admin's, on behalf", async () => {
     for (let i = 0; i < 5; i++) expect((await cell(owner, nobodyId, addDays(monday, i), 480)).status).toBe(200);
-    expect((await cell(owner, nobodyId, addDays(monday, 7), 480)).status).toBe(400);
+    // A future week takes hours too (CD-571); cleared again at once.
+    expect((await cell(owner, nobodyId, addDays(monday, 7), 480)).status).toBe(200);
+    expect((await cell(owner, nobodyId, addDays(monday, 7), 0)).status).toBe(200);
     expect((await cell(owner, nobodyId, monday, 1440)).status).toBe(400);
     const items = await ok<{ id: string }[]>('GET', `/timesheet/loggable?employeeId=${nobodyId}`, as(owner));
     expect(items.map((i) => i.id)).toContain(taskId);
