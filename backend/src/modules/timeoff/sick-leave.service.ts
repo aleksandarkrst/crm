@@ -13,7 +13,6 @@ import { holidaysBetween, timesheetSettings } from '../timesheet';
 import { csvCell, type CsvValue } from './csv';
 import { assignPools } from './balance';
 import { BalancesService } from './balances.service';
-import { DecisionsService } from './decisions.service';
 import { addDays, workingDaysBetween } from './request-rules';
 import { calendarDays, continues, countedEnd, day31, isVoidSickLeave, periodsOverlap, VOID_SICK_STATUSES } from './sick-leave-rules';
 import type { CancelSickLeave, ConfirmSickLeave, CreateSickLeave, CreateSickLeaveType, RejectSickLeave, SickLeaveQuery, UpdateSickLeave, UpdateSickLeaveType } from './timeoff.schemas';
@@ -101,8 +100,8 @@ const isoWeekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay()
  * Sick leave (CD-169, spec 13): employees report their own, managers their direct reports', Admins
  * create, confirm (with the type, or the default one), reject while reported, edit and cancel any.
  * An open record (no end date) counts up to today and the daily job extends it. Approved time off overlapping it is interrupted: those days
- * go back to the balance, the request stays Approved with fewer days, its decision gets a new
- * version (CD-584), and the employee, approvers and Admins are emailed. No medical data is stored.
+ * go back to the balance, the request stays Approved with fewer days, its vacation decision stays
+ * as it was issued (Aleksandar, 8 Dec, CD-584), and the employee, approvers and Admins are emailed. No medical data is stored.
  */
 @Injectable()
 export class SickLeaveService implements TenantProvisioner, OnModuleInit {
@@ -111,7 +110,6 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     private readonly audit: AuditService,
     private readonly jobs: JobsService,
     private readonly access: PeopleAccess,
-    private readonly decisions: DecisionsService,
     private readonly balances: BalancesService,
     private readonly provisioning: TenantProvisioning,
     private readonly timesheet: TimesheetSyncService,
@@ -505,9 +503,9 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
    * Makes the approved time off match the record (spec 13.4, A9): its counted days inside the
    * record's period (up to today while open) become `interrupted` and go back to the balance; days
    * it no longer covers (shortened, cancelled) that are still ahead become `counted` again unless
-   * the employee has booked that day meanwhile. The requests' working days follow, their vacation
-   * decisions get a new version (CD-584, CD-580), and each newly interrupted request queues the
-   * "Time off interrupted" email.
+   * the employee has booked that day meanwhile. The requests' working days follow, and each newly
+   * interrupted request queues the "Time off interrupted" email. The vacation decision is left as it
+   * was issued: decisions follow time off requests only, never sick leave (Aleksandar, 8 Dec, CD-584).
    */
   private async applyInterruptions(tx: Tx, tenantId: string, sick: SickLeaveRow, today: string): Promise<{ notRestored: number }> {
     const active = !isVoidSickLeave(sick.status);
@@ -577,7 +575,6 @@ export class SickLeaveService implements TenantProvisioner, OnModuleInit {
     for (const requestId of touched) {
       const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, requestId), eq(timeoffRequestDays.state, 'counted')));
       await tx.update(timeoffRequests).set({ workingDays: n?.n ?? 0 }).where(eq(timeoffRequests.id, requestId));
-      await this.decisions.sourceRevised(tx, tenantId, requestId, null);
     }
     for (const [requestId, dates] of interrupted) {
       await this.jobs.send('timeoff.sick-email', { tenantId, kind: 'interrupted', sickLeaveId: sick.id, requestId, dates: dates.sort() }, tx);
