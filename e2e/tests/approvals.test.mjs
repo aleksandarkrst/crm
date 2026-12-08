@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 import { api, BASE_URL, clearPreloadedHolidays, click, clickButton, email, eventually, finishOnboarding, newUserWithWorkspace, signIn, steps, useBrowser, testPib } from '../lib/harness.mjs';
+import { chipText, closePopover, pickOption } from '../lib/filters.mjs';
 
 const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -13,6 +14,13 @@ describe('approvals', () => {
   let manager;
   const people = {};
   let monday;
+
+  /** Opens a list row's ⋯ (CD-572) and returns its items, in order; the menu stays open. */
+  async function rowMenu(row) {
+    await click(manager, `${row} [data-testid=ap-row-menu]`);
+    await manager.waitForSelector('.gs-float[role=menu]');
+    return manager.$$eval('.gs-float[role=menu] [role=menuitem]', (els) => els.map((el) => el.textContent.trim()));
+  }
 
   /** Invites `label`, who joins, becomes the manager's report and submits a week of hours. */
   async function report(label, name) {
@@ -59,18 +67,70 @@ describe('approvals', () => {
     assert.match(own[0].text, /Read only/);
     assert.equal(reports.length, 2);
     assert.ok(reports.every((r) => r.status === 'submitted'), JSON.stringify(rows));
+    // One row above the list (CD-572): the week, its deadline and the Status chip; the cards are gone.
+    assert.match(await manager.$eval('[data-testid=ap-week-label]', (el) => el.textContent), /^Week \d+, \d+( \w+)? to \d+ \w+ \d{4}$/);
+    assert.equal(await manager.$('[data-testid=ap-not-submitted], [data-testid=ap-late], [data-testid=ap-returned], [data-testid=ap-all-good]'), null);
+    assert.equal(await chipText(manager, 'status'), 'Status Any');
+    const shown = () => manager.$$eval('[data-testid=ap-row]', (els) => els.map((el) => el.querySelector('a').textContent).sort());
     // Both reports submitted on time: only the manager's own (empty) week is not yet submitted.
-    assert.match(await manager.$eval('[data-testid=ap-not-submitted]', (el) => el.textContent), /^Not (yet )?submitted1Marko Ilić · /);
-    assert.match(await manager.$eval('[data-testid=ap-late]', (el) => el.textContent), /^Late0Nobody$/);
+    await pickOption(manager, 'status', 'not_submitted');
+    await closePopover(manager);
+    await manager.waitForFunction(() => document.querySelectorAll('[data-testid=ap-row]').length === 1);
+    assert.deepEqual(await shown(), ['Marko Ilić']);
+    assert.equal(await chipText(manager, 'status'), 'Status Not submitted');
+    // The chip is remembered (CD-572).
+    await manager.reload({ waitUntil: 'networkidle0' });
+    await manager.waitForSelector('[data-testid=ap-row]');
+    assert.equal(await chipText(manager, 'status'), 'Status Not submitted');
+    assert.deepEqual(await shown(), ['Marko Ilić']);
+    // Waiting for me: the reports' days, which the manager approves; not his own row.
+    await pickOption(manager, 'status', 'waiting');
+    await closePopover(manager);
+    await manager.waitForFunction(() => document.querySelectorAll('[data-testid=ap-row]').length === 2);
+    assert.deepEqual(await shown(), ['Bojan Đurić', 'Dragan Milić']);
+    // Nobody was late: the filter row's empty state, and Clear filters goes back to Any.
+    await pickOption(manager, 'status', 'late');
+    await closePopover(manager);
+    await manager.waitForSelector('[data-testid=filter-empty]');
+    assert.match(await manager.$eval('[data-testid=filter-empty]', (el) => el.textContent), /No people match these filters/);
+    // No rows, no day-squares legend.
+    assert.ok(!(await manager.$eval('.gs-main', (el) => el.textContent)).includes('Day squares:'));
+    await click(manager, '[data-testid=filter-empty] button');
+    await manager.waitForFunction(() => document.querySelectorAll('[data-testid=ap-row]').length === 3);
+    assert.equal(await chipText(manager, 'status'), 'Status Any');
     const dragan = `[data-testid=ap-row][data-employee="${people['ap-dragan'].id}"]`;
     assert.equal(await manager.$eval(`${dragan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=submitted]').length), 5);
-    await click(manager, `${dragan} [data-testid=ap-approve]`);
-    await manager.waitForSelector('[data-testid=confirm-dialog]');
-    assert.match(await manager.$eval('[data-testid=confirm-dialog]', (el) => el.textContent), /Approve week \d+ for Dragan Milić\?5 days · 40 h entered/);
-    await click(manager, '[data-testid=confirm-ok]');
+    assert.match(await manager.$eval(`${dragan} [data-testid=ap-squares] [data-status=submitted]`, (el) => el.title), /^Mon \d+ \w+: Submitted$/);
+    // Row actions live in a plain ⋯ (Aleksandar, 7 Dec): no buttons in the rows, no primary button on the page.
+    assert.equal(await manager.$('.gs-main .gs-btn.primary, .gs-main .btn-primary'), null);
+    assert.equal(await manager.$('[data-testid=ap-row] .gs-btn, [data-testid=ap-row] button:not([data-testid=ap-row-menu])'), null);
+    const bojanRow = `[data-testid=ap-row][data-employee="${people['ap-bojan'].id}"]`;
+    assert.deepEqual(await rowMenu(bojanRow), ['Details', 'Approve', 'Reject']);
+    assert.match(await manager.$eval(`${bojanRow} [data-testid=ap-row-menu]`, (el) => el.getAttribute('aria-label')), /^Actions for Bojan Đurić, week \d+$/);
+    // Reject (Whole week mode) opens the reject-week dialog with its required comment; Cancel leaves the week as it was.
+    await click(manager, '[data-testid=ap-reject]');
+    // CD-573's glass Reject week dialog: no "(required)" in the title, Reject week off until there is a comment.
+    await manager.waitForSelector('[data-testid=ap-reject-dialog]');
+    assert.match(await manager.$eval('[data-testid=ap-reject-dialog] h2', (el) => el.textContent), /^Reject week \d+\?$/);
+    assert.deepEqual(await manager.$eval('[data-testid=ap-reject-confirm]', (el) => ({ disabled: el.disabled, title: el.title, text: el.textContent })), { disabled: true, title: 'Write a comment', text: 'Reject week' });
+    await clickButton(manager, 'Cancel');
+    await manager.waitForFunction(() => !document.querySelector('[data-testid=ap-reject-dialog]'));
+    // The manager's own row: Read only, and the ⋯ has Details only.
+    const ownRow = `[data-testid=ap-row][data-employee="${await manager.$$eval('[data-testid=ap-row]', (els) => els.find((el) => el.textContent.includes('Marko Ilić')).dataset.employee)}"]`;
+    assert.deepEqual(await rowMenu(ownRow), ['Details']);
+    await manager.keyboard.press('Escape');
+    assert.deepEqual(await rowMenu(dragan), ['Details', 'Approve', 'Reject']);
+    await click(manager, '[data-testid=ap-approve]');
+    // The Timesheet's shared glass confirm (CD-571): a plain sheet with the amber Approve.
+    await manager.waitForSelector('[data-testid=glass-confirm]');
+    assert.match(await manager.$eval('[data-testid=glass-confirm]', (el) => el.textContent), /Approve week \d+ for Dragan Milić\?5 days, 40 h entered/);
+    await click(manager, '[data-testid=gs-confirm]');
     await manager.waitForFunction((sel) => document.querySelector(sel)?.dataset.status === 'approved', {}, dragan);
+    assert.match(await manager.$eval('.toast', (el) => el.textContent), /Week \d+ approved for Dragan Milić/);
     assert.equal(await manager.$eval(`${dragan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=approved]').length), 5);
-    assert.equal(await manager.$(`${dragan} [data-testid=ap-approve]`), null);
+    // Approved: Details only.
+    assert.deepEqual(await rowMenu(dragan), ['Details']);
+    await manager.keyboard.press('Escape');
   });
 
   step("Bojan's week: every entry with its project, task, hours and note; Reject week needs a comment", async () => {
@@ -83,9 +143,10 @@ describe('approvals', () => {
     assert.match(wednesday, /T-\d+ Inspect engine/);
     assert.match(wednesday, /Customer signed 5 h/);
     await click(manager, '[data-testid=ap-reject-week]');
-    await manager.waitForSelector('[data-testid=ap-reject-comment]');
-    await click(manager, '[data-testid=ap-reject-confirm]');
-    assert.match(await manager.$eval('.modal', (el) => el.textContent), /Enter a comment/);
+    await manager.waitForSelector('[data-testid=ap-reject-dialog]');
+    assert.match(await manager.$eval('[data-testid=ap-reject-dialog] h2', (el) => el.textContent), /^Reject week \d+\?$/);
+    assert.equal(await manager.$('[data-testid=ap-reject-day-option]'), null);
+    assert.deepEqual(await manager.$eval('[data-testid=ap-reject-confirm]', (el) => ({ disabled: el.disabled, title: el.title, text: el.textContent })), { disabled: true, title: 'Write a comment', text: 'Reject week' });
     await manager.type('[data-testid=ap-reject-comment]', 'The Agrokop inspection is missing.');
     await click(manager, '[data-testid=ap-reject-confirm]');
     await manager.waitForFunction(() => document.querySelector('[data-testid=ap-week-status]')?.textContent === 'Rejected (5 days)');
@@ -101,8 +162,23 @@ describe('approvals', () => {
     assert.equal(week.days[0].returnedBy, 'Marko Ilić');
     assert.ok(week.days[0].editable);
     await manager.goto(`${BASE_URL}/approvals?week=${monday}`, { waitUntil: 'networkidle0' });
-    await manager.waitForSelector('[data-testid=ap-returned]');
-    assert.match(await manager.$eval('[data-testid=ap-returned]', (el) => el.textContent), /Bojan Đurić · 5 days/);
+    await manager.waitForSelector('[data-testid=ap-row]');
+    // Status: Rejected shows only Bojan, with the tag and five amber squares (CD-572).
+    await pickOption(manager, 'status', 'rejected');
+    await closePopover(manager);
+    await manager.waitForFunction(() => document.querySelectorAll('[data-testid=ap-row]').length === 1);
+    const bojan = `[data-testid=ap-row][data-employee="${people['ap-bojan'].id}"]`;
+    assert.equal(await manager.$eval(`${bojan} [data-testid=ap-week-tag]`, (el) => el.textContent), 'Rejected (5 days)');
+    assert.equal(await manager.$eval(`${bojan} [data-testid=ap-squares]`, (el) => el.querySelectorAll('[data-status=rejected]').length), 5);
+    // The days are back with him: his ⋯ has Details only, which opens his week.
+    assert.deepEqual(await rowMenu(bojan), ['Details']);
+    await manager.keyboard.press('Escape');
+    assert.ok(!(await manager.$eval('.gs-main', (el) => el.textContent)).includes('·'));
+    await pickOption(manager, 'status', 'any');
+    await closePopover(manager);
+    await rowMenu(bojan);
+    await click(manager, '[data-testid=ap-details]');
+    await manager.waitForFunction((path) => location.pathname + location.search === path, {}, `/approvals/${people['ap-bojan'].id}?week=${monday}`);
   });
 
   step('Bojan sees the comment on his timesheet and resubmits the rejected days with a reply (CD-158)', async () => {
