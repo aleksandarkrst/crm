@@ -221,10 +221,20 @@ describe('approvals', () => {
 
   step('someone who may only look (the Admin on their own week) sees the grid with no buttons and the hint (CD-573)', async () => {
     const own = (await api(manager, '/people/access')).employeeId;
+    // A day of the Admin's own hours, so the week has a row to show.
+    const company = await api(manager, '/crm/companies', { method: 'POST', body: JSON.stringify({ pib: testPib(), name: 'Client of Marko Ilić' }) });
+    const [type] = await api(manager, '/project-types');
+    const project = await api(manager, '/projects', { method: 'POST', body: JSON.stringify({ name: 'Office work', projectTypeId: type.id, companyId: company.id }) });
+    const task = await api(manager, '/tasks', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: 'Weekly planning', assigneeIds: [own] }) });
+    await api(manager, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: monday, taskId: task.id, minutes: 240 }) });
     await manager.goto(`${BASE_URL}/approvals/${own}?week=${monday}`, { waitUntil: 'networkidle0' });
     await manager.waitForSelector('[data-testid=ap-hint]');
     assert.equal(await manager.$eval('[data-testid=ap-hint]', (el) => el.textContent), 'You can see this week but not approve it.');
-    assert.ok(await manager.$('[data-testid=ap-grid]') || (await manager.$('[data-testid=empty-state]')));
+    // The grid itself with its row and hours, never the empty state.
+    await manager.waitForSelector('[data-testid=ap-grid] [data-testid=ts-row]');
+    assert.equal(await manager.$('[data-testid=empty-state]'), null);
+    assert.match(await manager.$eval('[data-testid=ap-grid] [data-testid=ts-row]', (el) => el.textContent), /^T-\d+ Weekly planningOffice work/);
+    assert.equal(await manager.$eval(`[data-testid=ap-grid] [data-testid=ts-cell][data-row="${task.id}"][data-date="${monday}"]`, (el) => el.textContent), '4');
     assert.equal(await manager.$('[data-testid=ap-approve-week]'), null);
     assert.equal(await manager.$('[data-testid=ap-reject-week]'), null);
     assert.equal(await manager.$('[data-testid=ap-enter-on-behalf]'), null);

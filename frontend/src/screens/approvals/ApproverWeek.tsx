@@ -76,8 +76,8 @@ export function ApproverWeek() {
 
   const approve = async (w: ApiTimesheetWeek, waiting: string[]) => {
     const dayMode = w.settings.approvalMode === 'day';
-    // Counted as the Total row counts them (dayTotal): Day by day the waiting days, Whole week the week's days with hours.
-    const counted = dayMode ? w.days.filter((d) => waiting.includes(d.date)) : w.days.filter((d) => dayTotal(d) > 0);
+    // The days this approves (the waiting ones, in either mode), their hours counted as the Total row counts them (dayTotal).
+    const counted = w.days.filter((d) => waiting.includes(d.date));
     const minutes = counted.reduce((a, d) => a + dayTotal(d), 0);
     const ok = await askTimesheetConfirm({
       title: dayMode ? `Approve all ${waiting.length} waiting ${waiting.length === 1 ? 'day' : 'days'}?` : `Approve week ${w.weekNumber}?`,
@@ -284,7 +284,10 @@ export function ApproverWeek() {
           <Empty title="No entry needed" text="No working day in this week falls inside the employment, and no hours were entered." />
         ) : (
           <>
-            {oneDay && <DayChips week={{ days: shown, settings: w.settings }} picked={day} onPick={setPicked} readOnly />}
+            {oneDay && <DayChips week={{ days: shown, settings: w.settings }} picked={day} onPick={(date) => {
+                  setPicked(date);
+                  setTapped(null);
+                }} readOnly />}
             {strip.length > 0 && (
               <div className="tsg-strip aw-strip" data-testid="ap-strip">
                 {strip.map((l) => (
@@ -406,7 +409,7 @@ export function ApproverWeek() {
       {rejecting && (
         <RejectDialog
           weekNumber={w.weekNumber}
-          waiting={waiting.map((d) => ({ date: d.date, minutes: d.minutes }))}
+          waiting={waiting.map((d) => ({ date: d.date, minutes: dayTotal(d) }))}
           dayMode={dayMode}
           firstName={firstName}
           format={format}
