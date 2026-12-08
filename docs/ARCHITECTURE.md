@@ -2701,7 +2701,8 @@ names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It rea
 (the team calendar above): no backend change.
 
 - **First row**: ‹ › and the month ("March 2027"), the month in `?month=` (the current month without it); then, for
-  Admins and the owner, the single-value **Unit** and **Manager** chips (`ValueChip`, "All" by default), which pass
+  Admins and the owner, the single-value **Unit** and **Manager** chips (`ValueChip`, "All" by default; remembered per
+  person and workspace in this browser by `usePageFilters`, page `timeoff-timeline`; an id that no longer exists is All), which pass
   `unitId` and `managerId`. Managers and members get no chips; the API scopes them (reports and self, self).
 - **The card**: one row per person in the API's order, "Name, unit" (the name links to the employee card), one
   column per day with the weekday over the day number. Weekends are shaded, holidays darker with their name as hover

@@ -4,11 +4,16 @@ import { paths } from '../../lib/paths';
 import { type ApiCalendar, timeOffApi } from '../../lib/timeOffApi';
 import { useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
+import type { FilterValue } from '../../store/filters';
+import { usePageFilters } from '../../store/usePageFilters';
 import { absenceLines, cellTitle, isWeekend, kindName, kindOf, monthDates, monthTitle, personLine, shiftMonth, TIMELINE_KINDS, type TimelineKind, weekdayShort } from '../../store/timeOffTimeline';
 import { useTimeOffNames, ValueChip } from './parts';
 import '../../styles/timeoff-timeline.css';
 
 type Cell = ApiCalendar['cells'][number];
+
+/** The remembered chips: `unit` and `manager`, one id each in `vals`, or none for All. */
+const TIMELINE_FILTERS: FilterValue = { order: ['unit', 'manager'], f: {} };
 
 /** True at 600 px and below (board TO-Timeline-Phone): one strip per person instead of the table. */
 function usePhone(): boolean {
@@ -49,13 +54,19 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
   const admin = session.tenant.role === 'owner' || session.tenant.role === 'admin';
   const names = useTimeOffNames();
   const phone = usePhone();
-  const [unitId, setUnitId] = useState<string | null>(null);
-  const [managerId, setManagerId] = useState<string | null>(null);
+  // The Unit and Manager chips are remembered per person and workspace in this browser (Aleksandar, 8 Dec), as the
+  // CRM list pages and Work orders keep theirs. A saved unit or manager that no longer exists counts as All.
+  const [saved, save] = usePageFilters('timeoff-timeline', TIMELINE_FILTERS);
+  const pickers = s.peoplePickers;
+  const kept = (id: string | undefined, known: { id: string }[] | undefined) => (id && (!known || known.some((x) => x.id === id)) ? id : null);
+  const unitId = admin ? kept(saved.f.unit?.vals?.[0], pickers?.units) : null;
+  const managerId = admin ? kept(saved.f.manager?.vals?.[0], pickers?.employees.filter((e) => e.status !== 'inactive')) : null;
+  const pick = (field: 'unit' | 'manager') => (v: string | null) => save({ ...saved, f: { ...saved.f, [field]: { vals: v ? [v] : [] } } });
   const [scrolled, setScrolled] = useState(false);
   const { data, error } = useProjectsRead<ApiCalendar>(
     true,
-    () => timeOffApi.calendar(month, { unitId: (admin && unitId) || undefined, managerId: (admin && managerId) || undefined }),
-    `timeoff:calendar:${month}:${admin ? (unitId ?? '') : ''}:${admin ? (managerId ?? '') : ''}`,
+    () => timeOffApi.calendar(month, { unitId: unitId ?? undefined, managerId: managerId ?? undefined }),
+    `timeoff:calendar:${month}:${unitId ?? ''}:${managerId ?? ''}`,
     'timeOffRev',
   );
   const orgRev = s.orgRev;
@@ -168,8 +179,8 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
         </span>
         {admin && (
           <span className="tot-chips">
-            <ValueChip id="unit" label="Unit" allLabel="All" value={unitId} options={units} onPick={setUnitId} />
-            <ValueChip id="manager" label="Manager" allLabel="All" value={managerId} options={managers} onPick={setManagerId} />
+            <ValueChip id="unit" label="Unit" allLabel="All" value={unitId} options={units} onPick={pick('unit')} />
+            <ValueChip id="manager" label="Manager" allLabel="All" value={managerId} options={managers} onPick={pick('manager')} />
           </span>
         )}
       </div>

@@ -208,6 +208,23 @@ describe('time off: timeline', () => {
     assert.deepEqual(await rows(owner), ['Nina Nikolić, Data team']);
   });
 
+  step('the chips are remembered: after a reload and on the next visit the Manager pick is still there', async () => {
+    await owner.reload({ waitUntil: 'networkidle0' });
+    await owner.waitForFunction(() => document.querySelectorAll('[data-testid=calendar-row]').length === 1);
+    assert.deepEqual(await rows(owner), ['Nina Nikolić, Data team']);
+    await owner.waitForFunction(() => /Manager\s*Mila Marić/.test(document.querySelector('[data-testid=filter-chip-manager]')?.textContent ?? ''));
+    assert.match(await owner.$eval('[data-testid=filter-chip-unit]', (el) => el.textContent), /Unit\s*All/);
+    await owner.goto(BASE_URL + '/timeoff', { waitUntil: 'networkidle0' });
+    await timeline(owner);
+    assert.deepEqual(await rows(owner), ['Nina Nikolić, Data team']);
+    // Back to All, which is remembered too.
+    await click(owner, '[data-testid=filter-chip-manager]');
+    await click(owner, '[data-testid=filter-pop-manager] [data-testid=filter-option][data-value=""]');
+    await owner.waitForFunction(() => document.querySelectorAll('[data-testid=calendar-row]').length === 3);
+    await owner.reload({ waitUntil: 'networkidle0' });
+    await owner.waitForFunction(() => document.querySelectorAll('[data-testid=calendar-row]').length === 3);
+  });
+
   step('a name opens the employee card; the old ?tab=timeline link lands on the Timeline', async () => {
     await click(owner, `[data-testid=calendar-row][data-id="${ids.nina}"] .tot-name`);
     await owner.waitForFunction((id) => location.pathname === `/people/${id}`, {}, ids.nina);
