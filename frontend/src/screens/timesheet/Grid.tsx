@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { paths } from '../../lib/paths';
 import { type ApiCell, type ApiLoggable, type ApiTimesheetDay, type ApiTimesheetRow, type ApiTimesheetWeek, dayLabel, dayName, parseHours, shortHours, type TimeFormat } from '../../lib/timesheetApi';
 import { useStore } from '../../store/store';
-import { DayTag, dayTag } from './tags';
+import { DayTag, dayTag, Tag } from './tags';
 import { TaskPicker } from './TaskPicker';
 
 /*
@@ -31,6 +31,8 @@ export type SaveCell = (row: ApiTimesheetRow, date: string, minutes: number, not
 export interface CellMark {
   changed?: boolean;
   over?: boolean;
+  /** A read-only cell's hover text ("Changed on resubmit: was 6 h, now 4 h. Submitted: waiting for approval"). */
+  title?: string;
 }
 export type CellMarks = (row: ApiTimesheetRow, day: ApiTimesheetDay) => CellMark | undefined;
 
@@ -188,7 +190,7 @@ export function TimeCell({
   return (
     <span className={'tsg-cw' + (editable ? ' edit' : '')}>
       {readOnly ? (
-        <span className={'tsg-c ro' + markClass + (isWeekend(day.date) ? ' we' : '')} role="cell" aria-label={`${label}${shown ? `, ${shown} h` : ''}`} {...common}>
+        <span className={'tsg-c ro' + markClass + (isWeekend(day.date) ? ' we' : '')} role="cell" title={mark?.title} aria-label={`${label}${shown ? `, ${shown} h` : ''}`} {...common}>
           {shown}
         </span>
       ) : (
@@ -377,7 +379,18 @@ export function RejectionStrip({ day, when }: { day: ApiTimesheetDay; when: (iso
  * One chip per day for the phone view (CD-571, board TS-Phone): "Mon 12" over its hours ("-" when
  * none) and the day's tag when it isn't Draft; the picked one white with an amber ring.
  */
-export function DayChips({ week, picked, onPick }: { week: Pick<ApiTimesheetWeek, 'days' | 'settings'>; picked: string; onPick: (date: string) => void }) {
+export function DayChips({
+  week,
+  picked,
+  onPick,
+  readOnly,
+}: {
+  week: Pick<ApiTimesheetWeek, 'days' | 'settings'>;
+  picked: string;
+  onPick: (date: string) => void;
+  /** The Approval week (CD-573): the header's tags, "Resubmitted", and "Holiday" or "Time off" on an open day. */
+  readOnly?: boolean;
+}) {
   const format = week.settings.timeFormat;
   return (
     <div className="tsg-chips" role="tablist" aria-label="Days of the week">
@@ -387,7 +400,7 @@ export function DayChips({ week, picked, onPick }: { week: Pick<ApiTimesheetWeek
             {DAY_SHORT[weekday(d.date)]} {Number(d.date.slice(8))}
           </span>
           <b>{dayTotal(d) ? shortHours(dayTotal(d), format) : '-'}</b>
-          {d.status !== 'draft' && <DayTag day={d} />}
+          {readOnly ? <ReadOnlyDayTag day={d} /> : d.status !== 'draft' && <DayTag day={d} />}
         </button>
       ))}
     </div>
@@ -436,8 +449,30 @@ function autoRows(week: ApiTimesheetWeek) {
   return out;
 }
 
-function RowLabel({ row, format }: { row: ApiTimesheetRow; format: TimeFormat }) {
-  const sub = subLine(row, format);
+/**
+ * The Approval week's second line (CD-573): the project (or the company), and ", limit 6 h" when the
+ * person has a limit on the task; the approver isn't the one over it, so no "your limit".
+ */
+export function readOnlySubLine(row: ApiTimesheetRow, format: TimeFormat): string {
+  const path = row.path.split(' › ');
+  const where = (row.kind === 'project' ? path[0] : path[path.length - 1]) ?? '';
+  return [where, row.kind === 'task' && row.limit ? `limit ${shortHours(row.limit.limitMinutes, format)} h` : ''].filter(Boolean).join(', ');
+}
+
+/** A read-only day header's tag (CD-573): "Resubmitted" (blue) for a submitted day sent again after a return; else as on My week. */
+function ReadOnlyDayTag({ day, title }: { day: ApiTimesheetDay; title?: string }) {
+  const tag = dayTag(day);
+  if (!tag) return null;
+  const resubmitted = day.status === 'submitted' && !!day.resubmittedAt;
+  return (
+    <Tag tone={resubmitted ? 'blue' : tag.tone} small title={title}>
+      {resubmitted ? 'Resubmitted' : tag.label}
+    </Tag>
+  );
+}
+
+function RowLabel({ row, format, readOnly }: { row: ApiTimesheetRow; format: TimeFormat; readOnly?: boolean }) {
+  const sub = readOnly ? { text: readOnlySubLine(row, format), over: false } : subLine(row, format);
   const label = rowLabel(row);
   return (
     <span className="tsg-lab">
@@ -492,6 +527,7 @@ export function Grid({
   readOnly,
   marks,
   dayExtra,
+  tagTitle,
   audience = 'your manager',
 }: {
   week: ApiTimesheetWeek;
@@ -506,6 +542,8 @@ export function Grid({
   marks?: CellMarks;
   /** Under each day's tag in the header: the Approval week's per-day controls (CD-573). */
   dayExtra?: (day: ApiTimesheetDay) => ReactNode;
+  /** Read-only: the hover text of a day's header tag (the Approved snapshot, CD-573). */
+  tagTitle?: (day: ApiTimesheetDay) => string | undefined;
   /** Who reads the notes: "your manager", or "the manager" on behalf (CD-571 review). */
   audience?: string;
 }) {
@@ -526,12 +564,12 @@ export function Grid({
     <section className="gs-glass tsg-card tsg-grid-card">
       <div ref={wrap} className="tsg-grid" onKeyDown={onKeyDown} data-testid="ts-grid">
         <div className="tsg-row head">
-          <span className="tsg-th">Task or project</span>
+          <span className="tsg-th">{readOnly ? 'Task, project or work order' : 'Task or project'}</span>
           {week.days.map((d) => (
             <span key={d.date} className={'tsg-dh' + (isWeekend(d.date) ? ' we' : '')} data-testid="ts-day" data-date={d.date} data-status={d.status}>
               <span>{DAY_SHORT[weekday(d.date)]}</span>
               <b>{shortDate(d.date)}</b>
-              {dayTag(d) ? <DayTag day={d} /> : <span className="tsg-dh-gap" />}
+              {!dayTag(d) ? <span className="tsg-dh-gap" /> : readOnly ? <ReadOnlyDayTag day={d} title={tagTitle?.(d)} /> : <DayTag day={d} />}
               {dayExtra?.(d)}
             </span>
           ))}
@@ -540,7 +578,7 @@ export function Grid({
         </div>
         {rows.map((row, r) => (
           <div className="tsg-row" key={row.key} data-testid="ts-row" data-row={row.id}>
-            <RowLabel row={row} format={format} />
+            <RowLabel row={row} format={format} readOnly={readOnly} />
             {week.days.map((day, c) => (
               <TimeCell key={day.date} row={row} day={day} cell={row.cells[day.date] ?? EMPTY} format={format} r={r} c={c} onSave={onSave} readOnly={readOnly} mark={marks?.(row, day)} onNote={(el) => note.open(row, day, el)} />
             ))}
