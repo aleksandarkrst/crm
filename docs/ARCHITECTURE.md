@@ -2454,9 +2454,9 @@ Admins, and the requester alone when they are the only Admin.
   Approved, Rejected, Cancelled, Any; not remembered), Export sick leave CSV (Admins) and Request for an employee
   (Admins anyone active, managers their active direct reports and Sick leave only; CD-576's New request with
   `employees`), then one glass table of every request (`GET /requests?all=true`) and sick leave record
-  (`GET /sick-leave?all=true`) the caller may see, newest first, then by name. Each row's plain ⋯ holds, as they apply
-  (`store/timeOffApprovals.ts`, unit-tested): Details, Approve and Reject (a request while pending and in the caller's
-  `GET /approvals`; a sick leave while reported, `canConfirm`/`canReject`), Download PDF, Edit (`canEdit`), Set end
+  (`GET /sick-leave?all=true`) the caller may see, newest first, then by name (a manager's own rows stay on My time off; Admins see theirs). Each row's plain ⋯ holds, as they apply
+  (`store/timeOffApprovals.ts`, unit-tested): Details, Approve and Reject (a request while pending: Admins any but their own, unless the approver rule names
+  them; managers the ones in their `GET /approvals`, decided 8 Dec; a sick leave while reported, `canConfirm`/`canReject`), Download PDF, Edit (`canEdit`), Set end
   date (`canSetEnd` while the end is open or it is still reported), Shorten leave, then after a divider the red Cancel
   leave and Cancel sick leave (confirmed, `canCancel`). Approve has no dialog: a sick leave is confirmed without a
   type, so it gets the workspace's default "Sick leave" type. Details (CD-576's `DetailsModal`) gets Reject and
