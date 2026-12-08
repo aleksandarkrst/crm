@@ -98,7 +98,8 @@ body.to-mod .gs-main input[type='checkbox'], body.to-mod .gs-tokens input[type='
 .tog-details-value { min-width: 0; overflow-wrap: anywhere; }
 .tog-details-value .tsg-tag { vertical-align: middle; }
 /* The searchable Employee list of "Request for an employee". */
-.popover.nd-pop[data-testid='request-employee-pop'] { min-width: 260px; }
+.popover.nd-pop.tog-person-pop { width: auto; max-width: calc(100vw - 24px); }
+.tog-person-list { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
 
 /* The date picker in Time off is the white standard one, opening below its field (CD-576 "Date fields"):
    the picked range soft teal with teal text, its first and last day teal with white text. */

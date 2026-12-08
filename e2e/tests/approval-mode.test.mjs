@@ -34,7 +34,7 @@ describe('approval mode', () => {
   step('Day by day: employees still submit the whole week, never single days (CD-318)', async () => {
     await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=ts-grid]');
-    // No per-day Submit or Resubmit in the day headers either (CD-571).
+    // No per-day Submit or Resubmit in the day headers (CD-571).
     assert.equal(await page.$('[data-testid=ts-day] button'), null);
     await click(page, '[data-testid=ts-submit]');
     // Only Monday has hours: the rest of the week's working days are empty, so it asks first (CD-152), in the glass confirm (CD-571).

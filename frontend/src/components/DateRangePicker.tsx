@@ -114,6 +114,9 @@ export function DateRangePicker({
   const [text, setText] = useState<string | null>(null);
   /** The line under the field when what was typed isn't a date (or a range). */
   const [bad, setBad] = useState<string | null>(null);
+  // A press on the field focuses it by hand: its date is then selected, as with Tab, but not when a dialog
+  // focuses its first field as it opens (CD-577 review: Edit sick leave opened with the date selected).
+  const pressed = useRef(false);
   const tellBad = useRef(onBad);
   tellBad.current = onBad;
   useEffect(() => tellBad.current?.(!!bad), [bad]);
@@ -186,7 +189,13 @@ export function DateRangePicker({
             placeholder={placeholder}
             value={text ?? (value ? (typedRange ? dmyRange(value) : dmy(value.from)) : '')}
             // The date is selected on entering the field, so typing replaces it (as the typed time does).
-            onFocus={(e) => e.target.select()}
+            onPointerDown={(e) => {
+              pressed.current = document.activeElement !== e.currentTarget;
+            }}
+            onFocus={(e) => {
+              if (pressed.current || e.target.matches(':focus-visible')) e.target.select();
+              pressed.current = false;
+            }}
             onMouseUp={(e) => e.preventDefault()}
             // A click opens the calendar with a mouse; on a phone the tap brings up the keyboard, whose scroll would close it
             // at once (the Popover closes on scrolling): there the calendar button opens it.
