@@ -94,3 +94,8 @@ body.ts-mod .gs .tsg-apl-bar:not(.set) .fr-chip.on .fr-chip-val { color: var(--g
   .tsg-apl-week [data-testid='ap-next'] { order: 2; }
   .tsg-apl-filter { flex-basis: 100%; }
 }
+
+/* The Reject dialog's day choices (CD-573's glass RejectDialog, copied in): rules as in CD-573's approval-week.css. */
+.aw-days { gap: 8px; }
+.aw-days .gs-check.aw-day-option { width: 100%; height: 40px; justify-content: flex-start; }
+.aw-days-note { font-size: 12.5px; font-weight: 400; }

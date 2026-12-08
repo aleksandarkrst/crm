@@ -12,6 +12,8 @@ import { changeText, HistoryPanel } from './HistoryPanel';
 import { UnlockDialog } from './UnlockDialog';
 import { DAY_STATUS, WEEK_BADGE, when } from './parts';
 import { RejectDialog } from './RejectDialog';
+// The Reject dialog's day choices (CD-573's dialog, copied into CD-572); CD-573 rewrites this page.
+import '../../styles/approvals.css';
 
 const DAY_BADGE = {
   draft: 'badge-neutral',
