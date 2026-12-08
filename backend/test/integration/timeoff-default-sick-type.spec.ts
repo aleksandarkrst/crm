@@ -60,13 +60,19 @@ const typesOf = async (tenant: string) => (await db.query<TypeRow>(`select id, n
 
 describe('the 0138 data step', () => {
   it('marks an existing "Sick leave" type, or adds one first; nothing else changes', async () => {
-    expect(statements.map((s) => s.split(/\s/)[0])).toEqual(['UPDATE', 'INSERT']);
+    expect(statements.map((s) => s.split(/\s/)[0])).toEqual(['UPDATE', 'INSERT', 'UPDATE']);
     await inRolledBackTransaction(db, async () => {
       // As before the migration: no default; one workspace already has "Sick leave" (inactive here), the other doesn't.
       await db.query(`update sick_leave_types set is_default = false, active = false, name = 'sick leave' where tenant_id = $1 and is_default`, [withType]);
       // A name the unique index sees as different (a trailing space): matched as the index does, it is left alone.
       await db.query(`insert into sick_leave_types (tenant_id, name, position) values ($1, 'Sick leave ', 9)`, [withType]);
       await db.query(`delete from sick_leave_types where tenant_id = $1 and is_default`, [withoutType]);
+      // The unpaid "Other" as before (Aleksandar, 8 Dec): still "Other" in one workspace, renamed by the workspace itself in the other.
+      const other = async (tenant: string) => (await db.query<{ id: string; name: string }>("select id, name from timeoff_reasons where tenant_id = $1 and kind = 'other_absence' and name in ('Other unpaid absence', 'Other', 'Family duties')", [tenant])).rows[0]!;
+      await db.query("update timeoff_reasons set name = 'Other' where tenant_id = $1 and kind = 'other_absence' and name = 'Other unpaid absence'", [withType]);
+      await db.query("update timeoff_reasons set name = 'Family duties' where tenant_id = $1 and kind = 'other_absence' and name = 'Other unpaid absence'", [withoutType]);
+      const otherBefore = { with: await other(withType), without: await other(withoutType) };
+      expect(otherBefore.with.name).toBe('Other');
       const before = { with: await typesOf(withType), without: await typesOf(withoutType) };
       expect(before.without.map((t) => t.name)).not.toContain('Sick leave');
       for (const s of statements) await db.query(s);
@@ -83,10 +89,22 @@ describe('the 0138 data step', () => {
       expect(after.without).toHaveLength(before.without.length + 1);
       expect(after.without[0]).toMatchObject({ name: 'Sick leave', payer_note: PAYER, position: 0, active: true, is_default: true });
       expect(after.without.slice(1)).toEqual(before.without);
+      // "Other" is renamed in place (same row, so requests keep pointing at it); a workspace's own name stays.
+      expect(await other(withType)).toEqual({ id: otherBefore.with.id, name: 'Other unpaid absence' });
+      expect(await other(withoutType)).toEqual({ id: otherBefore.without.id, name: 'Family duties' });
       // Every workspace has exactly one default.
       const { rows } = await db.query<{ n: number }>(`select count(*)::int as n from tenants t where (select count(*) from sick_leave_types s where s.tenant_id = t.id and s.is_default) <> 1`);
       expect(rows[0]!.n).toBe(0);
     });
+  });
+});
+
+describe('provisioning', () => {
+  it('a new workspace gets "Other unpaid absence", not "Other" (Aleksandar, 8 Dec)', async () => {
+    const unpaid = (await ok<{ name: string }[]>('GET', '/timeoff/reasons?kind=other_absence', { token: owner.token, tenant: withType })).map((r) => r.name);
+    expect(unpaid).toContain('Other unpaid absence');
+    expect(unpaid).not.toContain('Other');
+    expect((await ok<{ name: string }[]>('GET', '/timeoff/reasons?kind=paid_leave', { token: owner.token, tenant: withType })).map((r) => r.name)).toContain('Other, by company rules');
   });
 });
 

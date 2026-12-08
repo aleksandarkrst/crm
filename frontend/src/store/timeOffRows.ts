@@ -58,3 +58,35 @@ export const workingDays = (n: number): string => `${n} ${n === 1 ? 'working day
 
 /** "1 day", "8 days". */
 export const days = (n: number): string => `${n} ${n === 1 ? 'day' : 'days'}`;
+
+/**
+ * An API message with its ISO dates written as the pages write them: "Overlaps your request of
+ * 2027-01-11 to 2027-01-12" reads "Overlaps your request of 11 to 12 Jan 2027"; a single date "4 Jun 2026".
+ */
+export function readableDates(text: string): string {
+  return text
+    .replace(/(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})/g, (_, a: string, b: string) => rangeLabel(a, b))
+    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, a: string) => dayLabel(a));
+}
+
+/** A span of days someone already has (CD-576, Aleksandar 8 Dec): a pending or approved request or sick leave. */
+export interface TakenSpan {
+  from: string;
+  /** Null: a sick leave still open, taken from its first day on. */
+  to: string | null;
+  /** "Already requested: Vacation, pending", "Already approved: Vacation". */
+  reason: string;
+  sick: boolean;
+}
+
+/** Pending and approved count; withdrawn, rejected and cancelled ones don't block. */
+export function takenSpan(kind: { name: string; sick: boolean }, status: 'pending' | 'approved' | string, from: string, to: string | null): TakenSpan | null {
+  if (status !== 'pending' && status !== 'approved') return null;
+  return { from, to, sick: kind.sick, reason: status === 'pending' ? `Already requested: ${kind.name}, pending` : `Already approved: ${kind.name}` };
+}
+
+/** Why `day` is taken, or null: by any span, or with `sickOnly` (picking sick leave, which may interrupt time off) by sick leave only. */
+export function takenReason(spans: readonly TakenSpan[], day: string, sickOnly = false): string | null {
+  for (const s of spans) if ((!sickOnly || s.sick) && day >= s.from && (s.to === null || day <= s.to)) return s.reason;
+  return null;
+}

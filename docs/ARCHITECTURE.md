@@ -2420,7 +2420,10 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
 
 `ApprovalsService` (spec 9). Who decides is the approver rule of milestone 13 (`PeopleAccess.approversFor`),
 resolved with today's date on every read and decision, never stored: the direct manager, else the
-Admins, and the requester alone when they are the only Admin.
+Admins, and the requester alone when they are the only Admin. Since 8 Dec (Aleksandar, CD-584)
+any Admin also approves and rejects every pending request but their own: an **override** when the
+rule doesn't name them, recorded as `override` in the audit row and shown as `decidedBy.override`
+(`requireApprover`, as timesheets record theirs).
 
 - **Absent manager** (spec 9.1): `AbsenceService` answers `absentOn` from the counted days of
   approved requests (sick leave joins in CD-169) and registers itself with the people module's
@@ -2448,13 +2451,15 @@ Admins, and the requester alone when they are the only Admin.
   - `withdraw` (CD-165) now emails the approvers "Request withdrawn" when they had been told over
     an hour earlier (toggle "Approval reminders").
 - **The Approvals tab** (`GET /api/timeoff/approvals`, spec 9.2): the pending requests whose
-  resolved approvers include the caller (managers among their reports, Admins everywhere), each
+  caller decides (the resolved approvers, and Admins for everyone else's; CD-584), each
   with the vacation balance after approval, `alsoAway` (the requester's unit and the approver's
   direct reports with pending or approved leave on any of the days, only people the caller may
   see: managers their reports, Admins everyone; CD-494), `startDatePassed`,
   `twoWeekPartMissing` (a vacation under ten days from October on while the two-week part isn't
   taken) and the paid leave warnings. `GET approvals/count` feeds the sidebar badge on Time off
-  (`usePendingApprovals` in the sidebar, managers and Admins).
+  (`usePendingApprovals` in the sidebar, managers and Admins): managers their people's pending
+  requests; Admins every pending request they decide plus every reported sick leave, which only
+  they confirm (CD-584).
 - **The team calendar** (`GET /api/timeoff/calendar?month=&unitId=&managerId=`, spec 9.5):
   employees see themselves, managers their reports (and themselves), Admins everyone with the
   filters; one cell per counted day of a pending or approved request with its type, plus the
@@ -2645,7 +2650,9 @@ the first-month refusal and the overlap message, the timesheet's time off and si
 "… pending" hints (`labelOf`), and Today's status. A rename of Vacation, Unpaid leave or the
 default sick leave type queues `timeoff.sync-timesheet` for everyone from today to the end of next
 year, so current and future weeks carry the new name; past weeks keep theirs. Not renamed: the
-vacation decision PDF and its subject, the CSV headers, the kind names. Tests:
+vacation decision PDF and its subject, the CSV headers, the kind names. The unpaid reason "Other"
+is provisioned as "Other unpaid absence" (Aleksandar, 8 Dec), so it isn't mixed up with the paid
+"Other, by company rules"; 0138 renamed it in place where it was still exactly "Other". Tests:
 `test/timeoff-names.spec.ts` (pure) and `test/integration/timeoff-names.spec.ts`.
 
 ### Time off in the timesheet (CD-170)

@@ -327,7 +327,8 @@ export interface ApiTimeOffRequest {
   submittedAt: string;
   recorded: boolean;
   recordReason: string | null;
-  decidedBy: { userId: string; name: string } | null;
+  /** `override`: an Admin who wasn't the request's approver decided it (CD-584). */
+  decidedBy: { userId: string; name: string; override: boolean } | null;
   decidedAt: string | null;
   decisionComment: string | null;
   approver: ApiApproverView | null;
