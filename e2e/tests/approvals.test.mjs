@@ -186,7 +186,11 @@ describe('approvals', () => {
   });
 
   step("the Admin fixes and resubmits Dragan's unlocked Monday on his behalf; the week is marked and Approve is withheld from the Admin (CD-317)", async () => {
-    await click(manager, '[data-testid=ap-enter-on-behalf]');
+    // "Enter time on behalf" is hidden on the Approval week (Aleksandar, 8 Dec, CD-573; comes back later): the
+    // click on it is gone. The on-behalf mode itself stays, so the Admin opens it by its URL.
+    assert.equal(await manager.$('[data-testid=ap-enter-on-behalf]'), null);
+    const behalf = people['ap-dragan'];
+    await manager.goto(`${BASE_URL}/timesheet?week=${monday}&employee=${behalf.id}`, { waitUntil: 'networkidle0' });
     await manager.waitForSelector('[data-testid=ts-on-behalf]');
     assert.match(await manager.$eval('[data-testid=ts-on-behalf]', (el) => el.textContent), /entering time on behalf of Dragan Milić/);
     // In the Timesheet shell (CD-571): the top bar reads Approvals, lit in the sidebar; the breadcrumb names the person.

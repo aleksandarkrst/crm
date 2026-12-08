@@ -200,11 +200,13 @@ export function ApproverWeek() {
       {dayMode ? 'Reject days' : 'Reject week'}
     </button>
   );
-  const onBehalfButton = canUnlock && (
-    <Link key="behalf" className="gs-btn aw-link-btn" to={paths.timesheet(w.weekStart, employee.id)} data-testid="ap-enter-on-behalf">
-      Enter time on behalf
-    </Link>
-  );
+  // "Enter time on behalf" (CD-317, Admins): hidden 8 Dec (Aleksandar), comes back later. The API and
+  // /timesheet?employee= stay; weeks already entered on behalf keep their tag and the disabled Approve.
+  // const onBehalfButton = canUnlock && (
+  //   <Link key="behalf" className="gs-btn aw-link-btn" to={paths.timesheet(w.weekStart, employee.id)} data-testid="ap-enter-on-behalf">
+  //     Enter time on behalf
+  //   </Link>
+  // );
   const next = (
     <button type="button" className="gs-btn tsg-arrow" aria-label="Next week" data-testid="ap-next" onClick={() => go(addDays(w.weekStart, 7))} disabled={w.weekStart >= w.thisWeek}>
       {arrow('M9 6l6 6-6 6')}
@@ -258,9 +260,9 @@ export function ApproverWeek() {
           )}
           {!oneDay && (
             <>
-              {(onBehalfButton || rejectButton || approveButton) && (
+              {(rejectButton || approveButton) && (
                 <span className="aw-actions">
-                  {onBehalfButton}
+                  {/* {onBehalfButton} hidden 8 Dec (Aleksandar), comes back later */}
                   {rejectButton}
                   {approveButton}
                 </span>
@@ -390,11 +392,11 @@ export function ApproverWeek() {
                   ))}
               </div>
             )}
-            {oneDay && (approveButton || rejectButton || onBehalfButton) && (
+            {oneDay && (approveButton || rejectButton) && (
               <div className="tsg-phone-actions">
                 {approveButton}
                 {rejectButton}
-                {onBehalfButton}
+                {/* {onBehalfButton} hidden 8 Dec (Aleksandar), comes back later */}
               </div>
             )}
           </>
