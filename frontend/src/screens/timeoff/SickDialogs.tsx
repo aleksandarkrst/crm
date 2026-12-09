@@ -21,6 +21,8 @@ export function EditSickDialog({ record, onClose }: { record: ApiSickLeave; onCl
   const [startDate, setStartDate] = useState(record.startDate);
   const [endDate, setEndDate] = useState(record.endDate ?? '');
   const [openEnded, setOpenEnded] = useState(!record.endDate);
+  /** The date field holds something that isn't a date (its line shows): Save waits, as Send does in New request (#296 review). */
+  const [datesBad, setDatesBad] = useState(false);
   const [note, setNote] = useState(record.note ?? '');
   const [continuationOfId, setContinuationOfId] = useState(record.continuationOfId ?? '');
   const continues = record.continuationOfId ?? record.suggestedContinuationId;
@@ -29,6 +31,7 @@ export function EditSickDialog({ record, onClose }: { record: ApiSickLeave; onCl
   // The type select (Admins) is gone since CD-577 (the backend's default type, "Sick leave", is used):
   // <Dropdown label="Type" value={typeId} options={types} onChange={setTypeId} testId="sick-type" />
   const save = async () => {
+    if (datesBad) return;
     if (!startDate) return setProblem(openEnded ? 'Pick the first sick day' : 'Pick the first and last sick day');
     if (!openEnded && !endDate) return setProblem('Pick the last sick day');
     setBusy(true);
@@ -48,6 +51,8 @@ export function EditSickDialog({ record, onClose }: { record: ApiSickLeave; onCl
         <div className="gs-label">
           <span>{openEnded ? 'First sick day' : 'Sick days'}</span>
           <DateRangePicker
+            // One field per mode: ticking "The last day isn't known yet" mounts a fresh one showing the dates Save stores.
+            key={openEnded ? 'open' : 'range'}
             glass
             typeable
             single={openEnded}
@@ -64,6 +69,7 @@ export function EditSickDialog({ record, onClose }: { record: ApiSickLeave; onCl
               setStartDate('');
               setEndDate('');
             }}
+            onBad={setDatesBad}
             testId="sick-dates"
           />
           <label className="tog-check">
@@ -99,7 +105,7 @@ export function EditSickDialog({ record, onClose }: { record: ApiSickLeave; onCl
         <button type="button" className="gs-btn" disabled={busy} onClick={() => onClose()}>
           Back
         </button>
-        <button type="button" className="gs-btn primary" disabled={busy} onClick={() => void save()} data-testid="sick-save">
+        <button type="button" className="gs-btn primary" disabled={busy || datesBad} onClick={() => void save()} data-testid="sick-save">
           Save
         </button>
       </div>

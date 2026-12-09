@@ -2491,7 +2491,7 @@ rule doesn't name them, recorded as `override` in the audit row and shown as `de
   type, so it gets the workspace's default "Sick leave" type. Details (CD-576's `DetailsModal`) gets Reject and
   Approve in its `actions` while the caller may decide. Dialogs: Reject (`Approvals.tsx`, a request or a sick leave,
   the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
-  and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so it matches the Pending rows the caller can act on. At
+  and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
   600 px and below each row is a block and Export goes under the list. `RequestsList.tsx` is gone; `RowMenu` items
   take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs`.
 - **Tests**: `test/integration/timeoff-approvals.spec.ts` (the rule on decisions, approve with the

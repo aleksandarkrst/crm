@@ -55,9 +55,10 @@ describe("a request's ⋯", () => {
     assert.deepEqual(requestActions(request('approved', { decision: { status: 'ready' }, canCancel: true }), true), ['details', 'pdf', 'cancelLeave']);
     assert.deepEqual(requestActions(request('approved', { decision: { status: 'generating' }, canShorten: true }), true), ['details', 'shorten']);
   });
-  it('withdrawn and cancelled: Details only', () => {
+  it('withdrawn and cancelled: Details, and Download PDF while its decision PDF is ready (as on My time off)', () => {
     assert.deepEqual(requestActions(request('withdrawn', { canCancel: true }), true), ['details']);
     assert.deepEqual(requestActions(request('cancelled'), true), ['details']);
+    assert.deepEqual(requestActions(request('cancelled', { decision: { status: 'ready' } }), true), ['details', 'pdf']);
   });
 });
 

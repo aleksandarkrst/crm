@@ -211,10 +211,31 @@ describe('time off: approvals', () => {
     assert.equal(await admin.$eval('[data-testid=sick-dialog] h2', (el) => el.textContent), 'Edit sick leave');
     assert.equal(await admin.$('[data-testid=sick-type]'), null, 'no Type field');
     assert.equal(await admin.$('[data-testid=sick-dialog] select, [data-testid=sick-dialog] input[type=date]'), null, 'no native select or date input');
+    // A range that isn't one shows its line and holds Save (#296 review): nothing is saved behind the field's back.
+    const field = '[data-testid=sick-dialog] [data-testid=sick-dates-input]';
+    const saveOff = () => admin.$eval('[data-testid=sick-dialog] [data-testid=sick-save]', (el) => el.disabled);
+    await click(admin, field);
+    await admin.$eval(field, (el) => el.select());
+    await admin.type(field, '31.11.2026 – 05.11.2026');
+    await admin.keyboard.press('Tab');
+    await admin.waitForSelector('[data-testid=sick-dates-error]');
+    assert.ok(await saveOff(), 'Save waits while the dates are wrong');
+    await admin.$eval('[data-testid=sick-dialog] [data-testid=sick-save]', (el) => el.click());
+    assert.ok(await admin.$('[data-testid=sick-dialog]'), 'the dialog stays open');
+    // Ticking "The last day isn't known yet" gives a fresh field showing the first day Save would store, with Save back.
+    await click(admin, '[data-testid=sick-open-ended]');
+    await admin.waitForFunction((sel, v) => document.querySelector(sel)?.value === v, {}, field, dmy(sickB.from));
+    assert.equal(await admin.$('[data-testid=sick-dates-error]'), null, 'no stale error');
+    assert.equal(await saveOff(), false, 'Save is back');
+    // Back to the range: the field shows the dates the record has.
+    await click(admin, '[data-testid=sick-open-ended]');
+    await admin.waitForFunction((sel, v) => document.querySelector(sel)?.value === v, {}, field, `${dmy(sickB.from)} – ${dmy(sickB.to)}`);
     await setValue(admin, '[data-testid=sick-note]', 'Sick note comes by post');
     await click(admin, '[data-testid=sick-dialog] [data-testid=sick-save]');
     await admin.waitForFunction(() => !document.querySelector('[data-testid=sick-dialog]'));
     await toast(admin, 'Sick leave saved');
+    const saved = (await api(admin, '/timeoff/sick-leave?all=true')).find((r) => r.id === ids.sickB);
+    assert.deepEqual([saved.startDate, saved.endDate, saved.note], [sickB.from, sickB.to, 'Sick note comes by post'], 'the dates the field showed');
     await waitForToastToClear(admin);
     await openMenu(admin, ids.sickB);
     await click(admin, '.gs-menu [data-testid=sick-confirm]');
