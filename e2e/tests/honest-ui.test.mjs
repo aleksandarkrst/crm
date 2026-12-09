@@ -14,16 +14,15 @@ import {
   setClosingDate,
   steps,
   text,
+  TIME_ZONE,
   useBrowser,
   waitForToastToClear,
 } from '../lib/harness.mjs';
 import { closePopover, openChip, pickOption } from '../lib/filters.mjs';
 
-/** Local ISO date `days` from today. */
+/** ISO date `days` from today in the browser's time zone (not the machine's: CI runs in UTC, CD-575). */
 function isoIn(days) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(Date.now() + days * 86_400_000));
 }
 
 /** Picks a Closing date preset on Overview's filter row (CD-366). */

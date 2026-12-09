@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { type ApiSickLeave, type ApiTimeOffReason, type ApiTimeOffRequest, timeOffApi, type TimeOffType } from '../../lib/timeOffApi';
+import { type ApiBalance, type ApiSickLeave, type ApiTimeOffReason, type ApiTimeOffRequest, timeOffApi, type TimeOffType } from '../../lib/timeOffApi';
 import { useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { dayLabel, days, newestFirst, workingDays } from '../../store/timeOffRows';
+import { myTimeOffState } from '../../store/timeOffTabs';
+import { datePieces, dayLabel, days, newestFirst, workingDays } from '../../store/timeOffRows';
 import type { MenuItem } from '../settings/parts';
-import { useBalance } from './BalanceCard';
+import { readBalance } from './BalanceCard';
 import { CancelLeaveDialog } from './CancelLeaveDialog';
 import { downloadDecision } from './Decisions';
 import { type DetailsItem, DetailsModal } from './DetailsModal';
@@ -75,7 +76,14 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
   const { s, flash } = useStore();
   const names = useTimeOffNames();
   const y = year && /^\d{4}$/.test(year) ? Number(year) : undefined;
-  const { data, error } = useBalance(employeeId ?? '', y);
+  // Wrapped, so "not read yet" (null) and "no balance" (`balance: null`, a 403 or 404) stay apart (CD-587).
+  const { data: read, error } = useProjectsRead<{ balance: ApiBalance | null }>(
+    !!employeeId,
+    async () => ({ balance: await readBalance(employeeId ?? '', y) }),
+    `timeoff:my-balance:${employeeId ?? ''}:${y ?? ''}`,
+    'timeOffRev',
+  );
+  const data = read?.balance ?? null;
   const shownYear = y ?? data?.currentYear;
   // Kept with the year it was read for, so another year's rows never show while the picked one loads.
   const { data: yearRequests, reload: reloadRequests } = useProjectsRead<{ year: number | undefined; list: ApiTimeOffRequest[] }>(
@@ -92,16 +100,26 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
   const [shortening, setShortening] = useState<ApiTimeOffRequest | null>(null);
   const [ending, setEnding] = useState<ApiSickLeave | null>(null);
 
-  if (employeeId === null) return <p className="tog-help">You have no employee record in this workspace, so there is no time off.</p>;
-  if (error)
+  const state = myTimeOffState(employeeId, read, error);
+  if (state === 'no-record')
+    return (
+      <p className="tog-help" data-testid="timeoff-no-record">
+        You have no employee record in this workspace, so there is no time off.
+      </p>
+    );
+  if (state === 'error')
     return (
       <div className="gs-glass tog-card tog-problem">
         <h2>Your time off could not be loaded</h2>
         <p>{error}</p>
       </div>
     );
-  if (data === null) return <p className="tog-help">You have no employee record in this workspace, so there is no time off.</p>;
-  if (!employeeId || !data) return <p className="tog-help">Loading</p>;
+  if (state === 'loading' || !employeeId || !data)
+    return (
+      <p className="tog-help" data-testid="timeoff-loading">
+        Loading
+      </p>
+    );
 
   const years = Array.from(new Set([...data.years, data.currentYear])).sort((a, b) => b - a);
   const wantedYear = y ?? data.currentYear;
@@ -266,7 +284,14 @@ export function MyTimeOff({ employeeId, year, onYear, onNew }: { employeeId: str
                           )}
                         </span>
                       </td>
-                      <td className="tog-my-dates">{d.dates}</td>
+                      <td className="tog-my-dates">
+                        {datePieces(d.dates).map((p, i) => (
+                          <span key={i}>
+                            {i > 0 && ' '}
+                            <span className="tog-nowrap">{p}</span>
+                          </span>
+                        ))}
+                      </td>
                       <td className="num tog-my-days">{d.days}</td>
                       <td className="tog-my-status">
                         <StatusTag status={d.status} />

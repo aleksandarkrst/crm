@@ -258,6 +258,8 @@ export const auditLogs = pgTable(
     index('audit_logs_tenant_created_idx').on(t.tenantId, t.createdAt),
     // A company's status history (CD-358) reads its status changes; the partial index stays small.
     index('audit_logs_company_status_idx').on(t.tenantId, t.entityId, t.createdAt).where(sql`${t.action} = 'company.status_changed'`),
+    // A time off request's decision: was it an Admin override (CD-584, `decidedBy.override`)? The partial index stays small.
+    index('audit_logs_timeoff_decision_idx').on(t.tenantId, t.entityId).where(sql`${t.entityType} = 'timeoff_request' and ${t.action} in ('timeoff.request_approved', 'timeoff.request_rejected')`),
   ],
 );
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Screen } from '../components/Layout';
+import { todayIso } from '../store/selectors';
 import { useStore } from '../store/store';
 import { type TimeOffPage, timeOffPageOf, timeOffTarget, timeOffWaits, wantedTimeOffPage } from '../store/timeOffTabs';
 import { RequestDialog } from './timeoff/RequestDialog';
@@ -45,7 +46,7 @@ export function TimeOff() {
   const target = timeOffTarget(pathname, search, viewer);
   if (target) return <Navigate to={target} replace />;
   const page = timeOffPageOf(pathname);
-  const month = params.get('month') && /^\d{4}-\d{2}$/.test(params.get('month')!) ? params.get('month')! : new Date().toISOString().slice(0, 7);
+  const month = params.get('month') && /^\d{4}-\d{2}$/.test(params.get('month')!) ? params.get('month')! : todayIso(s.workspace?.timezone).slice(0, 7);
   const requesting = params.get('new') === 'request' && !!s.myEmployeeId;
   return (
     <Screen title={TITLE[page]}>

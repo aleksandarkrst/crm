@@ -28,6 +28,12 @@ export function rangeLabel(from: string, to: string): string {
 /** A sick leave's dates: its span, or "From 12 Oct 2026, still open" while the last day isn't known. */
 export const sickDatesLabel = (from: string, to: string | null): string => (to ? rangeLabel(from, to) : `From ${dayLabel(from)}, still open`);
 
+/**
+ * The pieces a dates label may break between on a narrow card (CD-587), each kept on one line: after the comma
+ * ("From 4 May 2027," / "still open") and before " to " ("29 Dec 2026" / "to 2 Jan 2027"). A day never breaks.
+ */
+export const datePieces = (label: string): string[] => label.split(/(?<=,) | (?=to )/);
+
 /** "Mon 12 Oct 2026, 09:40": when something was requested, on the workspace's clock. */
 export function requestedLabel(instant: string, timeZone: string | undefined): string {
   const date = new Date(instant);

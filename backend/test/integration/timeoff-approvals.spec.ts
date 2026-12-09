@@ -116,6 +116,31 @@ describe('the Approvals count with sick leave (Aleksandar, 8 Dec, CD-584)', () =
   });
 });
 
+describe("an Admin's own request (CD-584)", () => {
+  it('the only Admin decides their own; with a second Admin they get a 403 and the other Admin decides', async () => {
+    const [solo, second] = (await Promise.all(['ap-solo', 'ap-second'].map((l) => signIn(l)))) as [Session, Session];
+    const t = await createTenant(solo, 'Own requests');
+    await withoutPreloadedHolidays(solo, t);
+    const at = { token: solo.token, tenant: t };
+    const unpaid = (date: string) => ok('POST', '/timeoff/requests', { ...at, body: { type: 'unpaid_leave', startDate: date, endDate: date } });
+    // The only Admin: the approver rule names them for their own request.
+    const first = await unpaid(weekdayAfter(40).date);
+    expect(first.status).toBe('pending');
+    expect(await ok('POST', `/timeoff/requests/${first.id}/approve`, { ...at, body: {} }, 200)).toMatchObject({ status: 'approved', decidedBy: { userId: solo.userId, override: false } });
+    // A second Admin: the rule names them now, and the requester can't decide their own.
+    await joinAsEmployee(solo, t, second, 'admin');
+    const own = await unpaid(weekdayAfter(50).date);
+    for (const action of ['approve', 'reject'] as const) {
+      const refused = await call('POST', `/timeoff/requests/${own.id}/${action}`, { ...at, body: { comment: 'Mine' } });
+      expect(refused.status).toBe(403);
+      expect(refused.body.message).toBe("You can't decide your own request; another Admin or your manager does.");
+    }
+    expect((await ok('GET', '/timeoff/approvals/count', at)).pending).toBe(0);
+    expect((await ok('GET', '/timeoff/approvals/count', { token: second.token, tenant: t })).pending).toBe(1);
+    expect(await ok('POST', `/timeoff/requests/${own.id}/approve`, { token: second.token, tenant: t, body: {} }, 200)).toMatchObject({ status: 'approved', decidedBy: { userId: second.userId, override: false } });
+  });
+});
+
 describe('approve (spec 9.3, AC 9.6.2)', () => {
   it('approves: days charged to the pool for good, the entitlement frozen, the employee emailed with the days left', async () => {
     const [pending] = await ok('GET', `/timeoff/requests?employeeId=${id.emp}&status=pending`, as(mgr));

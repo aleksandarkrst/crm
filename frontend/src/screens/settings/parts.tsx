@@ -69,7 +69,7 @@ function useDismiss(open: boolean, close: () => void) {
 
 /**
  * A menu floating over everything (portalled, fixed), right-aligned with its button: under it, or above it when
- * there's no room below; `placement="above"` opens it above, or under when it doesn't fit above (`menuSide`).
+ * the measured menu doesn't fit below; `placement="above"` opens it above, or under when it doesn't fit above (`menuSide`).
  * Cards and tables can't clip it, and it follows scrolling.
  */
 function FloatMenu({
@@ -94,7 +94,8 @@ function FloatMenu({
   align?: 'start' | 'end';
 }) {
   const [box, setBox] = useState<DOMRect | null>(() => anchor.current?.getBoundingClientRect() ?? null);
-  // An upward menu is measured before it is painted, so a short one still opens above a button near the top.
+  // The menu is measured before it is painted, so a short one opens on its own side whenever it fits there: under its
+  // button lower in the window (CD-587), above a button near the top with `placement="above"`.
   const [height, setHeight] = useState<number | undefined>(undefined);
   useEffect(() => {
     const place = () => setBox(anchor.current?.getBoundingClientRect() ?? null);
@@ -107,8 +108,7 @@ function FloatMenu({
     };
   }, [anchor]);
   useLayoutEffect(() => {
-    const measure = () => setHeight(menu.current?.offsetHeight);
-    if (placement === 'above') measure();
+    setHeight(menu.current?.offsetHeight);
   }, [menu, placement, box]);
   if (!box) return null;
   // The layout viewport, without a scrollbar: a fixed element's `right` and `bottom` count from its edges, and
@@ -522,7 +522,8 @@ export function Table({ cols, children, empty, minWidth, testId }: { cols: { lab
  * An item of a ⋯ menu; `disabled` keeps it visible with `hint` under it saying why (CD-534: a company with
  * opportunities can't be deleted), also as the item's tooltip.
  */
-export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; hint?: string; testId?: string };
+/** `divider` draws a hairline above the item (Time off's Approvals: the red items after a divider, CD-577). */
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; hint?: string; testId?: string; divider?: boolean };
 
 /**
  * The ⋯ button of a row and its menu (32 px items; destructive ones are red and last). `buttonClass` restyles the button
@@ -564,7 +565,8 @@ export function RowMenu({
       </button>
       {open && (
         <FloatMenu anchor={ref} menu={menu} role="menu" label={label} minWidth={190} placement={placement} align={align}>
-          {items.map((it) => (
+          {items.map((it) => [
+            it.divider && <span key={`sep:${it.label}`} className="glm-sep" role="separator" />,
             <button
               key={it.label}
               type="button"
@@ -586,8 +588,8 @@ export function RowMenu({
               ) : (
                 it.label
               )}
-            </button>
-          ))}
+            </button>,
+          ])}
         </FloatMenu>
       )}
     </div>

@@ -88,6 +88,22 @@ export function timeOffWaits(page: TimeOffPage, viewer: TimeOffViewer, myEmploye
   return managersPage && !viewer.admin && !viewer.access && myEmployeeId === undefined;
 }
 
+/** What My time off shows: the no-record text, Loading, the load error, or the page. */
+export type MyTimeOffState = 'no-record' | 'loading' | 'error' | 'ready';
+
+/**
+ * My time off's state from the caller's employee id (undefined until `/people/access` was read, null without an
+ * employee record) and the balance read: null until it answered, `{ balance: null }` when it answered 403 or 404.
+ * The no-record text shows only once it is known: on a fresh load both reads are still out and the page says
+ * Loading (CD-587; it showed "You have no employee record" for about a second before).
+ */
+export function myTimeOffState(myEmployeeId: string | null | undefined, read: { balance: unknown } | null, error: string | null): MyTimeOffState {
+  if (myEmployeeId === null) return 'no-record';
+  if (error) return 'error';
+  if (!myEmployeeId || !read) return 'loading';
+  return read.balance === null ? 'no-record' : 'ready';
+}
+
 /**
  * The directory state with the caller's own access in it (CD-503). Time off reads the caller's roles
  * before the directory has been, so this leaves `loaded` and the rows alone: People still reads them.

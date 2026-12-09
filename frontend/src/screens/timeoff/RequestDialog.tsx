@@ -123,12 +123,18 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
   const choose = (v: TypePick) => {
     setPick(v);
     setProblem(null);
-    // Sick leave starts with "The last day isn't known yet" ticked: the first day is then all it asks.
-    if (v === 'sick') {
-      setOpenEnded(true);
+    // Between a request and sick leave the date field starts empty (review of #295): dates picked or typed for one
+    // never carry over, unseen, to the other. Sick leave starts with "The last day isn't known yet" ticked.
+    if ((v === 'sick') !== sick) {
+      setStartDate('');
       setEndDate('');
-    } else if (sick && startDate && !endDate) setEndDate(startDate);
+      setDatesBad(false);
+      if (v === 'sick') setOpenEnded(true);
+    }
   };
+  // One date field per mode (a request's range, sick leave's first day, sick leave's range): a mode change mounts a
+  // fresh field, so nothing typed into the last one (or its error) stays behind.
+  const dateMode = sick ? (openEnded ? 'sick-day' : 'sick-range') : 'range';
 
   const hasDates = !!startDate && (sick ? openEnded || !!endDate : !!endDate);
   const waiting = !!request && hasDates && !!employee && !preview && !previewError;
@@ -173,6 +179,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
           <div className="gs-label">
             <span>{openEnded ? 'First sick day' : 'Sick days'}</span>
             <DateRangePicker
+              key={dateMode}
               glass
               typeable
               single={openEnded}
@@ -212,6 +219,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
             <span>Dates</span>
             {/* One field for the first and last day (CD-350): typed as "09.11.2026 – 13.11.2026", or two clicks; one day clicked twice is a single day. */}
             <DateRangePicker
+              key={dateMode}
               glass
               typeable
               label="Dates"

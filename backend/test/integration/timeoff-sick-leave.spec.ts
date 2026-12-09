@@ -295,6 +295,32 @@ describe('the default type, rejecting, the note (CD-584)', () => {
     await ok('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
   });
 
+  it('the employee\'s own note reaches their manager and the Admins, word for word; another team\'s manager sees neither the record nor the note (CD-587)', async () => {
+    // A manager of someone else in the same workspace.
+    const [otherMgr, otherRep] = (await Promise.all(['sick-mgr2', 'sick-rep2'].map((l) => signIn(l)))) as [Session, Session];
+    const otherMgrId = await joinAsEmployee(owner, tenant, otherMgr);
+    const otherRepId = await joinAsEmployee(owner, tenant, otherRep);
+    await ok('PATCH', `/people/employees/${otherRepId}`, { ...as(owner), body: { managerId: otherMgrId } }, 200);
+
+    const note = 'Fever since Sunday night; the doctor said three days at home.';
+    const r = await report(emp, { startDate: d('04-20'), endDate: d('04-21'), note });
+    expect(r).toMatchObject({ status: 'reported', note });
+    // The direct manager: in the team list and on the record.
+    expect((await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(mgr))).find((x) => x.id === r.id)?.note).toBe(note);
+    expect((await ok<Sick>('GET', `/timeoff/sick-leave/${r.id}`, as(mgr))).note).toBe(note);
+    // An Admin.
+    expect((await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(owner))).find((x) => x.id === r.id)?.note).toBe(note);
+    expect((await ok<Sick>('GET', `/timeoff/sick-leave/${r.id}`, as(owner))).note).toBe(note);
+    // Another team's manager: not in their list, and 404 by id.
+    const theirs = await ok<(Sick & { employee: { id: string } })[]>('GET', '/timeoff/sick-leave?all=true', as(otherMgr));
+    expect(theirs.find((x) => x.id === r.id)).toBeUndefined();
+    expect(theirs.every((x) => x.employee.id === otherRepId)).toBe(true);
+    const byId = await call('GET', `/timeoff/sick-leave/${r.id}`, as(otherMgr));
+    expect(byId.status).toBe(404);
+    expect(JSON.stringify(byId.body ?? '')).not.toContain('Fever');
+    await ok('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
+  });
+
   it('Admins reject a reported record: it reads Rejected, gives the days back and leaves the calendar; a confirmed one can\'t be', async () => {
     const v = await vacation(peer, d('12-07'), d('12-11'));
     const before = (await request(v.id)).workingDays;
