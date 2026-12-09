@@ -14,13 +14,18 @@ const ROOM = 280;
 const MAX_HEIGHT = 260;
 
 /**
- * The side a menu opens on. `below` (the default, every settings table): under the button unless there are less than
- * 280 px under it and at least 280 px above. `above` (the company page's contact rows, board C-Company, CD-534 staging
- * QA case 12): above the button when the menu fits there, else under it when it fits there, else where there is more room.
+ * The side a menu opens on. `below` (the default, every settings table and row ⋯): under the button unless the menu
+ * doesn't fit under it and does fit above, measured with its real height (before it is measured, 280 px). Until CD-587
+ * it always wanted 280 px, so a two-item menu (about 75 px) opened above any button in the window's lower third.
+ * `above` (the company page's contact rows, board C-Company, CD-534 staging QA case 12): above the button when the
+ * menu fits there, else under it when it fits there, else where there is more room.
  */
 export function menuSide(anchor: { top: number; bottom: number }, viewHeight: number, placement: MenuPlacement = 'below', menuHeight?: number): MenuPlacement {
   const roomBelow = viewHeight - anchor.bottom;
-  if (placement === 'below') return roomBelow > ROOM || anchor.top < ROOM ? 'below' : 'above';
+  if (placement === 'below') {
+    const room = menuHeight === undefined ? ROOM : menuHeight + MENU_GAP + MARGIN;
+    return roomBelow >= room || anchor.top < room ? 'below' : 'above';
+  }
   const need = (menuHeight ?? MAX_HEIGHT) + MENU_GAP + MARGIN;
   if (anchor.top >= need) return 'above';
   if (roomBelow >= need) return 'below';

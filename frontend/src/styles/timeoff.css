@@ -118,8 +118,27 @@ body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(-
 /* ---------------------------------------------------------------- My time off (CD-576, boards TO-My, TO-My-Empty, TO-My-Phone) */
 .tog-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tog-phone-only { display: none; }
-.tog-my-table { min-width: 640px; }
+/*
+ * The table fits its card down to the phone layout (CD-587: from about 900 to 1040 px, and 600 to 780 px, it scrolled
+ * sideways and the ⋯ went off screen). The type cell's track is `minmax(0, max-content)`: it asks for its text's width
+ * (so wide cards share their room as before), but gives it up when the card is narrow, where the note under the type
+ * ends in an ellipsis. The dates stay on one line on a wide card; on a narrow one they may break after the comma or
+ * before "to" (`datePieces`), never inside a day.
+ */
 .tog-my-dates { white-space: nowrap; }
+.tog-nowrap { white-space: nowrap; }
+@media (min-width: 601px) {
+  .tog-my-type .tog-cell2 { display: grid; grid-template-columns: minmax(0, max-content); row-gap: 2px; }
+  /* A card of 640 px or less (about 900 to 970 px, and 600 to 700 px): 8 px between the columns, so the table still fits in CI's wider Linux font. */
+  @container (max-width: 640px) {
+    .tog-my-table th, .tog-my-table td { padding-left: 8px; padding-right: 8px; }
+    .tog-my-table th:first-child, .tog-my-table td:first-child { padding-left: 18px; }
+    .tog-my-table th:last-child, .tog-my-table td:last-child { padding-right: 12px; }
+  }
+  @container (max-width: 760px) {
+    .tog-my-dates { white-space: normal; }
+  }
+}
 .tog-problem { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; }
 .tog-problem h2 { margin: 0; font-size: 17px; font-weight: 700; }
 .tog-problem p { margin: 0; font-size: 13.5px; color: var(--gs-text-2); }
@@ -128,7 +147,6 @@ body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(-
 @media (max-width: 600px) {
   .tog-my .tog-bar .tog-bar-spacer { display: none; }
   .tog-my .tog-new { width: 100%; }
-  .tog-my-table { min-width: 0; }
   .tog-my-table thead { display: none; }
   .tog-my-table tbody, .tog-my-table tr { display: block; }
   .tog-my-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; padding: 12px 12px 12px 16px; border-top: 1px solid var(--to-row-line); }

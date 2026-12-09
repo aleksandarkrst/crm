@@ -1,7 +1,7 @@
 // Unit tests of Time off's rows and date labels (CD-576). `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dayLabel, days, newestFirst, rangeLabel, readableDates, requestedLabel, sickDatesLabel, takenReason, takenSpan, workingDays } from '../src/store/timeOffRows.ts';
+import { datePieces, dayLabel, days, newestFirst, rangeLabel, readableDates, requestedLabel, sickDatesLabel, takenReason, takenSpan, workingDays } from '../src/store/timeOffRows.ts';
 
 describe('Time off date labels', () => {
   it('writes a day and a span, the month and year once where they are the same', () => {
@@ -74,5 +74,14 @@ describe('days already taken (CD-576, 8 Dec)', () => {
   it('lets sick leave go over time off: only sick leave blocks it', () => {
     assert.equal(takenReason(spans, '2026-12-22', true), null);
     assert.equal(takenReason(spans, '2027-01-05', true), 'Already requested: Sick leave, pending');
+  });
+});
+
+describe('datePieces (CD-587)', () => {
+  it('breaks a dates label only after its comma or before "to", never inside a day', () => {
+    assert.deepEqual(datePieces('From 4 May 2027, still open'), ['From 4 May 2027,', 'still open']);
+    assert.deepEqual(datePieces('29 Dec 2026 to 2 Jan 2027'), ['29 Dec 2026', 'to 2 Jan 2027']);
+    assert.deepEqual(datePieces('28 Nov to 2 Dec 2026'), ['28 Nov', 'to 2 Dec 2026']);
+    assert.deepEqual(datePieces('4 Jun 2026'), ['4 Jun 2026']);
   });
 });

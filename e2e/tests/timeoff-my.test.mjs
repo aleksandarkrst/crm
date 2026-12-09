@@ -5,7 +5,7 @@
 // `E2E_BASE_URL=http://localhost:5331 node --test tests/timeoff-my.test.mjs` against a stack with RATE_LIMIT_ENABLED=false.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, chooseOption, click, confirmGlass, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, confirmGlass, newTab, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -19,6 +19,31 @@ function aheadWeek() {
   return { from: iso(d), to: iso(end) };
 }
 const sideways = (page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
+/** The Requests table against its card: how far it scrolls sideways, and the headers and ⋯ buttons that end past the card. */
+const tableFit = (page) =>
+  page.evaluate(() => {
+    const card = document.querySelector('[data-testid=timeoff-history]').getBoundingClientRect();
+    const scroll = document.querySelector('[data-testid=timeoff-history] .tog-scroll');
+    const out = (el) => el.getBoundingClientRect().width === 0 || el.getBoundingClientRect().right > card.right + 0.5;
+    return {
+      scrolls: scroll.scrollWidth - scroll.clientWidth,
+      cut: [...document.querySelectorAll('[data-testid=requests] th, [data-testid=requests] [data-testid=request-menu]')].filter(out).map((el) => el.textContent.trim() || el.getAttribute('aria-label')),
+    };
+  });
+/** The box of the first row's ⋯ and of the menu it opens; the menu is closed again. */
+async function rowMenuBoxes(page) {
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), right: Math.round(r.right) };
+  };
+  const button = await page.$eval('[data-testid=request-row] [data-testid=request-menu]', box);
+  await click(page, '[data-testid=request-row] [data-testid=request-menu]');
+  await page.waitForSelector('.gs-menu[role=menu]');
+  const menu = await page.$eval('.gs-menu[role=menu]', box);
+  await click(page, '[data-testid=request-row] [data-testid=request-menu]');
+  await page.waitForFunction(() => !document.querySelector('.gs-menu[role=menu]'));
+  return { button, menu };
+}
 const rowsOf = (page) => page.$$eval('[data-testid=request-row]', (els) => els.map((el) => ({ kind: el.dataset.kind, status: el.dataset.status, text: el.innerText.replace(/\s+/g, ' ').trim() })));
 
 describe('time off: my time off', () => {
@@ -33,6 +58,35 @@ describe('time off: my time off', () => {
     const me = (await api(page, '/people/access')).employeeId;
     await api(page, '/people/employees/' + me, { method: 'PATCH', body: JSON.stringify({ employmentStartDate: '2024-03-01' }) });
     await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ country: 'RS' }) });
+  });
+
+  step('a fresh load says Loading until the employee record is known, never "no employee record" (CD-587)', async () => {
+    const tab = await newTab(page);
+    try {
+      // Every state the page shows, from the first paint.
+      await tab.evaluateOnNewDocument(() => {
+        window.__states = [];
+        new MutationObserver(() => {
+          const main = document.querySelector('.gs-main');
+          if (!main) return;
+          const state = /no employee record/.test(main.textContent) ? 'no-record' : main.querySelector('[data-testid=timeoff-policies]') ? 'page' : main.querySelector('[data-testid=timeoff-loading]') ? 'loading' : null;
+          if (state && window.__states.at(-1) !== state) window.__states.push(state);
+        }).observe(document, { childList: true, subtree: true, characterData: true });
+      });
+      // The caller's access and the balance answer late, as on a slow connection.
+      await tab.setRequestInterception(true);
+      tab.on('request', (req) => {
+        if (/\/api\/(people\/access|timeoff\/employees\/[^/?]+\/balance)/.test(req.url())) setTimeout(() => void req.continue().catch(() => {}), 700);
+        else void req.continue().catch(() => {});
+      });
+      await tab.goto(BASE_URL + '/timeoff', { waitUntil: 'domcontentloaded' });
+      await tab.waitForSelector('[data-testid=timeoff-policies]');
+      const states = await tab.evaluate(() => window.__states);
+      assert.ok(!states.includes('no-record'), `the no-record text flashed: ${states.join(' → ')}`);
+      assert.deepEqual(states, ['loading', 'page']);
+    } finally {
+      await tab.close();
+    }
   });
 
   step('Time off is the teal glass shell: five pages for a Serbian admin, My time off lit, the page name on top', async () => {
@@ -192,6 +246,43 @@ describe('time off: my time off', () => {
     await page.waitForFunction(() => document.querySelector('[data-testid=request-row]')?.dataset.status === 'withdrawn');
     assert.match((await rowsOf(page))[0].text, /Withdrawn/);
     await waitForToastToClear(page);
+  });
+
+  step('the row ⋯ menu opens under its button, right-aligned, and above it only near the bottom of the window (CD-587)', async () => {
+    await page.goto(BASE_URL + '/timeoff?year=' + week.from.slice(0, 4), { waitUntil: 'networkidle0' });
+    await page.waitForSelector('[data-testid=request-row]');
+    const bottom = await page.$eval('[data-testid=request-row] [data-testid=request-menu]', (el) => el.getBoundingClientRect().bottom);
+    // 200 px under the button: room for the menu (about 75 px), not for the 280 px the menu used to want.
+    await page.setViewport({ width: 1400, height: Math.round(bottom) + 200 });
+    let { button, menu } = await rowMenuBoxes(page);
+    assert.ok(menu.top >= button.bottom, `the menu opens under its button: ${JSON.stringify({ button, menu })}`);
+    assert.ok(Math.abs(menu.right - button.right) <= 1, `right-aligned with the button: ${JSON.stringify({ button, menu })}`);
+    // 50 px under the button: it flips up.
+    await page.setViewport({ width: 1400, height: Math.round(bottom) + 50 });
+    ({ button, menu } = await rowMenuBoxes(page));
+    assert.ok(menu.bottom <= button.top, `near the bottom the menu opens above: ${JSON.stringify({ button, menu })}`);
+    await page.setViewport({ width: 1400, height: 1100 });
+  });
+
+  step('at 900, 960 and 1040 px the Requests table fits its card with every column and the ⋯, in the page font and a wider one (CD-587)', async () => {
+    const year = week.from.slice(0, 4);
+    // A long note, and the widest dates: a sick leave that is still open.
+    await api(page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', startDate: `${year}-12-21`, endDate: `${year}-12-23`, note: 'Skiing on Kopaonik with the whole family, back on the twenty-fourth' }) });
+    const sick = await api(page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: `${year}-05-04` }) });
+    for (const font of [null, 'Verdana']) {
+      for (const width of [900, 960, 1040]) {
+        await page.setViewport({ width, height: 900 });
+        await page.goto(BASE_URL + '/timeoff?year=' + year, { waitUntil: 'networkidle0' });
+        await page.waitForFunction(() => document.querySelectorAll('[data-testid=request-row]').length === 3);
+        // CI's Linux Chrome falls back to DejaVu Sans, as wide as Verdana.
+        if (font) await page.addStyleTag({ content: `.gs, .gs-tokens { --gs-font: ${font} !important; }` });
+        const fit = await tableFit(page);
+        assert.deepEqual(fit, { scrolls: 0, cut: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
+      }
+    }
+    // Cancelled again: the next step reports an open sick leave from today, which would overlap it.
+    await api(page, '/timeoff/sick-leave/' + sick.id + '/cancel', { method: 'POST', body: JSON.stringify({ reason: 'Only for the width check' }) });
+    await page.setViewport({ width: 1400, height: 1100 });
   });
 
   step('New request, Sick leave: the first day, "The last day isn\'t known yet", then Set end date from the ⋯', async () => {
