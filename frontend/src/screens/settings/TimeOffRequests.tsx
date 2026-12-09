@@ -74,7 +74,8 @@ export function RequestTypesSection({ settings, setSettings }: { settings: Named
   const [vacationDraft, setVacationDraft] = useState<string | null>(null);
   const sick = defaultSickType(sickTypes.data);
   const names = builtInNames(settings, sick);
-  const rows = reasons.data ? requestTypeRows(reasons.data, names) : null;
+  // The rows (and so their Edit dialogs) wait for the workspace's names: an Edit opened on the defaults could write them back over a renamed type.
+  const rows = reasons.data && settings && sickTypes.data ? requestTypeRows(reasons.data, names) : null;
   const limit = settings?.paidLeaveYearlyLimit ?? 0;
 
   const update = async (r: ApiTimeOffReason, patch: Parameters<typeof timeOffApi.reasons.update>[1], done: string) => {

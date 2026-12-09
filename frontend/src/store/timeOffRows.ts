@@ -96,3 +96,12 @@ export function takenReason(spans: readonly TakenSpan[], day: string, sickOnly =
   for (const s of spans) if ((!sickOnly || s.sick) && day >= s.from && (s.to === null || day <= s.to)) return s.reason;
   return null;
 }
+
+/** The workspace's names for the three built-in types (CD-582 renames them; CD-576 round 2). */
+export interface TimeOffNames {
+  vacation: string;
+  sickLeave: string;
+  unpaidLeave: string;
+}
+/** Their names until a workspace renames them: the one place they are written (Time off pages and Settings → Time off). */
+export const DEFAULT_NAMES: TimeOffNames = { vacation: 'Vacation', sickLeave: 'Sick leave', unpaidLeave: 'Unpaid leave' };

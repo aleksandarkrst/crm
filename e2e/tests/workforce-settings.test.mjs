@@ -133,6 +133,23 @@ describe('workforce settings', () => {
     await leave();
     await click(page, '[data-testid=holiday-add-go]');
     await page.waitForSelector('::-p-text(Pick the dates.)');
+    // A good range, then a bad date over it: Add waits, the error stays and nothing is created (CD-582 review),
+    // never the last good range the field no longer shows.
+    await page.focus(dates);
+    await setValue(page, dates, `24.12.${year} – 25.12.${year}`);
+    await leave();
+    await setValue(page, '[data-testid=holiday-add-name]', 'Christmas');
+    await page.focus(dates);
+    await setValue(page, dates, `31.04.${year}`);
+    await leave();
+    await page.waitForSelector('[data-testid=holiday-add-dates-error]');
+    assert.equal(await page.$eval('[data-testid=holiday-add-go]', (el) => el.disabled), true, 'Add waits while the field holds a bad date');
+    await page.$eval('[data-testid=holiday-add-go]', (el) => el.click());
+    await new Promise((r) => setTimeout(r, 800));
+    assert.ok(await page.$('[data-testid=holiday-dialog]'), 'the dialog stays open');
+    assert.ok(await page.$('[data-testid=holiday-add-dates-error]'), 'the error stays');
+    const christmas = (await api(page, `/timesheet/holidays?year=${year}`)).filter((h) => h.name === 'Christmas' || h.date === `${year}-12-24`);
+    assert.deepEqual(christmas, [], 'nothing created');
     await page.focus(dates);
     await setValue(page, dates, `31.12.${year} – 01.01.${year + 1}`);
     await setValue(page, '[data-testid=holiday-add-name]', 'New Year');

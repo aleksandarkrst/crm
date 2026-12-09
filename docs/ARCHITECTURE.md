@@ -2813,7 +2813,9 @@ names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It rea
 Settings → Workforce → **Time off** (`/settings/timeoff`, Admins): `screens/settings/TimeOffPage.tsx` (the page and
 its Vacation documentation and Holidays sections) and `TimeOffRequests.tsx` (Time off policies and its dialogs); pure
 logic in `requestTypes.ts`. It reads `GET /timeoff/settings` once (`useProjectsRead(…, 'timeOffRev')`); no backend
-change beyond CD-584's names.
+change beyond CD-584's names. The default names ("Vacation", "Sick leave", "Unpaid leave") are `DEFAULT_NAMES` in
+`store/timeOffRows.ts`, shared with the Time off pages. The table, and so its Edit dialogs, waits for the settings and the
+sick leave types, so an Edit never opens on the defaults and writes them over a renamed type.
 
 - **Time off policies**: one table (Name, Request type, Days, Yearly limit, ⋯) in New request's order, merged in the
   page (`requestTypeRows`): Vacation (the workspace's `vacationName`, Days and Yearly limit from the policies), Sick
@@ -2832,7 +2834,8 @@ change beyond CD-584's names.
   **Edit Unpaid leave**: its name. Renames go through CD-584's settings and sick leave type endpoints.
 - **Vacation documentation**: the copy to Admins switch, the HR mailbox (`decisionCopyEmails`, up to 5) and the legal basis
   (`company.legalBasis`, a textarea that saves when left, at least 10 characters); the decision needs Serbia as the country.
-- **Holidays**: Add holiday (a dialog with a typeable `DateRangePicker`), a Year dropdown (`holidayYears`: last,
+- **Holidays**: Add holiday (a dialog with a typeable `DateRangePicker`; Add waits while the field holds something that
+  isn't a date, `onBad`, so it never saves the last good range), a Year dropdown (`holidayYears`: last,
   this and next year, plus the year shown) and the year's table, or an empty state.
 - **Tests**: `frontend/test/requestTypes.test.ts`; e2e `settings-page.test.mjs` (the sections and table, New policy,
   Edit, Deactivate, Delete, Edit Vacation and its policy editor, Sick and Unpaid leave) and `workforce-settings.test.mjs`

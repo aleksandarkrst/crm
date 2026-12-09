@@ -1,4 +1,5 @@
 import type { ApiSickLeaveType, ApiTimeOffPolicy, ApiTimeOffReason, ApiTimeOffSettings } from '../../lib/timeOffApi';
+import { DEFAULT_NAMES } from '../../store/timeOffRows.ts';
 
 /**
  * Settings → Time off → Time off policies (CD-582): every type people can request in one table. It is
@@ -10,9 +11,6 @@ import type { ApiSickLeaveType, ApiTimeOffPolicy, ApiTimeOffReason, ApiTimeOffSe
 export type RequestKind = 'vacation' | 'sick' | 'paid' | 'unpaid';
 
 export const KIND_LABEL: Record<RequestKind, string> = { vacation: 'Vacation', sick: 'Sick leave', paid: 'Paid time off', unpaid: 'Unpaid time off' };
-
-/** The built-ins' names when the workspace hasn't renamed them. */
-export const DEFAULT_NAMES = { vacation: 'Vacation', sick: 'Sick leave', unpaid: 'Unpaid leave' } as const;
 
 /** `/timeoff/settings`, with the built-ins' names (CD-584). */
 export type NamedSettings = ApiTimeOffSettings;
@@ -40,15 +38,15 @@ const EMPTY = '-';
  */
 export function defaultSickType(types: readonly SickType[] | null | undefined): SickType | null {
   if (!types?.length) return null;
-  return types.find((t) => t.isDefault) ?? types.find((t) => t.name.trim().toLowerCase() === DEFAULT_NAMES.sick.toLowerCase()) ?? null;
+  return types.find((t) => t.isDefault) ?? types.find((t) => t.name.trim().toLowerCase() === DEFAULT_NAMES.sickLeave.toLowerCase()) ?? null;
 }
 
 /** The built-ins' names: the workspace's own, else the defaults. */
 export function builtInNames(settings: NamedSettings | null | undefined, sick: SickType | null): Record<'vacation' | 'sick' | 'unpaid', string> {
   return {
     vacation: settings?.vacationName?.trim() || DEFAULT_NAMES.vacation,
-    sick: sick?.name.trim() || DEFAULT_NAMES.sick,
-    unpaid: settings?.unpaidLeaveName?.trim() || DEFAULT_NAMES.unpaid,
+    sick: sick?.name.trim() || DEFAULT_NAMES.sickLeave,
+    unpaid: settings?.unpaidLeaveName?.trim() || DEFAULT_NAMES.unpaidLeave,
   };
 }
 

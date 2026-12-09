@@ -248,9 +248,11 @@ function HolidayModal({ year, onClose, onAdded }: { year: number; onClose: () =>
   const [name, setName] = useState('');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The field holds something that isn't a date: Add waits, so it never saves the last good range the field no longer shows.
+  const [datesBad, setDatesBad] = useState(false);
   const add = async () => {
     setTried(true);
-    if (!range || !name.trim()) return;
+    if (datesBad || !range || !name.trim()) return;
     setBusy(true);
     try {
       const h = await holidaysApi.create({ date: range.from, endDate: range.to === range.from ? null : range.to, name: name.trim() });
@@ -271,8 +273,8 @@ function HolidayModal({ year, onClose, onAdded }: { year: number; onClose: () =>
             *
           </span>
         </span>
-        <DateRangePicker label="Dates" value={range} month={monthIn(year)} onChange={setRange} onClear={() => setRange(null)} placeholder="Pick the dates" testId="holiday-add-dates" glass typeable />
-        {tried && !range && (
+        <DateRangePicker label="Dates" value={range} month={monthIn(year)} onChange={setRange} onClear={() => setRange(null)} onBad={setDatesBad} placeholder="Pick the dates" testId="holiday-add-dates" glass typeable />
+        {tried && !range && !datesBad && (
           <span className="gs-error" role="alert">
             Pick the dates.
           </span>
@@ -296,7 +298,7 @@ function HolidayModal({ year, onClose, onAdded }: { year: number; onClose: () =>
         <button type="button" className="gs-btn" onClick={onClose} disabled={busy}>
           Cancel
         </button>
-        <button type="button" className="gs-btn primary" onClick={() => void add()} disabled={busy} data-testid="holiday-add-go">
+        <button type="button" className="gs-btn primary" onClick={() => void add()} disabled={busy || datesBad} data-testid="holiday-add-go">
           Add holiday
         </button>
       </div>

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Popover } from '../../components/Popover';
 import { type ApiSickLeave, type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
 import { useProjectsRead } from '../../store/projects';
-import { dayLabel, rangeLabel, sickDatesLabel } from '../../store/timeOffRows';
+import { dayLabel, DEFAULT_NAMES, rangeLabel, sickDatesLabel, type TimeOffNames } from '../../store/timeOffRows';
 import { type MenuItem, RowMenu } from '../settings/parts';
 import { Tag, type TagTone } from '../timesheet/tags';
 
@@ -113,13 +113,8 @@ export function ValueChip<V extends string>({ id, label, value, options, onPick,
   );
 }
 
-/** The workspace's names for the three built-in types (CD-582 renames them; CD-576 round 2). */
-export interface TimeOffNames {
-  vacation: string;
-  sickLeave: string;
-  unpaidLeave: string;
-}
-export const DEFAULT_NAMES: TimeOffNames = { vacation: 'Vacation', sickLeave: 'Sick leave', unpaidLeave: 'Unpaid leave' };
+// The built-in names and their defaults live in store/timeOffRows.ts (one place, CD-582); re-exported for the Time off pages.
+export { DEFAULT_NAMES, type TimeOffNames };
 
 /** What the names come from: the settings (`vacationName`, `unpaidLeaveName`) and the default sick leave type (`isDefault`). */
 type NamedSettings = ApiTimeOffSettings & { vacationName?: string | null; unpaidLeaveName?: string | null };
