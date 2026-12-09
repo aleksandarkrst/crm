@@ -8,7 +8,8 @@ import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { RejectDialog } from './Approvals';
 import { RequestDialog } from './RequestDialog';
-import { periodLabel, RequestsList } from './RequestsList';
+import { periodLabel } from './parts';
+import { RequestsList } from './RequestsList';
 import { type DialogState, ReportSickButton, SickDialog, SickLeaveList } from './SickLeave';
 
 /** The status filter: a sick leave that is reported but not confirmed yet counts as pending. */

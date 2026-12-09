@@ -3,9 +3,10 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { paths } from '../lib/paths';
 import { Modals } from '../modals/Modals';
 import { overdueTasks } from '../store/selectors';
-import { usePendingApprovals } from '../screens/timeoff/Approvals';
+import { usePendingApprovals } from '../screens/timeoff/parts';
 import { useStore } from '../store/store';
 import { useTerms } from '../store/terms';
+import { timeOffAccess } from '../store/timeOffTabs';
 import { GettingStarted } from './GettingStarted';
 import { CommandPalette } from './CommandPalette';
 import { ConfirmHost } from './ConfirmDialog';
@@ -101,7 +102,6 @@ function Sidebar() {
   // The profile name follows edits on the Profile screen; the session name is the signed-in user.
   const name = s.profile.name || session.userName;
   const overdue = overdueTasks(s, session.userId).length;
-  const pendingApprovals = usePendingApprovals(session.tenant.role === 'owner' || session.tenant.role === 'admin' || s.visitScope.seesTeam);
   const module = currentModule(pathname, session.userId);
   const terms = useTerms();
   const items = [HOME, ...navFor(module, session.tenant.role, s.visitScope.seesTeam, terms)];
@@ -162,7 +162,7 @@ function Sidebar() {
       {switcher && <ModuleSwitcher onClose={closeSwitcher} trigger={trigger} />}
       <nav ref={nav} aria-label={module.name} className="side-nav" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: NAV_GAP, width: '100%', flex: '1 1 0', minHeight: 0 }}>
         {items.map((n, i) => (
-          <NavItem key={n.to} {...n} badge={n.to === paths.today ? overdue : n.to === paths.timeOff() ? pendingApprovals : undefined} badgeTitle={n.to === paths.timeOff() ? 'waiting for approval' : 'of your tasks overdue'} className={(n.phone ? '' : 'nav-desktop ') + (i >= fit ? 'nav-overflow' : '')} />
+          <NavItem key={n.to} {...n} badge={n.to === paths.today ? overdue : undefined} badgeTitle="of your tasks overdue" className={(n.phone ? '' : 'nav-desktop ') + (i >= fit ? 'nav-overflow' : '')} />
         ))}
         {fit < items.length && <SideMore items={items.slice(fit)} />}
         <MoreMenu name={name} items={items.filter((n) => !n.phone)} onModules={() => setSwitcher(true)} />
@@ -323,8 +323,8 @@ function MoreMenu({ name, items, onModules }: { name: string; items: NavDef[]; o
   );
 }
 
-/** The modules drawn in the glass shell: the CRM (CD-530), Projects (CD-564) and Timesheet (CD-571). */
-type GlassModule = 'crm' | 'projects' | 'timesheet';
+/** The modules drawn in the glass shell: the CRM (CD-530), Projects (CD-564), Timesheet (CD-571) and Time off (CD-576). */
+type GlassModule = 'crm' | 'projects' | 'timesheet' | 'timeoff';
 
 /**
  * What differs between the glass modules, one entry each, so the next module is one more entry:
@@ -373,9 +373,21 @@ const GLASS: Record<GlassModule, GlassConfig> = {
     className: 'ts-gs',
     testId: 'timesheet-sidebar',
   },
+  // Amber top left, green on the right, blue at the bottom, the page teal (CD-576, board TO-My).
+  timeoff: {
+    blobs: [
+      { width: 520, height: 520, left: -140, top: -180, background: 'var(--to-blob-1)', opacity: 0.5 },
+      { width: 480, height: 480, right: -120, top: 120, background: 'var(--gs-blob-2)', opacity: 0.55 },
+      { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 },
+    ],
+    body: 'to-mod',
+    create: true,
+    className: 'to-gs',
+    testId: 'timeoff-sidebar',
+  },
 };
 
-/** The glass module a screen is in (the CRM's, CD-530, Projects', CD-564, or Timesheet's, CD-571): Screen then draws the glass top bar. */
+/** The glass module a screen is in (the CRM's, CD-530, Projects', CD-564, Timesheet's, CD-571, or Time off's, CD-576): Screen then draws the glass top bar. */
 const GlassCrm = createContext<GlassModule | null>(null);
 export const useGlassCrm = () => useContext(GlassCrm) !== null;
 
@@ -386,6 +398,8 @@ export const useGlassCrm = () => useContext(GlassCrm) !== null;
  */
 const navOn = (pathname: string, search: string, to: string) => {
   if (pathname === paths.timesheet() && new URLSearchParams(search).has('employee')) return to === paths.approvals();
+  // My time off is /timeoff, the parent of Time off's other pages (CD-576): lit on its own route only.
+  if (to === paths.timeOff()) return pathname === to;
   return onPage(pathname, to) || (to === paths.pipeline && onPage(pathname, '/deals')) || (to === paths.calendar() && onPage(pathname, '/meetings'));
 };
 
@@ -404,10 +418,15 @@ function GlassShell({ id }: { id: GlassModule }) {
   const config = GLASS[id];
   const terms = useTerms();
   const module = MODULES.find((m) => m.id === id)!;
+  // Time off's managers' pages follow the caller's own access, as its routes do (CD-576); Decisions only in Serbia.
+  const admin = session.tenant.role === 'owner' || session.tenant.role === 'admin';
+  const timeOffManager = id === 'timeoff' && timeOffAccess({ admin, access: s.people.access, country: s.workspace?.country }).approvals;
   // Projects and Tasks are the workspace's words (CD-143).
-  const items = navFor(module, session.tenant.role, s.visitScope.seesTeam, terms);
+  const items = navFor(module, session.tenant.role, id === 'timeoff' ? timeOffManager : s.visitScope.seesTeam, terms, s.workspace?.country);
   const name = id === 'projects' ? terms.Projects : module.name;
   const overdue = overdueTasks(s, session.userId).length;
+  // Time off's Approvals carries the count of requests waiting for the caller (CD-576, as before the redesign).
+  const waiting = usePendingApprovals(timeOffManager);
   useEffect(() => rememberModule(session.userId, module), [session.userId, module]);
   // Before the first paint, so a Projects or Timesheet page never flashes green (review on #270).
   const bodyClass = config.body;
@@ -467,8 +486,9 @@ function GlassShell({ id }: { id: GlassModule }) {
           <nav className="gs-nav" aria-label={`${name} pages`}>
             {items.map((n) => {
               const on = navOn(pathname, search, n.to);
-              // Overdue to-dos on the CRM's Today; Projects' items have no counts (CD-564).
-              const badge = n.to === paths.today ? overdue : 0;
+              // Overdue to-dos on the CRM's Today; Projects' items have no counts (CD-564); Time off's Approvals its waiting requests (CD-576).
+              const badge = n.to === paths.today ? overdue : n.to === paths.timeOffApprovals() ? waiting : 0;
+              const badgeTitle = n.to === paths.today ? `${badge} of your tasks overdue` : `${badge} waiting for approval`;
               return (
                 <Link key={n.to} to={n.to} className={'gs-nav-row' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} title={n.label}>
                   <span className="ic">
@@ -478,7 +498,7 @@ function GlassShell({ id }: { id: GlassModule }) {
                   </span>
                   <span className="label">{n.label}</span>
                   {badge > 0 && (
-                    <span className="crm-nav-badge" data-testid="nav-badge" title={`${badge} of your tasks overdue`}>
+                    <span className="crm-nav-badge" data-testid="nav-badge" title={badgeTitle}>
                       {badge}
                     </span>
                   )}

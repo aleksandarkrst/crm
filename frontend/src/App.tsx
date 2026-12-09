@@ -166,7 +166,7 @@ function AppRoutes() {
           <Route path="approvals" element={<Approvals />} />
           <Route path="team-status" element={<TeamStatus />} />
           <Route path="approvals/:id" element={<ApproverWeek />} />
-          <Route path="timeoff" element={<TimeOff />} />
+          <Route path="timeoff/*" element={<TimeOff />} />
           <Route path="team" element={<Team />} />
           <Route path="org" element={<OrgStructure />} />
           <Route path="people/:id" element={<EmployeeCard />} />

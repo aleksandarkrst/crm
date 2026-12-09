@@ -1,0 +1,143 @@
+/* ---------------------------------------------------------------- Time off (CD-576, boards TO-*) */
+/*
+ * The Time off module is in the CRM's glass shell, in teal #0C7C76 (hover #095F5A, soft #E3F4F2).
+ * Layout's GlassShell puts `to-mod` on the body while a Time off page (/timeoff and its four other
+ * pages) is open: the page and what it portals (menus, dialogs, date pickers, popovers) point the green
+ * tokens at teal; the sidebar's current row and icons, the logo tile, the avatar and the toast stay
+ * green. The older `.to-*`, `.bal-*`, `.req-*`, `.cal-*` and `.ap-*` classes are shared with the
+ * employee card, Team status and the pages not redesigned yet, so the redesigned parts use `tog-*`.
+ * Each page's own styles go in its own file (timeoff-approvals.css, timeoff-timeline.css, …).
+ */
+.to-gs { --to-blob-1: #F7C98B; }
+body.to-mod .gs-main, body.to-mod .gs-tokens, body.to-mod .fr-pop, body.to-mod .popover {
+  --gs-green: #0C7C76; --gs-green-500: #095F5A; --gs-green-dark: #095F5A; --gs-green-soft: #E3F4F2;
+  --gs-green-shadow: 0 4px 12px rgba(12, 124, 118, 0.25); --gs-green-wash: #E3F4F2;
+  --gs-check-bg: rgba(227, 244, 242, 0.75);
+  --to-tint: rgba(12, 124, 118, 0.08); --to-ring: rgba(12, 124, 118, 0.16);
+  --to-line: rgba(60, 60, 67, 0.08); --to-row-line: rgba(60, 60, 67, 0.06);
+}
+/* The filter menus are the older white popovers: their ticks and links follow the module too. */
+body.to-mod .fr-pop { --brand: #0C7C76; }
+body.to-mod .gs-opt:hover, body.to-mod .gs-opt.active, body.to-mod .fr-pop .fr-opt:hover { background: var(--to-tint); }
+/* A chip that is set or open: white with a teal ring, the value in teal. */
+body.to-mod .gs .fr-chip.on, body.to-mod .gs .fr-chip[aria-expanded='true'] { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
+body.to-mod .gs .fr-chip.on .fr-chip-val { color: var(--gs-green); }
+/* Green tags stay green in the teal module (Approved). */
+body.to-mod .gs-badge.green { background: var(--gs-ok-bg); color: var(--gs-ok); }
+/* Focus and checkboxes are teal. */
+body.to-mod .gs-main :focus-visible, body.to-mod .gs-tokens :focus-visible { outline-color: var(--gs-green); }
+body.to-mod .gs-main input[type='checkbox'], body.to-mod .gs-tokens input[type='checkbox'] { accent-color: var(--gs-green); }
+
+/* The sidebar's Approvals count (CD-576 "Sidebar"): a 20 px red pill; it stays on the icon below 900 px. */
+.to-gs .crm-nav-badge { min-width: 20px; height: 20px; font-size: 11.5px; }
+
+/* The single-value chip's menu (Year, Status, …): a tick on the right of the picked value. */
+.tog-chip-pop .fr-opt { justify-content: space-between; }
+.tog-tick { display: flex; flex: none; color: transparent; }
+.tog-tick.on { color: var(--brand); }
+.tog-chip-pop .fr-opt[aria-pressed='true'] { font-weight: 600; }
+
+/* The row ⋯ (every Time off table): 30 px, plain, a light tint on hover or while its menu is open. */
+.tog-dots { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--gs-text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex: none; }
+.tog-dots:hover, .tog-dots[aria-expanded='true'] { background: var(--gs-chip); color: var(--gs-ink); }
+
+/* Tags hug their text, never stretched across a cell. */
+.to-gs .tsg-tag, .gs-tokens .tsg-tag { width: max-content; max-width: 100%; flex: none; }
+
+/* ---------------------------------------------------------------- shared page parts: tiles, the glass card and table */
+.tog-page { display: flex; flex-direction: column; gap: 18px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); }
+.tog-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.tog-bar-spacer { flex: 1; }
+.tog-help { font-size: 13.5px; color: var(--gs-text-2); }
+.tog-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+/* Four in a row where they fit at 200 px each, else two to a row (never 3 + 1), by the page's own width (CD-576 review). */
+.tog-page { container-type: inline-size; }
+@container (max-width: 860px) { .tog-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tog-tile { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 20px; min-width: 0; }
+.tog-tile-cap { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gs-text-2); }
+.tog-tile-fig { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.tog-tile-fig b { font-size: 30px; font-weight: 700; line-height: 34px; color: var(--gs-ink); }
+.tog-sub { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
+.tog-card { border-radius: 18px; min-width: 0; }
+.tog-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 18px 8px; }
+.tog-card-head h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+.tog-card-empty { padding: 6px 18px 18px; font-size: 13.5px; color: var(--gs-text-2); }
+/* The table scrolls sideways inside its card when it doesn't fit; the page never does. */
+.tog-scroll { overflow-x: auto; }
+.tog-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.tog-table th { font-size: 12px; font-weight: 600; color: var(--gs-text-2); text-align: left; padding: 12px 14px 10px; border-bottom: 1px solid var(--to-line); white-space: nowrap; }
+.tog-table td { padding: 9px 14px; border-top: 1px solid var(--to-row-line); vertical-align: middle; }
+.tog-table tbody tr:first-child td { border-top: 0; }
+.tog-table th:first-child, .tog-table td:first-child { padding-left: 18px; }
+.tog-table th:last-child, .tog-table td:last-child { padding-right: 18px; }
+.tog-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.tog-table .end { text-align: right; width: 44px; }
+.tog-cell2 { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tog-cell2 b { font-weight: 600; }
+.tog-cell2 .tog-sub { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 600px) {
+  .tog-tiles { gap: 10px; }
+  .tog-tile { padding: 12px 14px; }
+  .tog-tile-fig b { font-size: 24px; line-height: 28px; }
+}
+
+/* ---------------------------------------------------------------- the shared dialogs (New request, Details, Withdraw, Cancel leave, Shorten, Set end date) */
+.tog-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tog-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 400; color: var(--gs-ink); cursor: pointer; }
+.tog-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--gs-green); }
+/* The preview in New request: soft teal with a faint teal ring. */
+.tog-preview { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--gs-green-soft); box-shadow: inset 0 0 0 1px var(--to-ring); font-size: 13px; line-height: 18px; color: var(--gs-ink); }
+.tog-preview b { font-weight: 600; }
+.tog-warn { color: var(--gs-amber); }
+/* Details: a label column and a value column, a hairline between rows. */
+.tog-details { display: flex; flex-direction: column; }
+.tog-details-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 10px 4px; border-top: 1px solid var(--to-line); font-size: 13.5px; line-height: 19px; }
+.tog-details-row:first-child { border-top: 0; }
+.tog-details-label { color: var(--gs-text-2); }
+.tog-details-value { min-width: 0; overflow-wrap: anywhere; }
+.tog-details-value .tsg-tag { vertical-align: middle; }
+/* The searchable Employee list of "Request for an employee". */
+.popover.nd-pop.tog-person-pop { width: auto; max-width: calc(100vw - 24px); }
+.tog-person-list { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
+
+/* The date picker in Time off is the white standard one, opening below its field (CD-576 "Date fields"):
+   the picked range soft teal with teal text, its first and last day teal with white text. */
+body.to-mod .drp-pop.drp-glass { background: var(--white); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop); }
+body.to-mod .drp-glass .drp-day { border-radius: 6px; }
+body.to-mod .drp-glass .drp-nav { border: 0; background: transparent; border-radius: 8px; color: var(--gs-ink); }
+body.to-mod .drp-glass .drp-nav:hover { background: var(--bg-soft); }
+body.to-mod .drp-glass .drp-day:hover { background: var(--bg-soft); }
+body.to-mod .drp-glass .drp-day.on { background: var(--gs-green-soft); color: var(--gs-green); font-weight: 600; }
+body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(--white); }
+
+@media (max-width: 600px) {
+  .tog-details-row { grid-template-columns: 96px minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------------- My time off (CD-576, boards TO-My, TO-My-Empty, TO-My-Phone) */
+.tog-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tog-phone-only { display: none; }
+.tog-my-table { min-width: 640px; }
+.tog-my-dates { white-space: nowrap; }
+.tog-problem { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; }
+.tog-problem h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.tog-problem p { margin: 0; font-size: 13.5px; color: var(--gs-text-2); }
+
+/* 600 px and below (board TO-My-Phone): New request full width under the chip; one block per request. */
+@media (max-width: 600px) {
+  .tog-my .tog-bar .tog-bar-spacer { display: none; }
+  .tog-my .tog-new { width: 100%; }
+  .tog-my-table { min-width: 0; }
+  .tog-my-table thead { display: none; }
+  .tog-my-table tbody, .tog-my-table tr { display: block; }
+  .tog-my-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; padding: 12px 12px 12px 16px; border-top: 1px solid var(--to-row-line); }
+  .tog-my-table tbody tr:first-child { border-top: 0; }
+  .tog-my-table td { display: block; padding: 0 !important; border: 0; }
+  .tog-my-type { grid-column: 1; grid-row: 1; }
+  .tog-my-menu { grid-column: 2; grid-row: 1; align-self: start; }
+  .tog-my-status { grid-column: 1; grid-row: 2; margin-top: 2px; }
+  .tog-my-dates, .tog-my-days { display: none !important; }
+  .tog-my-table .tog-phone-only { display: block; }
+  .tog-my-table .tog-cell2 .tog-sub { max-width: none; white-space: normal; }
+}
