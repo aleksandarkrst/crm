@@ -14,10 +14,10 @@ export const KIND_LABEL: Record<RequestKind, string> = { vacation: 'Vacation', s
 /** The built-ins' names when the workspace hasn't renamed them. */
 export const DEFAULT_NAMES = { vacation: 'Vacation', sick: 'Sick leave', unpaid: 'Unpaid leave' } as const;
 
-/** `/timeoff/settings` with the built-ins' names (the backend lane adds them; until then they are missing). */
-export type NamedSettings = ApiTimeOffSettings & { vacationName?: string; unpaidLeaveName?: string };
-/** A sick leave type with its default flag (the backend lane adds `isDefault`). */
-export type SickType = ApiSickLeaveType & { isDefault?: boolean };
+/** `/timeoff/settings`, with the built-ins' names (CD-584). */
+export type NamedSettings = ApiTimeOffSettings;
+/** A sick leave type, with its default flag (CD-584). */
+export type SickType = ApiSickLeaveType;
 
 export interface RequestTypeRow {
   key: string;
