@@ -10,7 +10,7 @@ import { employees, projects, tasks, tenants, timeEntries, timesheetDayEvents, t
 import { JobsService } from '../../shared/events/jobs.service';
 import { zonedDayStart, zonedParts } from '../../shared/time/zoned-time';
 import { type CallerAccess, PeopleAccess, shownEmployee } from '../people';
-import { approvableDays, type ApprovalRight, approvalRight, type ApprovalTarget, type DayPick, returnableDays, unlockableDays } from './approval-rules';
+import { approvableDays, type ApprovalRight, approvalRight, type ApprovalTarget, type DayPick, DUE_WEEKS_BACK, latestDueWeek, returnableDays, unlockableDays } from './approval-rules';
 import { callerFor } from './deadlines';
 import { addDays, deadlineInstant, deadlineOf, expectedMinutes, isoWeek, isRequired, mondayOf, submittableDays, type TimesheetSettings, type WeekDay, weekDates, weekLabel, weekStatus, type WeekStatus } from './timesheet-rules';
 import { actorNameOf, readWeek, recordDayEvents, type WeekView } from './timesheet.service';
@@ -176,10 +176,11 @@ export class ApprovalsService {
       this.approver(access);
       const { settings, timeZone, now, today } = await this.context(tx, ctx.tenantId);
       const thisWeek = mondayOf(today);
-      const holidays = await holidaysBetween(tx, addDays(thisWeek, -14), addDays(thisWeek, 45));
+      // From the oldest week latestDueWeek may look at, so a holiday that moves its deadline counts.
+      const holidays = await holidaysBetween(tx, addDays(thisWeek, -7 * DUE_WEEKS_BACK), addDays(thisWeek, 45));
       const dueOf = (monday: string) => deadlineOf(monday, settings, (d) => holidays.has(d));
       const passed = (monday: string) => deadlineInstant(zonedDayStart(dueOf(monday).date, timeZone), dueOf(monday).time) <= now;
-      const monday = week ?? (passed(thisWeek) ? thisWeek : addDays(thisWeek, -7));
+      const monday = week ?? latestDueWeek(thisWeek, passed);
       const sunday = addDays(monday, 6);
       const weekHolidays = week ? await holidaysBetween(tx, monday, sunday) : holidays;
 

@@ -75,3 +75,16 @@ export function wholeRange(text: string, today: string): { from: string; to: str
 
 /** Outside the days a date field allows (`min` and `max`, yyyy-mm-dd, both optional and inclusive): greyed and not clickable in its calendar (CD-577). */
 export const outOfBounds = (day: string, min?: string, max?: string): boolean => (!!min && day < min) || (!!max && day > max);
+
+/**
+ * The first day from `from` to `to` (inclusive, yyyy-mm-dd) that `blocked` names, or null when none is
+ * (CD-576: a range across a day already requested is refused).
+ */
+export function firstBlocked(from: string, to: string, blocked: (day: string) => string | null | undefined): string | null {
+  const [a, b] = from <= to ? [from, to] : [to, from];
+  for (let t = Date.parse(`${a}T00:00:00Z`), end = Date.parse(`${b}T00:00:00Z`); t <= end; t += 86_400_000) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    if (blocked(day)) return day;
+  }
+  return null;
+}

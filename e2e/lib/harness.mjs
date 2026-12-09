@@ -12,6 +12,12 @@ const NO_SANDBOX = process.env.E2E_NO_SANDBOX === '1' || !!process.env.CI;
 const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR || join(import.meta.dirname, '..', 'artifacts');
 const TIMEOUT = Number(process.env.E2E_TIMEOUT) || 10_000;
 const STEP_TIMEOUT = 90_000;
+/**
+ * Every page runs in the app's time zone (new workspaces use Europe/Belgrade), whatever the machine's:
+ * the tests compute "today" there, and a CI browser in UTC sat on the day before between 23:00 and
+ * 24:00 UTC, so date steps failed in that hour (CD-575).
+ */
+export const TIME_ZONE = 'Europe/Belgrade';
 
 /** Unique per run so tests can share a database with other runs and with people using it. */
 export const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -33,6 +39,15 @@ export function useBrowser() {
         slowMo: SLOW_MO,
         args: ['--window-size=1400,1100', ...(NO_SANDBOX ? ['--no-sandbox', '--disable-setuid-sandbox'] : [])],
       });
+      // A tab the app opens by itself (a link with target=_blank) gets the time zone too. The pages the
+      // harness opens (person, newTab) set it themselves before they are used, so they never wait on this.
+      state.browser.on('targetcreated', (target) => {
+        if (target.type() !== 'page') return;
+        void target
+          .page()
+          .then((p) => p?.emulateTimezone(TIME_ZONE))
+          .catch(() => {}); // the tab was closed meanwhile
+      });
     },
     { timeout: 60_000 },
   );
@@ -52,6 +67,7 @@ export function useBrowser() {
     async person(name) {
       const ctx = await state.browser.createBrowserContext();
       const page = await ctx.newPage();
+      await page.emulateTimezone(TIME_ZONE);
       await page.setViewport({ width: 1400, height: 1100 });
       page.setDefaultTimeout(TIMEOUT);
       page.on('pageerror', (e) => state.errors.push(`${name}: ${e.message}`));
@@ -115,12 +131,34 @@ export function steps(browser, suite) {
 
 // ------------------------------------------------------------------ page helpers
 
+/** Opens a second tab of the same person (same browser context, so the same session), in the app's time zone. */
+export async function newTab(page) {
+  const tab = await page.browserContext().newPage();
+  await tab.emulateTimezone(TIME_ZONE);
+  return tab;
+}
+
 export const text = (page) => page.evaluate(() => document.body.innerText);
 
-/** Clicks the first element matching a CSS/Puppeteer selector once it is there. */
+/**
+ * Clicks the first element matching a CSS/Puppeteer selector once it is there. If a re-render
+ * replaced the element between finding and clicking it ("Node is detached from document", raised
+ * before any mouse event, so nothing was clicked), it finds the selector again and clicks that,
+ * up to three times (CD-575). Each retry is logged, so a new loading race shows in the test log.
+ */
 export async function click(page, selector) {
-  const el = await page.waitForSelector(selector);
-  await el.click();
+  for (let attempt = 1; ; attempt++) {
+    const el = await page.waitForSelector(selector);
+    try {
+      await el.click();
+      return;
+    } catch (err) {
+      if (attempt >= 3 || err?.message !== 'Node is detached from document') throw err;
+      console.warn(`click: ${selector} was replaced before the click on ${page.url()}, finding it again (try ${attempt + 1} of 3)`);
+    } finally {
+      await el.dispose().catch(() => {});
+    }
+  }
 }
 
 /** Clicks a <button> by its text content (not innerText, since some labels are CSS-uppercased). */

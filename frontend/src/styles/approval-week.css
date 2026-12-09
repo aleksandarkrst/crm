@@ -1,0 +1,42 @@
+/* ---------------------------------------------------------------- Approval week (CD-573, boards AW-*) */
+/*
+ * One person's week for their approver, in the Timesheet's amber glass shell. The page reuses the
+ * Timesheet's `tsg-*` parts (toolbar, hint, strip, grid read-only, phone day card, chips); what it
+ * adds is named `aw-*`. Imported by screens/approvals/ApproverWeek.tsx.
+ */
+.aw-page .cp-crumb-here.aw-crumb-here { color: var(--gs-ink); }
+/* "Enter time on behalf" is a link that looks like the secondary button. */
+.aw-page a.gs-btn.aw-link-btn { text-decoration: none; color: var(--gs-ink); }
+.aw-page .tsg-arrow:disabled { opacity: 0.35; }
+/* The actions: one group on the right that wraps as a unit, under the week label when the row is too narrow. */
+.aw-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; margin-left: auto; }
+
+/* Phone: a ringed cell can be tapped; the reason shows under the row's label. */
+.aw-cell.tap { cursor: pointer; border-radius: 10px; }
+.aw-cell.tap:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+.tsg-sub.aw-why { color: var(--gs-ink-3); white-space: normal; }
+
+/* The strip: one line per decision, the comment in ink, no quotes. */
+.aw-strip > span { overflow-wrap: anywhere; }
+
+/* The small amber "Unlock" link under an approved day's tag. */
+.aw-unlock { margin-top: 2px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 11.5px; font-weight: 600; line-height: 16px; color: var(--gs-green); cursor: pointer; }
+.aw-unlock:hover { text-decoration: underline; }
+.aw-unlock:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 1px; }
+.aw-unlock-gap { display: block; height: 18px; }
+.tsg-day-head .aw-unlock { margin: 0; font-size: 12.5px; }
+
+/* The legend under the grid: one line that wraps, a 14 px white square with a blue or red ring, the grey ⋮. */
+.aw-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.aw-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.aw-key { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 4px; background: var(--white); font-style: normal; }
+.aw-key.chg { box-shadow: inset 0 0 0 1.5px var(--gs-blue); }
+.aw-key.over { box-shadow: inset 0 0 0 1.5px var(--gs-danger); }
+.aw-key.dots { background: transparent; color: var(--gs-muted); }
+.aw-key svg { display: block; }
+
+/* The phone's day card: the read-only cell keeps the Timesheet's 84 px. */
+.tsg-day-row > .aw-cell { flex: none; width: 84px; }
+.aw-none { margin: 0; padding: 14px 16px; }
+
+/* Reject days' day choices (.aw-days) live in styles/approvals.css: the list's Reject uses the same dialog. */

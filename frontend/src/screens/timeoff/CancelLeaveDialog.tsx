@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type ApiTimeOffRequest, timeOffApi } from '../../lib/timeOffApi';
 import { projectError } from '../../store/projects';
+import { todayIso } from '../../store/selectors';
 import { useStore } from '../../store/store';
 import { Modal } from '../settings/parts';
 import { periodLabel, requestTypeName, useTimeOffNames } from './parts';
@@ -25,8 +26,9 @@ export function CancelLeaveDialog({ request, onClose }: { request: ApiTimeOffReq
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const lateNotice = !own && weekdaysUntil(todayIso, request.startDate) < 5;
+  // Today on the workspace's clock, not the UTC date (review of #295).
+  const today = todayIso(s.workspace?.timezone);
+  const lateNotice = !own && weekdaysUntil(today, request.startDate) < 5;
   const what = `${requestTypeName(request, names)}, ${periodLabel(request)}`;
   const save = async () => {
     if (!own && !comment.trim()) return setProblem('A comment is needed');

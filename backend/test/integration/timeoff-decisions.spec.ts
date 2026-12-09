@@ -179,7 +179,7 @@ describe('generation, delivery and receipt (spec 11)', () => {
     expect((await pdfOf(emp, v2.id)).status).toBe(200);
   });
 
-  it('sick leave over approved vacation days makes a new version the same way (CD-584)', async () => {
+  it('sick leave over approved vacation days leaves the decision as it was issued (Aleksandar, 8 Dec)', async () => {
     const days = [d('09-06'), d('09-07'), d('09-08'), d('09-09'), d('09-10')];
     const r = await submit(emp, { startDate: days[0], endDate: days[4] });
     await approve(r.id);
@@ -187,9 +187,23 @@ describe('generation, delivery and receipt (spec 11)', () => {
     const sickDay = days.slice(1).find((x) => ![0, 6].includes(new Date(`${x}T00:00:00Z`).getUTCDay()))!;
     const sick = await ok<{ id: string; status: string }>('POST', '/timeoff/sick-leave', { ...as(owner), body: { employeeId: id.emp, startDate: sickDay, endDate: sickDay, confirm: true } });
     expect(sick.status).toBe('confirmed');
-    const v2 = await decisionOf(r.id);
-    expect(v2).toMatchObject({ number: v1.number, version: 2, state: 'valid' });
-    expect((await ok<Decision[]>('GET', '/timeoff/decisions', as(owner))).filter((x) => x.number === v1.number).map((x) => [x.version, x.state])).toEqual([[2, 'valid'], [1, 'archived']]);
+    // The interruption itself happens: the day goes back and the request has one working day fewer.
+    const after = await ok<{ workingDays: number; days: { date: string; state: string }[]; decision: Decision }>('GET', `/timeoff/requests/${r.id}`, as(emp));
+    expect(after.days.find((x) => x.date === sickDay)?.state).toBe('interrupted');
+    // The decision doesn't move: no new version, the same state.
+    expect(after.decision).toMatchObject({ id: v1.id, version: 1, state: 'valid' });
+    const versions = () => ok<Decision[]>('GET', '/timeoff/decisions', as(owner)).then((all) => all.filter((x) => x.number === v1.number).map((x) => [x.version, x.state]));
+    expect(await versions()).toEqual([[1, 'valid']]);
+    // Nor when the sick leave is cancelled and the day comes back.
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/cancel`, { ...as(owner), body: { reason: 'Wrong day' } }, 200);
+    expect((await ok<{ days: { date: string; state: string }[] }>('GET', `/timeoff/requests/${r.id}`, as(emp))).days.find((x) => x.date === sickDay)?.state).toBe('counted');
+    expect(await versions()).toEqual([[1, 'valid']]);
+    // A reported one rejected: the same.
+    const rep = await ok<{ id: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: sickDay, endDate: sickDay } });
+    await ok('POST', `/timeoff/sick-leave/${rep.id}/reject`, { ...as(owner), body: { reason: 'No sick note' } }, 200);
+    expect(await versions()).toEqual([[1, 'valid']]);
+    // Its days back in the balance for the tests below.
+    await ok('POST', `/timeoff/requests/${r.id}/cancel`, { ...as(emp), body: {} }, 200);
   });
 
   it('the state filter "archived" lists superseded and outdated versions; the stored values still filter (CD-584)', async () => {
@@ -209,6 +223,47 @@ describe('generation, delivery and receipt (spec 11)', () => {
     expect((await ok<Decision[]>('GET', '/timeoff/decisions?state=outdated', as(owner))).map((x) => x.id)).toEqual([valid.id]);
     expect((await ok<Decision[]>('GET', '/timeoff/decisions?state=superseded', as(owner))).every((x) => x.state === 'archived')).toBe(true);
     expect((await ok<Decision[]>('GET', '/timeoff/decisions?state=valid', as(owner))).map((x) => x.id)).not.toContain(valid.id);
+  });
+
+  it('a vacation approved over a sick report gets a decision for all its own days (Aleksandar, 8 Dec)', async () => {
+    // A Monday in October next year: the sick report Mon to Wed, the vacation Tue to Fri.
+    let mon = d('10-04');
+    while (new Date(`${mon}T00:00:00Z`).getUTCDay() !== 1) mon = new Date(Date.parse(`${mon}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const at = (n: number) => new Date(Date.parse(`${mon}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const sick = await ok<{ id: string; status: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: at(0), endDate: at(2) } });
+    expect(sick.status).toBe('reported');
+    const r = await submit(emp, { startDate: at(1), endDate: at(4) });
+    await approve(r.id);
+    // Tuesday and Wednesday are interrupted: the request counts 2 days, its decision all 4.
+    expect((await ok<{ workingDays: number }>('GET', `/timeoff/requests/${r.id}`, as(emp))).workingDays).toBe(2);
+    const dec = await decisionOf(r.id);
+    expect(dec).toMatchObject({ version: 1, state: 'valid', status: 'ready' });
+    const row = (await ok<(Decision & { startDate: string; endDate: string; workingDays: number })[]>('GET', '/timeoff/decisions', as(owner))).find((x) => x.id === dec.id)!;
+    expect(row).toMatchObject({ startDate: at(1), endDate: at(4), workingDays: 4 });
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
+  });
+
+  it('a shortened decision counts only the days left, an interrupted day after the new end too; a cancel adds no version (CD-584)', async () => {
+    // The first full week of December next year: the vacation Mon to Fri, a sick report on the Friday.
+    let mon = d('12-01');
+    while (new Date(`${mon}T00:00:00Z`).getUTCDay() !== 1) mon = new Date(Date.parse(`${mon}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const at = (n: number) => new Date(Date.parse(`${mon}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const r = await submit(emp, { startDate: at(0), endDate: at(4) });
+    await approve(r.id);
+    const v1 = await decisionOf(r.id);
+    const sick = await ok<{ id: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: at(4), endDate: at(4) } });
+    await ok('POST', `/timeoff/requests/${r.id}/shorten`, { ...as(mgr), body: { endDate: at(1), comment: 'Needed back' } }, 200);
+    expect((await ok<{ workingDays: number }>('GET', `/timeoff/requests/${r.id}`, as(emp))).workingDays).toBe(2);
+    const v2 = await decisionOf(r.id);
+    expect(v2).toMatchObject({ version: 2, state: 'valid' });
+    type Row = Decision & { startDate: string; endDate: string; workingDays: number };
+    const rows = async () => (await ok<Row[]>('GET', '/timeoff/decisions', as(owner))).filter((x) => x.number === v1.number);
+    expect((await rows()).find((x) => x.version === 2)).toMatchObject({ startDate: at(0), endDate: at(1), workingDays: 2 });
+    expect((await rows()).find((x) => x.version === 1)).toMatchObject({ startDate: at(0), endDate: at(4), workingDays: 5 });
+    // Cancelled before it starts: the decision is Cancelled, no new version.
+    await ok('POST', `/timeoff/requests/${r.id}/cancel`, { ...as(emp), body: {} }, 200);
+    expect((await rows()).map((x) => [x.version, x.state])).toEqual([[2, 'cancelled'], [1, 'archived']]);
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
   });
 
   it('no decision outside Serbia, and none for other time off', async () => {

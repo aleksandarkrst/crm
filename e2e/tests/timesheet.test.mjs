@@ -194,4 +194,52 @@ describe('timesheet', () => {
     await page.goto(BASE_URL + '/tasks/' + task.id + '?tab=people', { waitUntil: 'networkidle0' });
     await page.waitForFunction((id) => /22\.75 h/.test(document.querySelector(`[data-testid=hours-row][data-employee="${id}"]`)?.textContent ?? ''), {}, me);
   });
+
+  step('a future week takes hours, but has no Submit until it starts (Aleksandar, 7 Dec)', async () => {
+    const next = addDays(monday, 7);
+    await page.goto(BASE_URL + '/timesheet', { waitUntil: 'networkidle0' });
+    await click(page, '[data-testid=ts-next]');
+    await page.waitForFunction((d) => new URL(location.href).searchParams.get('week') === d, {}, next);
+    // "+ Task or project" is offered and adds the task to next week.
+    await click(page, '[data-testid=ts-add-row]');
+    await page.waitForSelector('[data-testid=ts-picker-search]');
+    await page.type('[data-testid=ts-picker-search]', 'spare');
+    // The company alone, and a chevron (no count) opens a project (Aleksandar, 7 Dec).
+    await page.waitForSelector(`[data-testid=ts-picker-task][data-id="${task.id}"]`);
+    assert.equal(await page.$eval('[data-testid=ts-picker] .tsg-picker-client', (el) => el.textContent), 'Kovin Pančevo');
+    assert.equal(await page.$eval('[data-testid=ts-picker-expand]', (el) => el.textContent), '');
+    await click(page, `[data-testid=ts-picker-task][data-id="${task.id}"]`);
+    await page.waitForSelector(cell(task.id, next));
+    await typeInto(cell(task.id, next), '3');
+    await page.keyboard.press('Tab');
+    await eventually(async () => (await week(next)).rows.find((r) => r.id === task.id)?.cells[next]?.minutes === 180);
+    assert.equal(await page.$('[data-testid=ts-future]'), null);
+    assert.equal(await page.$('[data-testid=ts-submit]'), null);
+  });
+
+  step("at 375 px a save refused on one day never empties the next day's cell (review on #291)", async () => {
+    const wk = addDays(monday, 14);
+    const tue = addDays(wk, 1);
+    // Monday has 10 h on the task; the work order has 8 h on Tuesday.
+    await api(page, '/timesheet/rows', { method: 'POST', body: JSON.stringify({ weekStart: wk, workOrderId: order.id }) });
+    await api(page, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: wk, taskId: task.id, minutes: 600 }) });
+    await api(page, '/timesheet/cells', { method: 'PUT', body: JSON.stringify({ date: tue, workOrderId: order.id, minutes: 480 }) });
+    await page.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true });
+    await page.goto(`${BASE_URL}/timesheet?week=${wk}`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector(`[data-testid=ts-day-chip][data-date="${wk}"][aria-selected=true]`);
+    // 5 h more on Monday would pass the 12 h maximum; tapping Tuesday leaves the cell while the save is refused.
+    await typeInto(cell(order.id, wk), '5');
+    await click(page, `[data-testid=ts-day-chip][data-date="${tue}"]`);
+    await page.waitForSelector('.toast::-p-text(Maximum 12 h per day)');
+    await page.waitForSelector(`[data-testid=ts-day-chip][data-date="${tue}"][aria-selected=true]`);
+    assert.equal(await value(order.id, tue), '8');
+    // Leaving Tuesday's cell untouched saves nothing: its 8 h stay.
+    await page.$eval(cell(order.id, tue), (el) => el.focus());
+    await page.$eval(cell(order.id, tue), (el) => el.blur());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal((await week(wk)).rows.find((r) => r.id === order.id).cells[tue]?.minutes, 480);
+    assert.equal(await value(order.id, tue), '8');
+    await waitForToastToClear(page);
+    await page.setViewport({ width: 1400, height: 1100 });
+  });
 });

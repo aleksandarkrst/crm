@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { employees, type HrDocumentRow, type HrDocumentState, type HrDocumentStatus, hrDocuments, tenants, type TimeoffRequestRow, timeoffRequestDays, timeoffRequests, vacationEntitlements } from '../../shared/database/schema';
@@ -56,8 +56,9 @@ const WEEKDAY = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 
  * The vacation decision document (CD-167, spec 11): queued by the approval of a vacation request
  * in a Serbian workspace (Settings → Workspace → Country), generated and emailed by the
  * hr-documents engine. The employee sees and downloads their own, Admins everyone's; managers
- * never (spec 15.1). Cancelling marks it cancelled; a change to the approved leave (shortened,
- * interrupted by sick leave) makes a new version by itself (CD-584, CD-580), emailed like the first.
+ * never (spec 15.1). Cancelling marks it cancelled; shortening the approved leave makes a new
+ * version by itself (CD-584, CD-580), emailed like the first. Sick leave never touches a decision
+ * (Aleksandar, 8 Dec).
  */
 @Injectable()
 export class DecisionsService implements OnModuleInit {
@@ -85,17 +86,17 @@ export class DecisionsService implements OnModuleInit {
   }
 
   /**
-   * The approved request changed (shortened, or sick leave took or gave back days; CD-584, CD-580):
+   * The approved request was shortened (CD-584, CD-580):
    * its current decision, unless cancelled or replaced, gets a new version from the request as it
    * is now, in the same transaction. The previous version becomes superseded (it reads Archived);
    * the new one is generated and emailed to the employee and the recipients, as the first one was.
    * Nothing happens without a decision, or when the workspace is no longer Serbian.
    */
-  async sourceRevised(tx: Tx, tenantId: string, requestId: string, actorUserId: string | null): Promise<void> {
+  async sourceRevised(tx: Tx, tenantId: string, requestId: string, actorUserId: string): Promise<void> {
     const current = (await this.documents.currentFor(tx, TYPE, [requestId])).get(requestId);
     if (!current || current.state === 'cancelled' || current.state === 'superseded') return;
     // Read again under the row lock newVersion takes: an Admin's "Generate again" committed in between
-    // would make newVersion throw and roll back the shorten or the whole daily run; here it just ends.
+    // would make newVersion throw and roll back the shorten; here it just ends.
     const [locked] = await tx.select({ state: hrDocuments.state }).from(hrDocuments).where(eq(hrDocuments.id, current.id)).for('update');
     if (!locked || locked.state === 'cancelled' || locked.state === 'superseded') return;
     const [request] = await tx.select().from(timeoffRequests).where(eq(timeoffRequests.id, requestId));
@@ -184,7 +185,14 @@ export class DecisionsService implements OnModuleInit {
       .where(eq(tenants.id, tenantId));
     if (t?.country !== 'RS') return null;
     const [e] = await tx.select({ fullName: employees.fullName, jobTitle: employees.jobTitle }).from(employees).where(eq(employees.id, row.employeeId));
-    const days = await tx.select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, row.id), eq(timeoffRequestDays.state, 'counted'))).orderBy(asc(timeoffRequestDays.date));
+    // The request's own approved days: counted, and interrupted by sick leave too. A decision follows the
+    // request, never sick leave (Aleksandar, 8 Dec, CD-584). Only inside its current dates: a shorten
+    // returns the counted days after the new end but leaves interrupted ones as they are.
+    const days = await tx
+      .select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear })
+      .from(timeoffRequestDays)
+      .where(and(eq(timeoffRequestDays.requestId, row.id), inArray(timeoffRequestDays.state, ['counted', 'interrupted']), gte(timeoffRequestDays.date, row.startDate), lte(timeoffRequestDays.date, row.endDate)))
+      .orderBy(asc(timeoffRequestDays.date));
     const byPool = new Map<number, number>();
     for (const d of days) {
       const year = d.poolYear ?? Number(d.date.slice(0, 4));

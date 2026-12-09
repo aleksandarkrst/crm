@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Icon } from './icons';
 import { Popover } from './Popover';
-import { dmy, dmyRange, outOfBounds, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../store/dateField';
+import { dmy, dmyRange, firstBlocked, outOfBounds, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../store/dateField';
 import { addDays } from '../store/time';
 
 export interface DateRange {
@@ -64,6 +64,9 @@ const shiftMonth = (month: string, by: number) => {
  * the field with a line under it naming it ("32.13.2027 isn't a date. Type dd.mm.yyyy."), as the single date says it.
  * `min` and `max` (CD-577, yyyy-mm-dd, inclusive): the calendar's days outside them are greyed and can't be clicked;
  * typing is left as it is, and the form still checks what it gets.
+ * `disabledDates` (CD-576, Aleksandar 8 Dec): days that can't be picked, each with its reason ("Already approved:
+ * Vacation"), greyed in the calendar with the reason on hover. A day or a range that takes one in, clicked or typed, is
+ * refused with `disabledMessage` under the field, and the value before stays.
  */
 export function DateRangePicker({
   value,
@@ -80,6 +83,8 @@ export function DateRangePicker({
   onBad,
   min,
   max,
+  disabledDates,
+  disabledMessage = "Some of these days can't be picked",
 }: {
   value: DateRange | null;
   onChange: (r: DateRange) => void;
@@ -97,6 +102,10 @@ export function DateRangePicker({
   /** The first and last day the calendar offers (CD-577); days outside are greyed and not clickable. */
   min?: string;
   max?: string;
+  /** Why a day can't be picked, or null when it can (CD-576). */
+  disabledDates?: (day: string) => string | null;
+  /** The line under the field when a picked or typed day or range takes in such a day. */
+  disabledMessage?: string;
 } & ({ typeable?: false } | { typeable: true; onClear: () => void })) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
@@ -136,6 +145,8 @@ export function DateRangePicker({
     setOpen(!open);
   };
   const today = () => `${new Date().getFullYear()}-01-01`;
+  /** A picked or typed span takes in a day that can't be picked. */
+  const crosses = (from: string, to: string) => !!disabledDates && firstBlocked(from, to, disabledDates) !== null;
   const finePointer = () => typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
   /** Takes what was typed: a new day, a cleared date, or the date before with an error under the field. */
   const commit = (raw: string | null) => {
@@ -146,16 +157,27 @@ export function DateRangePicker({
       setBad(range.kind === 'bad' ? range.message : null);
       // What isn't a date stays in the field, so it can be corrected (review of CD-582).
       if (range.kind === 'bad') setText(raw);
+      if (range.kind === 'range' && crosses(range.from, range.to)) {
+        setBad(disabledMessage);
+        setText(raw);
+        return;
+      }
       if (range.kind === 'range') onChange({ from: range.from, to: range.to });
       else if (range.kind === 'clear' && onClear) onClear();
       return;
     }
     const read = readTypedDay(raw, value?.from ?? null, today());
     setBad(read.kind === 'bad' ? `${raw.trim()} isn't a date. Type dd.mm.yyyy.` : null);
+    if (read.kind === 'day' && crosses(read.iso, read.iso)) {
+      setBad(disabledMessage);
+      setText(raw);
+      return;
+    }
     if (read.kind === 'day') onChange({ from: read.iso, to: read.iso });
     else if (read.kind === 'clear' && onClear) onClear();
   };
   const pick = (day: string) => {
+    if (disabledDates?.(day)) return;
     if (single) {
       setText(null);
       setBad(null);
@@ -164,6 +186,14 @@ export function DateRangePicker({
       return;
     }
     if (!start) return setStart(day);
+    if (crosses(start, day)) {
+      // A range across a day already taken: refused, and the calendar starts over.
+      setStart(null);
+      setText(null);
+      setBad(disabledMessage);
+      setOpen(false);
+      return;
+    }
     setText(null);
     setBad(null);
     onChange(day < start ? { from: day, to: start } : { from: start, to: day });
@@ -207,14 +237,15 @@ export function DateRangePicker({
               // "15.03.2027" typed out in full counts at once (a button that waits on the date is enabled), and the calendar follows it.
               if (typedRange) {
                 const range = wholeRange(raw, today());
-                if (range) {
+                // One that takes in a day already taken waits for Enter or leaving the field, which say why.
+                if (range && !crosses(range.from, range.to)) {
                   setShown(range.from.slice(0, 7));
                   if (range.from !== value?.from || range.to !== value?.to) onChange(range);
                 }
                 return;
               }
               const iso = wholeDay(raw, today());
-              if (iso) {
+              if (iso && !crosses(iso, iso)) {
                 setShown(iso.slice(0, 7));
                 if (iso !== value?.from) onChange({ from: iso, to: iso });
               }
@@ -275,6 +306,8 @@ export function DateRangePicker({
             {weeksOf(shown).flat().map((d) => {
               // Outside min and max (CD-577): greyed and not clickable; inline, so no stylesheet changes and no hover tint.
               const out = outOfBounds(d, min, max);
+              // A day already taken (CD-576): greyed the same way, the reason on hover; aria-disabled keeps the tooltip.
+              const taken = disabledDates?.(d) ?? null;
               return (
                 <button
                   key={d}
@@ -283,7 +316,10 @@ export function DateRangePicker({
                   data-date={d}
                   aria-pressed={inRange(d)}
                   disabled={out}
-                  style={out ? { opacity: 0.3, background: 'transparent', cursor: 'default' } : undefined}
+                  aria-disabled={taken ? true : undefined}
+                  title={taken ?? undefined}
+                  data-blocked={taken ? '' : undefined}
+                  style={out || taken ? { opacity: 0.3, background: 'transparent', cursor: 'default' } : undefined}
                   onClick={() => pick(d)}
                 >
                   {Number(d.slice(8))}

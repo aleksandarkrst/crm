@@ -3,13 +3,13 @@ import { DateRangePicker } from '../../components/DateRangePicker';
 import { Icon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { Chevron } from '../../components/ui';
-import { type ApiRequestPreview, type ApiTimeOffReason, type ReasonKind, type TimeOffType, timeOffApi } from '../../lib/timeOffApi';
+import { type ApiRequestPreview, type ApiSickLeave, type ApiTimeOffReason, type ApiTimeOffRequest, type ReasonKind, type TimeOffType, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { fold, foldIncludes } from '../../store/search';
 import { useStore } from '../../store/store';
-import { dayLabel, days, readableDates, workingDays } from '../../store/timeOffRows';
+import { dayLabel, days, readableDates, type TakenSpan, takenReason, takenSpan, workingDays } from '../../store/timeOffRows';
 import { Dropdown, Modal, useEscape } from '../settings/parts';
-import { useTimeOffNames } from './parts';
+import { requestTypeName, sickStatus, useTimeOffNames } from './parts';
 
 const todayMonth = () => new Date().toISOString().slice(0, 7);
 
@@ -65,6 +65,27 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
   const sick = pick === 'sick';
   const request = asRequest(pick);
   const forOther = !!employee && employee !== s.myEmployeeId;
+  // The days the person already has (Aleksandar, 8 Dec): pending and approved requests and sick leave, this year and
+  // next, so the calendar shows them taken before anyone sends a request over them. The API's overlap check stays.
+  const taken = useProjectsRead<TakenSpan[]>(
+    !!employee,
+    async () => {
+      const year = new Date().getFullYear();
+      const [now, next, sickLeave] = await Promise.all([
+        timeOffApi.requests.list({ employeeId: employee, year }),
+        timeOffApi.requests.list({ employeeId: employee, year: year + 1 }),
+        timeOffApi.sickLeave.list({ employeeId: employee }),
+      ]);
+      const requests = [...new Map([...now, ...next].map((r): [string, ApiTimeOffRequest] => [r.id, r])).values()];
+      return [
+        ...requests.map((r) => takenSpan({ name: requestTypeName(r, names), sick: false }, r.status, r.startDate, r.endDate)),
+        ...sickLeave.map((r: ApiSickLeave) => takenSpan({ name: names.sickLeave, sick: true }, sickStatus(r.status), r.startDate, r.endDate)),
+      ].filter((x): x is TakenSpan => x !== null);
+    },
+    `timeoff:taken:${employee}:${names.vacation}:${names.sickLeave}:${names.unpaidLeave}`,
+    'timeOffRev',
+  ).data;
+  const takenFor = (sickOnly: boolean) => (taken?.length ? (day: string) => takenReason(taken, day, sickOnly) : undefined);
 
   const options: { value: TypePick; label: string }[] = sickOnly
     ? [{ value: 'sick', label: names.sickLeave }]
@@ -102,12 +123,18 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
   const choose = (v: TypePick) => {
     setPick(v);
     setProblem(null);
-    // Sick leave starts with "The last day isn't known yet" ticked: the first day is then all it asks.
-    if (v === 'sick') {
-      setOpenEnded(true);
+    // Between a request and sick leave the date field starts empty (review of #295): dates picked or typed for one
+    // never carry over, unseen, to the other. Sick leave starts with "The last day isn't known yet" ticked.
+    if ((v === 'sick') !== sick) {
+      setStartDate('');
       setEndDate('');
-    } else if (sick && startDate && !endDate) setEndDate(startDate);
+      setDatesBad(false);
+      if (v === 'sick') setOpenEnded(true);
+    }
   };
+  // One date field per mode (a request's range, sick leave's first day, sick leave's range): a mode change mounts a
+  // fresh field, so nothing typed into the last one (or its error) stays behind.
+  const dateMode = sick ? (openEnded ? 'sick-day' : 'sick-range') : 'range';
 
   const hasDates = !!startDate && (sick ? openEnded || !!endDate : !!endDate);
   const waiting = !!request && hasDates && !!employee && !preview && !previewError;
@@ -152,6 +179,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
           <div className="gs-label">
             <span>{openEnded ? 'First sick day' : 'Sick days'}</span>
             <DateRangePicker
+              key={dateMode}
               glass
               typeable
               single={openEnded}
@@ -168,6 +196,8 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setEndDate('');
               }}
               onBad={setDatesBad}
+              disabledDates={takenFor(true)}
+              disabledMessage="Some of these days are already requested"
               testId="sick-dates"
             />
             <label className="tog-check">
@@ -189,6 +219,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
             <span>Dates</span>
             {/* One field for the first and last day (CD-350): typed as "09.11.2026 – 13.11.2026", or two clicks; one day clicked twice is a single day. */}
             <DateRangePicker
+              key={dateMode}
               glass
               typeable
               label="Dates"
@@ -205,6 +236,8 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
                 setEndDate('');
               }}
               onBad={setDatesBad}
+              disabledDates={takenFor(false)}
+              disabledMessage="Some of these days are already requested"
               testId="request-dates"
             />
           </div>
