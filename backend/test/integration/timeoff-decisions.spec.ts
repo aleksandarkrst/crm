@@ -243,6 +243,29 @@ describe('generation, delivery and receipt (spec 11)', () => {
     await ok('POST', `/timeoff/sick-leave/${sick.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
   });
 
+  it('a shortened decision counts only the days left, an interrupted day after the new end too; a cancel adds no version (CD-584)', async () => {
+    // The first full week of December next year: the vacation Mon to Fri, a sick report on the Friday.
+    let mon = d('12-01');
+    while (new Date(`${mon}T00:00:00Z`).getUTCDay() !== 1) mon = new Date(Date.parse(`${mon}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const at = (n: number) => new Date(Date.parse(`${mon}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const r = await submit(emp, { startDate: at(0), endDate: at(4) });
+    await approve(r.id);
+    const v1 = await decisionOf(r.id);
+    const sick = await ok<{ id: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: at(4), endDate: at(4) } });
+    await ok('POST', `/timeoff/requests/${r.id}/shorten`, { ...as(mgr), body: { endDate: at(1), comment: 'Needed back' } }, 200);
+    expect((await ok<{ workingDays: number }>('GET', `/timeoff/requests/${r.id}`, as(emp))).workingDays).toBe(2);
+    const v2 = await decisionOf(r.id);
+    expect(v2).toMatchObject({ version: 2, state: 'valid' });
+    type Row = Decision & { startDate: string; endDate: string; workingDays: number };
+    const rows = async () => (await ok<Row[]>('GET', '/timeoff/decisions', as(owner))).filter((x) => x.number === v1.number);
+    expect((await rows()).find((x) => x.version === 2)).toMatchObject({ startDate: at(0), endDate: at(1), workingDays: 2 });
+    expect((await rows()).find((x) => x.version === 1)).toMatchObject({ startDate: at(0), endDate: at(4), workingDays: 5 });
+    // Cancelled before it starts: the decision is Cancelled, no new version.
+    await ok('POST', `/timeoff/requests/${r.id}/cancel`, { ...as(emp), body: {} }, 200);
+    expect((await rows()).map((x) => [x.version, x.state])).toEqual([[2, 'cancelled'], [1, 'archived']]);
+    await ok('POST', `/timeoff/sick-leave/${sick.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
+  });
+
   it('no decision outside Serbia, and none for other time off', async () => {
     const paid = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: d('06-01'), endDate: d('06-01') } });
     await approve(paid.id);

@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { employees, type HrDocumentRow, type HrDocumentState, type HrDocumentStatus, hrDocuments, tenants, type TimeoffRequestRow, timeoffRequestDays, timeoffRequests, vacationEntitlements } from '../../shared/database/schema';
@@ -186,8 +186,13 @@ export class DecisionsService implements OnModuleInit {
     if (t?.country !== 'RS') return null;
     const [e] = await tx.select({ fullName: employees.fullName, jobTitle: employees.jobTitle }).from(employees).where(eq(employees.id, row.employeeId));
     // The request's own approved days: counted, and interrupted by sick leave too. A decision follows the
-    // request, never sick leave (Aleksandar, 8 Dec, CD-584); shortened and cancelled days are left out.
-    const days = await tx.select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, row.id), inArray(timeoffRequestDays.state, ['counted', 'interrupted']))).orderBy(asc(timeoffRequestDays.date));
+    // request, never sick leave (Aleksandar, 8 Dec, CD-584). Only inside its current dates: a shorten
+    // returns the counted days after the new end but leaves interrupted ones as they are.
+    const days = await tx
+      .select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear })
+      .from(timeoffRequestDays)
+      .where(and(eq(timeoffRequestDays.requestId, row.id), inArray(timeoffRequestDays.state, ['counted', 'interrupted']), gte(timeoffRequestDays.date, row.startDate), lte(timeoffRequestDays.date, row.endDate)))
+      .orderBy(asc(timeoffRequestDays.date));
     const byPool = new Map<number, number>();
     for (const d of days) {
       const year = d.poolYear ?? Number(d.date.slice(0, 4));
