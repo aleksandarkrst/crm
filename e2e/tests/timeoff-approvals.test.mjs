@@ -14,8 +14,9 @@ const iso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.ge
 const addDays = (s, n) => iso(new Date(Date.parse(`${s}T00:00:00Z`) + n * 86_400_000));
 const dmy = (s) => `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}`;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "9 to 11 Mar 2027" for two days of one month. */
-const range = (a, b) => `${Number(a.slice(8))} to ${Number(b.slice(8))} ${MONTHS[Number(b.slice(5, 7)) - 1]} ${b.slice(0, 4)}`;
+/** "9 to 11 Mar 2027", "30 Mar to 1 Apr 2027", "29 Dec 2026 to 2 Jan 2027": the page's dates (store/timeOffRows.ts rangeLabel). */
+const dayOf = (s) => `${Number(s.slice(8))} ${MONTHS[Number(s.slice(5, 7)) - 1]}`;
+const range = (a, b) => (a.slice(0, 4) !== b.slice(0, 4) ? `${dayOf(a)} ${a.slice(0, 4)} to ${dayOf(b)} ${b.slice(0, 4)}` : a.slice(5, 7) !== b.slice(5, 7) ? `${dayOf(a)} to ${dayOf(b)} ${b.slice(0, 4)}` : `${Number(a.slice(8))} to ${dayOf(b)} ${b.slice(0, 4)}`);
 /** A Tuesday to Thursday in March of next year (no Serbian public holiday falls in March), `week` weeks in. */
 function aheadWeek(week) {
   const d = new Date(Date.UTC(new Date().getUTCFullYear() + 1, 2, 2 + 7 * week));
