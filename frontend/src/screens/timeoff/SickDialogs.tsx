@@ -78,7 +78,8 @@ export function EditSickDialog({ record, onClose }: { record: ApiSickLeave; onCl
               checked={openEnded}
               onChange={(e) => {
                 setOpenEnded(e.target.checked);
-                setEndDate(e.target.checked ? '' : startDate);
+                // Unticked again on the record's own first day: its own last day comes back, else a one-day range.
+                setEndDate(e.target.checked ? '' : startDate === record.startDate && record.endDate ? record.endDate : startDate);
               }}
               data-testid="sick-open-ended"
             />
