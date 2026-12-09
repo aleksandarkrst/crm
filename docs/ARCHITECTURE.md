@@ -2492,8 +2492,12 @@ rule doesn't name them, recorded as `override` in the audit row and shown as `de
   Approve in its `actions` while the caller may decide. Dialogs: Reject (`Approvals.tsx`, a request or a sick leave,
   the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
   and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
-  600 px and below each row is a block and Export goes under the list. `RequestsList.tsx` is gone; `RowMenu` items
-  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs`.
+  600 px and below each row is a block and Export goes under the list. From 601 px the table fits its card (CD-587):
+  fixed column widths on a card wider than 640 px; on a narrower one the columns follow their content 8 px apart, the
+  Working days header may take two lines, names break between words and dates after "From", ", " or around "to".
+  `RequestsList.tsx` is gone; `RowMenu` items
+  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs` (CD-587: a member's sick leave note read by the
+  manager in Details; the table at 900 to 1040 px in the page font and Verdana).
 - **Tests**: `test/integration/timeoff-approvals.spec.ts` (the rule on decisions, approve with the
   re-check and the freeze, reject, cancel by the employee and by the approver, shorten with the
   days returned, the list's extras and the count, the calendar per role, the absent manager
@@ -2642,7 +2646,8 @@ information".
   refused fields, visibility per role, confirm, overlap, interruption and restore with the email,
   the open record extended by the daily job and the end date email, day 31 and the suggestion, the
   calendar and the absent manager, the weekly check, another workspace; CD-584: the default type,
-  confirming without a type, rejecting, the note) and `timeoff-default-sick-type.spec.ts` (0138's
+  confirming without a type, rejecting, the note; CD-587: the employee's own note read by their manager and the
+  Admins, and by no other manager) and `timeoff-default-sick-type.spec.ts` (0138's
   data step replayed and rolled back, the default made on demand).
 
 ### Built-in names (CD-584)
