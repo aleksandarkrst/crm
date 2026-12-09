@@ -4,7 +4,7 @@
 // Project and Task.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, eventually, newUserWithWorkspace, steps, testPib, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, eventually, newTab, newUserWithWorkspace, steps, testPib, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const navLabels = (page) => page.$$eval('.nav-item, .gs-nav-row', (els) => els.map((el) => el.textContent.trim()));
 
@@ -31,7 +31,7 @@ describe('workspace terms', () => {
   step('sets up a workspace; a second tab shows the Projects module', async () => {
     page = await browser.person('tess');
     await newUserWithWorkspace(page, { label: 'terms', name: 'Tess Terms', workspace: 'Terms Co' });
-    other = await page.browserContext().newPage();
+    other = await newTab(page);
     await other.setViewport({ width: 1400, height: 1100 });
     await other.goto(BASE_URL + '/tasks', { waitUntil: 'networkidle0' });
     await other.waitForFunction(() => [...document.querySelectorAll('.nav-item, .gs-nav-row')].some((el) => el.textContent.trim() === 'Tasks'));
