@@ -7,7 +7,7 @@ import { AuditService } from '../../shared/audit/audit.service';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { employees, tenants, type TimeoffRequestRow, type TimeoffRequestStatus, type TimeoffType, timeoffReasons, timeoffRequestDays, timeoffRequests, users } from '../../shared/database/schema';
+import { auditLogs, employees, tenants, type TimeoffRequestRow, type TimeoffRequestStatus, type TimeoffType, timeoffReasons, timeoffRequestDays, timeoffRequests, users } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
 import { type ApproverResult, type CallerAccess, PeopleAccess } from '../people';
 import { holidaysBetween, timesheetSettings } from '../timesheet';
@@ -37,7 +37,8 @@ export interface RequestView {
   /** Recorded as approved by an Admin (spec 8.7). */
   recorded: boolean;
   recordReason: string | null;
-  decidedBy: { userId: string; name: string } | null;
+  /** Who decided it; `override`: an Admin who wasn't its approver (CD-584, from the audit log, as timesheets record it). */
+  decidedBy: { userId: string; name: string; override: boolean } | null;
   decidedAt: Date | null;
   decisionComment: string | null;
   /** Who decides (spec 9.1), while Pending. */
@@ -202,9 +203,8 @@ export class RequestsService {
         if (p.dates.length) await tx.insert(timeoffRequestDays).values(p.dates.map((date) => ({ tenantId: ctx.tenantId, requestId: row!.id, employeeId, date, poolYear: poolOf.get(date) ?? null, state: 'counted' as const })));
         await this.audit.record(tx, ctx, { action: recorded ? 'timeoff.request_recorded' : approved ? 'timeoff.request_auto_approved' : 'timeoff.request_submitted', entityType: 'timeoff_request', entityId: row!.id, data: { employeeId, type: input.type, startDate: input.startDate, endDate: input.endDate, workingDays: p.workingDays, recordReason: input.record?.reason } });
         // Recorded vacation gets its decision like an approved one (spec 11.1, "Generate decision").
-        // Sick leave first, so the decision's first version leaves the interrupted days out (CD-584).
-        if (approved) await this.sick.reapplyFor(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (approved && input.type === 'vacation' && input.record?.decision !== false) await this.decisions.queueFor(tx, ctx, row!);
+        if (approved) await this.sick.reapplyFor(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (approved) await this.timesheet.queue(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (!approved && p.approver) {
           for (const a of p.approver.approvers) {
@@ -370,6 +370,12 @@ export class RequestsService {
     const reasons = new Map(reasonIds.length ? (await tx.select({ id: timeoffReasons.id, name: timeoffReasons.name, maxDays: timeoffReasons.maxDays, countsTowardLimit: timeoffReasons.countsTowardLimit }).from(timeoffReasons).where(inArray(timeoffReasons.id, reasonIds))).map((r) => [r.id, r]) : []);
     const userIds = [...new Set(rows.flatMap((r) => [r.submittedByUserId, r.decidedByUserId]).filter((x): x is string => !!x))];
     const names = new Map(userIds.length ? (await tx.select({ id: users.id, name: sql<string>`coalesce(${users.displayName}, ${users.email}, 'Member')` }).from(users).where(inArray(users.id, userIds))).map((u) => [u.id, u.name]) : []);
+    const decidedIds = rows.filter((r) => r.decidedByUserId && (r.status === 'approved' || r.status === 'rejected')).map((r) => r.id);
+    const overrides = new Set(
+      decidedIds.length
+        ? (await tx.select({ id: auditLogs.entityId }).from(auditLogs).where(and(eq(auditLogs.entityType, 'timeoff_request'), inArray(auditLogs.entityId, decidedIds), inArray(auditLogs.action, ['timeoff.request_approved', 'timeoff.request_rejected']), sql`(${auditLogs.data}->>'override')::boolean`))).map((a) => a.id!)
+        : [],
+    );
     const limit = rows.some((r) => r.type === 'paid_leave') ? await this.reasons.settingsIn(tx, ctx.tenantId) : null;
     const today = await workspaceToday(tx, ctx.tenantId);
     const decisions = await this.decisions.viewsFor(tx, rows.filter((r) => access.isAdmin || access.isSelf(r.employeeId)).map((r) => r.id));
@@ -400,7 +406,7 @@ export class RequestsService {
         submittedAt: r.submittedAt,
         recorded: r.recorded,
         recordReason: r.recordReason,
-        decidedBy: r.decidedByUserId ? { userId: r.decidedByUserId, name: names.get(r.decidedByUserId) ?? 'Former member' } : null,
+        decidedBy: r.decidedByUserId ? { userId: r.decidedByUserId, name: names.get(r.decidedByUserId) ?? 'Former member', override: overrides.has(r.id) } : null,
         decidedAt: r.decidedAt,
         decisionComment: r.decisionComment,
         // Resolved now (spec 9.1): an absent manager hands over while away.

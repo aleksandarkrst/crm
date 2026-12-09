@@ -87,8 +87,9 @@ export function useCommands(): Command[] {
     { id: 'new-project', group: 'Create', label: terms.Project, hint: 'Work for a company', key: 'J', icon: 'project', module: 'projects', keywords: 'new create add project delivery job', run: () => set({ newProject: deal?.outcome === 'won' ? { dealId: deal.id } : companyId ? { companyId } : {} }) },
     { id: 'new-project-task', group: 'Create', label: inProjects ? terms.Task : `${terms.Project} ${terms.task}`, hint: `Work on ${terms.aProject}`, key: 'K', icon: 'task', module: 'projects', keywords: 'new create add task project plan to-do todo', run: () => set({ newTask: projectId ? { projectId } : {} }) },
     { id: 'new-work-order', group: 'Create', label: 'Work order', hint: 'Service work for a company', key: 'W', icon: 'task', module: 'projects', keywords: 'new create add work order service repair installation maintenance technician', run: () => set({ newWorkOrder: projectId ? { projectId } : companyId ? { companyId } : {} }) },
-    // Only for someone with an employee record (CD-576): there is no time off without one.
-    ...(s.myEmployeeId ? [{ id: 'new-timeoff-request', group: 'Create' as const, label: 'Time off request', hint: 'Vacation, sick leave or other time off', key: 'N', icon: 'timeoff' as const, module: 'timeoff' as const, keywords: 'new create add time off leave vacation holiday sick absence request', run: newTimeOffRequest }] : []),
+    // Left out only once it is known there is no employee record (CD-576): there is no time off without one. Before the
+    // record has been read (outside Time off) it is offered, and My time off says so if there turns out to be none.
+    ...(s.myEmployeeId !== null ? [{ id: 'new-timeoff-request', group: 'Create' as const, label: 'Time off request', hint: 'Vacation, sick leave or other time off', key: 'N', icon: 'timeoff' as const, module: 'timeoff' as const, keywords: 'new create add time off leave vacation holiday sick absence request', run: newTimeOffRequest }] : []),
   ];
   const goTo: Command[] = [
     { id: 'go-home', group: 'Go to', label: 'Home', hint: 'Every module you can open', icon: 'home', keywords: 'home start my view modules apps', run: go(paths.home) },

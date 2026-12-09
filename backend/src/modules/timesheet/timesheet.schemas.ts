@@ -2,7 +2,14 @@ import { z } from 'zod';
 import { nonEmptyPatch } from '../../shared/validation/common';
 import { mondayOf } from './timesheet-rules';
 
-const isoDate = z.iso.date();
+/**
+ * The dates the timesheet can compute with (CD-571 review): a week's deadline and the holidays it looks
+ * ahead to run a few weeks past it, which leaves the calendar after 9999 (a 500 before). Not a product
+ * limit on how far ahead hours go: 1900 to 9998 is simply every date that works.
+ */
+export const DATE_RANGE = { min: '1900-01-01', max: '9998-12-31' } as const;
+// Compared as strings, which only holds for a well-formed date: a malformed one fails z.iso.date() first.
+const isoDate = z.iso.date().refine((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || (d >= DATE_RANGE.min && d <= DATE_RANGE.max), 'Pick a date between 1900 and 9998');
 /** A week is its Monday. */
 // Zod still runs the refinement after a failed date check: an empty or bad value must not reach mondayOf (it threw a 500).
 const weekStart = isoDate.refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && mondayOf(d) === d, 'A week starts on a Monday');

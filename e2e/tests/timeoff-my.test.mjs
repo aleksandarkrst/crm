@@ -112,6 +112,66 @@ describe('time off: my time off', () => {
     await waitForToastToClear(page);
   });
 
+  step('New request greys the days already requested, with the reason, and refuses a range across them (8 Dec)', async () => {
+    await click(page, '[data-testid=request-new]');
+    await page.waitForSelector('[data-testid=request-dialog]');
+    // The person's own requests load as the dialog opens.
+    await new Promise((r) => setTimeout(r, 800));
+    await page.type('[data-testid=request-dates-input]', `${dmy(week.from)} – ${dmy(week.to)}`);
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('[data-testid=request-dates-error]');
+    assert.equal(await page.$eval('[data-testid=request-dates-error]', (el) => el.textContent), 'Some of these days are already requested');
+    assert.equal(await page.$eval('[data-testid=request-submit]', (el) => el.disabled), true, 'nothing to send');
+    // A free week in the same month opens the calendar there: the requested days are greyed, with why on hover.
+    const free = new Date(Date.parse(week.from + 'T00:00:00Z') + 7 * 86_400_000).toISOString().slice(0, 10);
+    await page.click('[data-testid=request-dates-input]');
+    await page.$eval('[data-testid=request-dates-input]', (el) => el.select());
+    await page.keyboard.type(dmy(free));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=request-dates-error]'));
+    if (!(await page.$('[data-testid=request-dates-calendar]'))) await click(page, '[data-testid=request-dates-open]');
+    const cell = `[data-testid=request-dates-calendar] .drp-day[data-date="${week.from}"]`;
+    await page.waitForSelector(cell);
+    const day = await page.$eval(cell, (el) => ({ blocked: el.hasAttribute('data-blocked'), title: el.title }));
+    assert.ok(day.blocked, 'the requested day is greyed');
+    assert.match(day.title, /^Already (requested|approved): Vacation/);
+    // A click on it does nothing: the calendar still asks for the first day.
+    await click(page, cell);
+    assert.match(await page.$eval('[data-testid=request-dates-calendar] .drp-hint', (el) => el.textContent), /Pick the first day, then the last/);
+    await page.keyboard.press('Escape');
+    await click(page, '[data-testid=request-dialog] .gs-sheet-actions .gs-btn:not(.primary)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=request-dialog]'));
+  });
+
+  step('switching between a request and Sick leave starts the date field empty, so no hidden dates are sent (review of #295)', async () => {
+    await click(page, '[data-testid=request-new]');
+    await page.waitForSelector('[data-testid=request-dialog]');
+    await new Promise((r) => setTimeout(r, 800));
+    const free = new Date(Date.parse(week.from + 'T00:00:00Z') + 7 * 86_400_000).toISOString().slice(0, 10);
+    const freeEnd = new Date(Date.parse(free + 'T00:00:00Z') + 2 * 86_400_000).toISOString().slice(0, 10);
+    // A valid range, then a range over the request already sent: the error shows and the valid range stays underneath.
+    await page.type('[data-testid=request-dates-input]', `${dmy(free)} – ${dmy(freeEnd)}`);
+    await page.keyboard.press('Enter');
+    await page.click('[data-testid=request-dates-input]');
+    await page.$eval('[data-testid=request-dates-input]', (el) => el.select());
+    await page.keyboard.type(`${dmy(week.from)} – ${dmy(week.to)}`);
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('[data-testid=request-dates-error]');
+    // Sick leave: an empty first day, no error carried over, and Send asks for the day instead of sending the old one.
+    await chooseOption(page, '[data-testid=request-type]', 'Sick leave');
+    assert.equal(await page.$eval('[data-testid=sick-dates-input]', (el) => el.value), '');
+    assert.equal(await page.$('[data-testid=sick-dates-error]'), null);
+    await click(page, '[data-testid=request-submit]');
+    await page.waitForSelector('[data-testid=request-problem]');
+    assert.equal(await page.$eval('[data-testid=request-problem]', (el) => el.textContent), 'Pick the first sick day');
+    // And back to Vacation: empty again.
+    await chooseOption(page, '[data-testid=request-type]', 'Vacation');
+    assert.equal(await page.$eval('[data-testid=request-dates-input]', (el) => el.value), '');
+    await click(page, '[data-testid=request-dialog] .gs-sheet-actions .gs-btn:not(.primary)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=request-dialog]'));
+    assert.equal((await rowsOf(page)).length, 1, 'nothing was sent');
+  });
+
   step('the row ⋯ opens Details with the note as written; Withdraw asks with Back and a red Withdraw and leaves the row Withdrawn', async () => {
     await click(page, '[data-testid=request-row] [data-testid=request-menu]');
     await click(page, '[data-testid=request-details]');

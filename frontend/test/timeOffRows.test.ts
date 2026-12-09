@@ -1,7 +1,7 @@
 // Unit tests of Time off's rows and date labels (CD-576). `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dayLabel, days, newestFirst, rangeLabel, readableDates, requestedLabel, sickDatesLabel, workingDays } from '../src/store/timeOffRows.ts';
+import { dayLabel, days, newestFirst, rangeLabel, readableDates, requestedLabel, sickDatesLabel, takenReason, takenSpan, workingDays } from '../src/store/timeOffRows.ts';
 
 describe('Time off date labels', () => {
   it('writes a day and a span, the month and year once where they are the same', () => {
@@ -51,5 +51,28 @@ describe('Time off rows', () => {
       ['r2', 'r0', 's2', 'r1', 's1'],
     );
     assert.equal(rows[0]!.id, 'r1', 'the input is left alone');
+  });
+});
+
+describe('days already taken (CD-576, 8 Dec)', () => {
+  const spans = [
+    takenSpan({ name: 'Vacation', sick: false }, 'pending', '2026-12-29', '2026-12-30'),
+    takenSpan({ name: 'Vacation', sick: false }, 'approved', '2026-12-21', '2026-12-23'),
+    takenSpan({ name: 'Vacation', sick: false }, 'withdrawn', '2026-12-17', '2026-12-18'),
+    takenSpan({ name: 'Sick leave', sick: true }, 'pending', '2027-01-04', null),
+  ].filter((s): s is NonNullable<typeof s> => s !== null);
+  it('blocks pending and approved spans with their reason, not withdrawn ones', () => {
+    assert.equal(takenReason(spans, '2026-12-29'), 'Already requested: Vacation, pending');
+    assert.equal(takenReason(spans, '2026-12-22'), 'Already approved: Vacation');
+    assert.equal(takenReason(spans, '2026-12-17'), null);
+    assert.equal(takenReason(spans, '2026-12-24'), null);
+  });
+  it('blocks an open sick leave from its first day on', () => {
+    assert.equal(takenReason(spans, '2027-01-03'), null);
+    assert.equal(takenReason(spans, '2027-03-01'), 'Already requested: Sick leave, pending');
+  });
+  it('lets sick leave go over time off: only sick leave blocks it', () => {
+    assert.equal(takenReason(spans, '2026-12-22', true), null);
+    assert.equal(takenReason(spans, '2027-01-05', true), 'Already requested: Sick leave, pending');
   });
 });

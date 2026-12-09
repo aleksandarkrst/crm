@@ -1,0 +1,1 @@
+CREATE INDEX "audit_logs_timeoff_decision_idx" ON "audit_logs" USING btree ("tenant_id","entity_id") WHERE "audit_logs"."entity_type" = 'timeoff_request' and "audit_logs"."action" in ('timeoff.request_approved', 'timeoff.request_rejected');
