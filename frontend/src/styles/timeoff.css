@@ -130,9 +130,11 @@ body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(-
 @media (min-width: 601px) {
   .tog-my-type .tog-cell2 { display: grid; grid-template-columns: minmax(0, max-content); row-gap: 2px; }
   /* A card of 700 px or less (about 900 to 1030 px, 1024 with a classic scrollbar included, and 601 to 760 px): 8 px
-     between the columns and dates that may break, so the table still fits in CI's wider Linux font. */
+     between the columns, dates that may break and a Working days header that may take two lines (as on Approvals),
+     so the table fits with room to spare in CI's wider Linux font. */
   @container (max-width: 700px) {
     .tog-my-dates { white-space: normal; }
+    .tog-table.tog-my-table th { white-space: normal; }
     .tog-my-table th, .tog-my-table td { padding-left: 8px; padding-right: 8px; }
     .tog-my-table th:first-child, .tog-my-table td:first-child { padding-left: 18px; }
     .tog-my-table th:last-child, .tog-my-table td:last-child { padding-right: 12px; }

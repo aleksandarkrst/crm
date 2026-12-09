@@ -2756,7 +2756,8 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   them, their managers and admins; unpaid absence types for every employee; the names in `GET /timeoff/settings`
   and the default sick leave type; the `rejected` sick leave state; `confirmedBy` (Details' Approver for sick leave).
 - **Days already taken**: New request's date fields grey the person's pending and approved requests and sick leave
-  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them; sick leave's field greys only
+  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them, also one typed before those days
+  were read (it says why once they arrive, CD-587); sick leave's field greys only
   sick leave, which may interrupt time off. Each mode (a request's range, sick leave's first day or range) has its
   own field, so nothing typed for one carries over to another.
 - **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);

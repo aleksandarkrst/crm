@@ -34,10 +34,17 @@ const tableFit = (page) =>
       const right = td.getBoundingClientRect().right - parseFloat(getComputedStyle(td).paddingRight);
       return [...range.getClientRects()].some((r) => r.right > right + 0.5);
     };
+    // The narrowest the table can be against its card: a font a few px wider than this machine's (the reviewer's
+    // Verdana at 1009 px went 4 px over where this one had 3 px left) must still fit.
+    const table = document.querySelector('[data-testid=requests]');
+    table.style.width = 'min-content';
+    const room = scroll.clientWidth - table.getBoundingClientRect().width;
+    table.style.width = '';
     return {
       scrolls: scroll.scrollWidth - scroll.clientWidth,
       cut: [...document.querySelectorAll('[data-testid=requests] th, [data-testid=requests] [data-testid=request-menu]')].filter(out).map((el) => el.textContent.trim() || el.getAttribute('aria-label')),
       spill: [...document.querySelectorAll('[data-testid=requests] td.tog-my-dates, [data-testid=requests] td.tog-my-days, [data-testid=requests] td.tog-my-status')].filter(spills).map((el) => el.textContent.trim()),
+      tight: room < 24 ? Math.round(room) : null,
     };
   });
 /** The box of the first row's ⋯ and of the menu it opens; the menu is closed again. */
@@ -177,13 +184,25 @@ describe('time off: my time off', () => {
   });
 
   step('New request greys the days already requested, with the reason, and refuses a range across them (8 Dec)', async () => {
-    await click(page, '[data-testid=request-new]');
-    await page.waitForSelector('[data-testid=request-dialog]');
-    // The person's own requests load as the dialog opens.
-    await new Promise((r) => setTimeout(r, 800));
-    await page.type('[data-testid=request-dates-input]', `${dmy(week.from)} – ${dmy(week.to)}`);
-    await page.keyboard.press('Tab');
-    await page.waitForSelector('[data-testid=request-dates-error]');
+    // The person's own requests load as the dialog opens. They answer late here, as on a busy machine (CD-587: a
+    // range typed before they arrived went through, and this step timed out under load): the range is refused once they do.
+    await page.setRequestInterception(true);
+    const late = (req) => {
+      if (req.isInterceptResolutionHandled()) return;
+      if (/\/api\/timeoff\/(requests|sick-leave)\?employeeId=/.test(req.url())) setTimeout(() => void req.continue().catch(() => {}), 1500);
+      else void req.continue().catch(() => {});
+    };
+    page.on('request', late);
+    try {
+      await click(page, '[data-testid=request-new]');
+      await page.waitForSelector('[data-testid=request-dialog]');
+      await page.type('[data-testid=request-dates-input]', `${dmy(week.from)} – ${dmy(week.to)}`);
+      await page.keyboard.press('Tab');
+      await page.waitForSelector('[data-testid=request-dates-error]');
+    } finally {
+      page.off('request', late);
+      await page.setRequestInterception(false);
+    }
     assert.equal(await page.$eval('[data-testid=request-dates-error]', (el) => el.textContent), 'Some of these days are already requested');
     assert.equal(await page.$eval('[data-testid=request-submit]', (el) => el.disabled), true, 'nothing to send');
     // A free week in the same month opens the calendar there: the requested days are greyed, with why on hover.
@@ -210,7 +229,6 @@ describe('time off: my time off', () => {
   step('switching between a request and Sick leave starts the date field empty, so no hidden dates are sent (review of #295)', async () => {
     await click(page, '[data-testid=request-new]');
     await page.waitForSelector('[data-testid=request-dialog]');
-    await new Promise((r) => setTimeout(r, 800));
     const free = new Date(Date.parse(week.from + 'T00:00:00Z') + 7 * 86_400_000).toISOString().slice(0, 10);
     const freeEnd = new Date(Date.parse(free + 'T00:00:00Z') + 2 * 86_400_000).toISOString().slice(0, 10);
     // A valid range, then a range over the request already sent: the error shows and the valid range stays underneath.
@@ -288,7 +306,7 @@ describe('time off: my time off', () => {
         // CI's Linux Chrome falls back to DejaVu Sans, as wide as Verdana.
         if (font) await page.addStyleTag({ content: `.gs, .gs-tokens { --gs-font: ${font} !important; }` });
         const fit = await tableFit(page);
-        assert.deepEqual(fit, { scrolls: 0, cut: [], spill: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
+        assert.deepEqual(fit, { scrolls: 0, cut: [], spill: [], tight: null }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
       }
     }
     // Cancelled again: the next step reports an open sick leave from today, which would overlap it.
