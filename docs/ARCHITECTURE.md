@@ -2577,7 +2577,7 @@ vacation. Spec sections 10 to 12.
   time off. One row of chips: Year (next year, this year and the two before; `?year=`, this year
   by default) and State (All, Valid, Archived, Cancelled; `?state=`). The page reads the year's
   versions once and the State chip filters them there (Archived is `archived`, and `superseded`
-  or `outdated` from an older API). One glass table, a row per version in the API's order:
+  or `outdated` from an older API). One glass table, a row per version, newest number first and each new version right above the one it replaced:
   Decision (the number, "version n" under it from version 2), Employee (a link to the card),
   Dates, Working days, PDF (Ready, Generating, or Failed with the error in red), Sent ("Emailed to
   …", "Not emailed" once ready, "-" before), the state tag and the row ⋯ with Download PDF, only

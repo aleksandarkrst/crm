@@ -89,8 +89,8 @@ export function DecisionLine({ decision, own, onChanged }: { decision: ApiDecisi
 /**
  * Time off → Decisions (`/timeoff/decisions`, Admins in Serbian workspaces; CD-167, redesigned in CD-580,
  * boards TO-Decisions and TO-Decisions-Phone): the Year and State chips, then one glass table of every
- * vacation decision version of the year, in the API's order (newest number first, a newer version above
- * the one it replaced). A ready row's ⋯ holds Download PDF; a row still generating has none. New
+ * vacation decision version of the year, newest number first and a newer version right above
+ * the one it replaced. A ready row's ⋯ holds Download PDF; a row still generating has none. New
  * versions come by themselves when an approved vacation changes (CD-584), so there is no Generate again
  * (decided 6 Dec; the dialog is kept below, commented out). Superseded and outdated versions read
  * Archived. At 600 px and below each row is its own glass card (`styles/timeoff-decisions.css`).

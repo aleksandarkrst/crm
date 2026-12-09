@@ -1,7 +1,7 @@
 // Unit tests of Time off → Decisions (CD-580): the shown states, the State chip, the years and the wording. `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { decisionTitle, decisionView, decisionYears, filterDecisions, parseDecisionView, pdfLabel, pdfLine, sentLabel, versionLabel } from '../src/store/timeOffDecisions.ts';
+import { decisionTitle, decisionView, decisionYears, filterDecisions, parseDecisionView, pdfLabel, pdfLine, sentLabel, sortDecisions, versionLabel } from '../src/store/timeOffDecisions.ts';
 
 const row = (state: string, extra: Partial<{ number: string; version: number }> = {}) => ({ state, number: '2026-030', version: 1, ...extra });
 
@@ -14,7 +14,18 @@ describe('Decisions: states', () => {
     assert.equal(decisionView('archived'), 'archived');
   });
 
-  it('filters by the shown state in the API order, all of them without one', () => {
+  it('puts the newest number first and, within a number, the newest version right above the older ones', () => {
+    // As the API lists them: by creation, so 2026-012's version 2 (a later shortening) comes after 2026-030.
+    const rows = [row('superseded', { number: '2026-012' }), row('valid', { number: '2026-030' }), row('valid', { number: '2026-012', version: 2 }), row('valid', { number: '2027-001' }), row('archived', { number: '2026-009' }), row('superseded', { number: '2026-012', version: 3 })];
+    assert.deepEqual(
+      sortDecisions(rows).map((r) => `${r.number} v${r.version}`),
+      ['2027-001 v1', '2026-030 v1', '2026-012 v3', '2026-012 v2', '2026-012 v1', '2026-009 v1'],
+    );
+    assert.deepEqual(sortDecisions([row('valid', { number: 'GO-2026-0010' }), row('valid', { number: 'GO-2026-0009' })]).map((r) => r.number), ['GO-2026-0010', 'GO-2026-0009']);
+    assert.equal(rows[0].number, '2026-012', 'the input is left as it was');
+  });
+
+  it('filters by the shown state in the table order, all of them without one', () => {
     const rows = [row('valid', { version: 2 }), row('superseded'), row('outdated', { number: '2026-012' }), row('cancelled', { number: '2026-009' }), row('archived', { number: '2026-004' })];
     assert.deepEqual(filterDecisions(rows, null), rows);
     assert.deepEqual(

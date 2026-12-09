@@ -6,7 +6,7 @@
  */
 /* Fixed columns (they don't move when the State chip changes the rows); Sent takes what is left and wraps.
    The card is ~950 px at 1280 and ~650 px at 1024: below 860 px of card (the container query) Working days
-   goes under the dates and Sent under the PDF, so the table fits from 1024 px up and scrolls only below 600. */
+   goes under the dates and Sent under the PDF. The table keeps 600 px, so a narrower card scrolls it sideways with the ⋯ held at its right edge. */
 .tod-card { container-type: inline-size; }
 .tod-table { table-layout: fixed; min-width: 600px; }
 .tod-table th, .tod-table td { box-sizing: border-box; }
@@ -31,6 +31,10 @@
 .tod-state { white-space: nowrap; }
 .tod-table .tog-cell2 .tog-sub { max-width: none; }
 .tod-table .tog-phone-only, .tod-table .tod-compact { display: none; }
+/* The row ⋯ stays on the card's right edge while a narrow card scrolls the table sideways (about 861 to 970 px
+   and 601 to 650 px of window; CD-580 review), the same as Balances (CD-579). */
+.tod-table th.end, .tod-table td.tod-menu { position: sticky; right: 0; z-index: 1; background: var(--gs-glass-strong); box-shadow: inset 1px 0 0 var(--to-line); }
+.tod-card .tog-scroll { border-radius: inherit; }
 
 @container (max-width: 859px) {
   .tod-table .tod-roomy { display: none; }
@@ -68,6 +72,6 @@
   .tod-table .tod-number a.tod-name { font-weight: 400; justify-self: start; }
   .tod-number .tog-sub { overflow-wrap: anywhere; white-space: normal; }
   .tod-state { grid-column: 2; grid-row: 1; }
-  .tod-menu { grid-column: 3; grid-row: 1; margin: -5px -4px -5px 0; }
+  .tod-table td.tod-menu { grid-column: 3; grid-row: 1; margin: -5px -4px -5px 0; position: static; background: none; box-shadow: none; }
   .tod-table .end { width: auto; }
 }

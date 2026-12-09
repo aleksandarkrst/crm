@@ -248,20 +248,27 @@ describe('time off: decisions', () => {
     assert.equal(failed.sent, '-');
   });
 
-  step('the table fits its card from 1024 px up (Working days under the dates, Sent under the PDF at 1024); the columns stay put when the State chip changes', async () => {
+  step('the table fits its card from 1024 px up (Working days under the dates, Sent under the PDF at 1024); below that it scrolls sideways with the ⋯ held on the card; the columns stay put when the State chip changes', async () => {
     const fit = () =>
       page.evaluate(() => {
         const scroll = document.querySelector('[data-testid=decisions] .tog-scroll');
         const cols = [...document.querySelectorAll('[data-testid=decisions] thead th')].filter((th) => getComputedStyle(th).display !== 'none');
-        return { over: scroll.scrollWidth - scroll.clientWidth, heads: cols.map((th) => th.textContent), widths: cols.map((th) => Math.round(th.getBoundingClientRect().width)) };
+        const box = scroll.getBoundingClientRect();
+        // Every row's ⋯ is inside the card's visible part without scrolling (sticky on its right edge, CD-580 review).
+        const menusOnCard = [...document.querySelectorAll('[data-testid=decision-menu]')].every((b) => {
+          const r = b.getBoundingClientRect();
+          return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-testid=decision-menu]') === b;
+        });
+        return { over: scroll.scrollWidth - scroll.clientWidth, menusOnCard, heads: cols.map((th) => th.textContent), widths: cols.map((th) => Math.round(th.getBoundingClientRect().width)) };
       });
-    for (const width of [1024, 1280, 1440]) {
+    for (const width of [640, 900, 1024, 1280, 1440]) {
       await page.setViewport({ width, height: 900 });
       await page.goto(`${BASE_URL}/timeoff/decisions?year=${year}`, { waitUntil: 'networkidle0' });
       await rowCount(page, 3);
       const all = await fit();
-      assert.ok(all.over <= 0, `no sideways scroll at ${width} px (${all.over})`);
-      if (width === 1024) assert.deepEqual(all.heads, ['Decision', 'Employee', 'Dates', 'PDF', 'State', 'Actions']);
+      if (width >= 1024) assert.ok(all.over <= 0, `no sideways scroll at ${width} px (${all.over})`);
+      assert.ok(all.menusOnCard, `every ⋯ is on the card at ${width} px`);
+      if (width <= 1024) assert.deepEqual(all.heads, ['Decision', 'Employee', 'Dates', 'PDF', 'State', 'Actions']);
       else assert.deepEqual(all.heads, ['Decision', 'Employee', 'Dates', 'Working days', 'PDF', 'Sent', 'State', 'Actions']);
       // The decision number keeps to one line.
       assert.ok(await page.$$eval('[data-testid=decision-row] .tod-number .tod-wide b', (els) => els.every((el) => el.getClientRects().length === 1)), 'one line per number');

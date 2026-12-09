@@ -26,9 +26,18 @@ export function decisionView(state: string): DecisionView {
   return 'archived';
 }
 
-/** The decisions the State chip keeps: all of them without a state, else those showing that state, in the API's order. */
-export function filterDecisions<T extends Pick<DecisionFacts, 'state'>>(rows: readonly T[], state: DecisionView | null): T[] {
-  return state ? rows.filter((r) => decisionView(r.state) === state) : [...rows];
+/**
+ * The table's order (CD-580 review): newest number first, then the higher version first, so a new version
+ * sits right above the one it replaced whenever it was made. The API lists versions as they were created.
+ */
+export function sortDecisions<T extends Pick<DecisionFacts, 'number' | 'version'>>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => b.number.localeCompare(a.number, 'en', { numeric: true }) || b.version - a.version);
+}
+
+/** The decisions the State chip keeps: all of them without a state, else those showing that state; in the table's order. */
+export function filterDecisions<T extends Pick<DecisionFacts, 'state' | 'number' | 'version'>>(rows: readonly T[], state: DecisionView | null): T[] {
+  const sorted = sortDecisions(rows);
+  return state ? sorted.filter((r) => decisionView(r.state) === state) : sorted;
 }
 
 /** The Year chip's choices: next year, this year and the two before, newest first. */
