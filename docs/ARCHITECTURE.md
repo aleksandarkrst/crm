@@ -2493,7 +2493,7 @@ rule doesn't name them, recorded as `override` in the audit row and shown as `de
   the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
   and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
   600 px and below each row is a block and Export goes under the list. From 601 px the table fits its card (CD-587):
-  fixed column widths on a card wider than 640 px; on a narrower one the columns follow their content 8 px apart, the
+  fixed column widths on a card wider than 700 px; on a narrower one the columns follow their content 8 px apart, the
   Working days header may take two lines, names break between words and dates after "From", ", " or around "to".
   `RequestsList.tsx` is gone; `RowMenu` items
   take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs` (CD-587: a member's sick leave note read by the
@@ -2747,7 +2747,7 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
   It says Loading until the caller's employee id and balance are read (`myTimeOffState`), and "You have no employee
   record" only once that is known (CD-587). From 601 px the table fits its card without scrolling: the type cell gives
-  up its width on a narrow card (the note ends in an ellipsis), and a card of 640 px or less gets 8 px column padding
+  up its width on a narrow card (the note ends in an ellipsis), and a card of 700 px or less gets 8 px column padding
   and dates that may break after the comma or before "to" (`datePieces`).
   Every glass menu (`FloatMenu` in `screens/settings/parts.tsx`: `RowMenu`, `Dropdown`) is measured before it is
   painted and opens under its button when it fits there, above only near the bottom of the window (`menuSide`; until

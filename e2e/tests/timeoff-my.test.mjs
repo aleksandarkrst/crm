@@ -19,15 +19,25 @@ function aheadWeek() {
   return { from: iso(d), to: iso(end) };
 }
 const sideways = (page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
-/** The Requests table against its card: how far it scrolls sideways, and the headers and ⋯ buttons that end past the card. */
+/**
+ * The Requests table against its card: how far it scrolls sideways, the headers and ⋯ buttons that end past the card,
+ * and the dates, days and status cells whose text runs past their own cell (the type cell's note ends in "…").
+ */
 const tableFit = (page) =>
   page.evaluate(() => {
     const card = document.querySelector('[data-testid=timeoff-history]').getBoundingClientRect();
     const scroll = document.querySelector('[data-testid=timeoff-history] .tog-scroll');
     const out = (el) => el.getBoundingClientRect().width === 0 || el.getBoundingClientRect().right > card.right + 0.5;
+    const spills = (td) => {
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      const right = td.getBoundingClientRect().right - parseFloat(getComputedStyle(td).paddingRight);
+      return [...range.getClientRects()].some((r) => r.right > right + 0.5);
+    };
     return {
       scrolls: scroll.scrollWidth - scroll.clientWidth,
       cut: [...document.querySelectorAll('[data-testid=requests] th, [data-testid=requests] [data-testid=request-menu]')].filter(out).map((el) => el.textContent.trim() || el.getAttribute('aria-label')),
+      spill: [...document.querySelectorAll('[data-testid=requests] td.tog-my-dates, [data-testid=requests] td.tog-my-days, [data-testid=requests] td.tog-my-status')].filter(spills).map((el) => el.textContent.trim()),
     };
   });
 /** The box of the first row's ⋯ and of the menu it opens; the menu is closed again. */
@@ -264,20 +274,21 @@ describe('time off: my time off', () => {
     await page.setViewport({ width: 1400, height: 1100 });
   });
 
-  step('at 900, 960 and 1040 px the Requests table fits its card with every column and the ⋯, in the page font and a wider one (CD-587)', async () => {
+  step('at 900 to 1040 px the Requests table fits its card with every column and the ⋯, in the page font and a wider one (CD-587)', async () => {
     const year = week.from.slice(0, 4);
     // A long note, and the widest dates: a sick leave that is still open.
     await api(page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', startDate: `${year}-12-21`, endDate: `${year}-12-23`, note: 'Skiing on Kopaonik with the whole family, back on the twenty-fourth' }) });
     const sick = await api(page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: `${year}-05-04` }) });
     for (const font of [null, 'Verdana']) {
-      for (const width of [900, 960, 1000, 1024, 1040]) {
+      // 1009 px: a 1024 px window with a classic 15 px scrollbar (the card is 641 px).
+      for (const width of [900, 960, 1000, 1009, 1024, 1040]) {
         await page.setViewport({ width, height: 900 });
         await page.goto(BASE_URL + '/timeoff?year=' + year, { waitUntil: 'networkidle0' });
         await page.waitForFunction(() => document.querySelectorAll('[data-testid=request-row]').length === 3);
         // CI's Linux Chrome falls back to DejaVu Sans, as wide as Verdana.
         if (font) await page.addStyleTag({ content: `.gs, .gs-tokens { --gs-font: ${font} !important; }` });
         const fit = await tableFit(page);
-        assert.deepEqual(fit, { scrolls: 0, cut: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
+        assert.deepEqual(fit, { scrolls: 0, cut: [], spill: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
       }
     }
     // Cancelled again: the next step reports an open sick leave from today, which would overlap it.

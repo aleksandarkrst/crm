@@ -5,15 +5,15 @@
  */
 .toa-chip { display: flex; }
 .toa-empty { margin: 0; padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
-/* Fixed column widths on a card wider than 640 px (1024 px and up, 700 to 899 px); Dates takes what is left and wraps
+/* Fixed column widths on a card wider than 700 px (about 1030 px and up, 765 to 899 px); Dates takes what is left and wraps
    between its parts; names wrap between words. */
 .toa-table { table-layout: fixed; }
-/* A card of 640 px or less (about 900 to 1000 px with the sidebar, 601 to 690 px) fits it too, as My time off does
-   (CD-587; it scrolled sideways before, and by 3 px at 1024 px with a classic scrollbar, a 641 px card, under the old
-   640 px minimum): the columns follow their content, 8 px apart, the Working days header may take two lines, and
+/* A card of 700 px or less (about 900 to 1030 px with the sidebar, 601 to 760 px) fits it too, as My time off does
+   (CD-587; it scrolled sideways before, and on 641 to 690 px cards the fixed Dates column was narrower than a date in
+   CI's font): the columns follow their content, 8 px apart, the Working days header may take two lines, and
    names still break only between words. */
 @media (min-width: 601px) {
-  @container (max-width: 640px) {
+  @container (max-width: 700px) {
     .tog-table.toa-table { table-layout: auto; }
     .tog-table.toa-table col { width: auto; }
     .tog-table.toa-table th, .tog-table.toa-table td { padding-left: 8px; padding-right: 8px; }

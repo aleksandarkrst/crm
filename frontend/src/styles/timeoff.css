@@ -122,16 +122,16 @@ body.to-mod .drp-glass .drp-day.edge { background: var(--gs-green); color: var(-
  * The table fits its card down to the phone layout (CD-587: from about 900 to 1040 px, and 600 to 780 px, it scrolled
  * sideways and the ⋯ went off screen). The type cell's track is `minmax(0, max-content)`: it asks for its text's width
  * (so wide cards share their room as before), but gives it up when the card is narrow, where the note under the type
- * ends in an ellipsis. The dates stay on one line, except on a card of 640 px or less, where they may break after the
+ * ends in an ellipsis. The dates stay on one line, except on a card of 700 px or less, where they may break after the
  * comma or before "to" (`datePieces`), never inside a day.
  */
 .tog-my-dates { white-space: nowrap; }
 .tog-nowrap { white-space: nowrap; }
 @media (min-width: 601px) {
   .tog-my-type .tog-cell2 { display: grid; grid-template-columns: minmax(0, max-content); row-gap: 2px; }
-  /* A card of 640 px or less (about 900 to 970 px, and 600 to 700 px): 8 px between the columns and dates that may
-     break, so the table still fits in CI's wider Linux font. */
-  @container (max-width: 640px) {
+  /* A card of 700 px or less (about 900 to 1030 px, 1024 with a classic scrollbar included, and 601 to 760 px): 8 px
+     between the columns and dates that may break, so the table still fits in CI's wider Linux font. */
+  @container (max-width: 700px) {
     .tog-my-dates { white-space: normal; }
     .tog-my-table th, .tog-my-table td { padding-left: 8px; padding-right: 8px; }
     .tog-my-table th:first-child, .tog-my-table td:first-child { padding-left: 18px; }

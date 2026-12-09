@@ -407,12 +407,20 @@ describe('time off: approvals', () => {
           const card = document.querySelector('[data-testid=requests-table]').getBoundingClientRect();
           const scroll = document.querySelector('[data-testid=requests-table] .tog-scroll');
           const out = (el) => el.getBoundingClientRect().width === 0 || el.getBoundingClientRect().right > card.right + 0.5;
+          // Text that runs past its own cell (the dates on a 641 to 690 px card in a wide font, before CD-587's review).
+          const spills = (td) => {
+            const range = document.createRange();
+            range.selectNodeContents(td);
+            const right = td.getBoundingClientRect().right - parseFloat(getComputedStyle(td).paddingRight);
+            return [...range.getClientRects()].some((r) => r.right > right + 0.5);
+          };
           return {
             scrolls: scroll.scrollWidth - scroll.clientWidth,
             cut: [...document.querySelectorAll('[data-testid=requests-table] th, [data-testid=requests-table] [data-testid=request-menu]')].filter(out).map((el) => el.textContent.trim() || el.getAttribute('aria-label')),
+            spill: [...document.querySelectorAll('[data-testid=requests-table] td.toa-type, [data-testid=requests-table] td.toa-dates, [data-testid=requests-table] td.toa-days, [data-testid=requests-table] td.toa-status')].filter(spills).map((el) => el.textContent.trim()),
           };
         });
-        assert.deepEqual(fit, { scrolls: 0, cut: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
+        assert.deepEqual(fit, { scrolls: 0, cut: [], spill: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
         assert.ok((await sideways(admin)) <= 0, 'the page does not scroll sideways');
       }
     }
