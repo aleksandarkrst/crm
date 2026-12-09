@@ -2,7 +2,7 @@
 // adjustments, Adjust balance's Days rule, the filters from the URL and the selection kept after a filter. `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { adjustDays, balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays, sortByName } from '../src/store/timeOffBalances.ts';
+import { adjustDays, balancesFilters, employeesCount, expiringLabel, managerOptions, rowSubLine, selectedShown, signedDays, sortByName } from '../src/store/timeOffBalances.ts';
 
 const emp = (over: Partial<{ hasStartDate: boolean; jobTitle: string | null }> = {}) => ({ id: 'e-1', fullName: 'Luka Đurić', jobTitle: 'Analyst', hasStartDate: true, ...over });
 
@@ -53,6 +53,26 @@ describe('balances: filters and selection', () => {
       sortByName(rows).map((r) => r.employee.fullName),
       ['Mia Colić', 'Ana Čolić', 'Dragan Dimić', 'Luka Đurić', 'Jelena Savić', 'Ivan Zec', 'Zoran Žikić'],
     );
+  });
+  it('lists every manager of all the people, in Serbian order, whatever the table shows', () => {
+    const people = [
+      { id: 'm1', fullName: 'Zoran Žikić', managerId: null },
+      { id: 'm2', fullName: 'Dragan Đokić', managerId: 'm1' },
+      { id: 'e1', fullName: 'Ana Marković', managerId: 'm2' },
+      { id: 'e2', fullName: 'Luka Ilić', managerId: 'm1' },
+    ];
+    assert.deepEqual(managerOptions(people, null), [
+      { value: 'm2', label: 'Dragan Đokić' },
+      { value: 'm1', label: 'Zoran Žikić' },
+    ]);
+    assert.deepEqual(
+      managerOptions(people, 'm2').map((o) => o.value),
+      ['m2', 'm1'],
+      'picking one keeps the others',
+    );
+  });
+  it('keeps the picked manager listed before the people are read, so the chip names the URL value', () => {
+    assert.deepEqual(managerOptions([], 'm9'), [{ value: 'm9', label: 'Unknown manager' }]);
   });
   it('keeps only the selected rows still shown, in the table order', () => {
     const rows = [{ employee: emp({}) }, { employee: { ...emp(), id: 'e-3' } }];

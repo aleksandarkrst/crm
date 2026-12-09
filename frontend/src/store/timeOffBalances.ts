@@ -50,5 +50,17 @@ export function sortByName<R extends { employee: { fullName: string } }>(rows: r
   return [...rows].sort((a, b) => serbian.compare(lastName(a.employee.fullName), lastName(b.employee.fullName)) || serbian.compare(a.employee.fullName, b.employee.fullName));
 }
 
+/**
+ * The Manager chip's values: everyone who manages someone (of all the people, not only the rows on
+ * screen, so a picked manager or an empty table never shrinks the list), in Serbian order. The picked
+ * one stays listed even when the people aren't read yet, so the chip always names the URL's value.
+ */
+export function managerOptions(people: readonly { id: string; fullName: string; managerId: string | null }[], picked: string | null): { value: string; label: string }[] {
+  const managerIds = new Set(people.map((p) => p.managerId).filter((id): id is string => !!id));
+  const out = people.filter((p) => managerIds.has(p.id)).map((p) => ({ value: p.id, label: p.fullName }));
+  if (picked && !out.some((o) => o.value === picked)) out.push({ value: picked, label: people.find((p) => p.id === picked)?.fullName ?? 'Unknown manager' });
+  return sortByName(out.map((o) => ({ ...o, employee: { fullName: o.label } }))).map(({ value, label }) => ({ value, label }));
+}
+
 /** The selected ids still shown (a filter change keeps only rows still in the table). */
 export const selectedShown = (selected: ReadonlySet<string>, rows: readonly Pick<ApiBalanceRow, 'employee'>[]): string[] => rows.map((r) => r.employee.id).filter((id) => selected.has(id));

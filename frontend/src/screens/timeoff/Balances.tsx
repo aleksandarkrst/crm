@@ -5,7 +5,7 @@ import { paths } from '../../lib/paths';
 import { type ApiBalanceRow, type ApiBalancesTable, type ApiTimeOffPolicy, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { balancesFilters, employeesCount, expiringLabel, rowSubLine, selectedShown, signedDays, sortByName } from '../../store/timeOffBalances';
+import { balancesFilters, employeesCount, expiringLabel, managerOptions, rowSubLine, selectedShown, signedDays, sortByName } from '../../store/timeOffBalances';
 import { Dropdown, Modal } from '../settings/parts';
 import { AdjustBalanceDialog } from './AdjustBalanceDialog';
 import { RowDots, ValueChip } from './parts';
@@ -108,7 +108,8 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
   };
 
   const units = pickers?.units ?? [];
-  const managers = (pickers?.employees ?? []).filter((e) => rows.some((r) => r.managerId === e.id));
+  // Every manager, not only those of the rows shown (an empty or one-manager table kept the chip from naming its value).
+  const managers = managerOptions(pickers?.employees ?? [], filters.managerId ?? null);
   // Newest first, as on My time off.
   const years = [data.currentYear + 1, data.currentYear, data.currentYear - 1];
   return (
@@ -117,7 +118,7 @@ export function Balances({ params, go }: { params: URLSearchParams; go: (next: P
         <div className="tob-chips">
           <ValueChip id="year" label="Year" value={String(filters.year ?? data.currentYear)} options={years.map((y) => ({ value: String(y), label: String(y) }))} onPick={(v) => go({ year: !v || Number(v) === data.currentYear ? null : v })} />
           <ValueChip id="unit" label="Unit" allLabel="All" value={filters.unitId ?? null} options={units.map((u) => ({ value: u.id, label: u.name }))} onPick={(v) => go({ unit: v })} />
-          <ValueChip id="manager" label="Manager" allLabel="All" value={filters.managerId ?? null} options={managers.map((m) => ({ value: m.id, label: m.fullName }))} onPick={(v) => go({ manager: v })} />
+          <ValueChip id="manager" label="Manager" allLabel="All" value={filters.managerId ?? null} options={managers} onPick={(v) => go({ manager: v })} />
           <ValueChip id="policy" label="Policy" allLabel="All" value={filters.policyId ?? null} options={(policies ?? []).map((p) => ({ value: p.id, label: p.name }))} onPick={(v) => go({ policy: v })} />
           <label className={'fr-chip tob-check' + (filters.expiring ? ' on' : '')} data-testid="filter-chip-expiring">
             <input type="checkbox" checked={!!filters.expiring} onChange={(e) => go({ expiring: e.target.checked ? '1' : null })} data-testid="balances-expiring" />

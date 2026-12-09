@@ -34,6 +34,10 @@
 .tob-table th:nth-child(11) { width: 80px; }
 .tob-table th:nth-child(12) { width: 48px; }
 .tob-table .tob-menu, .tob-table th.end { padding-left: 0; }
+/* The row ⋯ stays on the card's right edge while a narrow window (1024 to 1263 px) scrolls the table sideways (CD-579 review). */
+.tob-table th.end, .tob-table td.tob-menu { position: sticky; right: 0; z-index: 1; background: var(--gs-glass-strong); box-shadow: inset 1px 0 0 var(--to-line); }
+.tob-card .tog-scroll { border-radius: inherit; }
+.tob-table tr.tob-row:hover td.tob-menu { background: linear-gradient(var(--to-tint), var(--to-tint)), var(--gs-glass-strong); }
 .tob-table .tog-cell2 .tog-sub { max-width: none; white-space: normal; overflow: visible; }
 .tob-table .tob-name { overflow-wrap: anywhere; }
 /* While another filter's table loads, the one on screen is dimmed and can't be used. */
@@ -84,7 +88,7 @@
   .tob-table.admin td.tob-remaining { padding-right: 34px !important; }
   .tob-remaining b { font-size: 20px; line-height: 24px; font-weight: 700; }
   .tob-remaining .tob-phone { text-align: right; }
-  .tob-table td.tob-menu { position: absolute; top: 10px; right: 10px; width: auto; }
+  .tob-table td.tob-menu, .tob-table tr.tob-row:hover td.tob-menu { position: absolute; top: 10px; right: 10px; width: auto; background: none; box-shadow: none; }
   .tob-table td.tob-policy, .tob-table td.tob-expiring { display: none; }
   .tob-table td.tob-fig { display: flex; flex-direction: column; text-align: left; font-size: 14px; font-weight: 600; color: var(--gs-ink); }
   .tob-table td.tob-fig::before { content: attr(data-label); font-size: 12px; font-weight: 400; color: var(--gs-text-2); }

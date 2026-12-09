@@ -54,7 +54,7 @@ describe('time off: balances', () => {
       return r.id ?? r.unit.id;
     };
     dataTeam = await unit('Data team', 'DATA');
-    await unit('Field service', 'FIELD');
+    ids.field = await unit('Field service', 'FIELD');
     const m = await join('bal-manager', 'Dragan Popović');
     manager = m.page;
     ids.dragan = m.id;
@@ -123,6 +123,19 @@ describe('time off: balances', () => {
     await pick(admin, 'manager', ids.dragan);
     await admin.waitForFunction(() => document.querySelectorAll('[data-testid=balance-row]').length === 2);
     assert.deepEqual(await names(admin), ['Ana Marković', 'Luka Đurić']);
+    // With a manager picked, the chip still lists every manager and names the picked one, even when a unit empties the table.
+    await click(admin, '[data-testid=filter-chip-manager]');
+    assert.deepEqual(await admin.$$eval('[data-testid=filter-pop-manager] [data-testid=filter-option]', (els) => els.map((el) => el.textContent.trim())), ['All', 'Dragan Popović']);
+    await admin.keyboard.press('Escape');
+    await admin.waitForFunction(() => !document.querySelector('[data-testid=filter-pop-manager]'));
+    await pick(admin, 'unit', ids.field);
+    await admin.waitForFunction((u) => new URL(location.href).searchParams.get('unit') === u, {}, ids.field);
+    await admin.waitForSelector('[data-testid=balances-empty]');
+    assert.equal(await admin.$eval('[data-testid=balances-empty]', (el) => el.textContent.trim()), 'Nobody matches these filters.');
+    assert.match(await admin.$eval('[data-testid=filter-chip-manager]', (el) => el.innerText.replace(/\s+/g, ' ')), /Manager Dragan Popović/);
+    await pick(admin, 'unit', '');
+    await admin.waitForFunction(() => !new URL(location.href).searchParams.has('unit'));
+    await settle(admin);
     await pick(admin, 'manager', '');
     await admin.waitForFunction(() => !new URL(location.href).searchParams.has('manager') && document.querySelectorAll('[data-testid=balance-row]').length === 4);
   });
@@ -155,13 +168,23 @@ describe('time off: balances', () => {
     await settle(admin);
   });
 
-  step('at 1280 px the whole table fits its card: no sideways scroll, the row ⋯ in view', async () => {
+  step('at 1280 px the whole table fits its card; at 1024 and 1100 px it scrolls in the card with the row ⋯ kept in view', async () => {
     await admin.setViewport({ width: 1280, height: 900 });
     await settle(admin);
     const fit = await admin.$eval('[data-testid=balances-table]', (t) => ({ table: t.scrollWidth, box: t.parentElement.clientWidth }));
     assert.ok(fit.table <= fit.box, JSON.stringify(fit));
     const dots = await admin.$eval('[data-testid=balance-menu]', (el) => el.getBoundingClientRect().right);
     assert.ok(dots <= 1280 - 16, String(dots));
+    // 1024 and 1100 px: the table scrolls sideways in its card, and the ⋯ column stays on the card's right edge.
+    for (const width of [1024, 1100]) {
+      await admin.setViewport({ width, height: 900 });
+      await settle(admin);
+      const box = await admin.$eval('[data-testid=balances-table]', (t) => ({ scrolls: t.parentElement.scrollWidth > t.parentElement.clientWidth, right: t.parentElement.getBoundingClientRect().right }));
+      assert.ok(box.scrolls, `${width}: the table scrolls in its card`);
+      assert.ok((await sideways(admin)) <= 0, `${width}: the page doesn't`);
+      const menus = await admin.$$eval('[data-testid=balance-menu]', (els) => els.map((el) => el.getBoundingClientRect().right));
+      for (const r of menus) assert.ok(r <= box.right, `${width}: ⋯ at ${r}, card edge ${box.right}`);
+    }
     await admin.setViewport({ width: 1400, height: 1100 });
   });
 
