@@ -44,8 +44,11 @@ const ITEM: Record<RowAction, { label: string; testId: string }> = {
   cancelSick: { label: 'Cancel sick leave', testId: 'sick-cancel' },
 };
 
-/** A date label that wraps only between its parts: "18 to | 22 Jan 2027", "From 7 Dec 2026, | still open". */
-const breakable = (label: string) => label.split(/( to |, )/).map((part, i) => (i % 2 ? part : <span key={i} className="toa-nowrap">{part}</span>));
+/**
+ * A date label that wraps only between its parts: "18 to | 22 Jan 2027", "From | 7 Dec 2026, | still open" (after "From"
+ * since CD-587, so the table fits a 532 px card in a wide font).
+ */
+const breakable = (label: string) => label.split(/( to |, |(?<=^From) )/).map((part, i) => (i % 2 ? part : <span key={i} className="toa-nowrap">{part}</span>));
 
 const actionsOf = (row: Row, decides: (r: ApiTimeOffRequest) => boolean): RowAction[] => (row.kind === 'request' ? requestActions(row.request, decides(row.request)) : sickActions(row.sick));
 
