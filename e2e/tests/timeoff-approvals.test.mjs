@@ -117,6 +117,8 @@ describe('time off: approvals', () => {
     const rows = await rowsOf(admin);
     assert.ok(rows.every((r) => r.status === 'pending'), JSON.stringify(rows));
     assert.deepEqual(rows.map((r) => r.id).sort(), [ids.vacation, ids.anaPending, ids.sickA, ids.sickB].sort());
+    // The sidebar's count and the Pending rows agree: it counts reported sick leave too (CD-584, 8 Dec).
+    assert.equal(ids.count, rows.length, `count ${ids.count} vs ${rows.length} Pending rows`);
     const sick = rows.find((r) => r.id === ids.sickA);
     assert.equal(sick.kind, 'sick');
     assert.match(sick.text, /^Luka Đurić Sick leave /);
@@ -159,7 +161,7 @@ describe('time off: approvals', () => {
     await pickStatus(admin, 'pending');
   });
 
-  step("an Admin decides a pending request whose approver is a manager: Approve and Reject in its ⋯ and in Details", async () => {
+  step("an Admin decides a pending request whose approver is a manager (an override, 8 Dec): Approve and Reject in its ⋯ and in Details; Approve works", async () => {
     await openMenu(admin, ids.anaPending);
     assert.deepEqual(await menuItems(admin), ['Details', 'Approve', 'Reject (red)']);
     await click(admin, '.gs-menu [data-testid=request-details]');
@@ -167,6 +169,17 @@ describe('time off: approvals', () => {
     assert.deepEqual(await admin.$$eval('[data-testid=request-details-modal] .gs-sheet-actions button', (els) => els.map((el) => el.textContent)), ['Reject', 'Approve']);
     await admin.keyboard.press('Escape');
     await admin.waitForFunction(() => !document.querySelector('[data-testid=request-details-modal]'));
+    const before = (await api(admin, '/timeoff/approvals/count')).pending;
+    await openMenu(admin, ids.anaPending);
+    await click(admin, '.gs-menu [data-testid=request-approve]');
+    await toast(admin, `Approved: Ana Marković, ${range(aheadWeek(4).from, aheadWeek(4).to)}`);
+    await admin.waitForFunction((sel) => !document.querySelector(sel), {}, row(ids.anaPending));
+    // The sidebar's count drops by one with it.
+    await admin.waitForFunction((n) => (document.querySelector('[data-testid=timeoff-sidebar] [data-testid=nav-badge]')?.textContent ?? '0') === String(n), {}, before - 1);
+    const approved = await api(admin, `/timeoff/requests/${ids.anaPending}`);
+    assert.equal(approved.status, 'approved');
+    assert.equal(approved.decidedBy.name, 'Jelena Petrović');
+    await waitForToastToClear(admin);
   });
 
   step("an Admin's pending sick leave: Details, Approve, Reject, Edit, Set end date and no Cancel sick leave; Reject needs a comment and leaves it Rejected", async () => {

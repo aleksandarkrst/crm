@@ -122,7 +122,7 @@ export function CancelSickDialog({ record, onClose }: { record: ApiSickLeave; on
     setProblem(null);
     try {
       const done = await timeOffApi.sickLeave.cancel(record.id, reason.trim());
-      flash(done.notRestored ? `Cancelled. ${days(done.notRestored).replace('day', 'interrupted day')} already passed and stay returned to the balance.` : 'Sick leave cancelled');
+      flash(done.notRestored ? `Cancelled. ${days(done.notRestored).replace('day', 'interrupted day')} already passed and ${done.notRestored === 1 ? 'stays' : 'stay'} returned to the balance.` : 'Sick leave cancelled');
       onClose(true);
     } catch (err) {
       setProblem(projectError(err));
