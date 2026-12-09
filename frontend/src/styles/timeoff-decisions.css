@@ -1,0 +1,77 @@
+/* ---------------------------------------------------------------- Time off → Decisions (CD-580, boards TO-Decisions, TO-Decisions-Phone) */
+/*
+ * Imported by screens/timeoff/Decisions.tsx. The shell, the card, the table, the chips, the tags and the
+ * row ⋯ are the module's shared parts (styles/timeoff.css, `tog-*`); this file adds the Decisions table's
+ * columns and, at 600 px and below, turns each row into its own glass card.
+ */
+/* Fixed columns (they don't move when the State chip changes the rows); Sent takes what is left and wraps.
+   The card is ~950 px at 1280 and ~650 px at 1024: below 860 px of card (the container query) Working days
+   goes under the dates and Sent under the PDF. The table keeps 600 px, so a narrower card scrolls it sideways with the ⋯ held at its right edge. */
+.tod-card { container-type: inline-size; }
+.tod-table { table-layout: fixed; min-width: 600px; }
+.tod-table th, .tod-table td { box-sizing: border-box; }
+.tod-c-number { width: 122px; }
+.tod-c-employee { width: 140px; }
+.tod-c-dates { width: 160px; }
+.tod-c-days { width: 84px; }
+.tod-table th.tod-c-days { white-space: normal; }
+.tod-c-pdf { width: 96px; }
+.tod-c-state { width: 100px; }
+.tod-table .tod-c-menu { width: 52px; }
+/* The number and the name stay on one line (a long name ends in …); a span of dates breaks only at " to ". */
+.tod-number b, .tod-employee { white-space: nowrap; }
+.tod-employee { overflow: hidden; text-overflow: ellipsis; }
+.tod-table a.tod-name { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
+.tod-table a.tod-name:hover { color: var(--gs-green); }
+/* Sent wraps between addresses, and inside one only when it alone is too long. */
+.tod-sent { font-size: 13px; overflow-wrap: break-word; }
+/* A failed PDF's error wraps in its cell and is the only red part. */
+.tod-pdf { overflow-wrap: break-word; }
+.tod-failed { color: var(--gs-danger-dark); }
+.tod-state { white-space: nowrap; }
+.tod-table .tog-cell2 .tog-sub { max-width: none; }
+.tod-table .tog-phone-only, .tod-table .tod-compact { display: none; }
+/* The row ⋯ stays on the card's right edge while a narrow card scrolls the table sideways (about 861 to 970 px
+   and 601 to 650 px of window; CD-580 review), the same as Balances (CD-579). */
+.tod-table th.end, .tod-table td.tod-menu { position: sticky; right: 0; z-index: 1; background: var(--gs-glass-strong); box-shadow: inset 1px 0 0 var(--to-line); }
+.tod-card .tog-scroll { border-radius: inherit; }
+
+@container (max-width: 859px) {
+  .tod-table .tod-roomy { display: none; }
+  .tod-table .tod-compact { display: block; margin-top: 2px; white-space: normal; overflow-wrap: break-word; }
+  .tod-table th, .tod-table td { padding-left: 10px; padding-right: 10px; }
+  .tod-table th:first-child, .tod-table td:first-child { padding-left: 16px; }
+  .tod-table th:last-child, .tod-table td:last-child { padding-right: 12px; }
+  .tod-c-number { width: 116px; }
+  .tod-c-employee { width: 116px; }
+  .tod-c-dates { width: 140px; }
+  .tod-c-state { width: 88px; }
+  .tod-table .tod-c-menu { width: 40px; }
+  /* PDF takes what is left, with the Sent line under it. */
+  .tod-c-pdf { width: auto; }
+}
+
+/* 600 px and below (TO-Decisions-Phone): no card around the table; one glass card per decision, the
+   title and name on the left, the tag and the ⋯ on the right, then the dates and the PDF line. */
+@media (max-width: 600px) {
+  .tod-card:has(.tod-table) { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tod-card .tog-scroll { overflow: visible; }
+  .tod-table { min-width: 0; }
+  .tod-table thead { display: none; }
+  .tod-table tbody { display: flex; flex-direction: column; gap: 10px; }
+  .tod-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; column-gap: 6px; row-gap: 3px; padding: 14px 12px 14px 16px; border-radius: 18px; background: var(--gs-glass); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); border: 1px solid var(--gs-glass-line); box-shadow: var(--gs-glass-shadow); }
+  .tod-table td { display: block; padding: 0 !important; border: 0; }
+  .tod-table .tod-wide { display: none; }
+  /* The number cell's phone lines join the card's grid: the title beside the tag and the ⋯, the rest full width. */
+  .tod-table td.tod-number, .tod-table .tod-number .tog-phone-only { display: contents; }
+  .tod-number .tog-phone-only > * { grid-column: 1 / -1; min-width: 0; }
+  .tod-number .tog-phone-only > :nth-child(1) { grid-column: 1; grid-row: 1; line-height: 20px; }
+  .tod-number .tog-phone-only > :nth-child(2) { grid-row: 2; }
+  .tod-number .tog-phone-only > :nth-child(3) { grid-row: 3; }
+  .tod-number .tog-phone-only > :nth-child(4) { grid-row: 4; }
+  .tod-table .tod-number a.tod-name { font-weight: 400; justify-self: start; }
+  .tod-number .tog-sub { overflow-wrap: anywhere; white-space: normal; }
+  .tod-state { grid-column: 2; grid-row: 1; }
+  .tod-table td.tod-menu { grid-column: 3; grid-row: 1; margin: -5px -4px -5px 0; position: static; background: none; box-shadow: none; }
+  .tod-table .end { width: auto; }
+}

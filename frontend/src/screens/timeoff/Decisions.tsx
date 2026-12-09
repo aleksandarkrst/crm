@@ -1,14 +1,40 @@
 import { useState } from 'react';
-import { EmptyState } from '../../components/EmptyState';
-import { Modal, ModalHeader, Switch } from '../../components/ui';
+import { Link, useSearchParams } from 'react-router-dom';
 import { downloadBlob } from '../../lib/csv';
+import { paths } from '../../lib/paths';
 import { type ApiDecision, type ApiDecisionRow, DECISION_STATE_LABEL, decisionFileName, decisionStatusLabel, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
+import { DECISION_VIEW_LABEL, type DecisionView, decisionTitle, decisionView, decisionYears, filterDecisions, parseDecisionView, pdfLabel, pdfLine, sentLabel, versionLabel } from '../../store/timeOffDecisions';
+import { workingDays } from '../../store/timeOffRows';
+import '../../styles/timeoff-decisions.css';
 import { dateLabel } from '../employee/parts';
-import { periodLabel } from './parts';
+import { Tag } from '../timesheet/tags';
+import { periodLabel, RowDots, ValueChip } from './parts';
 
-const STATE_BADGE: Record<ApiDecision['state'], string> = { valid: 'badge badge-brand', archived: 'badge badge-neutral', outdated: 'badge badge-warn', cancelled: 'badge badge-neutral', superseded: 'badge badge-neutral' };
+/** A span of dates that breaks only at " to ": each date stays whole ("29 Dec 2026 to / 2 Jan 2027"). */
+const keepDates = (period: string) =>
+  period
+    .split(' to ')
+    .map((p) => p.replace(/ /g, '\u00a0'))
+    .join(' to ');
+
+/** "Failed: the error" (or "PDF failed: the error" on a phone card): only the error in red. */
+function PdfFailed({ prefix, error }: { prefix: string; error: string | null }) {
+  return (
+    <>
+      {prefix}
+      {error && (
+        <>
+          : <span className="tod-failed">{error}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** The state tags (CD-580): Valid green, Archived and Cancelled grey; 20 px, as wide as their text. */
+const VIEW_TONE: Record<DecisionView, 'green' | 'grey'> = { valid: 'green', archived: 'grey', cancelled: 'grey' };
 
 /** Downloads a decision's PDF; returns an error to show, or null. */
 export async function downloadDecision(d: Pick<ApiDecision, 'id' | 'number' | 'version'>): Promise<string | null> {
@@ -61,130 +87,185 @@ export function DecisionLine({ decision, own, onChanged }: { decision: ApiDecisi
 }
 
 /**
- * Time off → Decisions (CD-167, spec 11.5, Admins): every vacation decision with its versions,
- * filtered by year and state; Download and Generate again (a new version, the same number).
+ * Time off → Decisions (`/timeoff/decisions`, Admins in Serbian workspaces; CD-167, redesigned in CD-580,
+ * boards TO-Decisions and TO-Decisions-Phone): the Year and State chips, then one glass table of every
+ * vacation decision version of the year, newest number first and a newer version right above
+ * the one it replaced. A ready row's ⋯ holds Download PDF; a row still generating has none. New
+ * versions come by themselves when an approved vacation changes (CD-584), so there is no Generate again
+ * (decided 6 Dec; the dialog is kept below, commented out). Superseded and outdated versions read
+ * Archived. At 600 px and below each row is its own glass card (`styles/timeoff-decisions.css`).
  */
 export function DecisionsTab() {
-  const [year, setYear] = useState(String(new Date().getFullYear()));
-  const [state, setState] = useState<ApiDecision['state'] | ''>('');
-  const { data, error, reload } = useProjectsRead<ApiDecisionRow[]>(true, () => timeOffApi.decisions.list({ year: Number(year), state: state || undefined }), `timeoff:decisions:${year}:${state}`, 'timeOffRev');
-  const [regenerating, setRegenerating] = useState<ApiDecisionRow | null>(null);
   const { flash } = useStore();
+  const [params, setParams] = useSearchParams();
   const thisYear = new Date().getFullYear();
+  const years = decisionYears(thisYear);
+  const asked = Number(params.get('year'));
+  const year = years.includes(asked) ? asked : thisYear;
+  const state = parseDecisionView(params.get('state'));
+  const go = (key: 'year' | 'state', value: string | null) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
+  };
+  // One read per year; the State chip filters it here, so switching is instant (the same rows as `?state=`: Archived is superseded and outdated alike, CD-584).
+  const { data, error } = useProjectsRead<ApiDecisionRow[]>(true, () => timeOffApi.decisions.list({ year }), `timeoff:decisions:${year}`, 'timeOffRev');
+  const rows = data ? filterDecisions(data, state) : null;
+  const download = (d: ApiDecisionRow) => void downloadDecision(d).then((e) => e && flash(e, 6000, true));
+
   return (
-    <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="decisions">
-      <div className="bal-filters">
-        <select className="form-input" value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year">
-          {[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
-        <select className="form-input" value={state} onChange={(e) => setState(e.target.value as ApiDecision['state'] | '')} aria-label="State">
-          <option value="">All states</option>
-          {Object.entries(DECISION_STATE_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {error ? (
-        <EmptyState title="Decisions could not be loaded" text={error} />
-      ) : !data ? (
-        <span className="emp-note">Loading</span>
-      ) : !data.length ? (
-        <span className="emp-note">No vacation decisions for these filters. They are made when vacation is approved in a workspace whose country is Serbia.</span>
-      ) : (
-        <div>
-          {data.map((d) => (
-            <div key={d.id} className="dec-row" data-testid="decision-row">
-              <span className="req-main">
-                <span style={{ fontSize: 13, fontWeight: 500 }}>
-                  {d.number}
-                  {d.version > 1 ? ` · version ${d.version}` : ''} · {d.employee.fullName}
-                </span>
-                <span style={{ fontSize: 13 }}>
-                  {periodLabel(d)} · {d.workingDays} {d.workingDays === 1 ? 'working day' : 'working days'}
-                </span>
-                <span className="emp-note">
-                  {decisionStatusLabel(d)}
-                  {d.status === 'failed' && d.error ? `: ${d.error}` : ''}
-                  {d.emailedTo?.length ? ` · Emailed to ${d.emailedTo.join(', ')}` : d.status === 'ready' ? ' · Not emailed' : ''}
-                  {d.acknowledgedAt ? ` · Receipt confirmed ${dateLabel(d.acknowledgedAt.slice(0, 10))}` : d.status === 'ready' ? ' · Not acknowledged' : ''}
-                </span>
-              </span>
-              <span className={STATE_BADGE[d.state]}>{DECISION_STATE_LABEL[d.state]}</span>
-              <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                {d.status === 'ready' && (
-                  <button type="button" className="btn-plain" onClick={() => void downloadDecision(d).then((e) => e && flash(e))}>
-                    Download PDF
-                  </button>
-                )}
-                {d.state !== 'superseded' && d.state !== 'archived' && d.state !== 'cancelled' && (
-                  <button type="button" className="btn-plain" onClick={() => setRegenerating(d)} data-testid="decision-regenerate">
-                    Generate again
-                  </button>
-                )}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      {regenerating && (
-        <RegenerateDialog
-          decision={regenerating}
-          onClose={(done) => {
-            setRegenerating(null);
-            if (done) void reload();
-          }}
+    <div className="tog-page tod-page" data-testid="decisions-page">
+      <div className="tog-bar">
+        <ValueChip id="year" label="Year" value={String(year)} options={years.map((y) => ({ value: String(y), label: String(y) }))} onPick={(v) => go('year', !v || Number(v) === thisYear ? null : v)} />
+        <ValueChip<DecisionView>
+          id="state"
+          label="State"
+          value={state}
+          allLabel="All"
+          options={(['valid', 'archived', 'cancelled'] as const).map((v) => ({ value: v, label: DECISION_VIEW_LABEL[v] }))}
+          onPick={(v) => go('state', v)}
         />
+      </div>
+
+      {error ? (
+        <div className="gs-glass tog-card tog-problem" data-testid="decisions-error">
+          <h2>Decisions could not be loaded</h2>
+          <p>{error}</p>
+        </div>
+      ) : (
+        <section className="gs-glass tog-card tod-card" data-testid="decisions">
+          {!rows ? (
+            <p className="tog-card-empty tod-note">Loading</p>
+          ) : !rows.length ? (
+            <p className="tog-card-empty tod-note" data-testid="decisions-empty">
+              No vacation decisions for these filters. They are made when vacation is approved in a workspace whose country is Serbia.
+            </p>
+          ) : (
+            <div className="tog-scroll">
+              <table className="tog-table tod-table">
+                <thead>
+                  <tr>
+                    <th className="tod-c-number">Decision</th>
+                    <th className="tod-c-employee">Employee</th>
+                    <th className="tod-c-dates">Dates</th>
+                    <th className="num tod-c-days tod-roomy">Working days</th>
+                    <th className="tod-c-pdf">PDF</th>
+                    <th className="tod-c-sent tod-roomy">Sent</th>
+                    <th className="tod-c-state">State</th>
+                    <th className="end tod-c-menu">
+                      <span className="tog-hidden">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((d) => {
+                    const view = decisionView(d.state);
+                    const version = versionLabel(d);
+                    const period = periodLabel(d);
+                    return (
+                      <tr key={d.id} data-testid="decision-row" data-id={d.id} data-state={view} data-status={d.status} data-version={d.version}>
+                        <td className="tod-number">
+                          <span className="tog-cell2 tod-wide">
+                            <b>{d.number}</b>
+                            {version && <span className="tog-sub">{version}</span>}
+                          </span>
+                          {/* The phone card (600 px and below): the title, the name, the dates and the PDF line. */}
+                          <span className="tog-cell2 tog-phone-only">
+                            <b>{decisionTitle(d)}</b>
+                            <Link className="tod-name" to={paths.employee(d.employee.id)}>
+                              {d.employee.fullName}
+                            </Link>
+                            <span className="tog-sub">
+                              {period}, {workingDays(d.workingDays)}
+                            </span>
+                            <span className="tog-sub">{d.status === 'failed' ? <PdfFailed prefix="PDF failed" error={d.error} /> : pdfLine(d)}</span>
+                          </span>
+                        </td>
+                        <td className="tod-wide tod-employee">
+                          <Link className="tod-name" to={paths.employee(d.employee.id)}>
+                            {d.employee.fullName}
+                          </Link>
+                        </td>
+                        <td className="tod-wide tod-dates">
+                          {keepDates(period)}
+                          {/* Below ~860 px of card the working days go under the dates and Sent under the PDF (the table fits from 1024 px up). */}
+                          <span className="tog-sub tod-compact">{workingDays(d.workingDays)}</span>
+                        </td>
+                        <td className="tod-wide tod-roomy num">{d.workingDays}</td>
+                        <td className="tod-wide tod-pdf" data-testid="decision-pdf">
+                          {d.status === 'failed' ? <PdfFailed prefix={pdfLabel(d)} error={d.error} /> : pdfLabel(d)}
+                          {sentLabel(d) !== '-' && <span className="tog-sub tod-compact">{sentLabel(d)}</span>}
+                        </td>
+                        <td className="tod-wide tod-roomy tod-sent" data-testid="decision-sent">
+                          {sentLabel(d)}
+                        </td>
+                        <td className="tod-state">
+                          <Tag tone={VIEW_TONE[view]} testId="decision-state">
+                            {DECISION_VIEW_LABEL[view]}
+                          </Tag>
+                        </td>
+                        <td className="end tod-menu">
+                          {d.status === 'ready' && <RowDots label={`Actions for decision ${decisionTitle(d)}`} items={[{ label: 'Download PDF', onClick: () => download(d), testId: 'decision-download' }]} testId="decision-menu" />}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );
 }
 
-function RegenerateDialog({ decision, onClose }: { decision: ApiDecisionRow; onClose: (done?: boolean) => void }) {
-  const { flash } = useStore();
-  const [email, setEmail] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await timeOffApi.decisions.regenerate(decision.id, email);
-      flash(`Generating ${decision.number}, version ${decision.version + 1}`);
-      onClose(true);
-    } catch (err) {
-      setProblem(projectError(err));
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal maxWidth={440} onBackdrop={() => !busy && onClose()}>
-      <ModalHeader title="Generate this decision again?" sub={`${decision.number} · ${decision.employee.fullName}, ${periodLabel(decision)}`} />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <span className="emp-note">A new version is made from today's data with the same number. This version stays and can still be downloaded.</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Switch on={email} onClick={() => setEmail(!email)} label="Email it to the employee and the decision recipients" />
-          <span style={{ fontSize: 13 }}>Email it to the employee and the decision recipients</span>
-        </span>
-        {problem && (
-          <span className="emp-error" role="alert">
-            {problem}
-          </span>
-        )}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => onClose()}>
-            Back
-          </button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="regenerate-save">
-            Generate
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
+/*
+ * Generate again (CD-167) is gone from the page (CD-580, decided 6 Dec: a decision is generated once and
+ * a changed approved vacation gets its new version by itself). `POST /timeoff/decisions/:id/regenerate`
+ * stays in the API; the dialog is kept here, commented out, should it come back.
+ *
+ * function RegenerateDialog({ decision, onClose }: { decision: ApiDecisionRow; onClose: (done?: boolean) => void }) {
+ *   const { flash } = useStore();
+ *   const [email, setEmail] = useState(true);
+ *   const [busy, setBusy] = useState(false);
+ *   const [problem, setProblem] = useState<string | null>(null);
+ *   const save = async () => {
+ *     setBusy(true);
+ *     try {
+ *       await timeOffApi.decisions.regenerate(decision.id, email);
+ *       flash(`Generating ${decision.number}, version ${decision.version + 1}`);
+ *       onClose(true);
+ *     } catch (err) {
+ *       setProblem(projectError(err));
+ *       setBusy(false);
+ *     }
+ *   };
+ *   return (
+ *     <Modal maxWidth={440} onBackdrop={() => !busy && onClose()}>
+ *       <ModalHeader title="Generate this decision again?" sub={`${decision.number}, ${decision.employee.fullName}, ${periodLabel(decision)}`} />
+ *       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+ *         <span className="emp-note">A new version is made from today's data with the same number. This version stays and can still be downloaded.</span>
+ *         <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+ *           <Switch on={email} onClick={() => setEmail(!email)} label="Email it to the employee and the decision recipients" />
+ *           <span style={{ fontSize: 13 }}>Email it to the employee and the decision recipients</span>
+ *         </span>
+ *         {problem && (
+ *           <span className="emp-error" role="alert">
+ *             {problem}
+ *           </span>
+ *         )}
+ *         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+ *           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => onClose()}>
+ *             Back
+ *           </button>
+ *           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+ *             Generate
+ *           </button>
+ *         </div>
+ *       </div>
+ *     </Modal>
+ *   );
+ * }
+ */
