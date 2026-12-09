@@ -270,7 +270,7 @@ describe('time off: my time off', () => {
     await api(page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ type: 'vacation', startDate: `${year}-12-21`, endDate: `${year}-12-23`, note: 'Skiing on Kopaonik with the whole family, back on the twenty-fourth' }) });
     const sick = await api(page, '/timeoff/sick-leave', { method: 'POST', body: JSON.stringify({ startDate: `${year}-05-04` }) });
     for (const font of [null, 'Verdana']) {
-      for (const width of [900, 960, 1040]) {
+      for (const width of [900, 960, 1000, 1024, 1040]) {
         await page.setViewport({ width, height: 900 });
         await page.goto(BASE_URL + '/timeoff?year=' + year, { waitUntil: 'networkidle0' });
         await page.waitForFunction(() => document.querySelectorAll('[data-testid=request-row]').length === 3);
