@@ -2423,7 +2423,9 @@ resolved with today's date on every read and decision, never stored: the direct 
 Admins, and the requester alone when they are the only Admin. Since 8 Dec (Aleksandar, CD-584)
 any Admin also approves and rejects every pending request but their own: an **override** when the
 rule doesn't name them, recorded as `override` in the audit row and shown as `decidedBy.override`
-(`requireApprover`, as timesheets record theirs).
+(`requireApprover`, as timesheets record theirs; the lookup uses the partial index
+`audit_logs_timeoff_decision_idx`, migration 0139). An Admin refused on their own request reads
+"You can't decide your own request; another Admin or your manager does."
 
 - **Absent manager** (spec 9.1): `AbsenceService` answers `absentOn` from the counted days of
   approved requests (sick leave joins in CD-169) and registers itself with the people module's
@@ -2523,14 +2525,15 @@ vacation. Spec sections 10 to 12.
   the legal remedy note and the signatory. Dates as `16.10.2026.`.
 - **When** (`DecisionsService`): approving a vacation request in a Serbian workspace queues one
   decision in the approval's transaction. Not for other types (spec Q5). Cancelling approved leave
-  marks every version Cancelled. A change to the approved leave (shortened, or sick leave taking
-  or giving back its days) makes a **new version by itself** (CD-584, CD-580:
+  marks every version Cancelled. Shortening the approved leave makes a **new version by itself**
+  (CD-584, CD-580:
   `DecisionsService.sourceRevised`, in the change's transaction): the current version becomes
   superseded and the new one, with the same number, is generated and emailed as the first one was.
-  No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
-  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). On approval
-  the sick leave interruption runs before the decision is queued, so the first version already
-  leaves those days out. The PDF is never changed and documents are never deleted.
+  Sick leave over the leave's days never changes its decision, and a decision covers all the
+  request's own approved days, interrupted ones included (`snapshot`: counted and interrupted
+  days; shortened and cancelled ones left out): decisions follow time off requests
+  only (Aleksandar, 8 Dec). No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
+  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). The PDF is never changed and documents are never deleted.
 - **Routes** (`/api/timeoff/decisions`): `GET` the Decisions tab (Admins, filters year and
   state), `GET :id/pdf` (the employee's own and Admins; 404 for managers and anyone else, 409 while
   not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only; no UI and no email
@@ -2593,7 +2596,8 @@ information".
   while open) become `interrupted` and go back to the balance; days it no longer covers that are
   still ahead become `counted` again unless the employee booked that day meanwhile (cancel answers
   `notRestored` for the rest). The request stays Approved with its working days recounted and its
-  vacation decision gets a new version (CD-584). Each newly interrupted request emails the employee, the
+  vacation decision left as it was issued (decisions follow requests only, Aleksandar, 8 Dec,
+  CD-584). Each newly interrupted request emails the employee, the
   approvers and the Admins.
 - **Daily job**: open records reach the new day (`extendOpen`, interrupting the time off on it);
   on Mondays each Admin with an employee record gets the "Sick leave to check" list (records
