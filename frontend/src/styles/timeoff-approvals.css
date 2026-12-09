@@ -1,0 +1,50 @@
+/* ---------------------------------------------------------------- Time off → Approvals (CD-577, boards TO-Approvals, TO-Approvals-Phone) */
+/*
+ * Imported by screens/timeoff/RequestsTable.tsx. The shell, the tags, the row ⋯, the chip and the glass
+ * table are CD-576's (styles/timeoff.css, `tog-*`); this file only lays out the Approvals page (`toa-*`).
+ */
+.toa-chip { display: flex; }
+.toa-empty { margin: 0; padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
+/* Fixed column widths: at 1024 px the card is about 656 px wide (641 px with a classic scrollbar), so the table fits it
+   from there up; Dates takes what is left and wraps between its parts; names wrap between words. */
+.toa-table { table-layout: fixed; min-width: 640px; }
+/* Narrower cards (532 to 632 px between 900 and 1000 px with the sidebar; 601 to 700 px) scroll the table inside its card instead of squeezing Dates. */
+.toa-col-name { width: 24%; }
+.toa-col-type { width: 18%; }
+.toa-col-days { width: 116px; }
+.toa-col-status { width: 108px; }
+.toa-col-menu { width: 62px; }
+.toa-nowrap { white-space: nowrap; }
+.toa-name a { font-weight: 600; color: var(--gs-ink); text-decoration: none; }
+.toa-name a:hover { text-decoration: underline; }
+.toa-name { overflow-wrap: anywhere; }
+.toa-narrow { display: none; }
+.toa-note { margin: -6px 2px 0; }
+
+/* 600 px and below (board TO-Approvals-Phone): the chip, then Request for an employee full width; one
+   block per row (name and ⋯, the type, the dates with the working days, the tag); Export sick leave
+   CSV full width under the list, then the note. The bar lets go of its children so they can be ordered. */
+@media (max-width: 600px) {
+  .toa-bar { display: contents; }
+  .toa-bar .tog-bar-spacer { display: none; }
+  .toa-chip { order: 1; align-self: flex-start; }
+  .toa-record { order: 2; width: 100%; }
+  .toa-card { order: 3; }
+  .toa-csv { order: 4; width: 100%; }
+  .toa-note { order: 5; margin: 0 2px; }
+
+  .toa-table { table-layout: auto; min-width: 0; }
+  .toa-table colgroup { display: none; }
+  .toa-table thead { display: none; }
+  .toa-table tbody { display: block; }
+  .toa-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; padding: 12px 12px 12px 16px; border-top: 1px solid var(--to-row-line); }
+  .toa-table tbody tr:first-child { border-top: 0; }
+  .toa-table td { display: block; padding: 0 !important; border: 0; min-width: 0; }
+  .toa-name { grid-column: 1; grid-row: 1; white-space: normal; overflow-wrap: anywhere; }
+  .toa-menu { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  .toa-type { grid-column: 1; grid-row: 2; font-size: 13px; }
+  .toa-dates { grid-column: 1 / -1; grid-row: 3; white-space: normal; font-size: 12.5px; color: var(--gs-text-2); }
+  .toa-wide, .toa-days { display: none !important; }
+  .toa-narrow { display: inline; }
+  .toa-status { grid-column: 1; grid-row: 4; margin-top: 2px; }
+}
