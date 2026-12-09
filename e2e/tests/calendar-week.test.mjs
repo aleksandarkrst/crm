@@ -107,6 +107,9 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await page.mouse.up();
     // As in Google Calendar (Aleksandar, 5 Dec): the block stays on the grid and the sheet opens beside it, nothing dimmed.
     await page.waitForSelector(`${DIALOG}[data-variant=pop]`);
+    // The sheet comes in at the window's corner, transparent, and takes its place on the next frame
+    // (AnchoredSheet): read it once placed. A slow runner read the corner, which overlaps a Monday block (CD-575).
+    await page.waitForFunction((sel) => document.querySelector(sel)?.style.opacity === '', {}, DIALOG);
     assert.equal(await page.$('.gs-scrim'), null, 'not a dialog over the page');
     const draftTime = () => page.$eval('[data-testid=cal-draft-time]', (el) => el.textContent);
     const times = () => page.$$eval('[data-testid=meeting-start], [data-testid=meeting-end]', (els) => els.map((el) => el.dataset.value).join('-'));
