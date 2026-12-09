@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ApiPeopleAccess } from '../src/lib/api.ts';
 import type { PeopleState } from '../src/store/people.ts';
-import { canOpenTimeOff, tabPage, timeOffAccess, timeOffPageOf, timeOffTarget, timeOffWaits, wantedTimeOffPage, withCallerAccess } from '../src/store/timeOffTabs.ts';
+import { canOpenTimeOff, myTimeOffState, tabPage, timeOffAccess, timeOffPageOf, timeOffTarget, timeOffWaits, wantedTimeOffPage, withCallerAccess } from '../src/store/timeOffTabs.ts';
 
 const emptyPeople = (): PeopleState => ({ employees: [], levels: [], units: [], access: null, loaded: false, loading: false, error: null });
 const managerAccess: ApiPeopleAccess = { employeeId: 'e-1', roles: ['employee', 'manager'], directReportIds: ['e-2'], reportIds: ['e-2'] };
@@ -101,5 +101,25 @@ describe('Time off pages', () => {
     assert.equal(timeOffWaits('approvals', { ...unread, access: managerAccess }, 'e-1'), false);
     // The read failed: show My time off rather than nothing.
     assert.equal(timeOffWaits('approvals', unread, null), false);
+  });
+});
+
+describe('myTimeOffState (CD-587)', () => {
+  const balance = { year: 2026 };
+
+  it('says Loading on a fresh load, while the caller access or the balance is still being read', () => {
+    assert.equal(myTimeOffState(undefined, null, null), 'loading');
+    assert.equal(myTimeOffState('e-1', null, null), 'loading');
+  });
+
+  it('says there is no employee record only once that is known', () => {
+    assert.equal(myTimeOffState(null, null, null), 'no-record');
+    // The balance answered 403 or 404.
+    assert.equal(myTimeOffState('e-1', { balance: null }, null), 'no-record');
+  });
+
+  it('shows the error, then the page', () => {
+    assert.equal(myTimeOffState('e-1', null, 'Server error'), 'error');
+    assert.equal(myTimeOffState('e-1', { balance }, null), 'ready');
   });
 });

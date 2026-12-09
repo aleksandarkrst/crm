@@ -2492,8 +2492,12 @@ rule doesn't name them, recorded as `override` in the audit row and shown as `de
   Approve in its `actions` while the caller may decide. Dialogs: Reject (`Approvals.tsx`, a request or a sick leave,
   the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
   and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
-  600 px and below each row is a block and Export goes under the list. `RequestsList.tsx` is gone; `RowMenu` items
-  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs`.
+  600 px and below each row is a block and Export goes under the list. From 601 px the table fits its card (CD-587):
+  fixed column widths on a card wider than 700 px; on a narrower one the columns follow their content 8 px apart, the
+  Working days header may take two lines, names break between words and dates after "From", ", " or around "to".
+  `RequestsList.tsx` is gone; `RowMenu` items
+  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs` (CD-587: a member's sick leave note read by the
+  manager in Details; the table at 900 to 1040 px in the page font and Verdana).
 - **Tests**: `test/integration/timeoff-approvals.spec.ts` (the rule on decisions, approve with the
   re-check and the freeze, reject, cancel by the employee and by the approver, shorten with the
   days returned, the list's extras and the count, the calendar per role, the absent manager
@@ -2642,7 +2646,8 @@ information".
   refused fields, visibility per role, confirm, overlap, interruption and restore with the email,
   the open record extended by the daily job and the end date email, day 31 and the suggestion, the
   calendar and the absent manager, the weekly check, another workspace; CD-584: the default type,
-  confirming without a type, rejecting, the note) and `timeoff-default-sick-type.spec.ts` (0138's
+  confirming without a type, rejecting, the note; CD-587: the employee's own note read by their manager and the
+  Admins, and by no other manager) and `timeoff-default-sick-type.spec.ts` (0138's
   data step replayed and rolled back, the default made on demand).
 
 ### Built-in names (CD-584)
@@ -2740,16 +2745,25 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   sick leave, newest first, each row's ⋯ holding Details, Download PDF, Set end date, Shorten leave, Withdraw and
   Cancel leave as they apply; one block per row at 600 px and below. Report sick leave and Confirm receipt are gone
   from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
+  It says Loading until the caller's employee id and balance are read (`myTimeOffState`), and "You have no employee
+  record" only once that is known (CD-587). From 601 px the table fits its card without scrolling: the type cell gives
+  up its width on a narrow card (the note ends in an ellipsis), and a card of 700 px or less gets 8 px column padding
+  and dates that may break after the comma or before "to" (`datePieces`).
+  Every glass menu (`FloatMenu` in `screens/settings/parts.tsx`: `RowMenu`, `Dropdown`) is measured before it is
+  painted and opens under its button when it fits there, above only near the bottom of the window (`menuSide`; until
+  CD-587 it wanted 280 px under the button whatever its height).
 - **Backend it uses** (CD-584): the sick leave note from the employee and their direct manager, returned to
   them, their managers and admins; unpaid absence types for every employee; the names in `GET /timeoff/settings`
   and the default sick leave type; the `rejected` sick leave state; `confirmedBy` (Details' Approver for sick leave).
 - **Days already taken**: New request's date fields grey the person's pending and approved requests and sick leave
-  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them; sick leave's field greys only
+  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them, also one typed before those days
+  were read (it says why once they arrive, CD-587); sick leave's field greys only
   sick leave, which may interrupt time off. Each mode (a request's range, sick leave's first day or range) has its
   own field, so nothing typed for one carries over to another.
 - **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);
   e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
-  date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
+  date, the Year chip, 375 px; CD-587: the load states, the ⋯ menu's side, the table at 900 to 1040 px in the page font
+  and Verdana), `popovers`, `module-switcher`, `phone`.
 
 ### Timeline (CD-578)
 

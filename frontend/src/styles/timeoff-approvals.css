@@ -5,10 +5,24 @@
  */
 .toa-chip { display: flex; }
 .toa-empty { margin: 0; padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
-/* Fixed column widths: at 1024 px the card is about 656 px wide (641 px with a classic scrollbar), so the table fits it
-   from there up; Dates takes what is left and wraps between its parts; names wrap between words. */
-.toa-table { table-layout: fixed; min-width: 640px; }
-/* Narrower cards (532 to 632 px between 900 and 1000 px with the sidebar; 601 to 700 px) scroll the table inside its card instead of squeezing Dates. */
+/* Fixed column widths on a card wider than 700 px (about 1030 px and up, 765 to 899 px); Dates takes what is left and wraps
+   between its parts; names wrap between words. */
+.toa-table { table-layout: fixed; }
+/* A card of 700 px or less (about 900 to 1030 px with the sidebar, 601 to 760 px) fits it too, as My time off does
+   (CD-587; it scrolled sideways before, and on 641 to 690 px cards the fixed Dates column was narrower than a date in
+   CI's font): the columns follow their content, 8 px apart, the Working days header may take two lines, and
+   names still break only between words. */
+@media (min-width: 601px) {
+  @container (max-width: 700px) {
+    .tog-table.toa-table { table-layout: auto; }
+    .tog-table.toa-table col { width: auto; }
+    .tog-table.toa-table th, .tog-table.toa-table td { padding-left: 8px; padding-right: 8px; }
+    .tog-table.toa-table th:first-child, .tog-table.toa-table td:first-child { padding-left: 18px; }
+    .tog-table.toa-table th:last-child, .tog-table.toa-table td:last-child { padding-right: 12px; }
+    .tog-table.toa-table th { white-space: normal; }
+    .tog-table.toa-table .toa-name { overflow-wrap: break-word; }
+  }
+}
 .toa-col-name { width: 24%; }
 .toa-col-type { width: 18%; }
 .toa-col-days { width: 116px; }

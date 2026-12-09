@@ -1,13 +1,14 @@
 // Time off → Approvals in the teal glass shell (CD-577): the Status chip (Pending to Any), the one table of
 // requests and sick leave with its plain ⋯ per row, Details with Reject and Approve, Approve without a dialog
 // (a sick leave gets the workspace's "Sick leave" type), Reject for a request and a sick leave, Edit and
-// Cancel sick leave, Shorten leave, the sick leave CSV, 1024 px and 375 px without sideways scroll. Request for an
+// Cancel sick leave, Shorten leave, the sick leave CSV, a member's sick leave note read by their manager in Details
+// (CD-587), 900 to 1040 px and 375 px without sideways scroll. Request for an
 // employee is hidden (Aleksandar, 8 Dec): its steps are skipped and wait for it to come back.
 // `E2E_BASE_URL=http://localhost:5332 node --test tests/timeoff-approvals.test.mjs` against a stack with
 // RATE_LIMIT_ENABLED=false whose API has the v1.0.6 backend (CD-584: the rejected state and the default type).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, clickButton, email, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, email, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -364,16 +365,65 @@ describe('time off: approvals', () => {
     await waitForToastToClear(manager);
   });
 
-  step('at 1024 px the five columns and the ⋯ fit in the card, without sideways scroll', async () => {
-    await admin.setViewport({ width: 1024, height: 900 });
+  step('a member reports sick leave with a note from New request; their manager reads it word for word in Approvals → ⋯ → Details (CD-587)', async () => {
+    const luka = people.luka.page;
+    const note = "Fever since Sunday night, the doctor's note follows; back on Thursday.";
+    await luka.goto(BASE_URL + '/timeoff', { waitUntil: 'networkidle0' });
+    await click(luka, '[data-testid=request-new]');
+    await chooseOption(luka, '[data-testid=request-type]', 'Sick leave');
+    const today = iso(new Date());
+    await luka.type('[data-testid=sick-dates-input]', dmy(today));
+    await setValue(luka, '[data-testid=request-note]', note);
+    await click(luka, '[data-testid=request-submit]');
+    await luka.waitForFunction(() => !document.querySelector('[data-testid=request-dialog]'));
+    const reported = (await api(luka, '/timeoff/sick-leave')).find((r) => r.startDate === today);
+    assert.ok(reported, 'the sick leave was reported');
+    ids.lukaSick = reported.id;
+    // Dragan, Luka's manager: the row is in Approvals, and Details shows the note as Luka wrote it.
+    await manager.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
+    await manager.waitForSelector(row(ids.lukaSick));
+    await openMenu(manager, ids.lukaSick);
+    await click(manager, '.gs-menu [data-testid=request-details]');
+    await manager.waitForSelector('[data-testid=request-details-modal]');
+    assert.equal(await manager.$eval('[data-testid=request-details-modal] h2', (el) => el.textContent), 'Luka Đurić');
+    assert.equal(await manager.$eval('[data-testid=request-details-modal] [data-field=Note] .tog-details-value', (el) => el.textContent), note);
+    await manager.keyboard.press('Escape');
+    await manager.waitForFunction(() => !document.querySelector('[data-testid=request-details-modal]'));
+  });
+
+  step('at 900 to 1040 px every column and the ⋯ fit in the card, without sideways scroll, in the page font and a wider one (CD-587)', async () => {
+    await admin.setViewport({ width: 1040, height: 900 });
     await admin.goto(BASE_URL + '/timeoff/approvals', { waitUntil: 'networkidle0' });
     await admin.waitForSelector('[data-testid=requests-row]');
     await pickStatus(admin, 'any');
-    assert.equal(await admin.$eval('[data-testid=requests-table] .tog-scroll', (el) => el.scrollWidth - el.clientWidth), 0, 'the table scrolls sideways');
-    const card = await admin.$eval('[data-testid=requests-table]', (el) => el.getBoundingClientRect().right);
-    const dots = await admin.$$eval('[data-testid=request-menu]', (els) => Math.max(...els.map((el) => el.getBoundingClientRect().right)));
-    assert.ok(dots <= card, `the ⋯ is inside the card (${dots} vs ${card})`);
-    assert.ok((await sideways(admin)) <= 0, 'the page does not scroll sideways');
+    for (const font of [null, 'Verdana']) {
+      // CI's Linux Chrome falls back to DejaVu Sans, as wide as Verdana.
+      if (font) await admin.addStyleTag({ content: `.gs, .gs-tokens { --gs-font: ${font} !important; }` });
+      // 1009 px: a 1024 px window with a classic 15 px scrollbar (the card is 641 px).
+      for (const width of [900, 960, 1000, 1009, 1024, 1040]) {
+        await admin.setViewport({ width, height: 900 });
+        await new Promise((r) => setTimeout(r, 100));
+        const fit = await admin.evaluate(() => {
+          const card = document.querySelector('[data-testid=requests-table]').getBoundingClientRect();
+          const scroll = document.querySelector('[data-testid=requests-table] .tog-scroll');
+          const out = (el) => el.getBoundingClientRect().width === 0 || el.getBoundingClientRect().right > card.right + 0.5;
+          // Text that runs past its own cell (the dates on a 641 to 690 px card in a wide font, before CD-587's review).
+          const spills = (td) => {
+            const range = document.createRange();
+            range.selectNodeContents(td);
+            const right = td.getBoundingClientRect().right - parseFloat(getComputedStyle(td).paddingRight);
+            return [...range.getClientRects()].some((r) => r.right > right + 0.5);
+          };
+          return {
+            scrolls: scroll.scrollWidth - scroll.clientWidth,
+            cut: [...document.querySelectorAll('[data-testid=requests-table] th, [data-testid=requests-table] [data-testid=request-menu]')].filter(out).map((el) => el.textContent.trim() || el.getAttribute('aria-label')),
+            spill: [...document.querySelectorAll('[data-testid=requests-table] td.toa-type, [data-testid=requests-table] td.toa-dates, [data-testid=requests-table] td.toa-days, [data-testid=requests-table] td.toa-status')].filter(spills).map((el) => el.textContent.trim()),
+          };
+        });
+        assert.deepEqual(fit, { scrolls: 0, cut: [], spill: [] }, `${width} px${font ? `, ${font}` : ''}: ${JSON.stringify(fit)}`);
+        assert.ok((await sideways(admin)) <= 0, 'the page does not scroll sideways');
+      }
+    }
     await admin.setViewport({ width: 1400, height: 1100 });
   });
 

@@ -147,6 +147,12 @@ export function DateRangePicker({
   const today = () => `${new Date().getFullYear()}-01-01`;
   /** A picked or typed span takes in a day that can't be picked. */
   const crosses = (from: string, to: string) => !!disabledDates && firstBlocked(from, to, disabledDates) !== null;
+  // The days that can't be picked may arrive after a range was typed (New request reads them as it opens): the
+  // range is checked again then, and says why, as Enter would have (CD-587; typed early it went through unnoticed).
+  const lateBlock = !!value && !bad && !!disabledMessage && crosses(value.from, value.to);
+  useEffect(() => {
+    if (lateBlock) setBad(disabledMessage ?? null);
+  }, [lateBlock, disabledMessage]);
   const finePointer = () => typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
   /** Takes what was typed: a new day, a cleared date, or the date before with an error under the field. */
   const commit = (raw: string | null) => {

@@ -69,7 +69,7 @@ function useDismiss(open: boolean, close: () => void) {
 
 /**
  * A menu floating over everything (portalled, fixed), right-aligned with its button: under it, or above it when
- * there's no room below; `placement="above"` opens it above, or under when it doesn't fit above (`menuSide`).
+ * the measured menu doesn't fit below; `placement="above"` opens it above, or under when it doesn't fit above (`menuSide`).
  * Cards and tables can't clip it, and it follows scrolling.
  */
 function FloatMenu({
@@ -94,7 +94,8 @@ function FloatMenu({
   align?: 'start' | 'end';
 }) {
   const [box, setBox] = useState<DOMRect | null>(() => anchor.current?.getBoundingClientRect() ?? null);
-  // An upward menu is measured before it is painted, so a short one still opens above a button near the top.
+  // The menu is measured before it is painted, so a short one opens on its own side whenever it fits there: under its
+  // button lower in the window (CD-587), above a button near the top with `placement="above"`.
   const [height, setHeight] = useState<number | undefined>(undefined);
   useEffect(() => {
     const place = () => setBox(anchor.current?.getBoundingClientRect() ?? null);
@@ -107,8 +108,7 @@ function FloatMenu({
     };
   }, [anchor]);
   useLayoutEffect(() => {
-    const measure = () => setHeight(menu.current?.offsetHeight);
-    if (placement === 'above') measure();
+    setHeight(menu.current?.offsetHeight);
   }, [menu, placement, box]);
   if (!box) return null;
   // The layout viewport, without a scrollbar: a fixed element's `right` and `bottom` count from its edges, and
