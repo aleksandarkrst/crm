@@ -2751,6 +2751,39 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
   date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
 
+### Timeline (CD-578)
+
+`/timeoff/timeline` (`screens/timeoff/Timeline.tsx`, `CalendarTab`; styles in `styles/timeoff-timeline.css`, class
+names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It reads `GET /timeoff/calendar` as before
+(the team calendar above): no backend change.
+
+- **First row**: ‹ › and the month ("March 2027"), the month in `?month=` (the current month without it); then, for
+  Admins and the owner, the single-value **Unit** and **Manager** chips (`ValueChip`, "All" by default; remembered per
+  person and workspace in this browser by `usePageFilters`, page `timeoff-timeline`; an id that no longer exists is All), which pass
+  `unitId` and `managerId`. Managers and members get no chips; the API scopes them (reports and self, self).
+- **The card**: one row per person in the API's order, "Name, unit" (the name links to the employee card), one
+  column per day with the weekday over the day number. Weekends are shaded, holidays darker (their header too) with their name
+  as hover text. The month opens on today's month in the workspace's time zone.
+  Each absence (a request or a sick leave record) is one bar from its first to its last day, straight through
+  the weekends and holidays inside it (Aleksandar, 8 Dec), 18 px high, rounded at its ends, in its kind's colour and
+  hatched while pending (a request waiting, a sick leave reported): Vacation teal, Paid time off light teal, Unpaid
+  time off amber (`unpaid_leave` and `other_absence`), Sick leave slate. Two absences on adjacent days are two bars
+  with a gap; one that goes on past the month runs to its edge with a square end (the page also reads the months
+  either side for that, using a neighbour's answer only for its own month), and a bar breaks around another absence
+  inside it. Hover text and aria label cover the whole absence: "Vacation, 14 to 16 Dec", with "(pending)"; for one
+  that crosses the month's edge, its real first and last day come from the request or the sick leave
+  (`GET /timeoff/requests/:id`, `GET /timeoff/sick-leave/:id`), so a leave of months reads "1 Oct to 29 Jan";
+  Vacation and Sick leave use the workspace's names
+  (`useTimeOffNames`). The bars are `absenceBars` in `store/timeOffTimeline.ts`. The card is near-solid white. The table has a fixed layout (name 160 px, days at least 24 px, so a month fits at 1280 px) and scrolls sideways inside
+  the card below that; the name column stays put, opaque, with an edge once scrolled. The legend follows the card, left out when nobody is shown.
+- **600 px and below**: one block per person, the unit and that person's absences in words ("Data team, Vacation 26
+  to 28 Oct, Vacation 29 to 30 Oct (pending)", "all month" when every working day is covered), then a strip of the
+  month's days with the same bars.
+- **Logic** in `store/timeOffTimeline.ts` (kinds, names, month dates, the phone lines); tests
+  `frontend/test/timeOffTimeline.test.ts` and e2e `timeoff-timeline.test.mjs` (the shell, ‹ ›, colours and hatching,
+  a sick leave turning solid once confirmed, the Unit and Manager chips, who sees whom, the old link, 375 px).
+
+
 ### Today's status (CD-162)
 
 Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ahead), for managers
