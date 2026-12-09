@@ -6,11 +6,22 @@ import { useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
 import type { FilterValue } from '../../store/filters';
 import { usePageFilters } from '../../store/usePageFilters';
-import { absenceBars, absenceLines, isWeekend, kindName, monthDates, monthTitle, personLine, shiftMonth, TIMELINE_KINDS, type TimelineBar, type TimelineKind, weekdayShort } from '../../store/timeOffTimeline';
+import { type AbsenceSpan, absenceBars, absenceLines, isWeekend, kindName, monthDates, monthTitle, personLine, shiftMonth, TIMELINE_KINDS, type TimelineBar, type TimelineKind, weekdayShort } from '../../store/timeOffTimeline';
 import { useTimeOffNames, ValueChip } from './parts';
 import '../../styles/timeoff-timeline.css';
 
 type Cell = ApiCalendar['cells'][number];
+
+/** An absence's real first and last day by its key ("request:id", "sick:id"); null when it can't be read. */
+async function spanOf(key: string): Promise<[string, AbsenceSpan] | null> {
+  const [kind, id] = key.split(':') as [string, string];
+  try {
+    const r = kind === 'sick' ? await timeOffApi.sickLeave.get(id) : await timeOffApi.requests.get(id);
+    return [key, { first: r.startDate, last: r.endDate ?? null }];
+  } catch {
+    return null;
+  }
+}
 
 /** The remembered chips: `unit` and `manager`, one id each in `vals`, or none for All. */
 const TIMELINE_FILTERS: FilterValue = { order: ['unit', 'manager'], f: {} };
@@ -52,8 +63,8 @@ const barProps = (b: TimelineBar, dates: string[]) => ({
  * Time off → Timeline (CD-578, boards TO-Timeline and TO-Timeline-Phone; the team calendar of CD-166
  * before): who is away when, for one month. ‹ › and the month, the Unit and Manager chips for Admins,
  * then a glass card with one row per person and one column per day: weekends and holidays shaded, each
- * absence an 18 px square in its kind's colour (Vacation teal, Paid time off light teal, Unpaid time off
- * amber with Other absence, Sick leave slate), pending ones hatched; the legend under it. Managers see
+ * absence one bar from its first to its last day in its kind's colour (Vacation teal, Paid time off light teal,
+ * Unpaid time off amber with Other absence, Sick leave slate), pending ones hatched; the legend under it. Managers see
  * their reports and themselves, members themselves (the API decides). At 600 px and below each person
  * is a block: the unit and their absences in words, and a strip of the month's days.
  */
@@ -70,7 +81,10 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
   const unitId = admin ? kept(saved.f.unit?.vals?.[0], pickers?.units) : null;
   const managerId = admin ? kept(saved.f.manager?.vals?.[0], pickers?.employees.filter((e) => e.status !== 'inactive')) : null;
   const pick = (field: 'unit' | 'manager') => (v: string | null) => save({ ...saved, f: { ...saved.f, [field]: { vals: v ? [v] : [] } } });
-  const [scrolled, setScrolled] = useState(false);
+  // Which view the days were scrolled in (month and chips): a new month or filter starts unscrolled, without the edge shadow.
+  const view = `${month}:${unitId ?? ''}:${managerId ?? ''}`;
+  const [scrolledIn, setScrolledIn] = useState<string | null>(null);
+  const scrolled = scrolledIn === view;
   const { data, error } = useProjectsRead<ApiCalendar>(
     true,
     () => timeOffApi.calendar(month, { unitId: unitId ?? undefined, managerId: managerId ?? undefined }),
@@ -81,8 +95,11 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
   const prev = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
   const filters = { unitId: unitId ?? undefined, managerId: managerId ?? undefined };
-  const before = useProjectsRead<ApiCalendar>(true, () => timeOffApi.calendar(prev, filters), `timeoff:calendar:${prev}:${unitId ?? ''}:${managerId ?? ''}`, 'timeOffRev').data;
-  const after = useProjectsRead<ApiCalendar>(true, () => timeOffApi.calendar(next, filters), `timeoff:calendar:${next}:${unitId ?? ''}:${managerId ?? ''}`, 'timeOffRev').data;
+  const beforeRead = useProjectsRead<ApiCalendar>(true, () => timeOffApi.calendar(prev, filters), `timeoff:calendar:${prev}:${unitId ?? ''}:${managerId ?? ''}`, 'timeOffRev').data;
+  const afterRead = useProjectsRead<ApiCalendar>(true, () => timeOffApi.calendar(next, filters), `timeoff:calendar:${next}:${unitId ?? ''}:${managerId ?? ''}`, 'timeOffRev').data;
+  // A read keeps its last answer until the next lands (or for good, if it fails): only a neighbour's own month counts.
+  const before = beforeRead?.month === prev ? beforeRead : null;
+  const after = afterRead?.month === next ? afterRead : null;
   const orgRev = s.orgRev;
   useEffect(() => {
     if (admin) void employeeCard.ensurePickers();
@@ -93,11 +110,21 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
   const holidays = new Map((data?.holidays ?? []).map((h) => [h.date, h.name]));
   const holidaySet = new Set(holidays.keys());
   const cellsOf = (employeeId: string, from: ApiCalendar | null | undefined = data) => (from?.cells ?? []).filter((c): c is Cell => c.employeeId === employeeId);
-  const barsOf = (employeeId: string) => absenceBars(cellsOf(employeeId), month, [...cellsOf(employeeId, before), ...cellsOf(employeeId, after)], names);
+  const aroundOf = (employeeId: string) => [...cellsOf(employeeId, before), ...cellsOf(employeeId, after)];
+  // The absences that cross the month's edge can run past the months either side (a long unpaid leave, a sick leave of
+  // months): their real first and last day come from the request or the sick leave itself, for the labels.
+  const crossing = (data && data.month === month ? data.employees : [])
+    .flatMap((e) => absenceBars(cellsOf(e.id), month, aroundOf(e.id), names))
+    .filter((b) => b.openStart || b.openEnd)
+    .map((b) => b.key);
+  const wanted = [...new Set(crossing)].sort();
+  const spansRead = useProjectsRead<[string, AbsenceSpan][]>(wanted.length > 0, () => Promise.all(wanted.map(spanOf)).then((r) => r.filter((x): x is [string, AbsenceSpan] => !!x)), `timeoff:spans:${wanted.join(',')}`, 'timeOffRev').data;
+  const spans = new Map((spansRead ?? []).filter(([k]) => wanted.includes(k)));
+  const barsOf = (employeeId: string) => absenceBars(cellsOf(employeeId), month, aroundOf(employeeId), names, spans);
   const units = (s.peoplePickers?.units ?? []).map((u) => ({ value: u.id, label: u.name }));
   const managers = (s.peoplePickers?.employees ?? []).filter((e) => e.status !== 'inactive').map((e) => ({ value: e.id, label: e.fullName }));
   const shade = (date: string) => (holidays.has(date) ? 'hol' : isWeekend(date) ? 'off' : undefined);
-  const onScroll = (e: UIEvent<HTMLDivElement>) => setScrolled(e.currentTarget.scrollLeft > 0);
+  const onScroll = (e: UIEvent<HTMLDivElement>) => setScrolledIn(e.currentTarget.scrollLeft > 0 ? view : null);
   // No legend without rows ("Nobody to show.") or when the month could not be loaded; it stays while a month loads.
   const nobody = !!error || (!!data && data.month === month && data.employees.length === 0);
 
@@ -145,7 +172,7 @@ export function CalendarTab({ month, onMonth }: { month: string; onMonth: (m: st
             <tr>
               <th className="tot-nm">Employee</th>
               {dates.map((date) => (
-                <th key={date} className={shade(date) ? 'off' : undefined} title={holidays.get(date)} data-date={date}>
+                <th key={date} className={shade(date)} title={holidays.get(date)} data-date={date}>
                   <span>{weekdayShort(date)}</span>
                   {Number(date.slice(8, 10))}
                 </th>

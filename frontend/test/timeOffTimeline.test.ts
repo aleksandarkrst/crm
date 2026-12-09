@@ -84,6 +84,23 @@ describe('Timeline bars', () => {
     assert.equal(spanLabel('2026-12-14', '2026-12-14'), '14 Dec');
     assert.equal(spanLabel('2026-12-14', '2026-12-16'), '14 to 16 Dec');
     assert.equal(spanLabel('2026-12-29', '2027-01-04'), '29 Dec to 4 Jan');
+    assert.equal(spanLabel('2026-10-12', null), 'from 12 Oct');
+  });
+
+  it('labels a long absence by its real first and last day, beyond the months either side', () => {
+    // Unpaid leave from 1 Oct 2026 to 29 Jan 2027, seen in November: October and December alone would say "1 Oct to 31 Dec".
+    const nov = monthDates('2026-11').filter((d) => !isWeekend(d)).map((d) => c(d, 'unpaid_leave', 'approved', 'u'));
+    const around = [...monthDates('2026-10'), ...monthDates('2026-12')].filter((d) => !isWeekend(d)).map((d) => c(d, 'unpaid_leave', 'approved', 'u'));
+    assert.deepEqual(strip(absenceBars(nov, '2026-11', around, names)), [['unpaid', 1, 30, true, true, 'Unpaid time off, 1 Oct to 31 Dec']]);
+    const spans = new Map([['request:u', { first: '2026-10-01', last: '2027-01-29' }]]);
+    assert.deepEqual(strip(absenceBars(nov, '2026-11', around, names, spans)), [['unpaid', 1, 30, true, true, 'Unpaid time off, 1 Oct to 29 Jan']]);
+    // A sick leave of a few months, seen in its first month: the next month alone doesn't hold its end.
+    const sick = [c('2026-10-26', 'sick_leave', 'approved', 's'), c('2026-10-30', 'sick_leave', 'approved', 's')];
+    const sickSpans = new Map([['sick:s', { first: '2026-10-26', last: '2027-02-12' }]]);
+    assert.deepEqual(strip(absenceBars(sick, '2026-10', [], names, sickSpans)), [['sick', 26, 6, false, true, 'Sick leave, 26 Oct to 12 Feb']]);
+    // An open sick leave is drawn up to its last day so far (today), not to the month's edge.
+    const open = new Map([['sick:s', { first: '2026-10-26', last: null }]]);
+    assert.deepEqual(strip(absenceBars(sick, '2026-10', [], names, open)), [['sick', 26, 5, false, false, 'Sick leave, from 26 Oct']]);
   });
 
   it('draws one bar per absence, straight through the weekend and a holiday inside it', () => {

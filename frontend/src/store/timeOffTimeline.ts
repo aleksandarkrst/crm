@@ -86,12 +86,13 @@ export function absenceLines(cells: readonly Cell[], month: string, holidays: Re
 }
 
 /** An absence's key: a request and a sick leave record can share an id, so the kind is part of it. */
-const absenceKey = (c: Pick<Cell, 'type' | 'requestId'>) => `${c.type === 'sick_leave' ? 'sick' : 'request'}:${c.requestId}`;
+export const absenceKey = (c: Pick<Cell, 'type' | 'requestId'>) => `${c.type === 'sick_leave' ? 'sick' : 'request'}:${c.requestId}`;
 
-/** "14 Dec", "14 to 16 Dec", "29 Dec to 2 Jan". */
-export function spanLabel(first: string, last: string): string {
+/** "14 Dec", "14 to 16 Dec", "29 Dec to 2 Jan", and "from 12 Oct" for a sick leave whose last day isn't known yet. */
+export function spanLabel(first: string, last: string | null): string {
   const d = (x: string) => String(Number(x.slice(8, 10)));
   const m = (x: string) => MONTHS_SHORT[Number(x.slice(5, 7)) - 1]!;
+  if (last === null) return `from ${d(first)} ${m(first)}`;
   if (first === last) return `${d(first)} ${m(first)}`;
   if (first.slice(0, 7) === last.slice(0, 7)) return `${d(first)} to ${d(last)} ${m(last)}`;
   return `${d(first)} ${m(first)} to ${d(last)} ${m(last)}`;
@@ -112,14 +113,22 @@ export interface TimelineBar {
   label: string;
 }
 
+/** An absence's real first and last day (the request's, or the sick leave's; `last` null while a sick leave is open). */
+export interface AbsenceSpan {
+  first: string;
+  last: string | null;
+}
+
 /**
  * One person's absences as bars (Aleksandar, 8 Dec): one bar per request or sick leave record, from its first to its
  * last day, straight through the weekends and holidays inside it. `around` holds the same person's cells of the month
- * before and after: an absence found there runs to the month's edge with a square end, and its label gives its
- * whole span. Where another absence's day falls inside a bar (a sick leave interrupting a vacation), the bar breaks
- * around it, so two absences never overlap. Bars come in order of their first day.
+ * before and after: an absence found there runs to the month's edge with a square end. `spans` (by `absenceKey`)
+ * holds the real first and last day of the absences that cross an edge, which can lie beyond those three months (a
+ * long unpaid leave, an open sick leave): the label then gives them; without one, the days seen in the three months.
+ * Where another absence's day falls inside a bar (a sick leave interrupting a vacation), the bar breaks around it, so
+ * two absences never overlap. Bars come in order of their first day.
  */
-export function absenceBars(cells: readonly Cell[], month: string, around: readonly Cell[], names: TimelineNames): TimelineBar[] {
+export function absenceBars(cells: readonly Cell[], month: string, around: readonly Cell[], names: TimelineNames, spans?: ReadonlyMap<string, AbsenceSpan>): TimelineBar[] {
   const dates = monthDates(month);
   const from = dates[0]!;
   const to = dates[dates.length - 1]!;
@@ -139,11 +148,13 @@ export function absenceBars(cells: readonly Cell[], month: string, around: reado
   for (const [key, run] of runs) {
     const mine = [...run.dates].sort();
     const all = [...run.all].sort();
-    const openStart = all[0]! < from;
-    const openEnd = all[all.length - 1]! > to;
+    const real = spans?.get(key);
+    const openStart = all[0]! < from || (!!real && real.first < from);
+    // An open sick leave is drawn up to today (the API's days), so only a known last day past the month opens the end.
+    const openEnd = all[all.length - 1]! > to || (!!real && real.last !== null && real.last > to);
     const first = openStart ? 0 : index.get(mine[0]!)!;
     const last = openEnd ? dates.length - 1 : index.get(mine[mine.length - 1]!)!;
-    const label = `${kindName(run.kind, names)}, ${spanLabel(all[0]!, all[all.length - 1]!)}${run.pending ? ' (pending)' : ''}`;
+    const label = `${kindName(run.kind, names)}, ${real ? spanLabel(real.first, real.last) : spanLabel(all[0]!, all[all.length - 1]!)}${run.pending ? ' (pending)' : ''}`;
     let start: number | null = null;
     for (let i = first; i <= last + 1; i++) {
       const taken = i <= last && owner.has(dates[i]!) && owner.get(dates[i]!) !== key;

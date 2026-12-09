@@ -50,6 +50,18 @@ const bar = (page, id, date) =>
     id,
     date,
   );
+/** Waits until the bar starting on `date` is square at `side`: the months either side load after the month itself. */
+const squareEnd = (page, id, date, side) =>
+  page.waitForFunction(
+    (id, date, side) => {
+      const b = document.querySelector(`[data-testid=calendar-row][data-id="${id}"] .tot-abar[data-start="${date}"]`);
+      return !!b && getComputedStyle(b)[side === 'left' ? 'borderTopLeftRadius' : 'borderTopRightRadius'] === '0px';
+    },
+    { timeout: 10_000 },
+    id,
+    date,
+    side,
+  );
 const bars = (page, id) => page.$$eval(`[data-testid=calendar-row][data-id="${id}"] .tot-abar`, (els) => els.map((b) => `${b.dataset.kind}:${b.dataset.start}:${b.dataset.span}`));
 /** The last weekday of March and the first weekday of April. */
 const lastMarchWeekday = (() => {
@@ -154,7 +166,7 @@ describe('time off: timeline', () => {
     const hol = plus(MONDAY, 11);
     assert.equal(await owner.$eval(`[data-testid=calendar-row][data-id="${ids.nina}"] td[data-date="${sat}"]`, (el) => el.className), 'off');
     assert.equal(await owner.$eval(`[data-testid=calendar-row][data-id="${ids.nina}"] td[data-date="${hol}"]`, (el) => [el.className, el.title].join('|')), 'hol|Company day');
-    assert.equal(await owner.$eval(`[data-testid=calendar-table] thead th[data-date="${hol}"]`, (el) => el.title), 'Company day');
+    assert.equal(await owner.$eval(`[data-testid=calendar-table] thead th[data-date="${hol}"]`, (el) => [el.className, el.title].join('|')), 'hol|Company day', 'the header shaded as its column');
     assert.equal(await owner.$eval(`[data-testid=calendar-table] thead th[data-date="${sat}"]`, (el) => el.className), 'off');
   });
 
@@ -190,6 +202,7 @@ describe('time off: timeline', () => {
   });
 
   step('an absence that goes on into the next month runs to the month\'s edge, square there, labelled with its whole span', async () => {
+    await squareEnd(owner, ids.mila, lastMarchWeekday, 'right');
     const edge = await bar(owner, ids.mila, lastMarchWeekday);
     const toEnd = Number(dayNum(MARCH_31)) - Number(dayNum(lastMarchWeekday)) + 1;
     assert.equal(edge.span, toEnd, 'to the 31st, weekend days included');
@@ -210,7 +223,8 @@ describe('time off: timeline', () => {
     await owner.waitForFunction((y) => document.querySelector('[data-testid=calendar-month]')?.textContent === `April ${y}`, {}, YEAR);
     assert.equal(new URL(owner.url()).searchParams.get('month'), `${YEAR}-04`);
     // In April, Mila's vacation comes in from March: it starts at the month's edge, square there.
-    await owner.waitForSelector(`[data-testid=calendar-row][data-id="${ids.mila}"] .tot-abar[data-start="${YEAR}-04-01"]`);
+    // Wait for the square end itself: it shows once March has been read for April (a read keeps its last answer meanwhile).
+    await squareEnd(owner, ids.mila, `${YEAR}-04-01`, 'left');
     const fromMarch = await bar(owner, ids.mila, `${YEAR}-04-01`);
     assert.deepEqual(fromMarch.radius, ['0px', '5px']);
     assert.equal(fromMarch.span, Number(dayNum(firstAprilWeekday)));
@@ -232,6 +246,11 @@ describe('time off: timeline', () => {
     assert.deepEqual(name, { bg: 'rgb(255, 255, 255)', left: 0 });
     assert.equal(await owner.$eval('[data-testid=calendar-table] thead th.tot-nm', (el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
     assert.match(await owner.$eval('[data-testid=calendar-card]', (el) => getComputedStyle(el).backgroundColor), /rgba\(255, 255, 255, 0\.9/);
+    // Another month starts unscrolled, without the edge shadow.
+    await click(owner, '[data-testid=calendar-next]');
+    await owner.waitForFunction((y) => document.querySelector('[data-testid=calendar-month]')?.textContent === `April ${y}`, {}, YEAR);
+    await owner.waitForSelector('[data-testid=calendar-row]');
+    assert.equal(await owner.$('.tot-scroll.scrolled'), null, 'no edge shadow after a month change');
     await owner.setViewport({ width: 1400, height: 1000 });
   });
 
