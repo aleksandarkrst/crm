@@ -2721,9 +2721,13 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   sick leave, newest first, each row's ⋯ holding Details, Download PDF, Set end date, Shorten leave, Withdraw and
   Cancel leave as they apply; one block per row at 600 px and below. Report sick leave and Confirm receipt are gone
   from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
-- **Backend this page relies on** (the v1.0.6 backend lane): the employee's own sick leave note (today Admins only, so
-  a member's note is refused), unpaid absence types for everyone (today Admins only), the names in
-  `GET /timeoff/settings` and the default sick leave type, and the `rejected` sick leave state.
+- **Backend it uses** (CD-584): the sick leave note from the employee and their direct manager, returned to
+  them, their managers and admins; unpaid absence types for every employee; the names in `GET /timeoff/settings`
+  and the default sick leave type; the `rejected` sick leave state; `confirmedBy` (Details' Approver for sick leave).
+- **Days already taken**: New request's date fields grey the person's pending and approved requests and sick leave
+  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them; sick leave's field greys only
+  sick leave, which may interrupt time off. Each mode (a request's range, sick leave's first day or range) has its
+  own field, so nothing typed for one carries over to another.
 - **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);
   e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
   date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
