@@ -6,7 +6,7 @@ import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { dateLabel } from '../employee/parts';
 
-const BADGE: Record<ApiSickLeave['status'], string> = { reported: 'badge badge-warn', confirmed: 'badge badge-brand', cancelled: 'badge badge-neutral' };
+const BADGE: Record<ApiSickLeave['status'], string> = { reported: 'badge badge-warn', confirmed: 'badge badge-brand', rejected: 'badge badge-danger', cancelled: 'badge badge-neutral' };
 const NO_MEDICAL = 'Do not enter a diagnosis or any medical information.';
 const days = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** "2 Nov 2026 to 6 Nov 2026", or "from 2 Nov 2026, open" until the end date is known. */

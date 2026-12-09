@@ -3,7 +3,9 @@
  * (and what each may set); no medical fields; visibility per role (13.6); confirming; overlap
  * refused; approved time off interrupted and restored on cancel, with its email; open records
  * extended by the daily job; day 31 across continuations and the suggestion; the team calendar and
- * the absent manager; the weekly check; the emails; another workspace.
+ * the absent manager; the weekly check; the emails; another workspace. CD-584: the default "Sick
+ * leave" type (confirming without a type, never deactivated or deleted), rejecting a reported
+ * record, the note from the employee and their manager.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, createTenant, eventually, mailTo, ok, type Session, signIn } from './helpers';
@@ -46,14 +48,19 @@ interface Sick {
   interruptedDays: number;
   canSetEnd: boolean;
   canConfirm: boolean;
+  confirmedBy: { userId: string; name: string } | null;
 }
 interface SickType {
   id: string;
   name: string;
+  payerNote: string | null;
   active: boolean;
+  isDefault: boolean;
   used: number;
 }
+/** The five other types (not the default): the tests that pick a type use these. */
 let types: SickType[];
+let sickLeaveType: SickType;
 const report = (s: Session, body: Record<string, unknown>) => ok<Sick>('POST', '/timeoff/sick-leave', { ...as(s), body });
 const vacation = async (s: Session, startDate: string, endDate: string) => {
   const r = await ok<{ id: string; workingDays: number }>('POST', '/timeoff/requests', { ...as(s), body: { type: 'vacation', startDate, endDate } });
@@ -72,12 +79,16 @@ beforeAll(async () => {
   // boss manages mgr: an indirect manager of emp and peer.
   await ok('PATCH', `/people/employees/${id.mgr}`, { ...as(owner), body: { managerId: id.boss } }, 200);
   for (const key of ['mgr', 'emp', 'peer', 'owner'] as const) await ok('PATCH', `/people/employees/${id[key]}`, { ...as(owner), body: { employmentStartDate: START, ...(key === 'emp' || key === 'peer' ? { managerId: id.mgr } : {}) } }, 200);
-  types = await ok<SickType[]>('GET', '/timeoff/sick-leave-types', as(emp));
+  const all = await ok<SickType[]>('GET', '/timeoff/sick-leave-types', as(emp));
+  sickLeaveType = all.find((t) => t.isDefault)!;
+  types = all.filter((t) => !t.isDefault);
 });
 
 describe('types (spec 13.3)', () => {
-  it('a new workspace has the defaults; Admins add, rename and deactivate; members can\'t', async () => {
-    expect(types.map((t) => t.name)).toEqual(['Illness or injury outside work', 'Injury at work or occupational disease', 'Pregnancy related', 'Care of a family member', 'Other legal ground']);
+  it('a new workspace has the defaults, "Sick leave" first as the default (CD-584); Admins add, rename and deactivate; members can\'t', async () => {
+    const all = await ok<SickType[]>('GET', '/timeoff/sick-leave-types', as(emp));
+    expect(all.map((t) => [t.name, t.isDefault])).toEqual([['Sick leave', true], ['Illness or injury outside work', false], ['Injury at work or occupational disease', false], ['Pregnancy related', false], ['Care of a family member', false], ['Other legal ground', false]]);
+    expect(sickLeaveType).toMatchObject({ payerNote: '65%. Employer for the first 30 days, then RFZO.', active: true });
     expect((await call('POST', '/timeoff/sick-leave-types', { ...as(emp), body: { name: 'Mine' } })).status).toBe(403);
     const added = await ok<SickType>('POST', '/timeoff/sick-leave-types', { ...as(owner), body: { name: 'Quarantine', payerNote: 'RFZO' } });
     expect((await ok<SickType>('PATCH', `/timeoff/sick-leave-types/${added.id}`, { ...as(owner), body: { active: false } })).active).toBe(false);
@@ -113,10 +124,12 @@ describe('reporting and visibility (spec 13.2, 13.4, 13.6)', () => {
     const confirmed = await ok<Sick>('POST', `/timeoff/sick-leave/${mine.id}/confirm`, { ...as(owner), body: { typeId: types[0]!.id, sickNoteRef: 'EB-2027-123' } }, 200);
     expect(confirmed).toMatchObject({ status: 'confirmed', type: { name: 'Illness or injury outside work' }, sickNoteRef: 'EB-2027-123' });
     await ok('PATCH', `/timeoff/sick-leave/${mine.id}`, { ...as(owner), body: { note: 'Sick note arrived by post' } });
+    // The note reaches the employee and their managers too (CD-584, CD-576); the type and the reference stay hidden from managers.
     const own = await ok<Sick>('GET', `/timeoff/sick-leave/${mine.id}`, as(emp));
-    expect(own).toMatchObject({ type: { name: 'Illness or injury outside work' }, note: null, sickNoteRef: null, canSetEnd: false });
+    expect(own).toMatchObject({ type: { name: 'Illness or injury outside work' }, note: 'Sick note arrived by post', sickNoteRef: null, canSetEnd: false });
     const team = await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(mgr));
-    expect(team.find((r) => r.id === mine.id)).toMatchObject({ type: null, note: null, sickNoteRef: null });
+    expect(team.find((r) => r.id === mine.id)).toMatchObject({ type: null, note: 'Sick note arrived by post', sickNoteRef: null });
+    expect((await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(boss))).find((r) => r.id === mine.id)?.note).toBe('Sick note arrived by post');
     expect((await ok<Sick>('GET', `/timeoff/sick-leave/${mine.id}`, as(owner))).note).toBe('Sick note arrived by post');
     // The end date of a confirmed record is the Admins'.
     expect((await call('PATCH', `/timeoff/sick-leave/${mine.id}`, { ...as(emp), body: { endDate: d('02-05') } })).status).toBe(403);
@@ -205,7 +218,7 @@ describe('the team calendar, the absent manager, the weekly check', () => {
 describe('permissions and the toggle (spec 13.4, 15.1, 15.2)', () => {
   it('only the employee and the direct manager report and set the end date; managers set nothing else', async () => {
     expect((await call('POST', '/timeoff/sick-leave', { ...as(boss), body: { employeeId: id.emp, startDate: plus(-40) } })).status).toBe(403);
-    expect((await call('POST', '/timeoff/sick-leave', { ...as(mgr), body: { employeeId: id.emp, startDate: plus(-40), note: 'x' } })).status).toBe(403);
+    expect((await call('POST', '/timeoff/sick-leave', { ...as(mgr), body: { employeeId: id.emp, startDate: plus(-40), sickNoteRef: 'x' } })).status).toBe(403);
     expect((await call('POST', '/timeoff/sick-leave', { ...as(mgr), body: { employeeId: id.emp, startDate: plus(-40), confirm: true } })).status).toBe(403);
     const r = await report(emp, { startDate: plus(-40), endDate: plus(-39) });
     expect((await call('PATCH', `/timeoff/sick-leave/${r.id}`, { ...as(boss), body: { endDate: plus(-38) } })).status).toBe(403);
@@ -245,6 +258,70 @@ describe('permissions and the toggle (spec 13.4, 15.1, 15.2)', () => {
   });
 });
 
+describe('the default type, rejecting, the note (CD-584)', () => {
+  it('the default can be renamed but not deactivated or deleted', async () => {
+    expect((await call('PATCH', `/timeoff/sick-leave-types/${sickLeaveType.id}`, { ...as(owner), body: { active: false } })).body.message).toBe('Sick leave is needed for sick leave records');
+    expect((await call('PATCH', `/timeoff/sick-leave-types/${sickLeaveType.id}`, { ...as(owner), body: { active: false } })).status).toBe(409);
+    expect((await call('DELETE', `/timeoff/sick-leave-types/${sickLeaveType.id}`, as(owner))).status).toBe(409);
+    const renamed = await ok<SickType>('PATCH', `/timeoff/sick-leave-types/${sickLeaveType.id}`, { ...as(owner), body: { name: 'Bolovanje', payerNote: 'Employer pays 65%' } });
+    expect(renamed).toMatchObject({ name: 'Bolovanje', payerNote: 'Employer pays 65%', isDefault: true, active: true });
+    await ok('PATCH', `/timeoff/sick-leave-types/${sickLeaveType.id}`, { ...as(owner), body: { name: 'Sick leave' } });
+  });
+
+  it('confirming without a type gives the default; so does an Admin reporting with confirm', async () => {
+    const r = await report(emp, { startDate: d('01-11'), endDate: d('01-12'), note: 'Flu, back on Wednesday' });
+    expect(r).toMatchObject({ status: 'reported', note: 'Flu, back on Wednesday' });
+    expect(r.confirmedBy).toBeNull();
+    const confirmed = await ok<Sick>('POST', `/timeoff/sick-leave/${r.id}/confirm`, { ...as(owner), body: {} }, 200);
+    expect(confirmed).toMatchObject({ status: 'confirmed', type: { id: sickLeaveType.id, name: 'Sick leave' }, confirmedBy: { userId: owner.userId, name: expect.any(String) } });
+    // Who confirmed it shows to the employee and their manager too (Details: "once decided, who decided").
+    expect((await ok<Sick>('GET', `/timeoff/sick-leave/${r.id}`, as(emp))).confirmedBy?.userId).toBe(owner.userId);
+    expect((await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(mgr))).find((x) => x.id === r.id)?.confirmedBy?.userId).toBe(owner.userId);
+    const direct = await report(owner, { employeeId: id.peer, startDate: d('01-18'), endDate: d('01-18'), confirm: true });
+    expect(direct).toMatchObject({ status: 'confirmed', type: { id: sickLeaveType.id } });
+    // A confirmed record keeps its type; the CSV names it.
+    const csv = (await call<string>('GET', '/timeoff/sick-leave/csv?all=true', as(owner))).body;
+    expect(csv).toContain(`${d('01-11')},${d('01-12')},2,`);
+    expect(csv).toMatch(/,Sick leave,confirmed,/);
+    await ok('POST', `/timeoff/sick-leave/${r.id}/cancel`, { ...as(owner), body: { reason: 'Test' } }, 200);
+    await ok('POST', `/timeoff/sick-leave/${direct.id}/cancel`, { ...as(owner), body: { reason: 'Test' } }, 200);
+  });
+
+  it('the manager writes a note for a direct report; the type and the reference stay the Admins\'', async () => {
+    const r = await report(mgr, { employeeId: id.emp, startDate: plus(-30), endDate: plus(-30), note: 'Called in sick' });
+    expect(r.note).toBe('Called in sick');
+    expect((await ok<Sick>('GET', `/timeoff/sick-leave/${r.id}`, as(emp))).note).toBe('Called in sick');
+    expect((await ok<Sick>('GET', `/timeoff/sick-leave/${r.id}`, as(owner))).note).toBe('Called in sick');
+    await ok('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(owner), body: { reason: 'Test' } }, 200);
+  });
+
+  it('Admins reject a reported record: it reads Rejected, gives the days back and leaves the calendar; a confirmed one can\'t be', async () => {
+    const v = await vacation(peer, d('12-07'), d('12-11'));
+    const before = (await request(v.id)).workingDays;
+    const r = await report(owner, { employeeId: id.peer, startDate: d('12-09'), endDate: d('12-10') });
+    expect(r).toMatchObject({ status: 'reported', canReject: true });
+    expect((await request(v.id)).workingDays).toBe(before - [d('12-09'), d('12-10')].filter(weekday).length);
+    expect((await call('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(mgr), body: { reason: 'No' } })).status).toBe(403);
+    expect((await call('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(owner), body: { reason: ' ' } })).status).toBe(400);
+    const rejected = await ok<Sick & { canReject: boolean; canCancel: boolean; canEdit: boolean; cancelReason: string }>('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(owner), body: { reason: 'No sick note came' } }, 200);
+    expect(rejected).toMatchObject({ status: 'rejected', cancelReason: 'No sick note came', canReject: false, canCancel: false, canEdit: false, canSetEnd: false, canConfirm: false, day31: null });
+    expect((await request(v.id)).workingDays).toBe(before);
+    const cal = await ok<{ cells: { employeeId: string; date: string; type: string }[] }>('GET', `/timeoff/calendar?month=${NEXT}-12`, as(owner));
+    expect(cal.cells.filter((c) => c.employeeId === id.peer && c.type === 'sick_leave')).toEqual([]);
+    expect((await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true&status=rejected', as(owner))).map((x) => x.id)).toContain(r.id);
+    expect((await call<string>('GET', '/timeoff/sick-leave/csv?all=true&status=rejected', as(owner))).body).toMatch(/,rejected,/);
+    // Rejected again, edited, cancelled: refused. Its days are free for a new record.
+    expect((await call('POST', `/timeoff/sick-leave/${r.id}/reject`, { ...as(owner), body: { reason: 'Again' } })).status).toBe(409);
+    expect((await call('PATCH', `/timeoff/sick-leave/${r.id}`, { ...as(owner), body: { endDate: d('12-11') } })).status).toBe(409);
+    expect((await call('POST', `/timeoff/sick-leave/${r.id}/cancel`, { ...as(owner), body: { reason: 'x' } })).status).toBe(409);
+    const again = await report(owner, { employeeId: id.peer, startDate: d('12-09'), endDate: d('12-09'), confirm: true });
+    expect((await call('POST', `/timeoff/sick-leave/${again.id}/reject`, { ...as(owner), body: { reason: 'Too late' } })).body.message).toBe('Only a sick leave waiting for confirmation can be rejected');
+    // An approved one is cancelled instead, and reads Cancelled.
+    expect((await ok<Sick>('POST', `/timeoff/sick-leave/${again.id}/cancel`, { ...as(owner), body: { reason: 'Wrong day' } }, 200)).status).toBe('cancelled');
+    await ok('POST', `/timeoff/requests/${v.id}/cancel`, { ...as(peer), body: {} }, 200);
+  });
+});
+
 describe('tenant isolation', () => {
   it('another workspace sees none of it', async () => {
     const [one] = await ok<Sick[]>('GET', '/timeoff/sick-leave?all=true', as(owner));
@@ -252,6 +329,8 @@ describe('tenant isolation', () => {
     expect((await call('GET', `/timeoff/sick-leave/${one!.id}`, elsewhere)).status).toBe(404);
     expect((await call('PATCH', `/timeoff/sick-leave/${one!.id}`, { ...elsewhere, body: { endDate: d('12-31') } })).status).toBe(404);
     expect((await call('POST', `/timeoff/sick-leave/${one!.id}/cancel`, { ...elsewhere, body: { reason: 'x' } })).status).toBe(404);
+    expect((await call('POST', `/timeoff/sick-leave/${one!.id}/reject`, { ...elsewhere, body: { reason: 'x' } })).status).toBe(404);
+    expect((await call('PATCH', `/timeoff/sick-leave-types/${sickLeaveType.id}`, { ...elsewhere, body: { name: 'Mine' } })).status).toBe(404);
     expect((await call('POST', '/timeoff/sick-leave', { ...elsewhere, body: { employeeId: id.emp, startDate: d('12-01') } })).status).toBe(404);
     expect(await ok('GET', '/timeoff/sick-leave?all=true', elsewhere)).toEqual([]);
     expect((await call('PATCH', `/timeoff/sick-leave-types/${types[0]!.id}`, { ...elsewhere, body: { active: false } })).status).toBe(404);

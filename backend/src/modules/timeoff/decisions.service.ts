@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { employees, type HrDocumentRow, type HrDocumentState, type HrDocumentStatus, hrDocuments, tenants, type TimeoffRequestRow, timeoffRequestDays, timeoffRequests, vacationEntitlements } from '../../shared/database/schema';
@@ -11,6 +11,14 @@ import { type CompanyDetails, type VacationDecisionData, vacationDecisionRendere
 import { addDays } from './request-rules';
 import { workspaceToday } from './today';
 
+/**
+ * A decision's state as the API shows it (CD-584, CD-580): a replaced version (stored `superseded`)
+ * and one made before automatic versions (stored `outdated`) both read `archived`. Nothing in the
+ * data changes; `hr_documents_state_ck` keeps the stored values.
+ */
+export type DecisionState = 'valid' | 'archived' | 'cancelled';
+export const decisionState = (stored: HrDocumentState): DecisionState => (stored === 'superseded' || stored === 'outdated' ? 'archived' : stored);
+
 /** What the request list and the Decisions tab show about a decision (spec 11.5). */
 export interface DecisionView {
   id: string;
@@ -18,7 +26,7 @@ export interface DecisionView {
   version: number;
   status: HrDocumentStatus;
   error: string | null;
-  state: HrDocumentState;
+  state: DecisionState;
   year: number;
   emailedTo: string[] | null;
   emailedAt: Date | null;
@@ -36,7 +44,8 @@ export interface DecisionRow extends DecisionView {
 
 export interface DecisionsFilters {
   year?: number;
-  state?: HrDocumentState;
+  /** `archived`: the stored `superseded` and `outdated` versions; the stored values still filter as such. */
+  state?: HrDocumentState | 'archived';
   employeeId?: string;
 }
 
@@ -47,7 +56,9 @@ const WEEKDAY = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 
  * The vacation decision document (CD-167, spec 11): queued by the approval of a vacation request
  * in a Serbian workspace (Settings → Workspace → Country), generated and emailed by the
  * hr-documents engine. The employee sees and downloads their own, Admins everyone's; managers
- * never (spec 15.1). Cancelling marks it cancelled, shortening outdated; Admins regenerate.
+ * never (spec 15.1). Cancelling marks it cancelled; shortening the approved leave makes a new
+ * version by itself (CD-584, CD-580), emailed like the first. Sick leave never touches a decision
+ * (Aleksandar, 8 Dec).
  */
 @Injectable()
 export class DecisionsService implements OnModuleInit {
@@ -69,9 +80,30 @@ export class DecisionsService implements OnModuleInit {
     return this.documents.queue(tx, { tenantId: ctx.tenantId, type: TYPE, sourceId: row.id, employeeId: row.employeeId, year: snapshot.year, snapshot, createdByUserId: ctx.userId });
   }
 
-  /** The request was cancelled or shortened (spec 11.5): its decision says so; the PDF stays. */
-  sourceChanged(tx: Tx, requestId: string, state: 'cancelled' | 'outdated'): Promise<void> {
+  /** The request was cancelled (spec 11.5): its decision says so; the PDF stays. */
+  sourceChanged(tx: Tx, requestId: string, state: 'cancelled'): Promise<void> {
     return this.documents.setState(tx, TYPE, requestId, state);
+  }
+
+  /**
+   * The approved request was shortened (CD-584, CD-580):
+   * its current decision, unless cancelled or replaced, gets a new version from the request as it
+   * is now, in the same transaction. The previous version becomes superseded (it reads Archived);
+   * the new one is generated and emailed to the employee and the recipients, as the first one was.
+   * Nothing happens without a decision, or when the workspace is no longer Serbian.
+   */
+  async sourceRevised(tx: Tx, tenantId: string, requestId: string, actorUserId: string): Promise<void> {
+    const current = (await this.documents.currentFor(tx, TYPE, [requestId])).get(requestId);
+    if (!current || current.state === 'cancelled' || current.state === 'superseded') return;
+    // Read again under the row lock newVersion takes: an Admin's "Generate again" committed in between
+    // would make newVersion throw and roll back the shorten; here it just ends.
+    const [locked] = await tx.select({ state: hrDocuments.state }).from(hrDocuments).where(eq(hrDocuments.id, current.id)).for('update');
+    if (!locked || locked.state === 'cancelled' || locked.state === 'superseded') return;
+    const [request] = await tx.select().from(timeoffRequests).where(eq(timeoffRequests.id, requestId));
+    if (!request || request.status !== 'approved') return;
+    const snapshot = await this.snapshot(tx, tenantId, request);
+    if (!snapshot) return;
+    await this.documents.newVersion(tx, current, snapshot, actorUserId, true);
   }
 
   /** The current decision of each request, for the request views; the caller limits who sees them. */
@@ -85,7 +117,8 @@ export class DecisionsService implements OnModuleInit {
     return this.database.withTenant(ctx.tenantId, async (tx) => {
       const where = [eq(hrDocuments.type, TYPE)];
       if (filters.year) where.push(eq(hrDocuments.year, filters.year));
-      if (filters.state) where.push(eq(hrDocuments.state, filters.state));
+      if (filters.state === 'archived') where.push(inArray(hrDocuments.state, ['superseded', 'outdated']));
+      else if (filters.state) where.push(eq(hrDocuments.state, filters.state));
       if (filters.employeeId) where.push(eq(hrDocuments.employeeId, filters.employeeId));
       const rows = await tx
         .select({ doc: hrDocuments, fullName: employees.fullName, startDate: timeoffRequests.startDate, endDate: timeoffRequests.endDate, workingDays: timeoffRequests.workingDays })
@@ -94,7 +127,12 @@ export class DecisionsService implements OnModuleInit {
         .innerJoin(timeoffRequests, eq(timeoffRequests.id, hrDocuments.sourceId))
         .where(and(...where))
         .orderBy(desc(hrDocuments.createdAt));
-      return rows.map((r) => ({ ...view(r.doc), employee: { id: r.doc.employeeId, fullName: r.fullName }, requestId: r.doc.sourceId, startDate: r.startDate, endDate: r.endDate, workingDays: r.workingDays }));
+      // Each version shows the dates in its own PDF (CD-584): an archived version 1 keeps the dates
+      // it was issued with after a shorten. The request's row is the fallback for a snapshot without them.
+      return rows.map((r) => {
+        const snap = (r.doc.snapshot ?? {}) as Partial<Pick<VacationDecisionData, 'startDate' | 'endDate' | 'workingDays'>>;
+        return { ...view(r.doc), employee: { id: r.doc.employeeId, fullName: r.fullName }, requestId: r.doc.sourceId, startDate: snap.startDate ?? r.startDate, endDate: snap.endDate ?? r.endDate, workingDays: snap.workingDays ?? r.workingDays };
+      });
     });
   }
 
@@ -147,7 +185,14 @@ export class DecisionsService implements OnModuleInit {
       .where(eq(tenants.id, tenantId));
     if (t?.country !== 'RS') return null;
     const [e] = await tx.select({ fullName: employees.fullName, jobTitle: employees.jobTitle }).from(employees).where(eq(employees.id, row.employeeId));
-    const days = await tx.select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear }).from(timeoffRequestDays).where(and(eq(timeoffRequestDays.requestId, row.id), eq(timeoffRequestDays.state, 'counted'))).orderBy(asc(timeoffRequestDays.date));
+    // The request's own approved days: counted, and interrupted by sick leave too. A decision follows the
+    // request, never sick leave (Aleksandar, 8 Dec, CD-584). Only inside its current dates: a shorten
+    // returns the counted days after the new end but leaves interrupted ones as they are.
+    const days = await tx
+      .select({ date: timeoffRequestDays.date, poolYear: timeoffRequestDays.poolYear })
+      .from(timeoffRequestDays)
+      .where(and(eq(timeoffRequestDays.requestId, row.id), inArray(timeoffRequestDays.state, ['counted', 'interrupted']), gte(timeoffRequestDays.date, row.startDate), lte(timeoffRequestDays.date, row.endDate)))
+      .orderBy(asc(timeoffRequestDays.date));
     const byPool = new Map<number, number>();
     for (const d of days) {
       const year = d.poolYear ?? Number(d.date.slice(0, 4));
@@ -182,5 +227,5 @@ export class DecisionsService implements OnModuleInit {
   }
 }
 
-const view = (doc: HrDocumentRow): DecisionView => ({ id: doc.id, number: doc.number, version: doc.version, status: doc.status, error: doc.error, state: doc.state, year: doc.year, emailedTo: doc.emailedTo, emailedAt: doc.emailedAt, acknowledgedAt: doc.acknowledgedAt, createdAt: doc.createdAt });
+const view = (doc: HrDocumentRow): DecisionView => ({ id: doc.id, number: doc.number, version: doc.version, status: doc.status, error: doc.error, state: decisionState(doc.state), year: doc.year, emailedTo: doc.emailedTo, emailedAt: doc.emailedAt, acknowledgedAt: doc.acknowledgedAt, createdAt: doc.createdAt });
 

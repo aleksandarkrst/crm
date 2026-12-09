@@ -195,6 +195,9 @@ export interface ApiTimeOffSettings {
   /** Vacation decision recipients besides the employee (CD-167, spec 12). */
   decisionCopyAdmins: boolean;
   decisionCopyEmails: string[];
+  /** The workspace's names for the built-in Vacation and Unpaid leave types (CD-584, CD-582), defaults filled in. */
+  vacationName: string;
+  unpaidLeaveName: string;
 }
 
 /** A vacation decision document (CD-167, spec 11): the employee's own and Admins only. */
@@ -204,7 +207,8 @@ export interface ApiDecision {
   version: number;
   status: 'queued' | 'running' | 'ready' | 'failed';
   error: string | null;
-  state: 'valid' | 'outdated' | 'cancelled' | 'superseded';
+  /** `archived` (CD-584, CD-580): a replaced or outdated version; the API no longer sends `outdated` or `superseded`. */
+  state: 'valid' | 'archived' | 'cancelled' | 'outdated' | 'superseded';
   year: number;
   emailedTo: string[] | null;
   emailedAt: string | null;
@@ -221,7 +225,7 @@ export interface ApiDecisionRow extends ApiDecision {
   workingDays: number;
 }
 
-export const DECISION_STATE_LABEL: Record<ApiDecision['state'], string> = { valid: 'Valid', outdated: 'Outdated', cancelled: 'Cancelled', superseded: 'Superseded' };
+export const DECISION_STATE_LABEL: Record<ApiDecision['state'], string> = { valid: 'Valid', archived: 'Archived', outdated: 'Outdated', cancelled: 'Cancelled', superseded: 'Superseded' };
 
 /** "Ready", "Generating", "Failed": where the PDF is. */
 export const decisionStatusLabel = (d: Pick<ApiDecision, 'status'>) => (d.status === 'ready' ? 'Ready' : d.status === 'failed' ? 'Failed' : 'Generating');
@@ -238,6 +242,8 @@ export interface ApiSickLeaveType {
   name: string;
   payerNote: string | null;
   active: boolean;
+  /** The workspace's "Sick leave" type (CD-584): used on confirming without a type; can't be deactivated or deleted. */
+  isDefault: boolean;
   used: number;
 }
 
@@ -247,7 +253,10 @@ export interface ApiSickLeave {
   employee: { id: string; fullName: string };
   startDate: string;
   endDate: string | null;
-  status: 'reported' | 'confirmed' | 'cancelled';
+  /** `rejected` (CD-584): turned down while reported; like `cancelled`, it counts nowhere. */
+  status: 'reported' | 'confirmed' | 'rejected' | 'cancelled';
+  /** Who confirmed it (CD-584); null until confirmed. */
+  confirmedBy: { userId: string; name: string } | null;
   type: { id: string; name: string } | null;
   sickNoteRef: string | null;
   note: string | null;
@@ -262,6 +271,8 @@ export interface ApiSickLeave {
   canEdit: boolean;
   canSetEnd: boolean;
   canConfirm: boolean;
+  /** Admins, while reported (CD-584). */
+  canReject: boolean;
   canCancel: boolean;
 }
 
@@ -284,7 +295,7 @@ export interface SickLeaveInput {
   note?: string | null;
 }
 
-export const SICK_STATUS_LABEL: Record<ApiSickLeave['status'], string> = { reported: 'Reported', confirmed: 'Confirmed', cancelled: 'Cancelled' };
+export const SICK_STATUS_LABEL: Record<ApiSickLeave['status'], string> = { reported: 'Reported', confirmed: 'Confirmed', rejected: 'Rejected', cancelled: 'Cancelled' };
 
 const sickQuery = (f: SickLeaveFilters) => {
   const q = new URLSearchParams();
@@ -316,7 +327,8 @@ export interface ApiTimeOffRequest {
   submittedAt: string;
   recorded: boolean;
   recordReason: string | null;
-  decidedBy: { userId: string; name: string } | null;
+  /** `override`: an Admin who wasn't the request's approver decided it (CD-584). */
+  decidedBy: { userId: string; name: string; override: boolean } | null;
   decidedAt: string | null;
   decisionComment: string | null;
   approver: ApiApproverView | null;
@@ -402,7 +414,10 @@ export const timeOffApi = {
     list: (f: SickLeaveFilters) => api<ApiSickLeave[]>(`/timeoff/sick-leave${sickQuery(f)}`),
     create: (input: SickLeaveInput & { startDate: string; confirm?: boolean }) => api<ApiSickLeave>('/timeoff/sick-leave', { method: 'POST', json: input }),
     update: (id: string, patch: SickLeaveInput) => api<ApiSickLeave>(`/timeoff/sick-leave/${id}`, { method: 'PATCH', json: patch }),
-    confirm: (id: string, input: { typeId: string; endDate?: string | null; continuationOfId?: string | null; sickNoteRef?: string | null }) => api<ApiSickLeave>(`/timeoff/sick-leave/${id}/confirm`, { method: 'POST', json: input }),
+    /** Without `typeId` the record gets the workspace's default type, "Sick leave" (CD-584). */
+    confirm: (id: string, input: { typeId?: string; endDate?: string | null; continuationOfId?: string | null; sickNoteRef?: string | null }) => api<ApiSickLeave>(`/timeoff/sick-leave/${id}/confirm`, { method: 'POST', json: input }),
+    /** Turn down a reported record (CD-584, Admins): it reads Rejected; `reason` is the comment the employee reads. */
+    reject: (id: string, reason: string) => api<ApiSickLeave & { notRestored: number }>(`/timeoff/sick-leave/${id}/reject`, { method: 'POST', json: { reason } }),
     cancel: (id: string, reason: string) => api<ApiSickLeave & { notRestored: number }>(`/timeoff/sick-leave/${id}/cancel`, { method: 'POST', json: { reason } }),
     csv: async (f: SickLeaveFilters): Promise<Blob> => {
       const res = await authorizedFetch(`/timeoff/sick-leave/csv${sickQuery(f)}`);
