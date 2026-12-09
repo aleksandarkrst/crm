@@ -2721,6 +2721,13 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   sick leave, newest first, each row's ⋯ holding Details, Download PDF, Set end date, Shorten leave, Withdraw and
   Cancel leave as they apply; one block per row at 600 px and below. Report sick leave and Confirm receipt are gone
   from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
+  It says Loading until the caller's employee id and balance are read (`myTimeOffState`), and "You have no employee
+  record" only once that is known (CD-587). From 601 px the table fits its card without scrolling: the type cell gives
+  up its width on a narrow card (the note ends in an ellipsis), and a card of 640 px or less gets 8 px column padding
+  and dates that may break after the comma or before "to" (`datePieces`).
+  Every glass menu (`FloatMenu` in `screens/settings/parts.tsx`: `RowMenu`, `Dropdown`) is measured before it is
+  painted and opens under its button when it fits there, above only near the bottom of the window (`menuSide`; until
+  CD-587 it wanted 280 px under the button whatever its height).
 - **Backend it uses** (CD-584): the sick leave note from the employee and their direct manager, returned to
   them, their managers and admins; unpaid absence types for every employee; the names in `GET /timeoff/settings`
   and the default sick leave type; the `rejected` sick leave state; `confirmedBy` (Details' Approver for sick leave).
@@ -2730,7 +2737,8 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   own field, so nothing typed for one carries over to another.
 - **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);
   e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
-  date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
+  date, the Year chip, 375 px; CD-587: the load states, the ⋯ menu's side, the table at 900 to 1040 px in the page font
+  and Verdana), `popovers`, `module-switcher`, `phone`.
 
 ### Today's status (CD-162)
 
