@@ -2818,8 +2818,8 @@ change beyond CD-584's names.
 - **Time off policies**: one table (Name, Request type, Days, Yearly limit, ⋯) in New request's order, merged in the
   page (`requestTypeRows`): Vacation (the workspace's `vacationName`, Days and Yearly limit from the policies), Sick
   leave (the default sick leave type, `isDefault`), the paid reasons (`paid_leave`), Unpaid leave
-  (`unpaidLeaveName`), then the other unpaid reasons (`other_absence`). Inactive rows are faint. The paid time
-  off yearly limit (`paidLeaveYearlyLimit`) is a field above the table that saves when left.
+  (`unpaidLeaveName`), then the other unpaid reasons (`other_absence`). Inactive rows are muted. The paid time
+  off yearly limit (`paidLeaveYearlyLimit`) is a field under the table that saves when left.
 - **⋯ menu**: the three built-ins have Edit only; own types have Edit, Deactivate or Activate, and Delete only while
   nobody has requested them (`used` 0), with a confirm.
 - **New policy** (`request-type-dialog`): Name, Request type (Paid time off or Unpaid time off), Days per occasion

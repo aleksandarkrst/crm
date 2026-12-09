@@ -137,7 +137,7 @@ export function RequestTypesSection({ settings, setSettings }: { settings: Named
       {reasons.error && <span className="gs-error">{reasons.error}</span>}
       <Table cols={[{ label: 'Name' }, { label: 'Request type' }, { label: 'Days' }, { label: 'Yearly limit' }, { label: '', align: 'end' }]} minWidth={620} testId="request-types">
         {rows?.map((row) => (
-          <tr key={row.key} data-testid="request-type-row" data-kind={row.kind} data-name={row.name} data-active={row.active} style={row.active ? undefined : { color: 'var(--gs-faint)' }}>
+          <tr key={row.key} data-testid="request-type-row" data-kind={row.kind} data-name={row.name} data-active={row.active} style={row.active ? undefined : { color: 'var(--gs-muted)' }}>
             <td>
               <b style={{ fontWeight: 500 }}>{row.name}</b>
             </td>
@@ -314,12 +314,12 @@ function TypeModal({ reason, limit, onClose }: { reason?: ApiTimeOffReason; limi
             Days per occasion
             <input className="gs-input" inputMode="numeric" maxLength={2} style={{ maxWidth: 160 }} value={days} placeholder="No limit" aria-invalid={!!daysError} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} data-testid="request-type-days" />
             {daysError ? (
-              // The help line's height (18 px), so the dialog doesn't move when the error takes its place.
-              <span className="gs-error" role="alert" style={{ lineHeight: '18px' }} data-testid="request-type-days-error">
+              // The sheet's help line height (20 px), so the dialog doesn't move when the error takes its place.
+              <span className="gs-error" role="alert" style={{ lineHeight: '20px' }} data-testid="request-type-days-error">
                 {daysError}
               </span>
             ) : (
-              <span className="gs-sub" style={{ lineHeight: '18px' }}>
+              <span className="gs-sub">
                 1 to 60 days, or empty for no limit
               </span>
             )}
