@@ -7,7 +7,7 @@ import { AuditService } from '../../shared/audit/audit.service';
 import type { TenantContext } from '../../shared/authorization';
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { mapDbError } from '../../shared/database/errors';
-import { employees, tenants, type TimeoffRequestRow, type TimeoffRequestStatus, type TimeoffType, timeoffReasons, timeoffRequestDays, timeoffRequests, users } from '../../shared/database/schema';
+import { auditLogs, employees, tenants, type TimeoffRequestRow, type TimeoffRequestStatus, type TimeoffType, timeoffReasons, timeoffRequestDays, timeoffRequests, users } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
 import { type ApproverResult, type CallerAccess, PeopleAccess } from '../people';
 import { holidaysBetween, timesheetSettings } from '../timesheet';
@@ -17,6 +17,7 @@ import { EntitlementsService } from './entitlements.service';
 import { ReasonsService } from './reasons.service';
 import { checkRequest, paidLeaveWarnings, type RequestRefusal, workingDaysBetween } from './request-rules';
 import { readHistory, type TimeoffHistoryEntry } from './timeoff-history';
+import { DEFAULT_TIMEOFF_NAMES, midSentence, type TimeoffNames, timeoffNames } from './timeoff-names';
 import { workspaceToday } from './today';
 import type { CreateRequest, PreviewRequest, RequestsQuery } from './timeoff.schemas';
 
@@ -36,7 +37,8 @@ export interface RequestView {
   /** Recorded as approved by an Admin (spec 8.7). */
   recorded: boolean;
   recordReason: string | null;
-  decidedBy: { userId: string; name: string } | null;
+  /** Who decided it; `override`: an Admin who wasn't its approver (CD-584, from the audit log, as timesheets record it). */
+  decidedBy: { userId: string; name: string; override: boolean } | null;
   decidedAt: Date | null;
   decisionComment: string | null;
   /** Who decides (spec 9.1), while Pending. */
@@ -82,7 +84,8 @@ export interface RequestPreview {
 const OPEN: TimeoffRequestStatus[] = ['pending', 'approved'];
 
 /** "vacation", "paid leave (Marriage)", "unpaid leave", "an absence (Maternity leave)". */
-export const describeType = (type: TimeoffType, reason: string | null) => (type === 'vacation' ? 'vacation' : type === 'paid_leave' ? `paid leave (${reason ?? 'reason'})` : type === 'unpaid_leave' ? 'unpaid leave' : `an absence (${reason ?? 'reason'})`);
+/** The type inside a sentence ("your vacation"), with the workspace's names for Vacation and Unpaid leave (CD-584). */
+export const describeType = (type: TimeoffType, reason: string | null, names: TimeoffNames = DEFAULT_TIMEOFF_NAMES) => (type === 'vacation' ? midSentence(names.vacation) : type === 'paid_leave' ? `paid leave (${reason ?? 'reason'})` : type === 'unpaid_leave' ? midSentence(names.unpaidLeave) : `an absence (${reason ?? 'reason'})`);
 
 /**
  * Time off requests (CD-165, spec 8): submit (the employee, or an Admin for anyone, who may also
@@ -167,13 +170,12 @@ export class RequestsService {
       .withTenant(ctx.tenantId, async (tx) => {
         const access = await this.access.of(ctx, tx);
         const employeeId = await this.target(access, input.employeeId);
-        if (input.type === 'other_absence' && !access.isAdmin) throw new ForbiddenException('Only Admins record an other absence');
         if (input.record && !access.isAdmin) throw new ForbiddenException('Only Admins record time off as approved');
         // One writer per employee: the balance check and the insert can't interleave (spec 8.3).
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${employeeId}))`);
         const facts = await this.facts(tx, ctx, employeeId, input, access.isAdmin);
         const p = facts.preview;
-        if (facts.overlap) throw new ConflictException(`These dates overlap ${facts.overlap.status === 'pending' ? 'a pending' : 'an approved'} ${facts.overlap.type.replace('_', ' ')} request from ${facts.overlap.startDate} to ${facts.overlap.endDate}`);
+        if (facts.overlap) throw new ConflictException(`These dates overlap ${facts.overlap.status === 'pending' ? 'a pending' : 'an approved'} ${facts.overlap.type === 'vacation' || facts.overlap.type === 'unpaid_leave' ? describeType(facts.overlap.type, null, facts.names) : facts.overlap.type.replace('_', ' ')} request from ${facts.overlap.startDate} to ${facts.overlap.endDate}`);
         if (p.refusal) throw new BadRequestException(p.refusal.message);
         if (facts.shortfall) throw new ConflictException(`You have ${facts.shortfall.available} ${facts.shortfall.available === 1 ? 'day' : 'days'} available; this request needs ${facts.shortfall.needed}.`);
         const recorded = !!input.record;
@@ -238,9 +240,10 @@ export class RequestsService {
         const approver = await this.approver(tx, ctx.tenantId, row.employeeId, row.startDate);
         const [employee] = await tx.select({ fullName: employees.fullName }).from(employees).where(eq(employees.id, row.employeeId));
         const reason = row.reasonId ? (await tx.select({ name: timeoffReasons.name }).from(timeoffReasons).where(eq(timeoffReasons.id, row.reasonId)))[0]?.name : null;
+        const names = await timeoffNames(tx, ctx.tenantId);
         for (const a of approver?.approvers ?? []) {
           if (a.userId === ctx.userId) continue;
-          await this.jobs.send('timeoff.notice-email', { tenantId: ctx.tenantId, kind: 'withdrawn', requestId: id, recipientUserId: a.userId, employeeName: employee?.fullName ?? 'An employee', what: describeType(row.type, reason ?? null), startDate: row.startDate, endDate: row.endDate }, tx);
+          await this.jobs.send('timeoff.notice-email', { tenantId: ctx.tenantId, kind: 'withdrawn', requestId: id, recipientUserId: a.userId, employeeName: employee?.fullName ?? 'An employee', what: describeType(row.type, reason ?? null, names), startDate: row.startDate, endDate: row.endDate }, tx);
         }
       }
       const [view] = await this.views(tx, ctx, access, [updated!]);
@@ -270,7 +273,8 @@ export class RequestsService {
     const settings = await timesheetSettings(tx, ctx.tenantId);
     const holidays = await holidaysBetween(tx, input.startDate, input.endDate);
     const wd = workingDaysBetween(input.startDate, input.endDate, { workingWeekdays: settings.workingDays, holidays });
-    const refusal = checkRequest({ type: input.type, startDate: input.startDate, endDate: input.endDate, today, byAdmin, employmentStart: e.startDate, workingDays: wd.dates.length });
+    const names = await timeoffNames(tx, ctx.tenantId);
+    const refusal = checkRequest({ type: input.type, startDate: input.startDate, endDate: input.endDate, today, byAdmin, employmentStart: e.startDate, workingDays: wd.dates.length, vacationName: names.vacation });
     const [overlap] = await tx
       .select({ id: timeoffRequests.id, type: timeoffRequests.type, status: timeoffRequests.status, startDate: timeoffRequests.startDate, endDate: timeoffRequests.endDate })
       .from(timeoffRequests)
@@ -325,7 +329,7 @@ export class RequestsService {
       warnings,
       approver,
     };
-    return { preview, reason, overlap: overlap ?? null, assignment, shortfall };
+    return { preview, reason, overlap: overlap ?? null, assignment, shortfall, names };
   }
 
   private async reason(tx: Tx, input: PreviewRequest) {
@@ -366,6 +370,12 @@ export class RequestsService {
     const reasons = new Map(reasonIds.length ? (await tx.select({ id: timeoffReasons.id, name: timeoffReasons.name, maxDays: timeoffReasons.maxDays, countsTowardLimit: timeoffReasons.countsTowardLimit }).from(timeoffReasons).where(inArray(timeoffReasons.id, reasonIds))).map((r) => [r.id, r]) : []);
     const userIds = [...new Set(rows.flatMap((r) => [r.submittedByUserId, r.decidedByUserId]).filter((x): x is string => !!x))];
     const names = new Map(userIds.length ? (await tx.select({ id: users.id, name: sql<string>`coalesce(${users.displayName}, ${users.email}, 'Member')` }).from(users).where(inArray(users.id, userIds))).map((u) => [u.id, u.name]) : []);
+    const decidedIds = rows.filter((r) => r.decidedByUserId && (r.status === 'approved' || r.status === 'rejected')).map((r) => r.id);
+    const overrides = new Set(
+      decidedIds.length
+        ? (await tx.select({ id: auditLogs.entityId }).from(auditLogs).where(and(eq(auditLogs.entityType, 'timeoff_request'), inArray(auditLogs.entityId, decidedIds), inArray(auditLogs.action, ['timeoff.request_approved', 'timeoff.request_rejected']), sql`(${auditLogs.data}->>'override')::boolean`))).map((a) => a.id!)
+        : [],
+    );
     const limit = rows.some((r) => r.type === 'paid_leave') ? await this.reasons.settingsIn(tx, ctx.tenantId) : null;
     const today = await workspaceToday(tx, ctx.tenantId);
     const decisions = await this.decisions.viewsFor(tx, rows.filter((r) => access.isAdmin || access.isSelf(r.employeeId)).map((r) => r.id));
@@ -396,7 +406,7 @@ export class RequestsService {
         submittedAt: r.submittedAt,
         recorded: r.recorded,
         recordReason: r.recordReason,
-        decidedBy: r.decidedByUserId ? { userId: r.decidedByUserId, name: names.get(r.decidedByUserId) ?? 'Former member' } : null,
+        decidedBy: r.decidedByUserId ? { userId: r.decidedByUserId, name: names.get(r.decidedByUserId) ?? 'Former member', override: overrides.has(r.id) } : null,
         decidedAt: r.decidedAt,
         decisionComment: r.decisionComment,
         // Resolved now (spec 9.1): an absent manager hands over while away.

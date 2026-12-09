@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Tx } from '../../shared/database/database.service';
 import { sickLeaves, timeoffReasons, timeoffRequestDays, timeoffRequests } from '../../shared/database/schema';
 import { type StatusAbsence, statusAbsenceRegistry, type StatusAbsenceSource } from '../timesheet';
+import { timeoffNames } from './timeoff-names';
 import { labelOf } from './timesheet-sync';
 
 /**
@@ -10,7 +11,7 @@ import { labelOf } from './timesheet-sync';
  * timesheet module's registry on start. An approved request covers the dates from its first to
  * its last counted day, weekends inside included, except a day that was cancelled, returned or
  * interrupted by sick leave; active sick leave covers its period (open: from its start on). The
- * label never names the type of sick leave.
+ * label never names the type of sick leave; it carries the workspace's names (CD-584).
  */
 @Injectable()
 export class TeamStatusSource implements StatusAbsenceSource, OnModuleInit {
@@ -22,6 +23,7 @@ export class TeamStatusSource implements StatusAbsenceSource, OnModuleInit {
     const out = new Map<string, StatusAbsence[]>();
     if (!employeeIds.length) return out;
     const add = (id: string, a: StatusAbsence) => out.set(id, [...(out.get(id) ?? []), a]);
+    const names = await timeoffNames(tx);
 
     const reason = sql<string | null>`(select x.name from ${timeoffReasons} x where x.id = ${timeoffRequests.reasonId})`;
     const first = sql<string>`min(${timeoffRequestDays.date})::text`;
@@ -41,13 +43,13 @@ export class TeamStatusSource implements StatusAbsenceSource, OnModuleInit {
       )
       .groupBy(timeoffRequests.id)
       .having(sql`min(${timeoffRequestDays.date}) <= ${date} and max(${timeoffRequestDays.date}) >= ${date}`);
-    for (const r of requests) add(r.employeeId, { kind: 'time_off', label: labelOf(r.type, r.reason), from: r.first, to: r.last });
+    for (const r of requests) add(r.employeeId, { kind: 'time_off', label: labelOf(r.type, r.reason, names), from: r.first, to: r.last });
 
     const sick = await tx
       .select({ employeeId: sickLeaves.employeeId, from: sickLeaves.startDate, to: sickLeaves.endDate })
       .from(sickLeaves)
       .where(and(inArray(sickLeaves.employeeId, employeeIds), inArray(sickLeaves.status, ['reported', 'confirmed']), lte(sickLeaves.startDate, date), or(isNull(sickLeaves.endDate), gte(sickLeaves.endDate, date))));
-    for (const s of sick) add(s.employeeId, { kind: 'sick_leave', label: 'Sick leave', from: s.from, to: s.to });
+    for (const s of sick) add(s.employeeId, { kind: 'sick_leave', label: names.sickLeave, from: s.from, to: s.to });
     return out;
   }
 
@@ -60,7 +62,8 @@ export class TeamStatusSource implements StatusAbsenceSource, OnModuleInit {
       .where(and(inArray(timeoffRequests.employeeId, employeeIds), eq(timeoffRequests.status, 'pending'), lte(timeoffRequests.startDate, date), gte(timeoffRequests.endDate, date)))
       .orderBy(timeoffRequests.startDate);
     const out = new Map<string, string>();
-    for (const r of rows) if (!out.has(r.employeeId)) out.set(r.employeeId, `${labelOf(r.type, r.reason)} requested`);
+    const names = rows.length ? await timeoffNames(tx) : null;
+    for (const r of rows) if (!out.has(r.employeeId)) out.set(r.employeeId, `${labelOf(r.type, r.reason, names ?? undefined)} requested`);
     return out;
   }
 }

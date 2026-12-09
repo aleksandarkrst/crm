@@ -6,7 +6,10 @@ import { DatabaseService, type Tx } from '../../shared/database/database.service
 import { mapDbError } from '../../shared/database/errors';
 import { type ReasonKind, tenants, timeoffReasons, timeoffRequests } from '../../shared/database/schema';
 import { TenantProvisioning, type TenantProvisioner } from '../../shared/events/tenant-provisioning';
+import { DEFAULT_TIMEOFF_NAMES } from './timeoff-names';
 import type { CreateReason, UpdateReason, UpdateTimeoffSettings } from './timeoff.schemas';
+import { TimesheetSyncService } from './timesheet-sync';
+import { workspaceToday } from './today';
 
 /** A reason as the API answers it (spec 7.2, 7.3). */
 export interface ReasonView {
@@ -29,6 +32,9 @@ export interface TimeoffSettingsView {
   /** Vacation decision recipients besides the employee (CD-167, spec 12). */
   decisionCopyAdmins: boolean;
   decisionCopyEmails: string[];
+  /** The workspace's names for the built-in Vacation and Unpaid leave types (CD-584, CD-582), defaults filled in. */
+  vacationName: string;
+  unpaidLeaveName: string;
 }
 
 /** The defaults of a new workspace (spec 7.2, 7.3; the migration gave them to existing ones). */
@@ -44,7 +50,8 @@ export const DEFAULT_REASONS: { kind: ReasonKind; name: string; maxDays: number 
   { kind: 'other_absence', name: 'Child care leave', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
   { kind: 'other_absence', name: 'Special child care leave', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
   { kind: 'other_absence', name: 'Military service', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
-  { kind: 'other_absence', name: 'Other', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
+  // "Other unpaid absence" (Aleksandar, 8 Dec, CD-584), not "Other": it isn't mixed up with the paid "Other, by company rules". 0138 renamed it in existing workspaces.
+  { kind: 'other_absence', name: 'Other unpaid absence', maxDays: null, countsTowardLimit: false, paidByEmployer: false },
 ];
 
 /**
@@ -58,6 +65,7 @@ export class ReasonsService implements TenantProvisioner, OnModuleInit {
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
     private readonly provisioning: TenantProvisioning,
+    private readonly timesheet: TimesheetSyncService,
   ) {}
 
   onModuleInit(): void {
@@ -134,15 +142,42 @@ export class ReasonsService implements TenantProvisioner, OnModuleInit {
   }
 
   async settingsIn(tx: Tx, tenantId: string): Promise<TimeoffSettingsView> {
-    const [t] = await tx.select({ limit: tenants.timeoffPaidLeaveYearlyLimit, copyAdmins: tenants.decisionCopyAdmins, copyEmails: tenants.decisionCopyEmails }).from(tenants).where(eq(tenants.id, tenantId));
-    return { paidLeaveYearlyLimit: t?.limit ?? 5, decisionCopyAdmins: t?.copyAdmins ?? false, decisionCopyEmails: t?.copyEmails ?? [] };
+    const [t] = await tx
+      .select({ limit: tenants.timeoffPaidLeaveYearlyLimit, copyAdmins: tenants.decisionCopyAdmins, copyEmails: tenants.decisionCopyEmails, vacationName: tenants.timeoffVacationName, unpaidLeaveName: tenants.timeoffUnpaidLeaveName })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId));
+    return {
+      paidLeaveYearlyLimit: t?.limit ?? 5,
+      decisionCopyAdmins: t?.copyAdmins ?? false,
+      decisionCopyEmails: t?.copyEmails ?? [],
+      vacationName: t?.vacationName ?? DEFAULT_TIMEOFF_NAMES.vacation,
+      unpaidLeaveName: t?.unpaidLeaveName ?? DEFAULT_TIMEOFF_NAMES.unpaidLeave,
+    };
   }
 
+  /**
+   * Admins. Renaming Vacation or Unpaid leave (CD-584, CD-582) re-syncs the timesheet's time off
+   * rows from today on, so current and future weeks carry the new name; past weeks keep theirs.
+   */
   updateSettings(ctx: TenantContext, input: UpdateTimeoffSettings): Promise<TimeoffSettingsView> {
-    return this.database.withTenant(ctx.tenantId, async (tx) => {
-      await tx.update(tenants).set({ timeoffPaidLeaveYearlyLimit: input.paidLeaveYearlyLimit, decisionCopyAdmins: input.decisionCopyAdmins, decisionCopyEmails: input.decisionCopyEmails }).where(eq(tenants.id, ctx.tenantId));
-      await this.audit.record(tx, ctx, { action: 'timeoff.settings_updated', entityType: 'workspace', entityId: ctx.tenantId, data: { ...input } });
-      return this.settingsIn(tx, ctx.tenantId);
-    });
+    return this.database
+      .withTenant(ctx.tenantId, async (tx) => {
+        const before = await this.settingsIn(tx, ctx.tenantId);
+        await tx
+          .update(tenants)
+          .set({ timeoffPaidLeaveYearlyLimit: input.paidLeaveYearlyLimit, decisionCopyAdmins: input.decisionCopyAdmins, decisionCopyEmails: input.decisionCopyEmails, timeoffVacationName: input.vacationName, timeoffUnpaidLeaveName: input.unpaidLeaveName })
+          .where(eq(tenants.id, ctx.tenantId));
+        await this.audit.record(tx, ctx, { action: 'timeoff.settings_updated', entityType: 'workspace', entityId: ctx.tenantId, data: { ...input } });
+        const after = await this.settingsIn(tx, ctx.tenantId);
+        if (after.vacationName !== before.vacationName || after.unpaidLeaveName !== before.unpaidLeaveName) await this.resyncNames(tx, ctx.tenantId);
+        return after;
+      })
+      .catch(mapDbError);
+  }
+
+  /** A built-in type's name changed (CD-584): everyone's timesheet lines from today to the end of next year follow. */
+  async resyncNames(tx: Tx, tenantId: string): Promise<void> {
+    const today = await workspaceToday(tx, tenantId);
+    await this.timesheet.queueAll(tx, tenantId, today, `${Number(today.slice(0, 4)) + 1}-12-31`);
   }
 }

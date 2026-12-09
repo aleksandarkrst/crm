@@ -3,9 +3,10 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { paths } from '../lib/paths';
 import { Modals } from '../modals/Modals';
 import { overdueTasks } from '../store/selectors';
-import { usePendingApprovals } from '../screens/timeoff/Approvals';
+import { usePendingApprovals } from '../screens/timeoff/parts';
 import { useStore } from '../store/store';
 import { useTerms } from '../store/terms';
+import { timeOffAccess } from '../store/timeOffTabs';
 import { GettingStarted } from './GettingStarted';
 import { CommandPalette } from './CommandPalette';
 import { ConfirmHost } from './ConfirmDialog';
@@ -101,7 +102,6 @@ function Sidebar() {
   // The profile name follows edits on the Profile screen; the session name is the signed-in user.
   const name = s.profile.name || session.userName;
   const overdue = overdueTasks(s, session.userId).length;
-  const pendingApprovals = usePendingApprovals(session.tenant.role === 'owner' || session.tenant.role === 'admin' || s.visitScope.seesTeam);
   const module = currentModule(pathname, session.userId);
   const terms = useTerms();
   const items = [HOME, ...navFor(module, session.tenant.role, s.visitScope.seesTeam, terms)];
@@ -162,7 +162,7 @@ function Sidebar() {
       {switcher && <ModuleSwitcher onClose={closeSwitcher} trigger={trigger} />}
       <nav ref={nav} aria-label={module.name} className="side-nav" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: NAV_GAP, width: '100%', flex: '1 1 0', minHeight: 0 }}>
         {items.map((n, i) => (
-          <NavItem key={n.to} {...n} badge={n.to === paths.today ? overdue : n.to === paths.timeOff() ? pendingApprovals : undefined} badgeTitle={n.to === paths.timeOff() ? 'waiting for approval' : 'of your tasks overdue'} className={(n.phone ? '' : 'nav-desktop ') + (i >= fit ? 'nav-overflow' : '')} />
+          <NavItem key={n.to} {...n} badge={n.to === paths.today ? overdue : undefined} badgeTitle="of your tasks overdue" className={(n.phone ? '' : 'nav-desktop ') + (i >= fit ? 'nav-overflow' : '')} />
         ))}
         {fit < items.length && <SideMore items={items.slice(fit)} />}
         <MoreMenu name={name} items={items.filter((n) => !n.phone)} onModules={() => setSwitcher(true)} />
@@ -323,54 +323,118 @@ function MoreMenu({ name, items, onModules }: { name: string; items: NavDef[]; o
   );
 }
 
-/** Whether a screen is inside a glass shell (the CRM's, CD-530, or Projects', CD-564): Screen then draws the glass top bar. */
-const GlassCrm = createContext(false);
-export const useGlassCrm = () => useContext(GlassCrm);
+/** The modules drawn in the glass shell: the CRM (CD-530), Projects (CD-564), Timesheet (CD-571) and Time off (CD-576). */
+type GlassModule = 'crm' | 'projects' | 'timesheet' | 'timeoff';
 
-/** The modules drawn in the glass shell: the CRM (CD-530) and Projects (CD-564). */
-type GlassModule = 'crm' | 'projects';
-
-/** Each glass module's background blobs (CD-530; Projects: blue top left, green top right, purple at the bottom, CD-564). */
-const BLOBS: Record<GlassModule, CSSProperties[]> = {
-  crm: [
-    { width: 560, height: 560, left: -160, top: -200, background: 'var(--gs-blob-2)', opacity: 0.6 },
-    { width: 440, height: 440, right: -100, top: 40, background: 'var(--lime)', opacity: 0.3 },
-    { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 },
-  ],
-  projects: [
-    { width: 560, height: 560, left: -160, top: -200, background: 'var(--pj-blob-1)', opacity: 0.55 },
-    { width: 440, height: 440, right: -100, top: 60, background: 'var(--gs-blob-2)', opacity: 0.5 },
-    { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--pj-blob-3)', opacity: 0.45 },
-  ],
+/**
+ * What differs between the glass modules, one entry each, so the next module is one more entry:
+ * the background blobs, the body class that recolours the page and what it portals (Projects blue
+ * `pj-mod`, Timesheet amber `ts-mod`; the CRM stays green), whether the top bar has the "+" (Timesheet
+ * has nothing to create, CD-571), the shell's extra class and the sidebar's test id.
+ */
+interface GlassConfig {
+  blobs: CSSProperties[];
+  body?: string;
+  create: boolean;
+  className?: string;
+  testId: string;
+}
+const GLASS: Record<GlassModule, GlassConfig> = {
+  crm: {
+    blobs: [
+      { width: 560, height: 560, left: -160, top: -200, background: 'var(--gs-blob-2)', opacity: 0.6 },
+      { width: 440, height: 440, right: -100, top: 40, background: 'var(--lime)', opacity: 0.3 },
+      { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 },
+    ],
+    create: true,
+    testId: 'crm-sidebar',
+  },
+  // Blue top left, green top right, purple at the bottom (CD-564).
+  projects: {
+    blobs: [
+      { width: 560, height: 560, left: -160, top: -200, background: 'var(--pj-blob-1)', opacity: 0.55 },
+      { width: 440, height: 440, right: -100, top: 60, background: 'var(--gs-blob-2)', opacity: 0.5 },
+      { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--pj-blob-3)', opacity: 0.45 },
+    ],
+    body: 'pj-mod',
+    create: true,
+    className: 'pj-gs',
+    testId: 'projects-sidebar',
+  },
+  // Amber top left, green on the right, blue at the bottom (CD-571).
+  timesheet: {
+    blobs: [
+      { width: 560, height: 560, left: -160, top: -200, background: 'var(--ts-blob-1)', opacity: 0.5 },
+      { width: 440, height: 440, right: -100, top: 60, background: 'var(--gs-blob-2)', opacity: 0.55 },
+      { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 },
+    ],
+    body: 'ts-mod',
+    create: false,
+    className: 'ts-gs',
+    testId: 'timesheet-sidebar',
+  },
+  // Amber top left, green on the right, blue at the bottom, the page teal (CD-576, board TO-My).
+  timeoff: {
+    blobs: [
+      { width: 520, height: 520, left: -140, top: -180, background: 'var(--to-blob-1)', opacity: 0.5 },
+      { width: 480, height: 480, right: -120, top: 120, background: 'var(--gs-blob-2)', opacity: 0.55 },
+      { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--gs-blob-3)', opacity: 0.4 },
+    ],
+    body: 'to-mod',
+    create: true,
+    className: 'to-gs',
+    testId: 'timeoff-sidebar',
+  },
 };
 
-/** Whether the sidebar row `to` is lit on `pathname`: an opportunity is under Pipeline, a meeting under Meetings. The unlinked Workload page lights none. */
-const navOn = (pathname: string, to: string) => onPage(pathname, to) || (to === paths.pipeline && onPage(pathname, '/deals')) || (to === paths.calendar() && onPage(pathname, '/meetings'));
+/** The glass module a screen is in (the CRM's, CD-530, Projects', CD-564, Timesheet's, CD-571, or Time off's, CD-576): Screen then draws the glass top bar. */
+const GlassCrm = createContext<GlassModule | null>(null);
+export const useGlassCrm = () => useContext(GlassCrm) !== null;
+
+/**
+ * Whether the sidebar row `to` is lit: an opportunity is under Pipeline, a meeting under Meetings. An
+ * admin entering time for someone (`/timesheet?employee=`) came from Approvals, so Approvals is lit
+ * there, not Timesheet (CD-571). The unlinked Workload page lights none.
+ */
+const navOn = (pathname: string, search: string, to: string) => {
+  if (pathname === paths.timesheet() && new URLSearchParams(search).has('employee')) return to === paths.approvals();
+  // My time off is /timeoff, the parent of Time off's other pages (CD-576): lit on its own route only.
+  if (to === paths.timeOff()) return pathname === to;
+  return onPage(pathname, to) || (to === paths.pipeline && onPage(pathname, '/deals')) || (to === paths.calendar() && onPage(pathname, '/meetings'));
+};
 
 /**
  * A module's glass shell (CD-530 "Shared shell", built with CD-531; Projects since CD-564): the glass
  * sidebar (the logo tile back to Home, the module's name and the workspace, its pages, the current
  * one a white pill) and the page beside it; each screen's Screen draws the glass top bar. The
  * settings areas' `.gs` styles, so below 900 px the sidebar is a row of icons above the page. In
- * Projects the page is blue: `body.pj-mod` points the green tokens at blue for the page and for what
- * it portals (menus, dialogs, the + menu); the sidebar stays green.
+ * Projects the page is blue and in Timesheet amber: the module's body class (`pj-mod`, `ts-mod`)
+ * points the green tokens at its colour for the page and for what it portals (menus, dialogs, the
+ * + menu); the sidebar stays green.
  */
 function GlassShell({ id }: { id: GlassModule }) {
   const { s, session } = useStore();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const config = GLASS[id];
   const terms = useTerms();
   const module = MODULES.find((m) => m.id === id)!;
+  // Time off's managers' pages follow the caller's own access, as its routes do (CD-576); Decisions only in Serbia.
+  const admin = session.tenant.role === 'owner' || session.tenant.role === 'admin';
+  const timeOffManager = id === 'timeoff' && timeOffAccess({ admin, access: s.people.access, country: s.workspace?.country }).approvals;
   // Projects and Tasks are the workspace's words (CD-143).
-  const items = navFor(module, session.tenant.role, s.visitScope.seesTeam, terms);
+  const items = navFor(module, session.tenant.role, id === 'timeoff' ? timeOffManager : s.visitScope.seesTeam, terms, s.workspace?.country);
   const name = id === 'projects' ? terms.Projects : module.name;
   const overdue = overdueTasks(s, session.userId).length;
+  // Time off's Approvals carries the count of requests waiting for the caller (CD-576, as before the redesign).
+  const waiting = usePendingApprovals(timeOffManager);
   useEffect(() => rememberModule(session.userId, module), [session.userId, module]);
-  // Before the first paint, so a Projects page never flashes green (review on #270).
+  // Before the first paint, so a Projects or Timesheet page never flashes green (review on #270).
+  const bodyClass = config.body;
   useLayoutEffect(() => {
-    if (id !== 'projects') return;
-    document.body.classList.add('pj-mod');
-    return () => document.body.classList.remove('pj-mod');
-  }, [id]);
+    if (!bodyClass) return;
+    document.body.classList.add(bodyClass);
+    return () => document.body.classList.remove(bodyClass);
+  }, [bodyClass]);
   // ⌘J / Ctrl J opens the module switcher (CD-214); Home's tiles and Ctrl K reach the other modules too.
   const [switcher, setSwitcher] = useState(false);
   // The glass shell has no switcher button, so there is no trigger to leave out of "click outside closes it".
@@ -397,12 +461,12 @@ function GlassShell({ id }: { id: GlassModule }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <GlassCrm.Provider value={true}>
-      <div className={'gs crm-gs' + (id === 'projects' ? ' pj-gs' : '')}>
-        {BLOBS[id].map((b, i) => (
+    <GlassCrm.Provider value={id}>
+      <div className={'gs crm-gs' + (config.className ? ` ${config.className}` : '')}>
+        {config.blobs.map((b, i) => (
           <span key={i} className="gs-blob" aria-hidden="true" style={b} />
         ))}
-        <aside className="gs-side gs-glass" aria-label={name} data-testid={id === 'crm' ? 'crm-sidebar' : 'projects-sidebar'}>
+        <aside className="gs-side gs-glass" aria-label={name} data-testid={config.testId}>
           <div className="gs-side-head">
             <Link className="gs-home" to={paths.home} aria-label="Back to Home" title="Home">
               <span className="mark" aria-hidden="true">
@@ -421,9 +485,10 @@ function GlassShell({ id }: { id: GlassModule }) {
           </div>
           <nav className="gs-nav" aria-label={`${name} pages`}>
             {items.map((n) => {
-              const on = navOn(pathname, n.to);
-              // Overdue to-dos on the CRM's Today; Projects' items have no counts (CD-564).
-              const badge = n.to === paths.today ? overdue : 0;
+              const on = navOn(pathname, search, n.to);
+              // Overdue to-dos on the CRM's Today; Projects' items have no counts (CD-564); Time off's Approvals its waiting requests (CD-576).
+              const badge = n.to === paths.today ? overdue : n.to === paths.timeOffApprovals() ? waiting : 0;
+              const badgeTitle = n.to === paths.today ? `${badge} of your tasks overdue` : `${badge} waiting for approval`;
               return (
                 <Link key={n.to} to={n.to} className={'gs-nav-row' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} title={n.label}>
                   <span className="ic">
@@ -433,7 +498,7 @@ function GlassShell({ id }: { id: GlassModule }) {
                   </span>
                   <span className="label">{n.label}</span>
                   {badge > 0 && (
-                    <span className="crm-nav-badge" data-testid="nav-badge" title={`${badge} of your tasks overdue`}>
+                    <span className="crm-nav-badge" data-testid="nav-badge" title={badgeTitle}>
                       {badge}
                     </span>
                   )}
@@ -464,9 +529,9 @@ export function Layout() {
   // Workspace settings is an area of its own with its own sidebar (CD-524, design G-Settings).
   // Profile settings (CD-525) is the same kind of area, in the same glass shell.
   const settings = pathname.startsWith('/settings/') || pathname === paths.profile || pathname.startsWith(paths.profile + '/');
-  // The CRM's pages are in the glass shell (CD-530), and so are Projects' (CD-564).
+  // The CRM's pages are in the glass shell (CD-530), and so are Projects' (CD-564) and Timesheet's (CD-571).
   const own = !home && !settings ? routeModule(pathname)?.id : undefined;
-  const shell: GlassModule | null = own === 'crm' || own === 'projects' ? own : null;
+  const shell: GlassModule | null = own && own in GLASS ? (own as GlassModule) : null;
   const crm = !!shell;
   const full = home || settings;
   const glass = settings || crm;
@@ -530,7 +595,7 @@ export function Layout() {
  * account menu on the right. Records show their own name in the page, not in the header.
  */
 export function Screen({ title, parent, children }: { title: string; parent?: { label: string; to: string }; children: ReactNode }) {
-  const glass = useGlassCrm();
+  const glassModule = useContext(GlassCrm);
   const header = useRef<HTMLElement>(null);
   // The header sticks to the top of the window; what sticks below it (the minutes toolbar, CD-378)
   // reads its height from --screen-header-h, which changes on phones and when the header wraps.
@@ -548,14 +613,14 @@ export function Screen({ title, parent, children }: { title: string; parent?: { 
       root.style.removeProperty('--screen-header-h');
     };
   }, []);
-  if (glass)
+  if (glassModule)
     // The CRM's glass top bar (CD-530): the page title (on a record page the list's name), the search
-    // and + in the middle, the bell and the avatar on the right.
+    // and + in the middle (not in Timesheet, CD-571), the bell and the avatar on the right.
     return (
       <>
         <header ref={header} className="gs-topbar gs-glass crm-topbar">
           <h1>{parent ? parent.label : title}</h1>
-          <HeaderCenter />
+          <HeaderCenter create={GLASS[glassModule].create} />
           <HeaderRight />
         </header>
         {/* The Get started checklist (CD-115) under the top bar, as the glass pages have it. */}

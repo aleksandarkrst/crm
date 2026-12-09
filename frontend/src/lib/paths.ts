@@ -64,8 +64,19 @@ export const paths = {
   workOrder: (id: string) => '/work-orders/' + encodeURIComponent(id),
   /** Reports · Workload (CD-261): remaining task hours per person and week. */
   workload: '/workload',
-  /** Time off (milestone 16): `tab` my (the balance, CD-164) or balances (managers and Admins); `year` for the balance shown. */
-  timeOff: (params: Partial<Record<'tab' | 'year' | 'unit' | 'manager' | 'policy' | 'expiring', string | null | undefined>> = {}) => '/timeoff' + query(params),
+  /**
+   * Time off (milestone 16), one route per page since CD-576 (the `?tab=` links before redirect): My time off, `year`
+   * for the year shown; `new=request` opens New request (the top bar's +).
+   */
+  timeOff: (params: Partial<Record<'year' | 'new', string | null | undefined>> = {}) => '/timeoff' + query(params),
+  /** Time off → Approvals (managers, Admins and the owner); `request` opens one request. */
+  timeOffApprovals: (params: Partial<Record<'request', string | null | undefined>> = {}) => '/timeoff/approvals' + query(params),
+  /** Time off → Timeline: the `month` (yyyy-mm) and the filters. */
+  timeOffTimeline: (params: Partial<Record<'month' | 'unit' | 'manager', string | null | undefined>> = {}) => '/timeoff/timeline' + query(params),
+  /** Time off → Balances (managers, Admins and the owner): the year and the filters. */
+  timeOffBalances: (params: Partial<Record<'year' | 'unit' | 'manager' | 'policy' | 'expiring', string | null | undefined>> = {}) => '/timeoff/balances' + query(params),
+  /** Time off → Decisions (Admins and the owner, Serbian workspaces). */
+  timeOffDecisions: (params: Partial<Record<'year' | 'state', string | null | undefined>> = {}) => '/timeoff/decisions' + query(params),
   /** My timesheet (CD-152); `week` is its Monday, this week without one. `employee` (CD-317): an Admin entering time on that employee's behalf. */
   timesheet: (week?: string | null, employee?: string | null) => '/timesheet' + query({ week, employee }),
   /** Approvals (CD-157): the weeks the caller approves; without `week`, the latest whose deadline passed. */

@@ -34,6 +34,10 @@ describe('the Workforce split (CD-521)', () => {
       [paths.approvals(), 'timesheet'],
       [paths.approval('e1'), 'timesheet'],
       [paths.timeOff(), 'timeoff'],
+      [paths.timeOffApprovals(), 'timeoff'],
+      [paths.timeOffTimeline(), 'timeoff'],
+      [paths.timeOffBalances(), 'timeoff'],
+      [paths.timeOffDecisions(), 'timeoff'],
     ];
     for (const [path, id] of cases) assert.equal(routeModule(path.split('?')[0]!)?.id, id, path);
   });
@@ -42,8 +46,12 @@ describe('the Workforce split (CD-521)', () => {
     for (const role of ['owner', 'admin']) {
       assert.deepEqual(labels('employees', role), ['Team', 'Org structure', "Today's status"]);
       assert.deepEqual(labels('timesheet', role), ['Timesheet', 'Approvals']);
-      assert.deepEqual(labels('timeoff', role), ['Time off']);
+      // Time off's pages (CD-576): Decisions only in a Serbian workspace.
+      assert.deepEqual(labels('timeoff', role), ['My time off', 'Approvals', 'Timeline', 'Balances']);
+      assert.deepEqual(navFor(mod('timeoff'), role, false, undefined, 'RS').map((n) => n.label), ['My time off', 'Approvals', 'Timeline', 'Balances', 'Decisions']);
     }
+    assert.deepEqual(navFor(mod('timeoff'), 'member', false, undefined, 'RS').map((n) => n.label), ['My time off', 'Timeline']);
+    assert.deepEqual(navFor(mod('timeoff'), 'member', true, undefined, 'RS').map((n) => n.label), ['My time off', 'Approvals', 'Timeline', 'Balances']);
     assert.deepEqual(labels('employees', 'member', true), ['Org structure', "Today's status"]);
   });
 

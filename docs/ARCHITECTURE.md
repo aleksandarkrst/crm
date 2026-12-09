@@ -1939,7 +1939,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   open 423 "Project is closed"; a Done task 423. Each raises `check_violation` naming the rule
   (`errors.ts`, `TIMESHEET_LOCKS`), so the rule holds whichever code writes entries. A cascade
   from deleting the employee isn't checked (the employee is gone by then).
-- **Rules** (`timesheet-rules.ts`, pure and unit-tested): a week is its Monday, labelled "Week 41 ·
+- **Rules** (`timesheet-rules.ts`, pure and unit-tested): a week is its Monday, labelled "Week 41,
   5 to 11 Oct 2026" (ISO week); expected hours are the standard day on working days within
   employment, minus holidays; a day is required when hours are expected or entered; the week's status is derived
   from its days (spec 5.4, first match wins: No entry needed, Rejected (N days), Draft / Not
@@ -1981,7 +1981,7 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   - `GET loggable`: tasks (`loggableTasks`) and work orders (`loggableWorkOrders`) the person can
     log on now.
   - `PUT cells` `{ date, taskId | workOrderId, minutes, note? }`: sets one cell (0 clears it).
-    Refused after the current week, outside employment, above the daily maximum ("Maximum 12 h per
+    Any week, future ones too (CD-571); dates outside 1900 to 9998 are a 400 ("Pick a date between 1900 and 9998", every timesheet date field). Refused outside employment, above the daily maximum ("Maximum 12 h per
     day"; lowering an over-full day is allowed), on a row the person can't log on (403 not
     assigned, 423 closed), and on a cell with several entries (409: change them on the task or
     work order page). Hours already there can be corrected after the person was unassigned (spec
@@ -1989,9 +1989,10 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     maximum together.
   - `POST rows`, `GET copy?weekStart=` (for the dialog: the rows it copies and the ones it skips,
     with why), `POST copy` `{ weekStart, mode: rows | hours }`: hours day by day into empty cells
-    of Draft or Rejected days up to the current week, never over a value or the daily maximum.
+    of Draft or Rejected days of the target week (a future one too, CD-571), never over a value or the daily maximum.
   - `POST submit` `{ weekStart }`: the required Draft days up to the current week become Submitted
-    (also days without hours: the screen asks first). `POST recall`: Submitted days go back to
+    (also days without hours: the screen asks first); a week that hasn't started can't be
+    submitted (400), though it takes hours since CD-571. `POST recall`: Submitted days go back to
     Draft (their rows stay, with when they were first submitted).
   - **Resubmit** (CD-158, spec 5.3 T5 and 5.6): `POST resubmit { weekStart, date?, reply? }` sends
     the week's Rejected days (`resubmittable` on the week) back to Submitted, one of them with
@@ -2019,17 +2020,17 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     gone (a partial expression index on the employee). `GET approvals/:employeeId/history?week=`
     answers `{ events, changes }` oldest first (the day events, and the entry changes with today's
     task or work order name, "Deleted task" when it went) to the employee, their approvers and
-    Admins. **Screens:** the approver's week has Unlock day on an approved day (Admins; a dialog
-    with the reason), "Approved by … · at approval 8 of 8 h · locked", the Changes list under a
-    resubmitted day (entry changes since it was last returned or unlocked, spec 5.6), and a History
-    button; the Timesheet's "⋯" has History too. Both open `screens/approvals/HistoryPanel.tsx`.
+    Admins. **Screens:** the approver's week has a small Unlock link in an approved day's column
+    header (Admins; a dialog with the reason), and since CD-573 no History: the history API only
+    feeds the blue "changed on resubmit" rings (entry changes since the day was last returned or
+    unlocked, spec 5.6; `store/approverWeek.ts`). The Timesheet page has no History since CD-571.
     Not built: the system return when a trip changes (spec 9.3, milestone 17; time off changes are
     traced instead, CD-170) and the
     payroll "Changes to earlier periods" (CD-160).
   - **On behalf** (CD-317, spec 9.4). Every timesheet write (`GET week`, `GET loggable`, `PUT cells`,
     `POST rows`, `GET`/`POST copy`, `POST submit`, `POST resubmit`) takes an optional `employeeId`:
     an Admin (403 for anyone else, 404 for no such employee) acts for that employee under the
-    employee's own rules (the current week, employment, the daily maximum, who may log on what, the
+    employee's own rules (employment, the daily maximum, who may log on what, the
     locks). Recall stays the employee's own. Nothing is stored for it: the history's actor is the
     Admin, and "on behalf" is derived wherever the actor isn't the employee's own account (or the
     employee has none): the week's `onBehalf` flag (a submitted or resubmitted event by someone
@@ -2040,8 +2041,8 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     Employees without an app account are now listed on Approvals. Screens: "Enter time on behalf"
     on the approver's week (Admins) and the employee card opens `/timesheet?employee=<id>`: the
     Timesheet with a banner, the employee's name in the title, Recall disabled, every call carrying
-    the id; the week shows "Entered on behalf" to the employee and the approver; the History panel
-    reads "by <Admin> on behalf of <employee>".
+    the id; the week shows "Entered on behalf" to the employee and the approver; the history's
+    `onBehalf` stays in the API (no screen shows it since CD-573).
   - **Late** (CD-155, spec 5.5): the week answers `deadlinePassed` and `lateIfSubmitted` (days Submit
     week would submit that never went in, after the deadline). Submitting one of them (the week or
     a single day) sets `timesheet_weeks.late_at` once (`markLate`); recalling and resubmitting days
@@ -2108,14 +2109,34 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
     CD-159, entering for someone else CD-317.
   - **Screens** (`screens/Approvals.tsx`, `screens/approvals/`; Workforce → Approvals, for owners,
     admins and managers who see their team; `useApprovals`, `useApproverWeek` in
-    `store/timesheet.ts`, re-read on `timesheetRev`): the list with week navigation, the panels
-    Not submitted / Late / Rejected, one row per employee (status badge, Late and Auto-submitted,
-    a square per day, "32 of 40 h", Approve week or "Approve all (n)"), and one person's week
-    (`/approvals/:id?week=`): the badges, "39.5 h entered · 3 days waiting for you", one block per
-    required day with Project · Task or work order · Hours · Note, the return comment or "Approved
-    by … · locked", Approve / Reject per day in Day by day mode, Approve week / Reject week in
-    Whole week mode; Reject opens a dialog with the required comment. Not built: Send reminder,
-    the sidebar badge, warnings per row, bulk approval of several people and the Changes view.
+    `store/timesheet.ts`, re-read on `timesheetRev`): the list (CD-572, in the amber Timesheet glass
+    shell; `styles/approvals.css`, `store/approvalList.ts`) with ‹ Latest due › and the deadline, one
+    Status chip (the CRM filter row, one value at a time, remembered per person: Any, Not submitted,
+    Late, Rejected, Waiting for me, the last only where the caller is the person's approver, not an
+    Admin's override), a glass table with one row per employee (the status tags, Late, Auto-submitted,
+    Resubmitted, Entered on behalf, a square per day titled "Mon 5 Oct: Submitted", "32 of 40 h",
+    "Read only" without the right, and a plain ⋯ with Details, then Approve ("Approve all (n)" day by
+    day) and Reject in red only when the caller can decide waiting days; Reject opens the reject-week
+    dialog, or the person's week day by day) and a card per person at 600 px and below, the ⋯ top
+    right; Approve asks in the Timesheet's glass confirm ("5 days, 40 h entered"). Without `?week=`
+    it opens the latest week whose own deadline passed (`latestDueWeek`); and one person's week
+    (`/approvals/:id?week=`, `screens/approvals/ApproverWeek.tsx`, redesigned in CD-573, boards AW-*):
+    the breadcrumb "Approvals / name", ‹ › the week and its tags, one hint line (Admin override,
+    days the caller entered on behalf, "You can see this week but not approve it."), one amber strip
+    line per rejection (days with the same comment and resubmission share a line; the reply after
+    it; no quotes), then the Timesheet's `Grid` read-only: each day's status once as its header tag,
+    no status colours, a blue ring on a resubmitted day's cells whose hours changed since the return
+    or unlock (`changedCells`), a red ring past the person's hour limit (`overLimitCells`), the ⋮ for
+    a note (read-only popover); under it the legend, "Approved by … on …" (one sentence per approval
+    time) and the day flags. Whole week mode: Reject week (dialog with only the required comment)
+    and Approve week; Day by day mode: Reject days (a checkbox per waiting day with its hours, "Reject
+    n days") and "Approve all waiting days (n)", nothing per day in the grid. Approve asks in the
+    glass confirm; Approve is off with the reason on days the caller entered on behalf. Admins:
+    Unlock (`RejectDialog.tsx`, shared with the list, its day choices in `approvals.css`; `UnlockDialog.tsx`;
+    glass). "Enter time on behalf" is hidden (commented out, Aleksandar 8 Dec; `/timesheet?employee=` stays). At 600 px and
+    below one day at a time: chips for the days that need an entry or have hours, that day's strip
+    line, its rows, the buttons stacked. Styles in `styles/approval-week.css` (`aw-*`). Not built:
+    Send reminder, the sidebar badge, bulk approval of several people.
   - **Entries** (CD-276; the task and work order pages): `POST entries` `{ taskId | workOrderId,
     date, minutes | startTime + endTime, note? }`, `PATCH entries/:id` (date, hours, Start → End,
     note), `DELETE entries/:id`. Always the caller's own (someone else's entry is 404); the same
@@ -2153,15 +2174,35 @@ the reminder and after-deadline emails (CD-154) and the approval screen (CD-157)
   refreshes on timesheet and people revisions; forbidden summaries are hidden. Nothing is shown
   until the first answer, and a re-read keeps the figures (or the hidden state) on screen. The
   employee's Open timesheet link opens their own last week. Manager links await the team view (CD-157).
-- **Screen** (`/timesheet?week=<Monday>`, Workforce's first page; `screens/Timesheet.tsx`,
-  `screens/timesheet/`): week navigation, the status badge, "Submit by Fri 9 Oct, 17:00", Copy last
-  week, "⋯" with Recall submission, Submit week. The grid: Project tasks, then Work orders (sub-line
-  "Company › Project · 4 h left of 6", red when over the limit, or why it's locked), "+ Add task or
-  work order" (a search), Total entered, Expected and Difference. Cells take "7.5", "7,5", "7:30"
-  (rounded to 15 minutes, `parseHours`), save when left, arrows and Enter move, Shift+Enter opens
-  the note popover; submitted cells are blue, approved green, rejected days amber. Saves run one
-  after another and the answer replaces the week, so totals always match the database. On phones
-  the days scroll sideways under a pinned first column (the spec's day view is not built).
+- **Screen** (`/timesheet?week=<Monday>`; `screens/Timesheet.tsx`, `screens/timesheet/`; redesigned in CD-571,
+  boards TS-*). In the CRM's glass shell with Timesheet's own colour: `components/Layout.tsx`'s `GLASS`
+  config entry `timesheet` (amber blobs, `body.ts-mod` recolours the page and what it portals amber
+  #B25000, no "+" in the top bar, Approvals lit on `/timesheet?employee=`); `/approvals` and
+  `/approvals/:id` share the shell. Tokens and every `tsg-*` class in `styles/timesheet.css` (the
+  older `.ts-*`/`.ap-*` classes stay for Team status, Time off and the employee card); tags in
+  `screens/timesheet/tags.tsx` (Submitted blue, Approved green, Rejected amber, Late red, the rest
+  grey). Toolbar: ‹ This week ›, "Week 42, 12 to 18 Oct 2026", the week tag (none for Draft, Not
+  submitted, No entry needed), Late, Entered on behalf, Auto-submitted, "Submit by Mon 19 Oct, 10:00"
+  (red "Deadline passed 3 days ago" after it), Copy last week, Resubmit rejected days (n), Submit
+  week (Submit late), or Recall submission on a fully submitted week (not for an Admin on behalf).
+  No ⋯ and no History. Above the grid, an amber strip per rejected day with a comment. The grid
+  (`timesheet/Grid.tsx`): day header with one tag per day (status, else Time off or Holiday), task
+  and project rows then work orders with no group labels (sub-line "Project, 4 h left of 6", red when
+  over), the time off, holiday and pending rows with locked cells, "+ Task or project" (`TaskPicker.tsx`,
+  a glass popover by company, a chevron opening each project), and the Total row (never coloured; a
+  day's total counts its time off and a holiday's hours off, an empty day stays empty; Expected is the full week's, holidays not subtracted, so a half-day holiday reads "4 of 8 h"). Future weeks
+  take hours (no Submit until the week starts). Cells take
+  "7.5", "7,5", "7:30" (`parseHours`), save when left, arrows and Enter move; locked cells (a
+  submitted or approved day, a full day of time off, a row that takes no new hours, several entries,
+  a week with nothing left to submit) are grey and take no focus; a rejected day's cells are plain inputs. The note marker
+  is a vertical grey ⋮ on the right of a cell: always shown when there's a note, on hover of an editable
+  cell; it or Shift+Enter opens the Note popover (read-only on a locked cell). Submit always sends
+  the whole week, also in Day by day mode; the backend's per-day submit stays for old weeks. Dialogs
+  and confirms are glass (`CopyDialog`, `ResubmitDialog`, `timesheet/confirm.tsx`). Saves run one after
+  another and the answer replaces the week, so totals always match the database. At 600 px and below
+  one day at a time (`DayChips`, `DayView`): day chips with hours, that day's rows, "Week total 31.5
+  of 40 h", the buttons stacked, no row ×. The Approval week (CD-573) reuses `Grid` with `readOnly`,
+  `marks` (rings) and `dayExtra`, and `NoteMarker`, `NotePopover`, `RejectionStrip` and `DayChips`.
 
 ## Time off (milestone 16)
 
@@ -2294,10 +2335,19 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
   `POST /api/dev/timeoff/daily { now? }` answers `{ changed, expired, reminders }`.
 - **Screens**: Workforce → **Time off** (`/timeoff`, `screens/TimeOff.tsx`): *My time off* (the
   balance card for a year with the year buttons and the balance history; requests come with
-  CD-165) and, for managers and Admins, *Balances* (`?tab=balances`): the table with filters (year,
-  unit, manager, policy, "Has expiring days"), a checkbox per row for the Admin actions Change
-  policy (a dialog) and Recalculate (after `askConfirm`), Export CSV (fetched with the session
-  headers and saved by the browser); a row opens the employee card. The balance card
+  CD-165) and, for managers and Admins, *Balances* (`/timeoff/balances` since CD-579, `?tab=balances`
+  redirects; `screens/timeoff/Balances.tsx`, `styles/timeoff-balances.css`, pure parts in
+  `store/timeOffBalances.ts`): one row of single-value chips (Year, Unit, Manager, Policy; in the URL as
+  `year`, `unit`, `manager`, `policy`) and "Has expiring days" (`expiring=1`), with the Admin buttons
+  Change policy (n), Recalculate (n) and Export CSV on the right; a glass table (Employee with the unit
+  and "Start date missing" under the name, Policy, Entitlement, Carried, Adjusted, Used, Scheduled,
+  Pending, Remaining, Expiring 30 Jun with "-" for none, Two-week part), a checkbox per row and a plain
+  row ⋯ with **Adjust balance** for Admins (`AdjustBalanceDialog.tsx`, the glass twin of the balance
+  card's dialog: pool year, type, days, reason); Change policy is a glass dialog and Recalculate a glass
+  confirm, both with Back. Export CSV is fetched with the session headers and saved by the browser; a
+  row (outside its checkbox and ⋯) opens the employee card. Managers read their reports' rows with no
+  checkboxes, buttons or ⋯. At 600 px and below each row is a glass card (remaining days on the right,
+  six figures under the name). e2e: `e2e/tests/timeoff-balances.test.mjs`. The balance card
   (`screens/timeoff/BalanceCard.tsx`): Remaining ("of which n carried over (expire 30 Jun)"),
   Available to request, Used, Scheduled, then Entitlement, Carried over, Adjustments, Total and
   Expired, the two-week part and the policy's carry-over rule; Admins **Adjust balance** (a modal:
@@ -2332,10 +2382,12 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
   with "paid by employer". The defaults of 7.2 and 7.3 are provisioned (`ReasonsService.provision`)
   and were backfilled. `GET /api/timeoff/reasons?kind=` (members), `POST`, `PATCH /:id`,
   `DELETE /:id` (Admins; a used reason is 409: deactivate it), `GET/PATCH /api/timeoff/settings`
-  (`paidLeaveYearlyLimit`). Limits are warnings, never blocks (`paidLeaveWarnings`, pure).
+  (`paidLeaveYearlyLimit`; since CD-584 also `vacationName` and `unpaidLeaveName`, see "Built-in
+  names" below). Limits are warnings, never blocks (`paidLeaveWarnings`, pure).
 - **Requests** (spec 8; `timeoff_requests` and `timeoff_request_days`, `drizzle/0099`, RLS,
   versions, history (`timeoff_request`) and the `timeoff` hint in `0100`): type (vacation, paid
-  leave, unpaid leave, other absence: Admins only), reason (paid leave and other absence), dates,
+  leave, unpaid leave, other absence: every employee for themselves since CD-584, Admins for
+  anyone), reason (paid leave and other absence), dates,
   `working_days`, note, status (`pending`, `approved`, `rejected`, `withdrawn`, `cancelled`), who
   submitted it and when, `recorded` with `record_reason` (an Admin recorded it as approved, spec
   8.7), and CD-166's decision fields. One row per working day in `timeoff_request_days` with the
@@ -2360,7 +2412,7 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
   - API: `GET /api/timeoff/requests?employeeId=&year=&status=&type=` (own; a report's for
     managers; anyone's for Admins; `all=true` everyone the caller may see), `GET requests/:id` (with
     the history), `POST requests/preview`, `POST requests`, `POST requests/:id/withdraw`.
-- **Screens**: Time off → My time off has **New request** (`screens/timeoff/RequestDialog.tsx`:
+- **Screens** (before CD-576; the redesign is in "Time off pages and shell (CD-576)" below): Time off → My time off has **New request** (`screens/timeoff/RequestDialog.tsx`:
   type, reason, dates, note; a live preview "6 working days (excludes 1 May Praznik rada)", the
   vacation days available now and after, the warnings, "Your request goes to …"; Admins pick the
   employee and may record as approved) and the year's requests (`RequestsList.tsx`: type and
@@ -2377,7 +2429,12 @@ pure model (`test/timeoff-balance.spec.ts`), `BalancesService` reads the facts a
 
 `ApprovalsService` (spec 9). Who decides is the approver rule of milestone 13 (`PeopleAccess.approversFor`),
 resolved with today's date on every read and decision, never stored: the direct manager, else the
-Admins, and the requester alone when they are the only Admin.
+Admins, and the requester alone when they are the only Admin. Since 8 Dec (Aleksandar, CD-584)
+any Admin also approves and rejects every pending request but their own: an **override** when the
+rule doesn't name them, recorded as `override` in the audit row and shown as `decidedBy.override`
+(`requireApprover`, as timesheets record theirs; the lookup uses the partial index
+`audit_logs_timeoff_decision_idx`, migration 0139). An Admin refused on their own request reads
+"You can't decide your own request; another Admin or your manager does."
 
 - **Absent manager** (spec 9.1): `AbsenceService` answers `absentOn` from the counted days of
   approved requests (sick leave joins in CD-169) and registers itself with the people module's
@@ -2405,13 +2462,15 @@ Admins, and the requester alone when they are the only Admin.
   - `withdraw` (CD-165) now emails the approvers "Request withdrawn" when they had been told over
     an hour earlier (toggle "Approval reminders").
 - **The Approvals tab** (`GET /api/timeoff/approvals`, spec 9.2): the pending requests whose
-  resolved approvers include the caller (managers among their reports, Admins everywhere), each
+  caller decides (the resolved approvers, and Admins for everyone else's; CD-584), each
   with the vacation balance after approval, `alsoAway` (the requester's unit and the approver's
   direct reports with pending or approved leave on any of the days, only people the caller may
   see: managers their reports, Admins everyone; CD-494), `startDatePassed`,
   `twoWeekPartMissing` (a vacation under ten days from October on while the two-week part isn't
   taken) and the paid leave warnings. `GET approvals/count` feeds the sidebar badge on Time off
-  (`usePendingApprovals` in the sidebar, managers and Admins).
+  (`usePendingApprovals` in the sidebar, managers and Admins): managers their people's pending
+  requests; Admins every pending request they decide plus every reported sick leave, which only
+  they confirm (CD-584).
 - **The team calendar** (`GET /api/timeoff/calendar?month=&unitId=&managerId=`, spec 9.5):
   employees see themselves, managers their reports (and themselves), Admins everyone with the
   filters; one cell per counted day of a pending or approved request with its type, plus the
@@ -2429,6 +2488,25 @@ Admins, and the requester alone when they are the only Admin.
   and "Approve selected") and the **Team calendar** tab (everyone sees it: their own scope); the
   request list gets **Cancel leave** and **Shorten** (one dialog, the five-day note); Settings →
   Notifications gets "Approval reminders".
+- **The Approvals page since CD-577** (`/timeoff/approvals`, `screens/timeoff/RequestsTable.tsx`, styles
+  `styles/timeoff-approvals.css`, `toa-*`): the Status chip (`filter-chip-status`: Pending by default, Withdrawn,
+  Approved, Rejected, Cancelled, Any; not remembered), Export sick leave CSV (Admins); Request for an employee (Admins anyone active, managers their active direct reports
+  and Sick leave only; CD-576's New request with `employees`) is commented out since 8 Dec (Aleksandar), to come back; then one glass table of every request (`GET /requests?all=true`) and sick leave record
+  (`GET /sick-leave?all=true`) the caller may see, newest first, then by name (a manager's own rows stay on My time off; Admins see theirs). Each row's plain ⋯ holds, as they apply
+  (`store/timeOffApprovals.ts`, unit-tested): Details, Approve and Reject (a request while pending: Admins any but their own, unless the approver rule names
+  them; managers the ones in their `GET /approvals`, decided 8 Dec; a sick leave while reported, `canConfirm`/`canReject`), Download PDF, Edit (`canEdit`), Set end
+  date (`canSetEnd` while the end is open or it is still reported), Shorten leave, then after a divider the red Cancel
+  leave and Cancel sick leave (confirmed, `canCancel`). Approve has no dialog: a sick leave is confirmed without a
+  type, so it gets the workspace's default "Sick leave" type. Details (CD-576's `DetailsModal`) gets Reject and
+  Approve in its `actions` while the caller may decide. Dialogs: Reject (`Approvals.tsx`, a request or a sick leave,
+  the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
+  and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
+  600 px and below each row is a block and Export goes under the list. From 601 px the table fits its card (CD-587):
+  fixed column widths on a card wider than 700 px; on a narrower one the columns follow their content 8 px apart, the
+  Working days header may take two lines, names break between words and dates after "From", ", " or around "to".
+  `RequestsList.tsx` is gone; `RowMenu` items
+  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs` (CD-587: a member's sick leave note read by the
+  manager in Details; the table at 900 to 1040 px in the page font and Verdana).
 - **Tests**: `test/integration/timeoff-approvals.spec.ts` (the rule on decisions, approve with the
   re-check and the freeze, reject, cancel by the employee and by the approver, shorten with the
   days returned, the list's extras and the count, the calendar per role, the absent manager
@@ -2475,11 +2553,19 @@ vacation. Spec sections 10 to 12.
   the legal remedy note and the signatory. Dates as `16.10.2026.`.
 - **When** (`DecisionsService`): approving a vacation request in a Serbian workspace queues one
   decision in the approval's transaction. Not for other types (spec Q5). Cancelling approved leave
-  marks every version Cancelled, shortening marks it Outdated; the PDF is never changed and
-  documents are never deleted.
+  marks every version Cancelled. Shortening the approved leave makes a **new version by itself**
+  (CD-584, CD-580:
+  `DecisionsService.sourceRevised`, in the change's transaction): the current version becomes
+  superseded and the new one, with the same number, is generated and emailed as the first one was.
+  Sick leave over the leave's days never changes its decision, and a decision covers all the
+  request's own approved days, interrupted ones included (`snapshot`: counted and interrupted
+  days; shortened and cancelled ones left out): decisions follow time off requests
+  only (Aleksandar, 8 Dec). No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
+  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). The PDF is never changed and documents are never deleted.
 - **Routes** (`/api/timeoff/decisions`): `GET` the Decisions tab (Admins, filters year and
   state), `GET :id/pdf` (the employee's own and Admins; 404 for managers and anyone else, 409 while
-  not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only), `POST :id/regenerate
+  not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only; no UI and no email
+  line since CD-584), `POST :id/regenerate
   { email }` (Admins: a new version from today's data, the same number, the earlier version
   superseded and still downloadable). Request views carry `decision` for the employee and Admins
   only.
@@ -2501,19 +2587,30 @@ are refused with 400, and the note carries the hint "Do not enter a diagnosis or
 information".
 
 - **Tables**: `sick_leave_types` (name, payer note, active; five defaults from spec 13.3,
-  provisioned for new workspaces and inserted for existing ones in 0105) and `sick_leaves`
-  (employee, start, end or null for "open, until return", type, continuation of an earlier record,
-  sick note reference, note, status reported, confirmed or cancelled with a reason). Both with RLS,
+  provisioned for new workspaces and inserted for existing ones in 0105; since CD-584
+  `is_default`, one per workspace by a partial unique index: "Sick leave", position 0, added to
+  every workspace by 0138 and provisioned first) and `sick_leaves` (employee, start, end or null
+  for "open, until return", type, continuation of an earlier record, sick note reference, note,
+  status reported, confirmed, **rejected** (CD-584) or cancelled, the last two with a reason in
+  `cancel_reason`). Both with RLS,
   composite FKs, history (note and reference left out) and live hints. `timeoff_request_days`
   gains `sick_leave_id`: the record that interrupted the day.
 - **Who** (spec 15.1, with Administration and Payroll folded into Admins by CD-225): the employee
-  reports their own and a manager their direct reports', up to 60 days back, without type, note
-  or reference; Admins create any (and Confirmed at once with `confirm` and a type), confirm,
-  edit every field and cancel with a reason. The employee and the direct manager may set the end
+  reports their own and a manager their direct reports', up to 60 days back, with a note but no
+  type or reference (the note since CD-584); Admins create any (and Confirmed at once with
+  `confirm`), confirm, reject a reported one, edit every field and cancel with a reason.
+  **Confirming without a type** gives the workspace's default type (CD-584); a workspace made by
+  older code gets its default on demand (its "Sick leave" type in any case, or a new one). The
+  default can be renamed, never deactivated or deleted (409 "Sick leave is needed for sick
+  leave records"). **Reject** (`POST sick-leave/:id/reject`, Admins, `{ reason }`): only a
+  reported record (409 otherwise); audit `timeoff.sick_leave_rejected`; its interrupted days
+  still ahead go back and the timesheet follows. A rejected record, like a cancelled one
+  (`isVoidSickLeave`), counts nowhere: no days, no calendar, no continuation, no edit, no emails. The employee and the direct manager may set the end
   date while it isn't set or the record isn't confirmed.
 - **Visibility** (spec 13.6, enforced in the views): dates and status for the employee, their
-  managers and Admins; the type for the employee and Admins, never managers; note and sick note
-  reference for Admins only. Other people get 404.
+  managers and Admins; the type for the employee and Admins, never managers; the note for the
+  employee, their managers and Admins (CD-584: the approver reads it in Details); the sick note
+  reference for Admins only. The view has `canReject` (Admins, while reported). Other people get 404.
 - **Calculated**: calendar and working days (the workspace's working week and holidays), an open
   record counting up to today; the **day-31 date** across the records a record continues
   (`continuation_of_id`, at most 20 links); a suggested continuation for Admins when an earlier
@@ -2527,7 +2624,8 @@ information".
   while open) become `interrupted` and go back to the balance; days it no longer covers that are
   still ahead become `counted` again unless the employee booked that day meanwhile (cancel answers
   `notRestored` for the rest). The request stays Approved with its working days recounted and its
-  vacation decision marked Outdated. Each newly interrupted request emails the employee, the
+  vacation decision left as it was issued (decisions follow requests only, Aleksandar, 8 Dec,
+  CD-584). Each newly interrupted request emails the employee, the
   approvers and the Admins.
 - **Daily job**: open records reach the new day (`extendOpen`, interrupting the time off on it);
   on Mondays each Admin with an employee record gets the "Sick leave to check" list (records
@@ -2540,18 +2638,45 @@ information".
   "Time off interrupted by sick leave" (can't be turned off), the weekly check. The toggle is
   `memberships.notify_sick_leave` ("Sick leave notices"). No email names the type.
 - **Routes** (`/api/timeoff`): `GET/POST sick-leave`, `GET sick-leave/:id`, `PATCH sick-leave/:id`,
-  `POST sick-leave/:id/confirm|cancel` (Admins), `GET sick-leave/csv` (Admins),
+  `POST sick-leave/:id/confirm|reject|cancel` (Admins), `GET sick-leave/csv` (Admins; Status
+  reads `rejected` too),
   `GET/POST/PATCH/DELETE sick-leave-types` (Admins change).
 - **Screens**: My time off and the employee card get a Sick leave section with "Report sick
   leave"; Time off gets a **Sick leave** tab for managers and Admins (filters, CSV, Confirm, Edit,
   Set end date, Cancel); Settings → Time off gets Sick leave types; Profile settings → Notifications gets
-  "Sick leave notices"; the request list says how many days sick leave interrupted.
+  "Sick leave notices"; the request list says how many days sick leave interrupted. Since CD-577 sick leave
+  records are rows of the Approvals page (Pending, Approved, Rejected, Cancelled), with Approve (confirm without a
+  type), Reject, Edit (no type), Set end date and Cancel sick leave in the row ⋯; no category shows anywhere, and
+  "Report sick leave" is gone from it (Request for an employee with Sick leave). The employee card keeps
+  `SickLeave.tsx` as it is.
 - **Not yet**: timesheet lines for sick leave (CD-170), the business trip conflict flag
   (milestone 17), the Payroll view (no Payroll role since CD-225).
 - **Tests**: `test/integration/timeoff-sick-leave.spec.ts` (types, reporting per role and the
   refused fields, visibility per role, confirm, overlap, interruption and restore with the email,
   the open record extended by the daily job and the end date email, day 31 and the suggestion, the
-  calendar and the absent manager, the weekly check, another workspace).
+  calendar and the absent manager, the weekly check, another workspace; CD-584: the default type,
+  confirming without a type, rejecting, the note; CD-587: the employee's own note read by their manager and the
+  Admins, and by no other manager) and `timeoff-default-sick-type.spec.ts` (0138's
+  data step replayed and rolled back, the default made on demand).
+
+### Built-in names (CD-584)
+
+The workspace's names for the three built-in types (CD-582's settings page writes them):
+`tenants.timeoff_vacation_name` and `timeoff_unpaid_leave_name` (nullable, 1 to 100 characters;
+null is "Vacation", "Unpaid leave"; migration 0137) through `GET/PATCH /api/timeoff/settings`
+(`vacationName`, `unpaidLeaveName`, defaults filled in; an empty name is 400 "Give the request
+type a name"), and the default sick leave type's own name. `timeoff-names.ts` reads them
+(`timeoffNames`) and writes them mid-sentence (`midSentence`: "godišnji odmor", "PTO" kept). They
+replace the fixed words in the request, decision, withdrawn, changed and reminder emails
+(`describeType`), "Vacation days left", the balance and carry-over emails, the sick leave emails,
+the first-month refusal and the overlap message, the timesheet's time off and sick leave lines and
+"… pending" hints (`labelOf`), and Today's status. A rename of Vacation, Unpaid leave or the
+default sick leave type queues `timeoff.sync-timesheet` for everyone from today to the end of next
+year, so current and future weeks carry the new name; past weeks keep theirs. Not renamed: the
+vacation decision PDF and its subject, the CSV headers, the kind names. The unpaid reason "Other"
+is provisioned as "Other unpaid absence" (Aleksandar, 8 Dec), so it isn't mixed up with the paid
+"Other, by company rules"; 0138 renamed it in place where it was still exactly "Other". Tests:
+`test/timeoff-names.spec.ts` (pure) and `test/integration/timeoff-names.spec.ts`.
 
 ### Time off in the timesheet (CD-170)
 
@@ -2582,10 +2707,10 @@ Spec 14. Approved time off and sick leave fill the timesheet, so nobody logs tho
 - **Submitted and approved days** (spec 14.3): absences are authoritative, so the sync writes
   through the lock (lines aren't time entries; task hours are never touched). On a Submitted or
   Approved day each change is an `absence_changed` day event by "Time off" ("Sick leave added"),
-  shown in the History panel. The week's days carry `flags` (`absenceFlags`, unit-tested):
+  kept in the week's history. The week's days carry `flags` (`absenceFlags`, unit-tested):
   "Changed after submission: …", "Changed after approval: …", "Conflict: absence and task hours"
   (approved, with both), "Missing hours after absence removed" (approved, left without hours). The
-  approver's week shows them as badges; the Timesheet lists them under the grid.
+  approver's week and the Timesheet list them under the grid.
 - **Screens**: the Timesheet grid gets one read-only row per absence ("From Time off") and a row per
   pending hint; cells on absence days take no input. The approver's week shows the absence and
   the flags on the day.
@@ -2595,6 +2720,92 @@ Spec 14. Approved time off and sick leave fill the timesheet, so nobody logs tho
   removal on cancel; recorded paid leave and sick leave with task hours refused; idempotent sync;
   flags on submitted and approved days with the trace in the history; a holiday removing a line),
   `test/timesheet-absence-flags.spec.ts`.
+
+### Time off pages and shell (CD-576)
+
+v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). CD-576 carries the shell and My time off.
+
+- **Shell**: one more `GLASS` entry in `components/Layout.tsx` (`timeoff`: `body.to-mod`, teal #0C7C76, amber,
+  green and blue blobs, `timeoff-sidebar`). `styles/timeoff.css` points the green tokens at teal for the page and what
+  it portals (menus, dialogs, the white date picker); new class names are `tog-*` (the older `.to-*`, `.bal-*`,
+  `.req-*` stay for the employee card and the pages not redesigned yet). The top bar searches "people"; its + is
+  "Create in Time off" with "Time off request" (`?new=request` on the page you are on), left out without an employee
+  record.
+- **Routes**: `/timeoff` (My time off), `/timeoff/approvals`, `/timeoff/timeline`, `/timeoff/balances`,
+  `/timeoff/decisions` (`App.tsx` `timeoff/*`, host `screens/TimeOff.tsx`, builders in `lib/paths.ts`). Who sees
+  what is `store/timeOffTabs.ts`: Approvals and Balances for managers (the caller's own access) and Admins, Decisions
+  for Admins in a workspace whose country is RS; the sidebar uses the same rule (`navFor`'s `serbianAdmins`). Old
+  `?tab=` links (`approvals`, `requests`, `sick`, `timeline`, `calendar`, `balances`, `decisions`) redirect with
+  their other parameters; a page the caller can't open lands on My time off; a manager's link waits for their access
+  first (CD-503). Approvals carries the waiting count (`usePendingApprovals`).
+- **Shared parts** (`screens/timeoff/parts.tsx`): the status tag (Timesheet's `Tag`: Pending amber, Approved green,
+  Rejected red, Withdrawn and Cancelled grey; a sick leave reported is Pending, confirmed Approved, rejected Rejected,
+  cancelled Cancelled), the plain row ⋯ (`RowDots`), the single-value chip (`ValueChip`, `filter-chip-<id>`), the
+  workspace's names for Vacation, Sick leave and Unpaid leave (`useTimeOffNames`, falling back to those names until
+  the API sends them) and `periodLabel`. Dates read "23 to 25 Dec 2026" and "From 12 Oct 2026, still open"
+  (`store/timeOffRows.ts`).
+- **Shared dialogs**: New request (`RequestDialog.tsx`: one flat Request type list, Vacation, Sick leave, the paid
+  types with "up to n days", Unpaid leave, the unpaid types; the typed range date field; the preview; sick leave with
+  "The last day isn't known yet"; with `employees` it is Approvals' Request for an employee, managers Sick leave only),
+  Details (`DetailsModal.tsx`, an `actions` slot for Approvals), Withdraw, Cancel leave, Shorten and Set end date.
+  Every dialog says Back. The glass date picker types ranges with `typeable` (and then needs `onClear`).
+- **My time off** (`MyTimeOff.tsx`): the Year chip and New request, four tiles (Vacation, Paid time off, Unpaid time
+  off counting unpaid leave and the other absence types, Sick leave), one Requests table of the year's requests and
+  sick leave, newest first, each row's ⋯ holding Details, Download PDF, Set end date, Shorten leave, Withdraw and
+  Cancel leave as they apply; one block per row at 600 px and below. Report sick leave and Confirm receipt are gone
+  from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
+  It says Loading until the caller's employee id and balance are read (`myTimeOffState`), and "You have no employee
+  record" only once that is known (CD-587). From 601 px the table fits its card without scrolling: the type cell gives
+  up its width on a narrow card (the note ends in an ellipsis), and a card of 700 px or less gets 8 px column padding
+  and dates that may break after the comma or before "to" (`datePieces`).
+  Every glass menu (`FloatMenu` in `screens/settings/parts.tsx`: `RowMenu`, `Dropdown`) is measured before it is
+  painted and opens under its button when it fits there, above only near the bottom of the window (`menuSide`; until
+  CD-587 it wanted 280 px under the button whatever its height).
+- **Backend it uses** (CD-584): the sick leave note from the employee and their direct manager, returned to
+  them, their managers and admins; unpaid absence types for every employee; the names in `GET /timeoff/settings`
+  and the default sick leave type; the `rejected` sick leave state; `confirmedBy` (Details' Approver for sick leave).
+- **Days already taken**: New request's date fields grey the person's pending and approved requests and sick leave
+  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them, also one typed before those days
+  were read (it says why once they arrive, CD-587); sick leave's field greys only
+  sick leave, which may interrupt time off. Each mode (a request's range, sick leave's first day or range) has its
+  own field, so nothing typed for one carries over to another.
+- **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);
+  e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
+  date, the Year chip, 375 px; CD-587: the load states, the ⋯ menu's side, the table at 900 to 1040 px in the page font
+  and Verdana), `popovers`, `module-switcher`, `phone`.
+
+### Timeline (CD-578)
+
+`/timeoff/timeline` (`screens/timeoff/Timeline.tsx`, `CalendarTab`; styles in `styles/timeoff-timeline.css`, class
+names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It reads `GET /timeoff/calendar` as before
+(the team calendar above): no backend change.
+
+- **First row**: ‹ › and the month ("March 2027"), the month in `?month=` (the current month without it); then, for
+  Admins and the owner, the single-value **Unit** and **Manager** chips (`ValueChip`, "All" by default; remembered per
+  person and workspace in this browser by `usePageFilters`, page `timeoff-timeline`; an id that no longer exists is All), which pass
+  `unitId` and `managerId`. Managers and members get no chips; the API scopes them (reports and self, self).
+- **The card**: one row per person in the API's order, "Name, unit" (the name links to the employee card), one
+  column per day with the weekday over the day number. Weekends are shaded, holidays darker (their header too) with their name
+  as hover text. The month opens on today's month in the workspace's time zone.
+  Each absence (a request or a sick leave record) is one bar from its first to its last day, straight through
+  the weekends and holidays inside it (Aleksandar, 8 Dec), 18 px high, rounded at its ends, in its kind's colour and
+  hatched while pending (a request waiting, a sick leave reported): Vacation teal, Paid time off light teal, Unpaid
+  time off amber (`unpaid_leave` and `other_absence`), Sick leave slate. Two absences on adjacent days are two bars
+  with a gap; one that goes on past the month runs to its edge with a square end (the page also reads the months
+  either side for that, using a neighbour's answer only for its own month), and a bar breaks around another absence
+  inside it. Hover text and aria label cover the whole absence: "Vacation, 14 to 16 Dec", with "(pending)"; for one
+  that crosses the month's edge, its real first and last day come from the request or the sick leave
+  (`GET /timeoff/requests/:id`, `GET /timeoff/sick-leave/:id`), so a leave of months reads "1 Oct to 29 Jan";
+  Vacation and Sick leave use the workspace's names
+  (`useTimeOffNames`). The bars are `absenceBars` in `store/timeOffTimeline.ts`. The card is near-solid white. The table has a fixed layout (name 160 px, days at least 24 px, so a month fits at 1280 px) and scrolls sideways inside
+  the card below that; the name column stays put, opaque, with an edge once scrolled. The legend follows the card, left out when nobody is shown.
+- **600 px and below**: one block per person, the unit and that person's absences in words ("Data team, Vacation 26
+  to 28 Oct, Vacation 29 to 30 Oct (pending)", "all month" when every working day is covered), then a strip of the
+  month's days with the same bars.
+- **Logic** in `store/timeOffTimeline.ts` (kinds, names, month dates, the phone lines); tests
+  `frontend/test/timeOffTimeline.test.ts` and e2e `timeoff-timeline.test.mjs` (the shell, ‹ ›, colours and hatching,
+  a sick leave turning solid once confirmed, the Unit and Manager chips, who sees whom, the old link, 375 px).
+
 
 ### Today's status (CD-162)
 

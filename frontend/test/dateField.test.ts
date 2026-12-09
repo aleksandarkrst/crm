@@ -2,7 +2,7 @@
 // only be picked from the calendar). `npm test` in frontend.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dmy, dmyRange, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../src/store/dateField.ts';
+import { dmy, dmyRange, firstBlocked, readTypedDay, readTypedRange, wholeDay, wholeRange } from '../src/store/dateField.ts';
 
 const TODAY = '2026-12-06';
 
@@ -91,5 +91,19 @@ describe('typed ranges (CD-576)', () => {
   it('reads a range as dd.mm.yyyy', () => {
     assert.equal(dmyRange({ from: '2026-11-09', to: '2026-11-13' }), '09.11.2026 – 13.11.2026');
     assert.equal(dmyRange({ from: '2026-06-04', to: '2026-06-04' }), '04.06.2026');
+  });
+});
+
+describe('firstBlocked (CD-576)', () => {
+  const taken = new Set(['2026-12-29', '2026-12-30']);
+  const blocked = (d: string) => (taken.has(d) ? 'Already requested: Vacation, pending' : null);
+  it('finds a blocked day inside a range, in either order, ends included', () => {
+    assert.equal(firstBlocked('2026-12-28', '2026-12-31', blocked), '2026-12-29');
+    assert.equal(firstBlocked('2026-12-31', '2026-12-30', blocked), '2026-12-30');
+    assert.equal(firstBlocked('2026-12-29', '2026-12-29', blocked), '2026-12-29');
+  });
+  it('lets a range clear of them through, across a month and a year', () => {
+    assert.equal(firstBlocked('2026-12-21', '2026-12-28', blocked), null);
+    assert.equal(firstBlocked('2026-12-31', '2027-01-04', blocked), null);
   });
 });

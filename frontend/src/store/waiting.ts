@@ -99,7 +99,7 @@ export function waitingItems(src: WaitingSources): WaitingItem[] {
     for (const r of src.timeOff ?? []) {
       const days = r.workingDays === 1 ? '1 day' : `${r.workingDays} days`;
       const submitted = r.submittedAt.slice(0, 10);
-      out.push({ key: 'to:' + r.id, module: 'timeoff', text: `${r.employee.fullName} asks for ${days} off, ${periodLabel(r.startDate, r.endDate)}`, meta: `Time off, ${whenLabel(submitted, src.today)}`, action: 'Review', to: paths.timeOff({ tab: 'approvals' }), late: false, date: submitted });
+      out.push({ key: 'to:' + r.id, module: 'timeoff', text: `${r.employee.fullName} asks for ${days} off, ${periodLabel(r.startDate, r.endDate)}`, meta: `Time off, ${whenLabel(submitted, src.today)}`, action: 'Review', to: paths.timeOffApprovals(), late: false, date: submitted });
     }
   // Late items first, then by date, the newest first (CD-288 spec).
   return out.sort((a, b) => Number(b.late) - Number(a.late) || b.date.localeCompare(a.date) || a.key.localeCompare(b.key));
