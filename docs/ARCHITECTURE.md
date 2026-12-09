@@ -2479,6 +2479,21 @@ rule doesn't name them, recorded as `override` in the audit row and shown as `de
   and "Approve selected") and the **Team calendar** tab (everyone sees it: their own scope); the
   request list gets **Cancel leave** and **Shorten** (one dialog, the five-day note); Settings →
   Notifications gets "Approval reminders".
+- **The Approvals page since CD-577** (`/timeoff/approvals`, `screens/timeoff/RequestsTable.tsx`, styles
+  `styles/timeoff-approvals.css`, `toa-*`): the Status chip (`filter-chip-status`: Pending by default, Withdrawn,
+  Approved, Rejected, Cancelled, Any; not remembered), Export sick leave CSV (Admins); Request for an employee (Admins anyone active, managers their active direct reports
+  and Sick leave only; CD-576's New request with `employees`) is commented out since 8 Dec (Aleksandar), to come back; then one glass table of every request (`GET /requests?all=true`) and sick leave record
+  (`GET /sick-leave?all=true`) the caller may see, newest first, then by name (a manager's own rows stay on My time off; Admins see theirs). Each row's plain ⋯ holds, as they apply
+  (`store/timeOffApprovals.ts`, unit-tested): Details, Approve and Reject (a request while pending: Admins any but their own, unless the approver rule names
+  them; managers the ones in their `GET /approvals`, decided 8 Dec; a sick leave while reported, `canConfirm`/`canReject`), Download PDF, Edit (`canEdit`), Set end
+  date (`canSetEnd` while the end is open or it is still reported), Shorten leave, then after a divider the red Cancel
+  leave and Cancel sick leave (confirmed, `canCancel`). Approve has no dialog: a sick leave is confirmed without a
+  type, so it gets the workspace's default "Sick leave" type. Details (CD-576's `DetailsModal`) gets Reject and
+  Approve in its `actions` while the caller may decide. Dialogs: Reject (`Approvals.tsx`, a request or a sick leave,
+  the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
+  and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
+  600 px and below each row is a block and Export goes under the list. `RequestsList.tsx` is gone; `RowMenu` items
+  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs`.
 - **Tests**: `test/integration/timeoff-approvals.spec.ts` (the rule on decisions, approve with the
   re-check and the freeze, reject, cancel by the employee and by the approver, shorten with the
   days returned, the list's extras and the count, the calendar per role, the absent manager
@@ -2616,7 +2631,11 @@ information".
 - **Screens**: My time off and the employee card get a Sick leave section with "Report sick
   leave"; Time off gets a **Sick leave** tab for managers and Admins (filters, CSV, Confirm, Edit,
   Set end date, Cancel); Settings → Time off gets Sick leave types; Profile settings → Notifications gets
-  "Sick leave notices"; the request list says how many days sick leave interrupted.
+  "Sick leave notices"; the request list says how many days sick leave interrupted. Since CD-577 sick leave
+  records are rows of the Approvals page (Pending, Approved, Rejected, Cancelled), with Approve (confirm without a
+  type), Reject, Edit (no type), Set end date and Cancel sick leave in the row ⋯; no category shows anywhere, and
+  "Report sick leave" is gone from it (Request for an employee with Sick leave). The employee card keeps
+  `SickLeave.tsx` as it is.
 - **Not yet**: timesheet lines for sick leave (CD-170), the business trip conflict flag
   (milestone 17), the Payroll view (no Payroll role since CD-225).
 - **Tests**: `test/integration/timeoff-sick-leave.spec.ts` (types, reporting per role and the

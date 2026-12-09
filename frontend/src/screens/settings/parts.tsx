@@ -522,7 +522,8 @@ export function Table({ cols, children, empty, minWidth, testId }: { cols: { lab
  * An item of a ⋯ menu; `disabled` keeps it visible with `hint` under it saying why (CD-534: a company with
  * opportunities can't be deleted), also as the item's tooltip.
  */
-export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; hint?: string; testId?: string };
+/** `divider` draws a hairline above the item (Time off's Approvals: the red items after a divider, CD-577). */
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; hint?: string; testId?: string; divider?: boolean };
 
 /**
  * The ⋯ button of a row and its menu (32 px items; destructive ones are red and last). `buttonClass` restyles the button
@@ -564,7 +565,8 @@ export function RowMenu({
       </button>
       {open && (
         <FloatMenu anchor={ref} menu={menu} role="menu" label={label} minWidth={190} placement={placement} align={align}>
-          {items.map((it) => (
+          {items.map((it) => [
+            it.divider && <span key={`sep:${it.label}`} className="glm-sep" role="separator" />,
             <button
               key={it.label}
               type="button"
@@ -586,8 +588,8 @@ export function RowMenu({
               ) : (
                 it.label
               )}
-            </button>
-          ))}
+            </button>,
+          ])}
         </FloatMenu>
       )}
     </div>
