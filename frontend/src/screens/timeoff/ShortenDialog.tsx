@@ -6,6 +6,9 @@ import { useStore } from '../../store/store';
 import { Modal } from '../settings/parts';
 import { periodLabel, requestTypeName, useTimeOffNames } from './parts';
 
+/** The day before `iso` (yyyy-mm-dd): the last day the new end can be. */
+const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 /**
  * Shorten leave that has started (CD-577's spec, board TO-Shorten; built here as both pages open it):
  * the new last day (the standard date field, from the first day to the day before the current last
@@ -39,7 +42,7 @@ export function ShortenDialog({ request, onClose }: { request: ApiTimeOffRequest
           <span>
             New last day<span className="gs-req">*</span>
           </span>
-          <DateRangePicker glass single label="New last day" value={endDate ? { from: endDate, to: endDate } : null} month={request.endDate.slice(0, 7)} placeholder="dd.mm.yyyy" onChange={(r) => setEndDate(r.from)} testId="shorten-end" />
+          <DateRangePicker glass single label="New last day" value={endDate ? { from: endDate, to: endDate } : null} month={request.endDate.slice(0, 7)} min={request.startDate} max={dayBefore(request.endDate)} placeholder="dd.mm.yyyy" onChange={(r) => setEndDate(r.from)} testId="shorten-end" />
         </div>
         <label className="gs-label">
           <span>

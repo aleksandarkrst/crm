@@ -4,7 +4,7 @@
 // filters, "Show all" from a company, scheduling from the deal's Composer, and phones.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, chooseOption, click, createReadyCompany, eventually, newUserWithWorkspace, READY_IDENTITY, RUN, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, createReadyCompany, eventually, newTab, newUserWithWorkspace, READY_IDENTITY, RUN, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 import { addFilter, chips, chipText, clearFilters, closePopover, pickOption, setOp, typeText } from '../lib/filters.mjs';
 
 const TZ = 'Europe/Belgrade'; // new workspaces use it
@@ -161,7 +161,7 @@ describe('meeting calendar', () => {
 
     // Its page has no External minutes or Send history (CD-541): there is no client to send them to, and the API would refuse.
     // A second tab of the same person, so the calendar and its filters stay as they are.
-    const other = await page.browserContext().newPage();
+    const other = await newTab(page);
     try {
       await other.goto(`${BASE_URL}/meetings/${internal.id}?tab=external`, { waitUntil: 'networkidle0' });
       await other.waitForSelector('[data-testid=tab-details][aria-selected=true]', { timeout: 10_000 });

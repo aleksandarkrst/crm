@@ -203,9 +203,8 @@ export class RequestsService {
         if (p.dates.length) await tx.insert(timeoffRequestDays).values(p.dates.map((date) => ({ tenantId: ctx.tenantId, requestId: row!.id, employeeId, date, poolYear: poolOf.get(date) ?? null, state: 'counted' as const })));
         await this.audit.record(tx, ctx, { action: recorded ? 'timeoff.request_recorded' : approved ? 'timeoff.request_auto_approved' : 'timeoff.request_submitted', entityType: 'timeoff_request', entityId: row!.id, data: { employeeId, type: input.type, startDate: input.startDate, endDate: input.endDate, workingDays: p.workingDays, recordReason: input.record?.reason } });
         // Recorded vacation gets its decision like an approved one (spec 11.1, "Generate decision").
-        // Sick leave first, so the decision's first version leaves the interrupted days out (CD-584).
-        if (approved) await this.sick.reapplyFor(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (approved && input.type === 'vacation' && input.record?.decision !== false) await this.decisions.queueFor(tx, ctx, row!);
+        if (approved) await this.sick.reapplyFor(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (approved) await this.timesheet.queue(tx, ctx.tenantId, employeeId, input.startDate, input.endDate);
         if (!approved && p.approver) {
           for (const a of p.approver.approvers) {

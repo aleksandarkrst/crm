@@ -177,7 +177,12 @@ describe('org structure', () => {
     await click(page, '.org-multi-item::-p-text(Sales › South)');
     await page.waitForFunction((south) => new URLSearchParams(location.search).get('unit')?.includes(south), {}, dept.south);
     assert.equal(await count(), '5 employees');
+    // The dropdown stays open after a pick and covers "Clear filters": close it first, as a person
+    // does (a click there would tick "Sales › North" instead, CD-575).
+    await click(page, '[data-testid=org-filter-unit]');
+    await page.waitForFunction(() => !document.querySelector('.org-multi-pop'));
     await click(page, '[data-testid=org-filter-clear]');
+    await page.waitForFunction(() => !new URLSearchParams(location.search).has('unit') && document.querySelector('[data-testid=org-count]').textContent === '7 employees');
     // Links from before CD-226 still work: departments and teams became units.
     await openOrg(`?tab=list&dept=${dept.sales}&team=${dept.north}`);
     assert.deepEqual(await listNames(), ['Marko Ilić', 'Ivan Jović', 'Mila Kostić']);

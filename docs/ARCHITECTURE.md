@@ -2432,7 +2432,9 @@ resolved with today's date on every read and decision, never stored: the direct 
 Admins, and the requester alone when they are the only Admin. Since 8 Dec (Aleksandar, CD-584)
 any Admin also approves and rejects every pending request but their own: an **override** when the
 rule doesn't name them, recorded as `override` in the audit row and shown as `decidedBy.override`
-(`requireApprover`, as timesheets record theirs).
+(`requireApprover`, as timesheets record theirs; the lookup uses the partial index
+`audit_logs_timeoff_decision_idx`, migration 0139). An Admin refused on their own request reads
+"You can't decide your own request; another Admin or your manager does."
 
 - **Absent manager** (spec 9.1): `AbsenceService` answers `absentOn` from the counted days of
   approved requests (sick leave joins in CD-169) and registers itself with the people module's
@@ -2486,6 +2488,21 @@ rule doesn't name them, recorded as `override` in the audit row and shown as `de
   and "Approve selected") and the **Team calendar** tab (everyone sees it: their own scope); the
   request list gets **Cancel leave** and **Shorten** (one dialog, the five-day note); Settings →
   Notifications gets "Approval reminders".
+- **The Approvals page since CD-577** (`/timeoff/approvals`, `screens/timeoff/RequestsTable.tsx`, styles
+  `styles/timeoff-approvals.css`, `toa-*`): the Status chip (`filter-chip-status`: Pending by default, Withdrawn,
+  Approved, Rejected, Cancelled, Any; not remembered), Export sick leave CSV (Admins); Request for an employee (Admins anyone active, managers their active direct reports
+  and Sick leave only; CD-576's New request with `employees`) is commented out since 8 Dec (Aleksandar), to come back; then one glass table of every request (`GET /requests?all=true`) and sick leave record
+  (`GET /sick-leave?all=true`) the caller may see, newest first, then by name (a manager's own rows stay on My time off; Admins see theirs). Each row's plain ⋯ holds, as they apply
+  (`store/timeOffApprovals.ts`, unit-tested): Details, Approve and Reject (a request while pending: Admins any but their own, unless the approver rule names
+  them; managers the ones in their `GET /approvals`, decided 8 Dec; a sick leave while reported, `canConfirm`/`canReject`), Download PDF, Edit (`canEdit`), Set end
+  date (`canSetEnd` while the end is open or it is still reported), Shorten leave, then after a divider the red Cancel
+  leave and Cancel sick leave (confirmed, `canCancel`). Approve has no dialog: a sick leave is confirmed without a
+  type, so it gets the workspace's default "Sick leave" type. Details (CD-576's `DetailsModal`) gets Reject and
+  Approve in its `actions` while the caller may decide. Dialogs: Reject (`Approvals.tsx`, a request or a sick leave,
+  the comment needed), Edit sick leave and Cancel sick leave (`SickDialogs.tsx`, no type field); Shorten, Cancel leave
+  and Set end date are CD-576's. Every action bumps `timeOffRev`, so the list and the sidebar's count read again. The count is the API's (`GET /approvals/count`: the requests the caller decides plus, for Admins, reported sick leave, CD-584), so for Admins it matches the Pending rows (a manager's Pending rows can also hold indirect reports' requests and sick leave he doesn't decide). At
+  600 px and below each row is a block and Export goes under the list. `RequestsList.tsx` is gone; `RowMenu` items
+  take `divider` (settings/parts). e2e: `timeoff-approvals.test.mjs`.
 - **Tests**: `test/integration/timeoff-approvals.spec.ts` (the rule on decisions, approve with the
   re-check and the freeze, reject, cancel by the employee and by the approver, shorten with the
   days returned, the list's extras and the count, the calendar per role, the absent manager
@@ -2532,14 +2549,15 @@ vacation. Spec sections 10 to 12.
   the legal remedy note and the signatory. Dates as `16.10.2026.`.
 - **When** (`DecisionsService`): approving a vacation request in a Serbian workspace queues one
   decision in the approval's transaction. Not for other types (spec Q5). Cancelling approved leave
-  marks every version Cancelled. A change to the approved leave (shortened, or sick leave taking
-  or giving back its days) makes a **new version by itself** (CD-584, CD-580:
+  marks every version Cancelled. Shortening the approved leave makes a **new version by itself**
+  (CD-584, CD-580:
   `DecisionsService.sourceRevised`, in the change's transaction): the current version becomes
   superseded and the new one, with the same number, is generated and emailed as the first one was.
-  No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
-  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). On approval
-  the sick leave interruption runs before the decision is queued, so the first version already
-  leaves those days out. The PDF is never changed and documents are never deleted.
+  Sick leave over the leave's days never changes its decision, and a decision covers all the
+  request's own approved days, interrupted ones included (`snapshot`: counted and interrupted
+  days; shortened and cancelled ones left out): decisions follow time off requests
+  only (Aleksandar, 8 Dec). No code sets `outdated` any more. The API reads stored `superseded` and `outdated` as
+  **`archived`** (`decisionState`; `?state=archived` lists both; no data changed). The PDF is never changed and documents are never deleted.
 - **Routes** (`/api/timeoff/decisions`): `GET` the Decisions tab (Admins, filters year and
   state), `GET :id/pdf` (the employee's own and Admins; 404 for managers and anyone else, 409 while
   not ready), `POST :id/acknowledge` ("Confirm receipt", the employee only; no UI and no email
@@ -2602,7 +2620,8 @@ information".
   while open) become `interrupted` and go back to the balance; days it no longer covers that are
   still ahead become `counted` again unless the employee booked that day meanwhile (cancel answers
   `notRestored` for the rest). The request stays Approved with its working days recounted and its
-  vacation decision gets a new version (CD-584). Each newly interrupted request emails the employee, the
+  vacation decision left as it was issued (decisions follow requests only, Aleksandar, 8 Dec,
+  CD-584). Each newly interrupted request emails the employee, the
   approvers and the Admins.
 - **Daily job**: open records reach the new day (`extendOpen`, interrupting the time off on it);
   on Mondays each Admin with an employee record gets the "Sick leave to check" list (records
@@ -2621,7 +2640,11 @@ information".
 - **Screens**: My time off and the employee card get a Sick leave section with "Report sick
   leave"; Time off gets a **Sick leave** tab for managers and Admins (filters, CSV, Confirm, Edit,
   Set end date, Cancel); Settings → Time off gets Sick leave types; Profile settings → Notifications gets
-  "Sick leave notices"; the request list says how many days sick leave interrupted.
+  "Sick leave notices"; the request list says how many days sick leave interrupted. Since CD-577 sick leave
+  records are rows of the Approvals page (Pending, Approved, Rejected, Cancelled), with Approve (confirm without a
+  type), Reject, Edit (no type), Set end date and Cancel sick leave in the row ⋯; no category shows anywhere, and
+  "Report sick leave" is gone from it (Request for an employee with Sick leave). The employee card keeps
+  `SickLeave.tsx` as it is.
 - **Not yet**: timesheet lines for sick leave (CD-170), the business trip conflict flag
   (milestone 17), the Payroll view (no Payroll role since CD-225).
 - **Tests**: `test/integration/timeoff-sick-leave.spec.ts` (types, reporting per role and the
@@ -2726,12 +2749,49 @@ v1.0.6 redesigns Time off page by page (CD-576 to CD-580, Settings in CD-582). C
   sick leave, newest first, each row's ⋯ holding Details, Download PDF, Set end date, Shorten leave, Withdraw and
   Cancel leave as they apply; one block per row at 600 px and below. Report sick leave and Confirm receipt are gone
   from it (`ReportSickButton` stays on the employee card, `DecisionLine` on the pages not redesigned yet).
-- **Backend this page relies on** (the v1.0.6 backend lane): the employee's own sick leave note (today Admins only, so
-  a member's note is refused), unpaid absence types for everyone (today Admins only), the names in
-  `GET /timeoff/settings` and the default sick leave type, and the `rejected` sick leave state.
+- **Backend it uses** (CD-584): the sick leave note from the employee and their direct manager, returned to
+  them, their managers and admins; unpaid absence types for every employee; the names in `GET /timeoff/settings`
+  and the default sick leave type; the `rejected` sick leave state; `confirmedBy` (Details' Approver for sick leave).
+- **Days already taken**: New request's date fields grey the person's pending and approved requests and sick leave
+  (`DateRangePicker` `disabledDates`, reason on hover) and refuse a range across them; sick leave's field greys only
+  sick leave, which may interrupt time off. Each mode (a request's range, sick leave's first day or range) has its
+  own field, so nothing typed for one carries over to another.
 - **Tests**: `frontend/test/timeOffTabs.test.ts`, `timeOffRows.test.ts`, `dateField.test.ts` (typed ranges);
   e2e `timeoff-my.test.mjs` (the shell, the old links, the +, New request, Details, Withdraw, sick leave and Set end
   date, the Year chip, 375 px), `popovers`, `module-switcher`, `phone`.
+
+### Timeline (CD-578)
+
+`/timeoff/timeline` (`screens/timeoff/Timeline.tsx`, `CalendarTab`; styles in `styles/timeoff-timeline.css`, class
+names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It reads `GET /timeoff/calendar` as before
+(the team calendar above): no backend change.
+
+- **First row**: ‹ › and the month ("March 2027"), the month in `?month=` (the current month without it); then, for
+  Admins and the owner, the single-value **Unit** and **Manager** chips (`ValueChip`, "All" by default; remembered per
+  person and workspace in this browser by `usePageFilters`, page `timeoff-timeline`; an id that no longer exists is All), which pass
+  `unitId` and `managerId`. Managers and members get no chips; the API scopes them (reports and self, self).
+- **The card**: one row per person in the API's order, "Name, unit" (the name links to the employee card), one
+  column per day with the weekday over the day number. Weekends are shaded, holidays darker (their header too) with their name
+  as hover text. The month opens on today's month in the workspace's time zone.
+  Each absence (a request or a sick leave record) is one bar from its first to its last day, straight through
+  the weekends and holidays inside it (Aleksandar, 8 Dec), 18 px high, rounded at its ends, in its kind's colour and
+  hatched while pending (a request waiting, a sick leave reported): Vacation teal, Paid time off light teal, Unpaid
+  time off amber (`unpaid_leave` and `other_absence`), Sick leave slate. Two absences on adjacent days are two bars
+  with a gap; one that goes on past the month runs to its edge with a square end (the page also reads the months
+  either side for that, using a neighbour's answer only for its own month), and a bar breaks around another absence
+  inside it. Hover text and aria label cover the whole absence: "Vacation, 14 to 16 Dec", with "(pending)"; for one
+  that crosses the month's edge, its real first and last day come from the request or the sick leave
+  (`GET /timeoff/requests/:id`, `GET /timeoff/sick-leave/:id`), so a leave of months reads "1 Oct to 29 Jan";
+  Vacation and Sick leave use the workspace's names
+  (`useTimeOffNames`). The bars are `absenceBars` in `store/timeOffTimeline.ts`. The card is near-solid white. The table has a fixed layout (name 160 px, days at least 24 px, so a month fits at 1280 px) and scrolls sideways inside
+  the card below that; the name column stays put, opaque, with an edge once scrolled. The legend follows the card, left out when nobody is shown.
+- **600 px and below**: one block per person, the unit and that person's absences in words ("Data team, Vacation 26
+  to 28 Oct, Vacation 29 to 30 Oct (pending)", "all month" when every working day is covered), then a strip of the
+  month's days with the same bars.
+- **Logic** in `store/timeOffTimeline.ts` (kinds, names, month dates, the phone lines); tests
+  `frontend/test/timeOffTimeline.test.ts` and e2e `timeoff-timeline.test.mjs` (the shell, ‹ ›, colours and hatching,
+  a sick leave turning solid once confirmed, the Unit and Manager chips, who sees whom, the old link, 375 px).
+
 
 ### Today's status (CD-162)
 

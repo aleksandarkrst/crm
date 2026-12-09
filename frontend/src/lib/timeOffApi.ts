@@ -412,6 +412,7 @@ export const timeOffApi = {
   updateSettings: (patch: Partial<ApiTimeOffSettings>) => api<ApiTimeOffSettings>('/timeoff/settings', { method: 'PATCH', json: patch }),
   sickLeave: {
     list: (f: SickLeaveFilters) => api<ApiSickLeave[]>(`/timeoff/sick-leave${sickQuery(f)}`),
+    get: (id: string) => api<ApiSickLeave>(`/timeoff/sick-leave/${id}`),
     create: (input: SickLeaveInput & { startDate: string; confirm?: boolean }) => api<ApiSickLeave>('/timeoff/sick-leave', { method: 'POST', json: input }),
     update: (id: string, patch: SickLeaveInput) => api<ApiSickLeave>(`/timeoff/sick-leave/${id}`, { method: 'PATCH', json: patch }),
     /** Without `typeId` the record gets the workspace's default type, "Sick leave" (CD-584). */
