@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Icon } from './icons';
 import { Popover } from './Popover';
@@ -128,7 +128,21 @@ export function DateRangePicker({
   const pressed = useRef(false);
   const tellBad = useRef(onBad);
   tellBad.current = onBad;
-  useEffect(() => tellBad.current?.(!!bad), [bad]);
+  /**
+   * Shows or clears the line under the field and tells the form in the same update, so its button holds the moment
+   * the line shows (CD-587). Told from an effect, the form heard it a task later: a click straight from the field could
+   * still find the button on, and the v1.0.6 promote's e2e read the button before it held.
+   */
+  const showBad = useCallback((line: string | null) => {
+    setBad(line);
+    tellBad.current?.(!!line);
+  }, []);
+  // Also told, before the screen is painted, when a field mounts (a form that swaps its field, as Edit sick leave does
+  // for "The last day isn't known yet") and after a render that clears the line by itself (another record's date,
+  // below). A layout effect, not useEffect: the form's update then lands in the same task, not a task later.
+  useLayoutEffect(() => tellBad.current?.(!!bad), [bad]);
+  // A field that goes away holds nothing back.
+  useLayoutEffect(() => () => tellBad.current?.(false), []);
   const errorId = useId();
   // Another record's date (the Task, Project and Work order pages keep the field mounted between records): no old error.
   const valueKey = value ? `${value.from}/${value.to}` : null;
@@ -151,8 +165,8 @@ export function DateRangePicker({
   // range is checked again then, and says why, as Enter would have (CD-587; typed early it went through unnoticed).
   const lateBlock = !!value && !bad && !!disabledMessage && crosses(value.from, value.to);
   useEffect(() => {
-    if (lateBlock) setBad(disabledMessage ?? null);
-  }, [lateBlock, disabledMessage]);
+    if (lateBlock) showBad(disabledMessage ?? null);
+  }, [lateBlock, disabledMessage, showBad]);
   const finePointer = () => typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches;
   /** Takes what was typed: a new day, a cleared date, or the date before with an error under the field. */
   const commit = (raw: string | null) => {
@@ -160,11 +174,11 @@ export function DateRangePicker({
     if (raw === null) return;
     if (typedRange) {
       const range = readTypedRange(raw, value, today());
-      setBad(range.kind === 'bad' ? range.message : null);
+      showBad(range.kind === 'bad' ? range.message : null);
       // What isn't a date stays in the field, so it can be corrected (review of CD-582).
       if (range.kind === 'bad') setText(raw);
       if (range.kind === 'range' && crosses(range.from, range.to)) {
-        setBad(disabledMessage);
+        showBad(disabledMessage);
         setText(raw);
         return;
       }
@@ -173,9 +187,9 @@ export function DateRangePicker({
       return;
     }
     const read = readTypedDay(raw, value?.from ?? null, today());
-    setBad(read.kind === 'bad' ? `${raw.trim()} isn't a date. Type dd.mm.yyyy.` : null);
+    showBad(read.kind === 'bad' ? `${raw.trim()} isn't a date. Type dd.mm.yyyy.` : null);
     if (read.kind === 'day' && crosses(read.iso, read.iso)) {
-      setBad(disabledMessage);
+      showBad(disabledMessage);
       setText(raw);
       return;
     }
@@ -186,7 +200,7 @@ export function DateRangePicker({
     if (disabledDates?.(day)) return;
     if (single) {
       setText(null);
-      setBad(null);
+      showBad(null);
       onChange({ from: day, to: day });
       setOpen(false);
       return;
@@ -196,12 +210,12 @@ export function DateRangePicker({
       // A range across a day already taken: refused, and the calendar starts over.
       setStart(null);
       setText(null);
-      setBad(disabledMessage);
+      showBad(disabledMessage);
       setOpen(false);
       return;
     }
     setText(null);
-    setBad(null);
+    showBad(null);
     onChange(day < start ? { from: day, to: start } : { from: start, to: day });
     setStart(null);
     setOpen(false);
@@ -239,7 +253,7 @@ export function DateRangePicker({
             onChange={(e) => {
               const raw = e.target.value;
               setText(raw);
-              setBad(null);
+              showBad(null);
               // "15.03.2027" typed out in full counts at once (a button that waits on the date is enabled), and the calendar follows it.
               if (typedRange) {
                 const range = wholeRange(raw, today());
@@ -269,7 +283,7 @@ export function DateRangePicker({
                 // (review of #280). Marked handled, so the dialog under it stays open.
                 e.preventDefault();
                 setText(null);
-                setBad(null);
+                showBad(null);
                 setOpen(false);
               } else if (e.key === 'Tab') setOpen(false);
             }}
@@ -342,7 +356,7 @@ export function DateRangePicker({
                 data-testid={testId ? `${testId}-clear` : undefined}
                 onClick={() => {
                   setText(null);
-                  setBad(null);
+                  showBad(null);
                   onClear();
                   setOpen(false);
                 }}

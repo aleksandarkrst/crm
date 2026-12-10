@@ -8,7 +8,7 @@
 // RATE_LIMIT_ENABLED=false whose API has the v1.0.6 backend (CD-584: the rejected state and the default type).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, chooseOption, click, clickButton, email, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, clickButton, disabledAsShown, email, finishOnboarding, newUserWithWorkspace, setValue, signIn, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -218,13 +218,16 @@ describe('time off: approvals', () => {
     await click(admin, field);
     await admin.$eval(field, (el) => el.select());
     await admin.type(field, '31.11.2026 – 05.11.2026');
-    await admin.keyboard.press('Tab');
-    await admin.waitForSelector('[data-testid=sick-dates-error]');
+    // Save holds in the same moment the line shows (CD-587: it held a task later, and the v1.0.6 promote read it first).
+    const held = await disabledAsShown(admin, '[data-testid=sick-dates-error]', '[data-testid=sick-dialog] [data-testid=sick-save]', () => admin.keyboard.press('Tab'));
+    assert.equal(held, true, 'Save holds as the line shows');
     assert.ok(await saveOff(), 'Save waits while the dates are wrong');
     await admin.$eval('[data-testid=sick-dialog] [data-testid=sick-save]', (el) => el.click());
     assert.ok(await admin.$('[data-testid=sick-dialog]'), 'the dialog stays open');
     // Ticking "The last day isn't known yet" gives a fresh field showing the first day Save would store, with Save back.
-    await click(admin, '[data-testid=sick-open-ended]');
+    // Save is back as the fresh field shows (CD-587: the new field told the form a task later; e2e run 48494788305 read it first).
+    const off = await disabledAsShown(admin, field, '[data-testid=sick-dialog] [data-testid=sick-save]', () => click(admin, '[data-testid=sick-open-ended]'), dmy(sickB.from));
+    assert.equal(off, false, 'Save is back as the fresh field shows');
     await admin.waitForFunction((sel, v) => document.querySelector(sel)?.value === v, {}, field, dmy(sickB.from));
     assert.equal(await admin.$('[data-testid=sick-dates-error]'), null, 'no stale error');
     assert.equal(await saveOff(), false, 'Save is back');
