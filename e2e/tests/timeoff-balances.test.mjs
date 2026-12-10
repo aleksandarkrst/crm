@@ -163,8 +163,9 @@ describe('time off: balances', () => {
     assert.match(await admin.$eval('[data-testid=filter-chip-year]', (el) => el.innerText.replace(/\s+/g, ' ')), new RegExp(`Year ${year + 1}`));
     await pick(admin, 'year', String(year));
     await admin.waitForFunction(() => !new URL(location.href).searchParams.has('year'));
-    // The chip shows the picked year at once; the table follows once it is read.
-    assert.match(await admin.$eval('[data-testid=filter-chip-year]', (el) => el.innerText.replace(/\s+/g, ' ')), new RegExp(`Year ${year}`));
+    // The chip shows the picked year; the table follows once it is read. Waited for: react-router renders a new URL in a
+    // transition, so the address changes before the page does (e2e run 48501365946 read the chip in between).
+    await admin.waitForFunction((y) => document.querySelector('[data-testid=filter-chip-year]')?.innerText.replace(/\s+/g, ' ').includes(`Year ${y}`), { timeout: 5_000 }, year);
     await settle(admin);
   });
 
