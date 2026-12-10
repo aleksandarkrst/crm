@@ -186,15 +186,20 @@ export function setValue(page, selector, value) {
 /**
  * Runs `act` and returns whether `button` was disabled in the very DOM change that showed `line` (CD-587: a form's
  * button holds as its field's error shows, not a task later, when a fast click or a slow runner gets there first).
- * Returns null when `line` never shows within 10 s. `line` must not show before `act`.
+ * With `value`, `line` is a field that must hold that value (one that a DOM change brings, such as a field mounted
+ * anew): the button is read as it does. Returns null when nothing shows within 10 s. It must not show before `act`.
  */
-export async function disabledAsShown(page, line, button, act) {
+export async function disabledAsShown(page, line, button, act, value) {
   await page.evaluate(
-    (line, button) => {
-      if (document.querySelector(line)) throw new Error(`${line} already shows`);
+    (line, button, value) => {
+      const shows = () => {
+        const el = document.querySelector(line);
+        return !!el && (value === undefined || el.value === value);
+      };
+      if (shows()) throw new Error(`${line} already shows`);
       window.__disabledAsShown = new Promise((resolve) => {
         const obs = new MutationObserver(() => {
-          if (!document.querySelector(line)) return;
+          if (!shows()) return;
           obs.disconnect();
           resolve(document.querySelector(button)?.disabled ?? null);
         });
@@ -207,6 +212,7 @@ export async function disabledAsShown(page, line, button, act) {
     },
     line,
     button,
+    value,
   );
   await act();
   return page.evaluate(() => window.__disabledAsShown);

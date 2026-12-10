@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useEscape } from '../screens/settings/parts';
 import { Icon } from './icons';
 import { Popover } from './Popover';
@@ -137,8 +137,12 @@ export function DateRangePicker({
     setBad(line);
     tellBad.current?.(!!line);
   }, []);
-  // Still told after a render that clears the line by itself (another record's date, below).
-  useEffect(() => tellBad.current?.(!!bad), [bad]);
+  // Also told, before the screen is painted, when a field mounts (a form that swaps its field, as Edit sick leave does
+  // for "The last day isn't known yet") and after a render that clears the line by itself (another record's date,
+  // below). A layout effect, not useEffect: the form's update then lands in the same task, not a task later.
+  useLayoutEffect(() => tellBad.current?.(!!bad), [bad]);
+  // A field that goes away holds nothing back.
+  useLayoutEffect(() => () => tellBad.current?.(false), []);
   const errorId = useId();
   // Another record's date (the Task, Project and Work order pages keep the field mounted between records): no old error.
   const valueKey = value ? `${value.from}/${value.to}` : null;

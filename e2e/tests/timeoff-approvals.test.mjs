@@ -225,7 +225,9 @@ describe('time off: approvals', () => {
     await admin.$eval('[data-testid=sick-dialog] [data-testid=sick-save]', (el) => el.click());
     assert.ok(await admin.$('[data-testid=sick-dialog]'), 'the dialog stays open');
     // Ticking "The last day isn't known yet" gives a fresh field showing the first day Save would store, with Save back.
-    await click(admin, '[data-testid=sick-open-ended]');
+    // Save is back as the fresh field shows (CD-587: the new field told the form a task later; e2e run 48494788305 read it first).
+    const off = await disabledAsShown(admin, field, '[data-testid=sick-dialog] [data-testid=sick-save]', () => click(admin, '[data-testid=sick-open-ended]'), dmy(sickB.from));
+    assert.equal(off, false, 'Save is back as the fresh field shows');
     await admin.waitForFunction((sel, v) => document.querySelector(sel)?.value === v, {}, field, dmy(sickB.from));
     assert.equal(await admin.$('[data-testid=sick-dates-error]'), null, 'no stale error');
     assert.equal(await saveOff(), false, 'Save is back');
