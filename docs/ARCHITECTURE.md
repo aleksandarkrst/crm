@@ -2272,7 +2272,8 @@ decision PDF, sick leave and the timesheet lines are CD-164 to CD-170.
   entitlements, ids are employee ids). The store raises `timeOffRev` on them, on `employee` (a start
   date changes the entitlement) and on `workspace`; Settings → Time off and the card's section read
   again (`useProjectsRead(…, 'timeOffRev')`).
-- **Screens**: Settings → Workforce → **Time off** (`screens/settings/TimeOffSettings.tsx`, Admins):
+- **Screens**: Settings → Workforce → **Time off** (before CD-582 `screens/settings/TimeOffSettings.tsx`; the page now is in
+  "Time off settings (CD-582)" below, Admins):
   the policies with days, experience rows, carry-over and employee counts; New policy, Edit (inline
   form, with how many employees' days changed after saving), Make default, Delete (only with no
   employees). The employee card's **Time off** section (`screens/employee/TimeOffSection.tsx`,
@@ -2820,6 +2821,39 @@ names `tot-*`, since the older `.cal-*` belong to the Meetings calendar). It rea
   `frontend/test/timeOffTimeline.test.ts` and e2e `timeoff-timeline.test.mjs` (the shell, ‹ ›, colours and hatching,
   a sick leave turning solid once confirmed, the Unit and Manager chips, who sees whom, the old link, 375 px).
 
+
+### Time off settings (CD-582)
+
+Settings → Workforce → **Time off** (`/settings/timeoff`, Admins): `screens/settings/TimeOffPage.tsx` (the page and
+its Vacation documentation and Holidays sections) and `TimeOffRequests.tsx` (Time off policies and its dialogs); pure
+logic in `requestTypes.ts`. It reads `GET /timeoff/settings` once (`useProjectsRead(…, 'timeOffRev')`); no backend
+change beyond CD-584's names. The default names ("Vacation", "Sick leave", "Unpaid leave") are `DEFAULT_NAMES` in
+`store/timeOffRows.ts`, shared with the Time off pages. The table, and so its Edit dialogs, waits for the settings and the
+sick leave types, so an Edit never opens on the defaults and writes them over a renamed type.
+
+- **Time off policies**: one table (Name, Request type, Days, Yearly limit, ⋯) in New request's order, merged in the
+  page (`requestTypeRows`): Vacation (the workspace's `vacationName`, Days and Yearly limit from the policies), Sick
+  leave (the default sick leave type, `isDefault`), the paid reasons (`paid_leave`), Unpaid leave
+  (`unpaidLeaveName`), then the other unpaid reasons (`other_absence`). Inactive rows are muted. The paid time
+  off yearly limit (`paidLeaveYearlyLimit`) is a field under the table that saves when left.
+- **⋯ menu**: the three built-ins have Edit only; own types have Edit, Deactivate or Activate, and Delete only while
+  nobody has requested them (`used` 0), with a confirm.
+- **New policy** (`request-type-dialog`): Name, Request type (Paid time off or Unpaid time off), Days per occasion
+  (digits, 1 to 60 or empty for no limit), "Counts toward the yearly limit" for paid types; the button is **Add**,
+  since "Add policy" is the vacation policy dialog's. Toasts "Policy added", "Policy saved". The **Edit** dialogs show
+  the Request type disabled, with "Set when the policy was created".
+- **Edit Vacation** (`vacation-dialog`): the name and the vacation policies (one line each, `policyLine`); Add policy
+  and a policy's Edit open the policy editor (rule rows on one line down to 375 px, Make default, Delete with a
+  confirm) and come back to Edit Vacation. **Edit Sick leave**: the default type's name and "Who pays" (`payerNote`).
+  **Edit Unpaid leave**: its name. Renames go through CD-584's settings and sick leave type endpoints.
+- **Vacation documentation**: the copy to Admins switch, the HR mailbox (`decisionCopyEmails`, up to 5) and the legal basis
+  (`company.legalBasis`, a textarea that saves when left, at least 10 characters); the decision needs Serbia as the country.
+- **Holidays**: Add holiday (a dialog with a typeable `DateRangePicker`; Add waits while the field holds something that
+  isn't a date, `onBad`, so it never saves the last good range), a Year dropdown (`holidayYears`: last,
+  this and next year, plus the year shown) and the year's table, or an empty state.
+- **Tests**: `frontend/test/requestTypes.test.ts`; e2e `settings-page.test.mjs` (the sections and table, New policy,
+  Edit, Deactivate, Delete, Edit Vacation and its policy editor, Sick and Unpaid leave) and `workforce-settings.test.mjs`
+  (holidays: the Year dropdown and typed ranges).
 
 ### Today's status (CD-162)
 

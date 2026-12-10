@@ -31,11 +31,11 @@ describe('workforce settings', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=holiday-add-dates-calendar]'));
   };
   const timesheet = async () => (await api(page, '/workspace')).timesheet;
-  /** Shows a year in Time off → Holidays (a segmented control of last, this and next year). */
+  /** Shows a year in Time off → Holidays (a glass dropdown of last, this and next year, CD-582). */
   const showYear = async (year) => {
-    if ((await page.$eval('[data-testid=holidays-year]', (el) => el.textContent)) === String(year)) return;
-    await click(page, `[data-testid=holidays-years] button::-p-text(${year})`);
-    await page.waitForFunction((y) => document.querySelector('[data-testid=holidays-year]')?.textContent === y, {}, String(year));
+    if ((await page.$eval('[data-testid=holidays-year]', (el) => el.dataset.value)) === String(year)) return;
+    await chooseOption(page, '[data-testid=holidays-year]', String(year));
+    await page.waitForFunction((y) => document.querySelector('[data-testid=holidays-year]')?.dataset.value === y, {}, String(year));
   };
 
   step('sets up a task to log time on', async () => {
@@ -106,9 +106,52 @@ describe('workforce settings', () => {
 
   step('a holiday spans days and repeats every year (CD-318): no Copy from last year', async () => {
     await page.goto(BASE_URL + '/settings/timeoff', { waitUntil: 'networkidle0' });
-    const year = Number(await page.$eval('[data-testid=holidays-year]', (el) => el.textContent));
+    const year = Number(await page.$eval('[data-testid=holidays-year]', (el) => el.dataset.value));
+    assert.equal(year, new Date().getFullYear(), 'the current year by default');
+    // The year dropdown offers only last, this and next year (CD-582).
+    await click(page, '[data-testid=holidays-year]');
+    await page.waitForSelector('.gs-menu [role=option]');
+    assert.deepEqual(await page.$$eval('.gs-menu [role=option]', (els) => els.map((el) => el.textContent.trim())), [String(year - 1), String(year), String(year + 1)]);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
     await click(page, '[data-testid=holiday-add]');
-    await pickDates(`${year}-12-31`, `${year + 1}-01-01`);
+    // The dates are typed this time (CD-582: the glass range field takes "dd.mm.yyyy – dd.mm.yyyy").
+    const dates = '[data-testid=holiday-add-dates-input]';
+    const leave = () => page.$eval(dates, (el) => el.blur());
+    // A date that isn't one stays in the field and says so.
+    await page.focus(dates);
+    await setValue(page, dates, '32.13.2027');
+    await leave();
+    await page.waitForSelector('[data-testid=holiday-add-dates-error]');
+    assert.equal(await page.$eval(dates, (el) => el.value), '32.13.2027');
+    // A typed range can be cleared: emptied, the dialog asks for the dates again.
+    await page.focus(dates);
+    await setValue(page, dates, `24.12.${year} – 25.12.${year}`);
+    await leave();
+    await page.focus(dates);
+    await setValue(page, dates, '');
+    await leave();
+    await click(page, '[data-testid=holiday-add-go]');
+    await page.waitForSelector('::-p-text(Pick the dates.)');
+    // A good range, then a bad date over it: Add waits, the error stays and nothing is created (CD-582 review),
+    // never the last good range the field no longer shows.
+    await page.focus(dates);
+    await setValue(page, dates, `24.12.${year} – 25.12.${year}`);
+    await leave();
+    await setValue(page, '[data-testid=holiday-add-name]', 'Christmas');
+    await page.focus(dates);
+    await setValue(page, dates, `31.04.${year}`);
+    await leave();
+    await page.waitForSelector('[data-testid=holiday-add-dates-error]');
+    assert.equal(await page.$eval('[data-testid=holiday-add-go]', (el) => el.disabled), true, 'Add waits while the field holds a bad date');
+    await page.$eval('[data-testid=holiday-add-go]', (el) => el.click());
+    await new Promise((r) => setTimeout(r, 800));
+    assert.ok(await page.$('[data-testid=holiday-dialog]'), 'the dialog stays open');
+    assert.ok(await page.$('[data-testid=holiday-add-dates-error]'), 'the error stays');
+    const christmas = (await api(page, `/timesheet/holidays?year=${year}`)).filter((h) => h.name === 'Christmas' || h.date === `${year}-12-24`);
+    assert.deepEqual(christmas, [], 'nothing created');
+    await page.focus(dates);
+    await setValue(page, dates, `31.12.${year} – 01.01.${year + 1}`);
     await setValue(page, '[data-testid=holiday-add-name]', 'New Year');
     await click(page, '[data-testid=holiday-add-go]');
     await page.waitForSelector(`[data-testid=holiday-row][data-date="${year}-12-31"]`);
