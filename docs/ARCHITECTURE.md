@@ -689,6 +689,14 @@ invite dialog shows as the link `/invite/<token>` to copy, and the worker emails
 kept encrypted with `APP_SECRET` (`token_sealed`, AES-256-GCM), so the worker can build the email
 and admins can resend or copy it later.
 
+- **With a team** (CD-590): Invite people (the Team page in Employees, the + menu, Ctrl+K) asks for the team.
+  `unitId` is optional in the API and must be a unit of this workspace with no units inside it, else 400
+  (`assertLowestUnit`, people's `invited-unit.ts`; RLS hides other workspaces' units). The invitation's employee
+  record (`createInvitedEmployee`) goes into that unit through `changeOrg`, so its manager is the unit's lead, else
+  the nearest lead above, else the CEO, and it keeps both on accepting. When the email matches a record an Admin
+  added by hand (no account yet), that record moves, and the move is audited (`employees.assigned`, `via: invitation`).
+  No emails go out for the placement: the person hasn't joined. With no units the dialog adds a top-level team at
+  the lowest level inline (store `addTeam`).
 - **Email status**: `invitations.email_status` is `queued` (waiting for the worker, or retrying
   after a failed send, with `email_error` set), `sent` (`email_sent_at`) or `failed` (every retry
   failed; `email_error` says why). The Team tab shows it under the address ("Email sent 24 Sep",
@@ -3225,6 +3233,9 @@ The button under the Pultly mark in the sidebar (it shows the module you're in, 
   GET /api/workspace return it; owners and admins change it with PATCH /api/workspace `modules` and
   in **Settings → General → Modules** (switches). Turning one off hides nothing else and deletes
   nothing: the switcher locks it.
+  - **Employees is always on** (CD-590, `ALWAYS_ON_MODULES` in `schema/platform.ts` and `components/modules.ts`):
+    it has no switch, PATCH /api/workspace refuses a list without it, `shownModules` shows it for rows that had it
+    off and `storedModules` writes it back on the next save.
 - **Workspaces**: with 2+ workspaces a row above the modules shows the current one ("Switch ›");
   with one, its name sits next to "Modules". Either opens the list: each workspace with its member
   count (`memberCount` in GET /me's `tenants`), the current one checked, and "New workspace".
