@@ -26,6 +26,7 @@ import { NewProjectDialog } from './NewProjectDialog';
 import { NewTaskDialog } from './NewTaskDialog';
 import { NewWorkOrderDialog } from './NewWorkOrderDialog';
 import { ProductModal } from './ProductModal';
+import { InviteDialog } from '../screens/employees/InviteDialog';
 
 /** Every overlay in the app; open/closed state lives in the store. */
 export function Modals() {
@@ -42,6 +43,7 @@ export function Modals() {
       {s.fieldOpen && <NewFieldModal />}
       {s.drill && <DrillModal />}
       {s.productOpen && <ProductModal />}
+      {s.inviteOpen && <InviteDialog />}
       {s.dealProductsId && <DealProductsDialog />}
       {s.lostLeadId && <MarkLostModal />}
       {s.meetingDialog && <MeetingDialog />}

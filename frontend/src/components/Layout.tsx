@@ -324,7 +324,7 @@ function MoreMenu({ name, items, onModules }: { name: string; items: NavDef[]; o
 }
 
 /** The modules drawn in the glass shell: the CRM (CD-530), Projects (CD-564), Timesheet (CD-571) and Time off (CD-576). */
-type GlassModule = 'crm' | 'projects' | 'timesheet' | 'timeoff';
+type GlassModule = 'crm' | 'projects' | 'timesheet' | 'timeoff' | 'employees';
 
 /**
  * What differs between the glass modules, one entry each, so the next module is one more entry:
@@ -385,9 +385,21 @@ const GLASS: Record<GlassModule, GlassConfig> = {
     className: 'to-gs',
     testId: 'timeoff-sidebar',
   },
+  // Pink top left, purple on the right, blue at the bottom (CD-590, board HRM-Team). The + is for owners and admins only (Invite people).
+  employees: {
+    blobs: [
+      { width: 560, height: 560, left: -160, top: -200, background: 'var(--em-blob-1)', opacity: 0.5 },
+      { width: 440, height: 440, right: -100, top: 40, background: 'var(--em-blob-2)', opacity: 0.4 },
+      { width: 520, height: 380, left: '35%', bottom: -200, background: 'var(--em-blob-3)', opacity: 0.35 },
+    ],
+    body: 'em-mod',
+    create: true,
+    className: 'em-gs',
+    testId: 'employees-sidebar',
+  },
 };
 
-/** The glass module a screen is in (the CRM's, CD-530, Projects', CD-564, Timesheet's, CD-571, or Time off's, CD-576): Screen then draws the glass top bar. */
+/** The glass module a screen is in (the CRM's, CD-530, Projects', CD-564, Timesheet's, CD-571, Time off's, CD-576, or Employees', CD-590): Screen then draws the glass top bar. */
 const GlassCrm = createContext<GlassModule | null>(null);
 export const useGlassCrm = () => useContext(GlassCrm) !== null;
 

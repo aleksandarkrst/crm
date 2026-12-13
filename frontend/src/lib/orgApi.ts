@@ -23,6 +23,8 @@ export interface ApiDirectoryRow {
   userId: string | null;
   /** What they can be given (CD-268): task pickers list Office and Both, work order pickers Service and Both. */
   workType: 'office' | 'service' | 'both';
+  /** Their work email (the sign-in email of a member); the Team table shows it for someone who left. */
+  workEmail?: string | null;
 }
 
 export interface ApiPeopleAccess {
@@ -72,7 +74,8 @@ export interface UnitInput extends LeadMove {
 
 export const orgApi = {
   access: () => api<ApiPeopleAccess>('/people/access'),
-  directory: () => api<{ employees: ApiDirectoryRow[] }>('/people/employees').then((r) => r.employees),
+  /** Active and leaving people; `withInactive` adds the people who left (Admins only: the Team table, CD-590). */
+  directory: (withInactive = false) => api<{ employees: ApiDirectoryRow[] }>(withInactive ? '/people/employees?status=active,leaving,inactive' : '/people/employees').then((r) => r.employees),
 
   levels: () => api<ApiOrgLevel[]>('/people/org-levels'),
   /** A new level at `position` (1 = top; default the bottom). Every call answers with all levels. */

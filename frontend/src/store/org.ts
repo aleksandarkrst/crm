@@ -30,6 +30,47 @@ export function orgError(err: unknown): string {
  * hints, this tab's own included), so the panel shows what other viewers change without a reload.
  * `reload()` reads it at once (after this tab saves). The last data stays on screen while it loads.
  */
+export interface TeamDirectory {
+  units: ApiOrgUnit[];
+  levels: ApiOrgLevel[];
+  /** Everyone the directory lists, the people who left included. */
+  employees: ApiDirectoryRow[];
+}
+
+/**
+ * The people directory (who left included), the units and the levels for Employees → Team and Invite
+ * people (CD-590), read like `useOrgStructure`: when `enabled` turns on and again after an org change.
+ */
+export function useTeamDirectory(enabled: boolean): { data: TeamDirectory | null; error: string | null; reload: () => Promise<void> } {
+  const { s } = useStore();
+  const rev = s.orgRev;
+  const [data, setData] = useState<TeamDirectory | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const seq = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    try {
+      const [units, levels, employees] = await Promise.all([orgApi.units(), orgApi.levels(), orgApi.directory(true)]);
+      if (mine !== seq.current) return;
+      setData({ units, levels, employees });
+      setError(null);
+    } catch (err) {
+      if (mine === seq.current) setError(orgError(err));
+    }
+  }, []);
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (!enabled) {
+      loaded.current = false;
+      return;
+    }
+    const timer = setTimeout(() => void load(), loaded.current ? 300 : 0);
+    loaded.current = true;
+    return () => clearTimeout(timer);
+  }, [enabled, rev, load]);
+  return { data: enabled ? data : null, error, reload: load };
+}
+
 export function useOrgStructure(enabled: boolean): { data: OrgStructure | null; error: string | null; reload: () => Promise<void> } {
   const { s } = useStore();
   const rev = s.orgRev;

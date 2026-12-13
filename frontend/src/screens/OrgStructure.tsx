@@ -285,7 +285,7 @@ export function OrgStructure() {
 
 
   return (
-    <Screen title="Org structure">
+    <Screen title="Org chart">
       <div className="org" data-testid="org">
         <div className="org-toolbar">
           <div className="cal-views" role="tablist" aria-label="View">

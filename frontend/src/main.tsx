@@ -8,6 +8,7 @@ import './styles/global.css';
 import './styles/employee-timesheet.css';
 import './styles/timesheet.css';
 import './styles/timeoff.css';
+import './styles/employees.css';
 
 /** A render error the router caught: thrown on, so React's own handler below reports it as before. */
 function Rethrow(): never {

@@ -658,6 +658,8 @@ export interface ApiInvitation {
   /** The invitee's names as typed by the inviter (CD-318); null on older invitations. */
   firstName: string | null;
   lastName: string | null;
+  /** The employee record the invitation made or uses (CD-226); null when the email belongs to someone who left. */
+  employeeId?: string | null;
 }
 export interface ApiInvitePreview {
   tenantName: string;
@@ -1164,7 +1166,8 @@ export const crmApi = {
   removeSampleData: () => api<ApiSampleRemoval>('/onboarding/sample-data', { method: 'DELETE' }),
 
   team: () => api<{ members: ApiMember[]; invitations: ApiInvitation[] }>('/team'),
-  invite: (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }) => api<{ invitation: ApiInvitation; token: string }>('/team/invitations', { method: 'POST', json: { email, role, ...names } }),
+  /** `unitId`: the team they join (CD-590), a unit with no units inside; their employee record gets it and its lead as manager. */
+  invite: (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string) => api<{ invitation: ApiInvitation; token: string }>('/team/invitations', { method: 'POST', json: { email, role, ...names, ...(unitId ? { unitId } : {}) } }),
   revokeInvitation: (id: string) => api(`/team/invitations/${id}`, { method: 'DELETE' }),
   resendInvitation: (id: string) => api<ApiInvitation>(`/team/invitations/${id}/resend`, { method: 'POST' }),
   invitationLink: (id: string) => api<{ token: string }>(`/team/invitations/${id}/link`),

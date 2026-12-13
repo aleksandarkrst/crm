@@ -136,6 +136,7 @@ export function initialState(): State {
     fieldOpen: false,
     newField: { label: '', type: 'text', entity: 'deal', required: false, options: '' },
     productOpen: false,
+    inviteOpen: false,
     productEditId: null,
     newLeadCompanyId: null,
     newLeadContactId: null,

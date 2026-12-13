@@ -2154,10 +2154,12 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
 
       // ---------------------------------------------------------- team
       /** Creates an invitation, which the worker emails (CD-7), and returns its link to copy as a fallback. */
-      inviteMember: async (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }): Promise<string | null> => {
+      inviteMember: async (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string): Promise<string | null> => {
         try {
-          const { token } = await crmApi.invite(email, role, names);
+          const { token } = await crmApi.invite(email, role, names, unitId);
           await reload();
+          // The new record's team shows in the Team table, which reads the people directory (CD-590).
+          set((x) => ({ orgRev: x.orgRev + 1 }));
           return `${window.location.origin}/invite/${token}`;
         } catch (err) {
           flash('Not invited: ' + errText(err));

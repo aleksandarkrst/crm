@@ -331,7 +331,7 @@ export interface TeamMember {
   status: 'Active' | 'Invited';
   /** Pending invitations only: where their email is (CD-7). */
   invite?: { emailStatus: 'queued' | 'sent' | 'failed' | null; emailSentAt: string | null; emailError: string | null; hasLink: boolean };
-  /** Members only: their employee record (milestone 13), for the link to the card. */
+  /** Their employee record (milestone 13; invitations too since CD-590): a Team row opens its Person page. */
   employeeId?: string | null;
 }
 
@@ -565,6 +565,8 @@ export interface State {
   newField: NewFieldDraft;
   /** The product dialog (CD-83): open, and the product it edits (null for a new one). */
   productOpen: boolean;
+  /** Invite people (CD-590): opened by the Team page, the Employees + menu, the palette and `?invite=1`. */
+  inviteOpen: boolean;
   productEditId: string | null;
   /** Deal the "Products" dialog is open for. */
   dealProductsId: string | null;

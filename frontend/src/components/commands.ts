@@ -18,8 +18,8 @@ export interface Command {
   keywords?: string;
   icon: IconPath;
   key?: string;
-  /** The module a create action belongs to (CD-229): in Projects and Time off (CD-576) the "+" menu offers only its own; Time off's only there. */
-  module?: 'crm' | 'projects' | 'timeoff';
+  /** The module a create action belongs to (CD-229): in Projects, Time off (CD-576) and Employees (CD-590) the "+" menu offers only its own; Time off's and Employees' only there. */
+  module?: 'crm' | 'projects' | 'timeoff' | 'employees';
   run: () => void;
 }
 
@@ -89,6 +89,8 @@ export function useCommands(): Command[] {
     { id: 'new-work-order', group: 'Create', label: 'Work order', hint: 'Service work for a company', key: 'W', icon: 'task', module: 'projects', keywords: 'new create add work order service repair installation maintenance technician', run: () => set({ newWorkOrder: projectId ? { projectId } : companyId ? { companyId } : {} }) },
     // Left out only once it is known there is no employee record (CD-576): there is no time off without one. Before the
     // record has been read (outside Time off) it is offered, and My time off says so if there turns out to be none.
+    // Invite people (CD-590): owners and admins, on any page (the dialog is in Modals).
+    ...(canEditWorkspace ? [{ id: 'new-invite', group: 'Create' as const, label: 'Invite people', hint: 'They join a team in this workspace', key: 'I', icon: 'team' as const, module: 'employees' as const, keywords: 'new invite add member teammate colleague user people employee', run: () => set({ inviteOpen: true }) }] : []),
     ...(s.myEmployeeId !== null ? [{ id: 'new-timeoff-request', group: 'Create' as const, label: 'Time off request', hint: 'Vacation, sick leave or other time off', key: 'N', icon: 'timeoff' as const, module: 'timeoff' as const, keywords: 'new create add time off leave vacation holiday sick absence request', run: newTimeOffRequest }] : []),
   ];
   const goTo: Command[] = [
@@ -111,7 +113,7 @@ export function useCommands(): Command[] {
     { id: 'go-work-orders', group: 'Go to', label: 'Work orders', hint: `${terms.Projects}, kanban`, icon: 'task', keywords: 'work orders service technician repair installation kanban', run: go(paths.workOrders) },
     // Workload (CD-261) is hidden for now (owner, 17 Oct): no Go to entry; the page stays at /workload.
     { id: 'go-timesheet', group: 'Go to', label: 'Timesheet', hint: 'Timesheet, your hours this week', icon: 'timesheet', keywords: 'workforce time hours log week submit', run: go(paths.timesheet()) },
-    { id: 'go-org', group: 'Go to', label: 'Org structure', hint: 'Employees, people and teams', icon: 'org', keywords: 'workforce people employees units departments teams chart', run: go(paths.org()) },
+    { id: 'go-org', group: 'Go to', label: 'Org chart', hint: 'Employees, people and teams', icon: 'org', keywords: 'workforce people employees units departments teams chart', run: go(paths.org()) },
     // Approvals is for managers, Admins and the owner (CD-521), as in the sidebar.
     ...(session.tenant.role === 'owner' || session.tenant.role === 'admin' || s.visitScope.seesTeam
       ? [{ id: 'go-approvals', group: 'Go to' as const, label: 'Approvals', hint: 'Timesheet, timesheets waiting for you', icon: 'timesheet' as const, keywords: 'workforce approvals approve reject return timesheet week team', run: go(paths.approvals()) }]
