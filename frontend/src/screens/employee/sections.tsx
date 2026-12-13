@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { askConfirm } from '../../components/ConfirmDialog';
 import { type ApiApprovals, type ApiEmployeeCard, type ApiPeopleHistoryEntry, type EmployeePatch, type EmploymentType, WORK_TYPE_LABEL, type WorkType } from '../../lib/api';
 import { formatIban, INVALID_ACCOUNT_MESSAGE, isSwiftBic, parseBankAccount } from '../../lib/iban';
 import { paths } from '../../lib/paths';
 import { EMPLOYMENT_TYPE_LABEL, LEAVING_REASON_LABEL } from '../../store/employeeCard';
-import { managerForUnit, unitForManager, unitPathLabel, unitTree } from '../../store/orgChart';
+import { managerForUnit, unitForManager, unitPathLabel } from '../../store/orgChart';
 import { useStore } from '../../store/store';
 import { type Draft, patchOf } from '../../store/cardDraft';
-import { CheckField, dateLabel, EditableSection, FIELD_LABEL, Row, SelectField, TextField, Val } from './parts';
+import { TeamInfo, TeamPicker } from '../employees/TeamPicker';
+import { CheckField, dateLabel, EditableSection, FIELD_LABEL, Hint, Row, SelectField, TextField, Val } from './parts';
 
 const str = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 const EMPLOYMENT_OPTIONS = (Object.keys(EMPLOYMENT_TYPE_LABEL) as EmploymentType[]).map((value) => ({ value, label: EMPLOYMENT_TYPE_LABEL[value] }));
@@ -86,7 +87,7 @@ function useManagerChoices(card: ApiEmployeeCard) {
   const pickers = s.peoplePickers;
   const managers = [
     { value: '', label: 'No manager' },
-    ...(pickers?.employees ?? []).filter((x) => x.id !== card.id && x.status !== 'inactive').map((x) => ({ value: x.id, label: x.jobTitle ? `${x.fullName} · ${x.jobTitle}` : x.fullName })),
+    ...(pickers?.employees ?? []).filter((x) => x.id !== card.id && x.status !== 'inactive').map((x) => ({ value: x.id, label: x.jobTitle ? `${x.fullName}, ${x.jobTitle}` : x.fullName })),
   ];
   if (card.managerId && !managers.some((m) => m.value === card.managerId)) managers.push({ value: card.managerId, label: card.managerName ?? 'Manager' });
   const ceoId = s.workspace.ceoEmployeeId;
@@ -103,7 +104,7 @@ function useManagerChoices(card: ApiEmployeeCard) {
     if (!pickers || unitChanged === managerChanged) return null;
     if (unitChanged && unitId) {
       const next = managerForUnit(pickers.units, unitId, card.id, ceoId);
-      return next && next !== card.managerId ? `Saving makes ${nameOf(next) ?? 'the unit\'s lead'} their manager.` : null;
+      return next && next !== card.managerId ? `Saving makes ${nameOf(next) ?? 'the team\'s lead'} their manager.` : null;
     }
     if (managerChanged && managerId && !card.leadsUnit) {
       const next = unitForManager(pickers.units, pickers.employees, managerId);
@@ -114,23 +115,31 @@ function useManagerChoices(card: ApiEmployeeCard) {
   return { managers, derived };
 }
 
+/**
+ * Work (spec 4.2; CD-589, board HRM-Person): on the right of both tabs. The Team picker (CD-590's, with
+ * "No team" last and the info icon while there is no Org chart) instead of the Unit select, the Manager
+ * as a glass dropdown ("Name, Job title"), no Leads row (the Org chart shows who leads what), and the
+ * line saying what saving will change in the other field.
+ */
 export function WorkSection({ card }: { card: ApiEmployeeCard }) {
-  const { s, employeeCard } = useStore();
+  const { s, set, session, employeeCard } = useStore();
+  const navigate = useNavigate();
   const pickers = s.peoplePickers;
   const e = card.employment;
   const ensure = employeeCard.ensurePickers;
   const editsOrg = card.permissions.editableFields.includes('unitId') || card.permissions.editableFields.includes('managerId');
   const { managers, derived } = useManagerChoices(card);
+  const [teamOpen, setTeamOpen] = useState(false);
   // Read again when the org changed since (a unit added in the panel shows at once, CD-225).
   const orgRev = s.orgRev;
   useEffect(() => {
     if (editsOrg) void ensure();
   }, [editsOrg, ensure, orgRev]);
-  // One "Unit" select with the tree's paths (CD-226: "Sales › Field sales").
   const allUnits = pickers?.units ?? [];
-  const units = [{ value: '', label: 'No unit' }, ...unitTree(allUnits).map(({ unit }) => ({ value: unit.id, label: unitPathLabel(allUnits, unit.id) }))];
-  if (card.unitId && !units.some((u) => u.value === card.unitId)) units.push({ value: card.unitId, label: card.unitName ?? 'Unit' });
-  const unitLabel = card.unitId ? unitPathLabel(allUnits, card.unitId, card.unitName) : null;
+  // Read-only: the team's name, as the picker shows it ("Implementation in Delivery").
+  const unit = allUnits.find((u) => u.id === card.unitId);
+  const parent = unit?.parentId ? allUnits.find((u) => u.id === unit.parentId) : undefined;
+  const teamLabel = card.unitId ? (unit ? `${unit.name}${parent ? ` in ${parent.name}` : ''}` : card.unitName) : null;
 
   return (
     <EditableSection
@@ -142,10 +151,9 @@ export function WorkSection({ card }: { card: ApiEmployeeCard }) {
           <Row label="Job title">
             <Val v={card.jobTitle} />
           </Row>
-          <Row label="Unit" testId="emp-unit">
-            <Val v={unitLabel} hint="No unit" />
+          <Row label="Team" testId="emp-team">
+            <Val v={teamLabel} hint="No team" />
           </Row>
-          {card.leadsUnit && <Row label="Leads">{card.leadsUnit.name}</Row>}
           <Row label="Manager" testId="emp-manager">
             {card.manager ? <Link to={paths.employee(card.manager.id)}>{card.manager.fullName}</Link> : <Val v={null} hint={card.id === s.workspace.ceoEmployeeId ? 'None: the CEO' : 'No manager'} />}
           </Row>
@@ -179,21 +187,51 @@ export function WorkSection({ card }: { card: ApiEmployeeCard }) {
         </>
       }
       edit={(draft, setField, can) => {
+        const note = derived(draft);
+        const unitValue = String(draft.unitId ?? '');
         return (
           <>
             <TextField field="firstName" draft={draft} setField={setField} can={can} maxLength={100} />
             <TextField field="lastName" draft={draft} setField={setField} can={can} maxLength={100} />
             <TextField field="jobTitle" draft={draft} setField={setField} can={can} maxLength={100} />
-            <SelectField field="unitId" draft={draft} setField={setField} can={can} options={units} />
-            {card.leadsUnit && <Row label="Leads">{card.leadsUnit.name}</Row>}
-            <SelectField field="managerId" draft={draft} setField={setField} can={can} options={managers} />
-            {derived(draft) && (
-              <div className="emp-note" data-testid="emp-derived">
-                {derived(draft)}
-              </div>
+            {can('unitId') ? (
+              <>
+                <div className="emr-row">
+                  <span className="emr-k emr-k-i">
+                    Team
+                    {pickers && !allUnits.length && <TeamInfo workspaceName={session.tenant.name} onOpenOrg={() => navigate(paths.org())} onGotIt={() => setTeamOpen(true)} />}
+                  </span>
+                  <span className="emr-v">
+                    {pickers ? (
+                      <TeamPicker
+                        units={allUnits}
+                        levels={pickers.levels}
+                        value={unitValue || null}
+                        onPick={(id) => setField('unitId', id)}
+                        workspaceName={session.tenant.name}
+                        onCreated={() => set((x) => ({ orgRev: x.orgRev + 1 }))}
+                        open={teamOpen}
+                        setOpen={setTeamOpen}
+                        noTeam
+                        testId="emp-team"
+                      />
+                    ) : (
+                      <span className="tp-hint">Loading teams</span>
+                    )}
+                  </span>
+                </div>
+                <Hint>Changing the team makes its lead the manager. You can still pick another manager below.</Hint>
+              </>
+            ) : (
+              <Row label="Team" testId="emp-team">
+                <Val v={teamLabel} hint="No team" />
+              </Row>
             )}
-            <TextField field="workEmail" type="email" draft={draft} setField={setField} can={can} maxLength={254} />
-            <TextField field="workPhone" type="tel" draft={draft} setField={setField} can={can} maxLength={40} />
+            <SelectField field="managerId" draft={draft} setField={setField} can={can} options={managers} testId="emp-manager" />
+            {note && <Hint testId="emp-derived">{note}</Hint>}
+            <TextField field="workEmail" type="email" draft={draft} setField={setField} can={can} maxLength={254} testId="emp-work-email" />
+            {card.account === 'invited' && can('workEmail') && <Hint>Changing the work email withdraws the pending invitation.</Hint>}
+            <TextField field="workPhone" type="tel" draft={draft} setField={setField} can={can} maxLength={40} testId="emp-work-phone" />
             <TextField field="workLocation" draft={draft} setField={setField} can={can} maxLength={100} placeholder="e.g. Belgrade HQ" />
             {e && (
               <>
@@ -201,13 +239,12 @@ export function WorkSection({ card }: { card: ApiEmployeeCard }) {
                 <TextField field="employmentStartDate" type="date" draft={draft} setField={setField} can={can} />
                 <SelectField field="employmentType" draft={draft} setField={setField} can={can} options={EMPLOYMENT_OPTIONS} />
                 <TextField field="weeklyHours" type="number" draft={draft} setField={setField} can={can} />
-                <SelectField field="workType" draft={draft} setField={setField} can={can} options={WORK_TYPE_OPTIONS} />
+                <SelectField field="workType" draft={draft} setField={setField} can={can} options={WORK_TYPE_OPTIONS} testId="emp-work-type" />
                 {/* Timesheet required: a future feature (CD-225). <CheckField field="timesheetRequired" draft={draft} setField={setField} can={can} /> */}
                 {e.endDate && <Row label="Employment end date">{dateLabel(e.endDate)}</Row>}
                 {e.leavingReason && <Row label="Reason for leaving">{LEAVING_REASON_LABEL[e.leavingReason]}</Row>}
               </>
             )}
-            {card.account === 'invited' && can('workEmail') && <div className="emp-note">Changing the work email withdraws the pending invitation.</div>}
           </>
         );
       }}
@@ -332,6 +369,7 @@ export function PersonalSection({ card }: { card: ApiEmployeeCard }) {
       title="Personal details"
       testId="emp-personal"
       fields={[...CONTACT_DETAILS]}
+      note="Visible to the employee and Admins."
       view={
         <>
           <Row label="Private email">
@@ -347,7 +385,10 @@ export function PersonalSection({ card }: { card: ApiEmployeeCard }) {
             <Val v={p.addressStreet || p.addressCity ? address : ''} />
           </Row>
           <Row label="Emergency contact">
-            <Val v={[p.emergencyContactName, p.emergencyContactPhone].filter(Boolean).join(' · ')} />
+            <Val v={p.emergencyContactName} />
+          </Row>
+          <Row label="Emergency phone">
+            <Val v={p.emergencyContactPhone} />
           </Row>
         </>
       }
@@ -396,7 +437,7 @@ export function FamilySection({ card }: { card: ApiEmployeeCard }) {
         <>
           <TextField field="spouse" draft={draft} setField={setField} can={can} maxLength={200} />
           <TextField field="children" draft={draft} setField={setField} can={can} maxLength={500} />
-          <TextField field="pets" draft={draft} setField={setField} can={can} maxLength={500} />
+          <TextField field="pets" draft={draft} setField={setField} can={can} maxLength={500} placeholder="e.g. a dog, Žuća" />
         </>
       )}
     />

@@ -14,6 +14,10 @@ import { useEscape } from '../settings/parts';
  * has a search and only the lowest-level units, teams under their department, each with its lead and
  * how many people it has. With no units yet the menu offers to add the first team: it goes into the Org
  * chart at the lowest level, under the company, with no lead, and becomes the picked one.
+ *
+ * On the Person page (CD-589, board HRM-Person-Team) `noTeam` adds "No team" after a separator (picking it
+ * empties the team, `onPick('')`), and the person's current unit is the field's value even when it is not
+ * at the lowest level (a department's lead sits in the department): the menu doesn't list it.
  */
 export function TeamPicker({
   units,
@@ -24,6 +28,8 @@ export function TeamPicker({
   onCreated,
   open,
   setOpen,
+  noTeam,
+  testId = 'invite-team',
 }: {
   units: ApiOrgUnit[];
   levels: ApiOrgLevel[];
@@ -34,6 +40,10 @@ export function TeamPicker({
   onCreated: (unit: ApiOrgUnit) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** Offer "No team" last (the Person page keeps it for people who have none, CD-589). */
+  noTeam?: boolean;
+  /** The field's test id: `invite-team` in Invite, `emp-team` on the Person page. */
+  testId?: string;
 }) {
   const [q, setQ] = useState('');
   const { addTeam } = useStore();
@@ -94,19 +104,21 @@ export function TeamPicker({
         type="button"
         className="gs-ddb"
         style={{ width: '100%' }}
-        data-testid="invite-team"
+        data-testid={testId}
         data-value={value ?? ''}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Team: ${picked ? picked.name : 'not set'}`}
+        aria-label={`Team: ${picked ? picked.name : noTeam ? 'No team' : 'not set'}`}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        <span className={'v' + (picked ? '' : ' gs-placeholder')}>
+        <span className={'v' + (picked || noTeam ? '' : ' gs-placeholder')}>
           {picked ? (
             <>
               {picked.name}
               {parent && <span className="tp-path"> in {parent.name}</span>}
             </>
+          ) : noTeam ? (
+            'No team'
           ) : none ? (
             'Pick or add a team'
           ) : (
@@ -170,9 +182,80 @@ export function TeamPicker({
                 </div>
               </>
             )}
+            {noTeam && (
+              <>
+                <span className="tp-sep" role="separator" />
+                <button type="button" role="option" aria-selected={!value} className="tp-opt" data-testid="team-picker-none" onClick={() => pick('')}>
+                  <span className="tp-opt-text">
+                    <span className="tp-opt-name">No team</span>
+                    <span className="tp-opt-sub">Shown under No team in the Org chart</span>
+                  </span>
+                  <span className="ok">
+                    <Icon name="check" size={13} />
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         </Popover>
       )}
     </div>
+  );
+}
+
+/**
+ * The info button after "Team" while the workspace has no Org chart yet (CD-590 board HRM-Team-Invite-NoOrg;
+ * the Person page too, CD-589): a popover on how teams come from the Org chart, with Open Org chart and
+ * Got it (which opens the picker, where the first team can be added).
+ */
+export function TeamInfo({ workspaceName, onOpenOrg, onGotIt }: { workspaceName: string; onOpenOrg: () => void; onGotIt: () => void }) {
+  const [info, setInfo] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  useEscape(info, () => {
+    setInfo(false);
+    ref.current?.focus();
+  });
+  return (
+    <>
+      <button ref={ref} type="button" className="tp-i" aria-label="How teams work" aria-expanded={info} data-testid="team-info" onClick={() => setInfo(!info)}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 11v6M12 7.5v.01" />
+        </svg>
+      </button>
+      {info && (
+        <Popover anchor={ref} onClose={() => setInfo(false)} className="gs-tokens nd-pop tp-pop" label="How teams work" testId="team-info-pop">
+          <h3>Teams come from the Org chart</h3>
+          <p>{workspaceName} has no teams yet. To set them up:</p>
+          <ol>
+            <li>Open Employees, Org chart.</li>
+            <li>Add departments, and teams inside them if you need them.</li>
+            <li>Give each one a lead. The lead becomes the manager of the people in it.</li>
+          </ol>
+          <p>You can also add a team right here. It goes into the Org chart under {workspaceName}, and you can move it later.</p>
+          <div className="tp-pop-actions">
+            <button
+              type="button"
+              className="gs-btn small"
+              onClick={() => {
+                setInfo(false);
+                onOpenOrg();
+              }}
+            >
+              Open Org chart
+            </button>
+            <button
+              type="button"
+              className="gs-btn primary small"
+              onClick={() => {
+                setInfo(false);
+                onGotIt();
+              }}
+            >
+              Got it
+            </button>
+          </div>
+        </Popover>
+      )}
+    </>
   );
 }

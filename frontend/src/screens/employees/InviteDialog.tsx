@@ -1,12 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Popover } from '../../components/Popover';
 import { paths } from '../../lib/paths';
 import { useTeamDirectory } from '../../store/org';
 import { managerHint, placementNote } from '../../store/teamTable';
 import { useStore } from '../../store/store';
-import { Dropdown, Modal, useEscape } from '../settings/parts';
-import { TeamPicker } from './TeamPicker';
+import { Dropdown, Modal } from '../settings/parts';
+import { TeamInfo, TeamPicker } from './TeamPicker';
 
 const ROLES = [
   { value: 'member' as const, label: 'Member' },
@@ -29,17 +28,11 @@ export function InviteDialog() {
   const [role, setRole] = useState<'member' | 'admin'>('member');
   const [unitId, setUnitId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [info, setInfo] = useState(false);
-  const infoRef = useRef<HTMLButtonElement>(null);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [teamNote, setTeamNote] = useState<string | null>(null);
   const close = () => set({ inviteOpen: false });
-  useEscape(info, () => {
-    setInfo(false);
-    infoRef.current?.focus();
-  });
   const units = data?.units ?? [];
   const noOrg = !!data && units.length === 0;
   const names = new Map((data?.employees ?? []).map((e) => [e.id, e.fullName]));
@@ -124,11 +117,14 @@ export function InviteDialog() {
               Team<span className="gs-req">*</span>
             </span>
             {noOrg && (
-              <button ref={infoRef} type="button" className="tp-i" aria-label="How teams work" aria-expanded={info} data-testid="team-info" onClick={() => setInfo(!info)}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 11v6M12 7.5v.01" />
-                </svg>
-              </button>
+              <TeamInfo
+                workspaceName={session.tenant.name}
+                onOpenOrg={() => {
+                  close();
+                  navigate(paths.org());
+                }}
+                onGotIt={() => setPickerOpen(true)}
+              />
             )}
           </span>
           {data ? (
@@ -159,41 +155,6 @@ export function InviteDialog() {
           )}
         </div>
       </div>
-      {info && (
-        <Popover anchor={infoRef} onClose={() => setInfo(false)} className="gs-tokens nd-pop tp-pop" label="How teams work" testId="team-info-pop">
-          <h3>Teams come from the Org chart</h3>
-          <p>{session.tenant.name} has no teams yet. To set them up:</p>
-          <ol>
-            <li>Open Employees, Org chart.</li>
-            <li>Add departments, and teams inside them if you need them.</li>
-            <li>Give each one a lead. The lead becomes the manager of the people in it.</li>
-          </ol>
-          <p>You can also add a team right here. It goes into the Org chart under {session.tenant.name}, and you can move it later.</p>
-          <div className="tp-pop-actions">
-            <button
-              type="button"
-              className="gs-btn small"
-              onClick={() => {
-                setInfo(false);
-                close();
-                navigate(paths.org());
-              }}
-            >
-              Open Org chart
-            </button>
-            <button
-              type="button"
-              className="gs-btn primary small"
-              onClick={() => {
-                setInfo(false);
-                setPickerOpen(true);
-              }}
-            >
-              Got it
-            </button>
-          </div>
-        </Popover>
-      )}
       <div className="gs-sheet-actions">
         <button type="button" className="gs-btn" disabled={busy} onClick={close}>
           Back

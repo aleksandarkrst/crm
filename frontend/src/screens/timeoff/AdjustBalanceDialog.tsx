@@ -7,7 +7,7 @@ import { Dropdown, Modal } from '../settings/parts';
 
 /**
  * Adjust balance from the Balances page's row ⋯ (CD-579, board TO-AdjustBalance): the employee card's
- * dialog (BalanceCard.tsx, which keeps its look) in glass. Pool year (last year marked carry-over),
+ * dialog in glass (the Person page uses it too since CD-589). Pool year (last year marked carry-over),
  * Type, Days and a Reason; Back and Save. Errors stay in the dialog; the toast names the days, the pool
  * and the person, and the page reads the table again.
  */

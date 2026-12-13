@@ -1,43 +1,51 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { askConfirm } from '../components/ConfirmDialog';
-import { tabStyle } from '../components/ui';
+import { RecordCrumb } from '../components/GlassRecord';
 import { Screen } from '../components/Layout';
 import type { ApiEmployeeCard, EmployeeField } from '../lib/api';
 import { paths } from '../lib/paths';
 import { changedFields, type Draft, draftValues } from '../store/cardDraft';
-import { ROLE_LABEL } from '../store/employeeCard';
 import { initialsOf } from '../store/selectors';
 import { useStore } from '../store/store';
 import { useEmployeeCard } from '../store/useEmployeeCard';
 import { DeactivateDialog, ReactivateDialog } from './employee/dialogs';
-import { CardEditContext, dateLabel } from './employee/parts';
-import { BankSection, cardInitial, cardPatch, FamilySection, PersonalSection, WorkSection } from './employee/sections';
+import { CardEditContext } from './employee/parts';
+import { cardInitial, cardPatch, FamilySection, PersonalSection, WorkSection } from './employee/sections';
+import { SickLeaveCard } from './employee/SickLeaveCard';
 import { TimeOffSection } from './employee/TimeOffSection';
-import { EmployeeSickLeave } from './timeoff/SickLeave';
 import { TimesheetSection } from './employee/TimesheetSection';
-
-/** The Org structure page (CD-137). */
-const ORG = paths.org();
+import { useGlassAsk } from './meeting/useGlassAsk';
+import { type MenuItem, RowMenu } from './settings/parts';
+import { Tag, type TagTone } from './timesheet/tags';
 
 type Dialog = 'deactivate' | 'reactivate' | null;
+type Ask = ReturnType<typeof useGlassAsk>[0];
+
+/** Where the page sits (CD-589, round 2): Team for Admins and the owner, the Org chart for the others (who can't open Team). */
+function useParent() {
+  const { session } = useStore();
+  const admin = session.tenant.role === 'owner' || session.tenant.role === 'admin';
+  return admin ? { label: 'Team', to: paths.team() } : { label: 'Org chart', to: paths.org() };
+}
 
 /**
- * The employee card (CD-140, spec 4.5; CD-225): `/people/:id`. Header with status, account and
- * roles, one Save and a "⋯" menu with the actions the caller may take; sections Work,
- * Personal details and Bank account (only for people allowed to see them). Every field the caller
- * may change is an input; Save sends what changed (highlighted when there is something to save),
- * and leaving with unsaved changes asks "Discard your changes?". `?deactivate=1` opens the
- * Deactivate dialog (Settings → Team, "also left the company"). On phones the sections stack.
+ * The Person page (CD-140, CD-225; redesigned by CD-589, boards HRM-Person*): `/people/:id` in the
+ * Employees shell. The breadcrumb "Team / [name]" (Admins) or "Org chart / [name]" (the others), the
+ * header card with the initials, the name and one status tag, one Save and the "⋯" with the actions
+ * the caller may take; then two columns: the tabs Overview (Time off, Sick leave, Timesheet) and
+ * Personal (Personal details, Family information) on the left, Work on the right of both. Every field
+ * the caller may change is an input; Save sends what changed, and leaving with unsaved changes asks
+ * "Discard your changes?". `?deactivate=1` opens Deactivate (Team's "also left the company"). On
+ * phones one column: the tabs, the tab's cards, then Work.
  *
- * Not shown since CD-225: App access (its actions are in the menu; the sign-in email and workspace
- * role are in Settings → Team), History (the API stays, sections.tsx), Roles (Administration and
- * Payroll were removed) and, since CD-228, Reporting (`ReportingSection` stays in sections.tsx):
- * managers are set on the Org structure (the chart, a unit's lead, the list's Set manager).
+ * Not shown: Bank account (CD-589; `BankSection` stays in sections.tsx, its data and API too), App
+ * access (CD-225: its actions are in the menu), History, Roles and Reporting (CD-228: the manager is
+ * set in Work and on the Org chart), the Leads row (CD-589: the Org chart shows who leads what).
  */
 export function EmployeeCard() {
   const { id = '' } = useParams();
   const card = useEmployeeCard(id);
+  const parent = useParent();
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<Dialog>(null);
   const wantsDeactivate = params.get('deactivate') === '1';
@@ -47,22 +55,18 @@ export function EmployeeCard() {
     setParams({}, { replace: true });
   }, [wantsDeactivate, card, setParams]);
 
-  if (card === undefined)
+  if (card === undefined || card === null || card === 'error')
     return (
-      <Screen title="Employee" parent={{ label: 'Org chart', to: ORG }}>
-        <span className="emp-note">Loading…</span>
-      </Screen>
-    );
-  if (card === null || card === 'error')
-    return (
-      <Screen title="Employee" parent={{ label: 'Org chart', to: ORG }}>
-        <div className="card card-pad emp-note">{card === null ? 'This employee does not exist, or you cannot see them.' : 'The employee could not be loaded. Try again in a moment.'}</div>
+      <Screen title="Employee" parent={parent}>
+        <div className="emr-page">
+          <div className="gs-glass emr-card emr-alone">{card === undefined ? 'Loading' : card === null ? 'This employee does not exist, or you cannot see them.' : 'The employee could not be loaded. Try again in a moment.'}</div>
+        </div>
       </Screen>
     );
 
   return (
-    <Screen title="Employee" parent={{ label: 'Org chart', to: ORG }}>
-      <CardBody key={card.id} card={card} open={setDialog} />
+    <Screen title="Employee" parent={parent}>
+      <CardBody key={card.id} card={card} parent={parent} open={setDialog} />
       {dialog === 'deactivate' && <DeactivateDialog card={card} onClose={() => setDialog(null)} />}
       {dialog === 'reactivate' && <ReactivateDialog card={card} onClose={() => setDialog(null)} />}
     </Screen>
@@ -71,9 +75,10 @@ export function EmployeeCard() {
 
 const DISCARD = 'Discard your changes?';
 
-/** The card's one draft and Save (CD-225), the header and the sections. */
-function CardBody({ card, open }: { card: ApiEmployeeCard; open: (d: Dialog) => void }) {
+/** The page's one draft and Save (CD-225), the header and the cards. */
+function CardBody({ card, parent, open }: { card: ApiEmployeeCard; parent: { label: string; to: string }; open: (d: Dialog) => void }) {
   const { employeeCard, flash } = useStore();
+  const [ask, askDialog] = useGlassAsk();
   const initial = useMemo(() => cardInitial(card), [card]);
   const editable = useMemo(() => new Set<string>(card.permissions.editableFields), [card.permissions.editableFields]);
   const [edits, setEdits] = useState<Draft>({});
@@ -93,14 +98,15 @@ function CardBody({ card, open }: { card: ApiEmployeeCard; open: (d: Dialog) => 
     if (typeof patch === 'string') return setProblem({ text: patch, conflict: false });
     setBusy(true);
     setProblem(null);
-    const result = await employeeCard.save(card.id, patch);
+    // Moving a unit's lead to another team asks first (the API's message), in the glass confirm.
+    const result = await employeeCard.save(card.id, patch, (message) => ask({ title: 'Change the lead?', text: message, confirmLabel: 'Continue', cancelLabel: 'Back', icon: 'lock', testId: 'glass-confirm' }));
     setBusy(false);
     if ('cancelled' in result) return;
     if ('error' in result) return setProblem({ text: result.error, conflict: !!result.conflict });
     setEdits({});
     flash('Saved');
   };
-  /** After a conflict: the card as it is now, without what was typed. */
+  /** After a conflict: the page as it is now, without what was typed. */
   const reload = () => {
     setEdits({});
     setProblem(null);
@@ -109,10 +115,13 @@ function CardBody({ card, open }: { card: ApiEmployeeCard; open: (d: Dialog) => 
 
   // Leaving with unsaved changes asks first: another page of the app, or closing / reloading the tab.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  const blocked = blocker.state === 'blocked';
   useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    void askConfirm({ title: DISCARD, message: 'What you changed on this card is not saved yet.', confirmLabel: 'Discard', danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
-  }, [blocker]);
+    if (!blocked) return;
+    void ask({ title: DISCARD, text: 'What you changed on this page is not saved yet.', confirmLabel: 'Discard', cancelLabel: 'Back', testId: 'glass-confirm' }).then((ok) => (ok ? blocker.proceed?.() : blocker.reset?.()));
+    // Asked once each time a leave is blocked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -123,178 +132,131 @@ function CardBody({ card, open }: { card: ApiEmployeeCard; open: (d: Dialog) => 
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  const tabs = card.personal ? (['overview', 'personal'] as const) : null;
+  const panel = tabs ? { role: 'tabpanel', id: 'emp-tabpanel', 'aria-labelledby': `emp-tab-${tab}` } : {};
   return (
     <CardEditContext.Provider value={edit}>
-      <div className="emp-page" data-testid="employee-card">
-        <CardHeader card={card} open={open} canSave={editable.size > 0} dirty={dirty} busy={busy} onSave={() => void save()} />
+      <div className="emr-page" data-testid="employee-card">
+        <RecordCrumb parent={parent} name={card.fullName} />
+        <CardHeader card={card} ask={ask} open={open} canSave={editable.size > 0} dirty={dirty} busy={busy} onSave={() => void save()} />
         {problem && (
-          <div className="card card-pad emp-error emp-save-problem" role="alert" data-testid="emp-save-problem">
+          <div className="gs-glass emr-card emr-problem" role="alert" data-testid="emp-save-problem">
             <span>{problem.text}</span>
             {problem.conflict && (
-              <button type="button" className="btn btn-secondary" onClick={reload}>
+              <button type="button" className="gs-btn" onClick={reload}>
                 Reload
               </button>
             )}
           </div>
         )}
-        {/* Overview | Personal (CD-361): the tab, with all personal details, is there for whoever may see them. */}
-        {card.personal && (
-          <div className="report-tabs" role="tablist" aria-label="Employee card" data-testid="emp-tabs">
-            <button type="button" role="tab" id="emp-tab-overview" aria-controls="emp-tabpanel" aria-selected={tab === 'overview'} className="composer-tab" style={tabStyle(tab === 'overview')} onClick={() => setTab('overview')} data-testid="emp-tab-overview">
-              Overview
-            </button>
-            <button type="button" role="tab" id="emp-tab-personal" aria-controls="emp-tabpanel" aria-selected={tab === 'personal'} className="composer-tab" style={tabStyle(tab === 'personal')} onClick={() => setTab('personal')} data-testid="emp-tab-personal">
-              Personal
-            </button>
-          </div>
-        )}
-        {tab === 'personal' && card.personal ? (
-          <div className="emp-grid" role="tabpanel" id="emp-tabpanel" aria-labelledby="emp-tab-personal">
-            <div className="emp-col">
-              <PersonalSection card={card} />
-            </div>
-            <div className="emp-col">
-              <FamilySection card={card} />
-            </div>
-          </div>
-        ) : (
-          <div className="emp-grid" {...(card.personal ? { role: 'tabpanel', id: 'emp-tabpanel', 'aria-labelledby': 'emp-tab-overview' } : {})}>
-            <div className="emp-col">
-              <WorkSection card={card} />
-              <TimeOffSection id={card.id} />
-              <CardSickLeave employeeId={card.id} />
-              <TimesheetSection id={card.id} />
-            </div>
-            {/* Personal details live on the Personal tab (CD-361). */}
-            {card.bank && (
-              <div className="emp-col">
-                <BankSection card={card} />
+        <div className="emr-grid">
+          <div className="emr-col">
+            {/* Overview | Personal (CD-361): the tabs, with all personal details, are there for whoever may see them. */}
+            {tabs && (
+              <div className="gs-seg cp-tabs" role="tablist" aria-label="Person" data-testid="emp-tabs">
+                {tabs.map((t) => (
+                  <button key={t} type="button" role="tab" id={`emp-tab-${t}`} aria-controls="emp-tabpanel" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)} data-testid={`emp-tab-${t}`}>
+                    {t === 'overview' ? 'Overview' : 'Personal'}
+                  </button>
+                ))}
+              </div>
+            )}
+            {tab === 'personal' && card.personal ? (
+              <div className="emr-col" {...panel}>
+                <PersonalSection card={card} />
+                <FamilySection card={card} />
+              </div>
+            ) : (
+              <div className="emr-col" {...panel}>
+                <TimeOffSection id={card.id} />
+                <CardSickLeave employeeId={card.id} />
+                <TimesheetSection id={card.id} />
               </div>
             )}
           </div>
-        )}
+          <div className="emr-col">
+            <WorkSection card={card} />
+          </div>
+        </div>
       </div>
+      {askDialog}
     </CardEditContext.Provider>
   );
 }
 
-function statusBadge(card: ApiEmployeeCard): { label: string; className: string } {
-  if (card.status === 'inactive') return { label: `Inactive since ${dateLabel(card.employment?.endDate) || 'leaving'}`, className: 'badge badge-neutral' };
-  if (card.status === 'leaving') return { label: `Leaving on ${dateLabel(card.employment?.endDate)}`, className: 'badge badge-warn' };
-  return { label: 'Active', className: 'badge badge-brand' };
-}
-
-const ACCOUNT_LABEL: Record<ApiEmployeeCard['account'], string> = { linked: 'Has account', invited: 'Invited', none: 'No account' };
+/** The one status tag (CD-589), from the account: Active (linked), Pending (invited, not accepted yet), Inactive (neither). */
+const STATUS: Record<ApiEmployeeCard['account'], { label: string; tone: TagTone }> = {
+  linked: { label: 'Active', tone: 'green' },
+  invited: { label: 'Pending', tone: 'amber' },
+  none: { label: 'Inactive', tone: 'grey' },
+};
 
 /**
- * Name, job, badges, Save and the "⋯" menu (CD-225): the pending invitation (Resend, Copy link,
- * Withdraw), Deactivate, Reactivate or Cancel leaving, and Delete once deactivated. CD-226 took out
- * Invite to Pultly, Link to member and Unlink: people join by invitation from Settings → Team, and
- * Deactivate is how someone leaves.
+ * The header card (CD-589): initials, name, the status tag, Save and the "⋯": Resend invitation and
+ * Copy invite link (an open invitation with a stored link), Reactivate or Cancel leaving, then after a
+ * separator the red ones: Withdraw invitation, Deactivate (not while leaving) and Delete (once
+ * deactivated). No "⋯" when there is nothing in it. Withdraw and Delete go back to the Team page.
  */
-function CardHeader({ card, open, canSave, dirty, busy, onSave }: { card: ApiEmployeeCard; open: (d: Dialog) => void; canSave: boolean; dirty: boolean; busy: boolean; onSave: () => void }) {
+function CardHeader({ card, ask, open, canSave, dirty, busy, onSave }: { card: ApiEmployeeCard; ask: Ask; open: (d: Dialog) => void; canSave: boolean; dirty: boolean; busy: boolean; onSave: () => void }) {
   const { employeeCard } = useStore();
   const navigate = useNavigate();
-  const [menu, setMenu] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const off = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
-    document.addEventListener('mousedown', off);
-    return () => document.removeEventListener('mousedown', off);
-  }, [menu]);
   const p = card.permissions;
-  const status = statusBadge(card);
+  const status = STATUS[card.account];
   const invitation = card.appAccess?.invitation ?? null;
   const remove = async () => {
-    if (!(await askConfirm({ title: `Delete ${card.fullName}?`, message: 'Their record goes for good; history shows them as a deleted employee.', confirmLabel: 'Delete', danger: true }))) return;
-    if (await employeeCard.remove(card.id)) navigate(ORG);
+    if (!(await ask({ title: `Delete ${card.fullName}?`, text: 'Their record goes for good; history shows them as a deleted employee.', confirmLabel: 'Delete', cancelLabel: 'Back', testId: 'glass-confirm' }))) return;
+    if (await employeeCard.remove(card.id)) navigate(paths.team());
   };
-  // Withdrawing takes the person off the Org structure (CD-226), so the card closes.
+  // Withdrawing takes the person off the Org chart (CD-226), so the page closes.
   const withdraw = async (invitationId: string) => {
-    if (!(await askConfirm({ title: `Withdraw the invitation to ${card.fullName}?`, message: 'They are taken off the Org chart.', confirmLabel: 'Withdraw', danger: true }))) return;
-    if (await employeeCard.withdrawInvitation(card.id, invitationId)) navigate(ORG);
+    if (!(await ask({ title: `Withdraw the invitation to ${card.fullName}?`, text: 'They are taken off the Org chart.', confirmLabel: 'Withdraw', cancelLabel: 'Back', testId: 'glass-confirm' }))) return;
+    if (await employeeCard.withdrawInvitation(card.id, invitationId)) navigate(paths.team());
   };
 
-  const actions: [string, () => void][] = [];
+  const plain: MenuItem[] = [];
+  const red: MenuItem[] = [];
   if (invitation?.hasLink) {
-    actions.push(['Resend invitation', () => void employeeCard.resendInvitation(card.id, invitation.id)]);
-    actions.push(['Copy invite link', () => void employeeCard.copyInvitationLink(invitation.id)]);
+    plain.push({ label: 'Resend invitation', onClick: () => void employeeCard.resendInvitation(card.id, invitation.id), testId: 'emp-resend' });
+    plain.push({ label: 'Copy invite link', onClick: () => void employeeCard.copyInvitationLink(invitation.id), testId: 'emp-copy-link' });
   }
-  if (invitation) actions.push(['Withdraw invitation', () => void withdraw(invitation.id)]);
-  if (p.canDeactivate && card.status !== 'leaving') actions.push(['Deactivate', () => open('deactivate')]);
-  if (p.canReactivate) actions.push([card.status === 'inactive' ? 'Reactivate' : 'Cancel leaving', () => open('reactivate')]);
+  if (p.canReactivate) plain.push({ label: card.status === 'inactive' ? 'Reactivate' : 'Cancel leaving', onClick: () => open('reactivate'), testId: 'emp-reactivate' });
+  if (invitation) red.push({ label: 'Withdraw invitation', onClick: () => void withdraw(invitation.id), danger: true, testId: 'emp-withdraw' });
+  if (p.canDeactivate && card.status !== 'leaving') red.push({ label: 'Deactivate', onClick: () => open('deactivate'), danger: true, testId: 'emp-deactivate' });
   // Only once deactivated (CD-225), then for anyone, former app users included.
-  if (p.canDelete) actions.push(['Delete', () => void remove()]);
+  if (p.canDelete) red.push({ label: 'Delete', onClick: () => void remove(), danger: true, testId: 'emp-delete' });
+  const items = [...plain, ...red.map((it, i) => (i === 0 && plain.length ? { ...it, divider: true } : it))];
 
   return (
-    <div className="card emp-header" data-testid="emp-header">
-      <div className="emp-header-top">
-        <span className="avatar emp-avatar">{initialsOf(card.fullName)}</span>
-        <div className="emp-header-text">
-          <h2 className="emp-name" data-testid="emp-name">
-            {card.fullName}
-          </h2>
-          <span className="emp-note">{[card.jobTitle, card.unitName].filter(Boolean).join(' · ') || 'No job title or unit yet'}</span>
-          <span className="emp-badges">
-            <span className={status.className} data-testid="emp-status">
-              {status.label}
-            </span>
-            <span className={card.account === 'linked' ? 'badge badge-brand' : 'badge badge-neutral'} data-testid="emp-account">
-              {ACCOUNT_LABEL[card.account]}
-            </span>
-            {card.roles
-              .filter((r) => r !== 'employee')
-              .map((r) => (
-                <span key={r} className="badge badge-neutral">
-                  {ROLE_LABEL[r]}
-                </span>
-              ))}
-          </span>
-        </div>
-        {(canSave || actions.length > 0) && (
-          <div className="emp-header-actions">
-            {canSave && (
-              <button type="button" className={dirty && !busy ? 'btn btn-primary' : 'btn btn-disabled'} disabled={!dirty || busy} data-testid="emp-save" data-dirty={dirty || undefined} onClick={onSave}>
-                {busy ? 'Saving' : 'Save'}
-              </button>
-            )}
-            {actions.length > 0 && (
-              <div ref={menuRef} style={{ position: 'relative' }}>
-                <button type="button" className="btn btn-secondary" aria-label="More actions" aria-expanded={menu} data-testid="emp-menu" onClick={() => setMenu((m) => !m)} style={{ padding: '10px 12px' }}>
-                  ⋯
-                </button>
-                {menu && (
-                  <div className="deal-menu emp-menu" role="menu">
-                    {actions.map(([label, run]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        role="menuitem"
-                        className={label === 'Delete' ? 'emp-menu-danger' : undefined}
-                        onClick={() => {
-                          setMenu(false);
-                          run();
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+    <section className="gs-glass emr-head" data-testid="emp-header">
+      <span className="emr-face" aria-hidden="true">
+        {initialsOf(card.fullName)}
+      </span>
+      <div className="emr-head-text">
+        <h1 data-testid="emp-name">{card.fullName}</h1>
+        <span className="emr-tags">
+          <Tag tone={status.tone} testId="emp-status">
+            {status.label}
+          </Tag>
+        </span>
       </div>
-    </div>
+      {(canSave || items.length > 0) && (
+        <span className="emr-head-actions">
+          {canSave && (
+            <button type="button" className="gs-btn primary" disabled={!dirty || busy} data-testid="emp-save" data-dirty={dirty || undefined} onClick={onSave}>
+              {busy ? 'Saving' : 'Save'}
+            </button>
+          )}
+          <RowMenu label={`More actions for ${card.fullName}`} items={items} testId="emp-menu" buttonClass="emg-dots emr-dots" />
+        </span>
+      )}
+    </section>
   );
 }
 
-/** The card's Sick leave section (CD-169, spec 13.5): the employee, their managers and Admins; reporting for themselves, a direct report, or anyone as an Admin. */
+/** The Sick leave card (CD-169, spec 13.5): the employee, their managers and Admins; reporting for themselves, a direct report, or anyone as an Admin. */
 function CardSickLeave({ employeeId }: { employeeId: string }) {
   const { s, session } = useStore();
   const admin = session.tenant.role === 'owner' || session.tenant.role === 'admin';
   const canReport = admin || employeeId === s.myEmployeeId || !!s.people.access?.directReportIds.includes(employeeId);
-  return <EmployeeSickLeave employeeId={employeeId} canReport={canReport} />;
+  return <SickLeaveCard employeeId={employeeId} canReport={canReport} />;
 }

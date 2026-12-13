@@ -1,11 +1,14 @@
 import { createContext, type ReactNode, useContext } from 'react';
+import { DateRangePicker } from '../../components/DateRangePicker';
 import type { EmployeeField } from '../../lib/api';
 import type { Draft } from '../../store/cardDraft';
+import { Dropdown } from '../settings/parts';
 
 /**
- * Building blocks of the employee card (CD-140): a section whose fields are inputs wherever the
- * caller may change them (CD-225: one draft for the whole card, one Save in the header), the
- * field rows, labels and date formatting.
+ * Building blocks of the Person page (CD-140; glass since CD-589, boards HRM-Person*): a glass section
+ * card whose fields are inputs wherever the caller may change them (CD-225: one draft for the whole
+ * page, one Save in the header), the label and value rows (`emr-row`: a 128 px label beside the value,
+ * the label above it on phones), labels and date formatting. Styles in `styles/employees.css`.
  */
 
 /** "3 Oct 2026" for `yyyy-mm-dd`. */
@@ -21,7 +24,7 @@ export const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Field names as the card and its history show them. */
+/** Field names as the page and its history show them. */
 export const FIELD_LABEL: Record<string, string> = {
   firstName: 'First name',
   lastName: 'Last name',
@@ -30,7 +33,7 @@ export const FIELD_LABEL: Record<string, string> = {
   workPhone: 'Work phone',
   workLocation: 'Work location',
   employeeNumber: 'Employee number',
-  employmentStartDate: 'Employment start date',
+  employmentStartDate: 'Start date',
   employmentType: 'Employment type',
   weeklyHours: 'Weekly hours',
   timesheetRequired: 'Timesheet required',
@@ -39,7 +42,8 @@ export const FIELD_LABEL: Record<string, string> = {
   employmentEndDate: 'Employment end date',
   deactivatedAt: 'Deactivated',
   leavingReason: 'Reason for leaving',
-  unitId: 'Unit',
+  // The unit is called Team since CD-589 (the Team picker).
+  unitId: 'Team',
   departmentId: 'Department',
   teamId: 'Team',
   managerId: 'Manager',
@@ -47,12 +51,12 @@ export const FIELD_LABEL: Record<string, string> = {
   dateOfBirth: 'Date of birth',
   privateEmail: 'Private email',
   privatePhone: 'Private phone',
-  addressStreet: 'Street and number',
+  addressStreet: 'Street',
   addressPostalCode: 'Postal code',
   addressCity: 'City',
   addressCountry: 'Country',
   emergencyContactName: 'Emergency contact',
-  emergencyContactPhone: "Emergency contact's phone",
+  emergencyContactPhone: 'Emergency phone',
   spouse: 'Spouse',
   children: 'Children',
   pets: 'Pets',
@@ -65,26 +69,51 @@ export const FIELD_LABEL: Record<string, string> = {
   fxBankAddress: "Foreign currency bank's address",
 };
 
-/** A label and its value (or editor) in a section. */
+/** A label and its value (or editor) in a section card. */
 export function Row({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
   return (
-    <div className="emp-row" data-testid={testId}>
-      <span className="emp-row-label">{label}</span>
-      <span className="emp-row-value">{children}</span>
+    <div className="emr-row" data-testid={testId}>
+      <span className="emr-k">{label}</span>
+      <span className="emr-v">{children}</span>
+    </div>
+  );
+}
+
+/** A line under a field, in the value's column (the Team hint, what saving will change). */
+export function Hint({ children, testId }: { children: ReactNode; testId?: string }) {
+  return (
+    <div className="emr-row">
+      <span aria-hidden="true" />
+      <span className="tp-hint" data-testid={testId}>
+        {children}
+      </span>
     </div>
   );
 }
 
 /** A value, or a muted dash when there is none. */
 export function Val({ v, hint }: { v: ReactNode; hint?: string }) {
-  if (v === null || v === undefined || v === '') return <span className="emp-empty">{hint ?? '—'}</span>;
+  if (v === null || v === undefined || v === '') return <span className="emr-empty">{hint ?? '-'}</span>;
   return <>{v}</>;
+}
+
+/** A glass section card: the title row (with what sits on its right) and the body. */
+export function Card({ title, aside, testId, children, className }: { title: string; aside?: ReactNode; testId?: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={'gs-glass emr-card' + (className ? ` ${className}` : '')} data-testid={testId}>
+      <div className="emr-cardh">
+        <h2>{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export type { Draft };
 type SetField = (key: string, value: string | boolean) => void;
 
-/** The card's draft (CD-225), provided by the card: current values, a setter and what the caller may change. */
+/** The page's draft (CD-225), provided by the page: current values, a setter and what the caller may change. */
 export interface CardEdit {
   values: Draft;
   setField: SetField;
@@ -93,9 +122,10 @@ export interface CardEdit {
 export const CardEditContext = createContext<CardEdit>({ values: {}, setField: () => {}, can: () => false });
 
 /**
- * A card section (spec 4.5). When the caller may change any of `fields` (the server's
- * `editableFields`), it shows `edit` with the card's draft: inputs for what they may change,
- * plain values for the rest. Otherwise `view`. Saving is the header's one Save (CD-225).
+ * A section card (spec 4.5). When the caller may change any of `fields` (the server's
+ * `editableFields`), it shows `edit` with the page's draft: inputs for what they may change, plain
+ * values for the rest. Otherwise `view`. Saving is the header's one Save (CD-225). `note` is the grey
+ * line at the bottom ("Visible to the employee and Admins.").
  */
 export function EditableSection({
   title,
@@ -103,6 +133,7 @@ export function EditableSection({
   view,
   edit,
   testId,
+  note,
   extraAction,
 }: {
   title: string;
@@ -110,18 +141,44 @@ export function EditableSection({
   view: ReactNode;
   edit: (draft: Draft, setField: SetField, can: (f: EmployeeField) => boolean) => ReactNode;
   testId?: string;
+  note?: string;
+  /** On the right of the title row (the unused Bank account card's Remove IBAN). */
   extraAction?: ReactNode;
 }) {
   const { values, setField, can } = useContext(CardEditContext);
   const editing = fields.some(can);
   return (
-    <div className="card card-pad emp-section" data-testid={testId} data-editing={editing || undefined}>
-      <div className="emp-section-head">
-        <span style={{ fontSize: 15, fontWeight: 600 }}>{title}</span>
-        {extraAction && <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{extraAction}</span>}
+    <section className="gs-glass emr-card" data-testid={testId} data-editing={editing || undefined}>
+      <div className="emr-cardh">
+        <h2>{title}</h2>
+        {extraAction}
       </div>
-      <div className="emp-section-body">{editing ? edit(values, setField, can) : view}</div>
-    </div>
+      <div className="emr-kvs">{editing ? edit(values, setField, can) : view}</div>
+      {note && <p className="emr-cnote">{note}</p>}
+    </section>
+  );
+}
+
+/** "01.03.2021" for the month a date field opens on: the value's month, else this one. */
+const monthOf = (iso: string) => (iso ? iso.slice(0, 7) : todayIso().slice(0, 7));
+
+/**
+ * The standard white date field (CD-568, `dd.mm.yyyy`), typed or picked from its calendar. `clearable`
+ * lets an emptied field clear the date (the birthday); without it the date comes back (the start date).
+ */
+export function DateField({ label, value, onChange, clearable, testId }: { label: string; value: string; onChange: (iso: string) => void; clearable?: boolean; testId: string }) {
+  return (
+    <DateRangePicker
+      glass
+      single
+      label={label}
+      month={monthOf(value)}
+      placeholder="dd.mm.yyyy"
+      value={value ? { from: value, to: value } : null}
+      onChange={(r) => onChange(r.from)}
+      {...(clearable ? { onClear: () => onChange('') } : {})}
+      testId={testId}
+    />
   );
 }
 
@@ -135,6 +192,7 @@ export function TextField({
   placeholder,
   maxLength,
   label,
+  testId,
 }: {
   field: EmployeeField;
   draft: Draft;
@@ -145,20 +203,24 @@ export function TextField({
   maxLength?: number;
   /** Instead of the field's usual label ("Birthday" for the date of birth on the Personal tab, CD-361). */
   label?: string;
+  testId?: string;
 }) {
   const value = String(draft[field] ?? '');
+  const name = label ?? FIELD_LABEL[field] ?? field;
+  if (type === 'date')
+    return (
+      <Row label={name} testId={testId}>
+        {can(field) ? <DateField label={name} value={value} onChange={(v) => setField(field, v)} clearable={field !== 'employmentStartDate'} testId={`emp-${field}`} /> : <Val v={dateLabel(value)} />}
+      </Row>
+    );
   return (
-    <Row label={label ?? FIELD_LABEL[field] ?? field}>
-      {can(field) ? (
-        <input className="form-input emp-input" aria-label={label ?? FIELD_LABEL[field]} name={field} type={type} value={value} placeholder={placeholder} maxLength={maxLength} onChange={(e) => setField(field, e.target.value)} />
-      ) : (
-        <Val v={value} />
-      )}
+    <Row label={name} testId={testId}>
+      {can(field) ? <input className="gs-input s" aria-label={name} name={field} type={type} value={value} placeholder={placeholder} maxLength={maxLength} onChange={(e) => setField(field, e.target.value)} /> : <Val v={value} />}
     </Row>
   );
 }
 
-/** A select row in an editing section. */
+/** A glass dropdown row in an editing section. */
 export function SelectField({
   field,
   draft,
@@ -166,6 +228,7 @@ export function SelectField({
   can,
   options,
   label,
+  testId,
 }: {
   field: EmployeeField;
   draft: Draft;
@@ -173,21 +236,13 @@ export function SelectField({
   can: (f: EmployeeField) => boolean;
   options: { value: string; label: string }[];
   label?: string;
+  testId?: string;
 }) {
   const value = String(draft[field] ?? '');
+  const name = label ?? FIELD_LABEL[field] ?? field;
   return (
-    <Row label={label ?? FIELD_LABEL[field] ?? field}>
-      {can(field) ? (
-        <select className="form-input emp-input" aria-label={label ?? FIELD_LABEL[field]} name={field} value={value} onChange={(e) => setField(field, e.target.value)}>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <Val v={options.find((o) => o.value === value)?.label} />
-      )}
+    <Row label={name} testId={testId}>
+      {can(field) ? <Dropdown label={name} value={value} options={options} width="100%" onChange={(v) => setField(field, v)} testId={`emp-${field}`} /> : <Val v={options.find((o) => o.value === value)?.label} />}
     </Row>
   );
 }
@@ -198,7 +253,7 @@ export function CheckField({ field, draft, setField, can, label }: { field: Empl
   return (
     <Row label={label ?? FIELD_LABEL[field] ?? field}>
       {can(field) ? (
-        <label className="emp-check">
+        <label className="emi-check">
           <input type="checkbox" name={field} checked={on} onChange={(e) => setField(field, e.target.checked)} />
           {on ? 'Yes' : 'No'}
         </label>

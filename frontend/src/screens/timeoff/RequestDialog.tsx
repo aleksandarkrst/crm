@@ -40,14 +40,15 @@ function useReasons(kind: ReasonKind, enabled: boolean): ApiTimeOffReason[] {
  *
  * With `employees` it is Approvals' "Request for an employee" (CD-577): Employee comes first, nothing
  * picked; Admins pick anyone and every type, managers their direct reports and Sick leave only.
- * `onClose(true)` after something was sent.
+ * `onClose(true)` after something was sent. `sickOnly` is the Person page's Report sick leave (CD-589): the one
+ * type, for the person whose page it is, titled "Report sick leave".
  */
-export function RequestDialog({ employeeId, employees, admin, onClose }: { employeeId: string; employees?: { id: string; fullName: string }[]; admin: boolean; onClose: (saved?: boolean) => void }) {
+export function RequestDialog({ employeeId, employees, admin, sickOnly: onlySick, onClose }: { employeeId: string; employees?: { id: string; fullName: string }[]; admin: boolean; sickOnly?: boolean; onClose: (saved?: boolean) => void }) {
   const { s, flash } = useStore();
   const names = useTimeOffNames();
   const forSomeone = !!employees;
   /** A manager records sick leave for a direct report; that is the one type the API lets them. */
-  const sickOnly = forSomeone && !admin;
+  const sickOnly = !!onlySick || (forSomeone && !admin);
   const [employee, setEmployee] = useState(forSomeone ? '' : employeeId);
   const [pick, setPick] = useState<TypePick>(sickOnly ? 'sick' : 'vacation');
   const [startDate, setStartDate] = useState('');
@@ -161,7 +162,7 @@ export function RequestDialog({ employeeId, employees, admin, onClose }: { emplo
   };
 
   return (
-    <Modal title="New request" desc={sick ? undefined : 'Whole working days. Weekends and public holidays are not counted.'} onClose={() => !busy && onClose()} testId="request-dialog">
+    <Modal title={onlySick ? `Report ${names.sickLeave.toLocaleLowerCase()}` : 'New request'} desc={sick ? undefined : 'Whole working days. Weekends and public holidays are not counted.'} onClose={() => !busy && onClose()} testId="request-dialog">
       <div className="tog-form">
         {employees && (
           <div className="gs-label">
