@@ -1,20 +1,18 @@
-// The employee card (CD-140; one Save for the whole card since CD-225): a member opens their own
-// card from Profile, changes their work phone and address inline and saves once, enters a Serbian
-// account number that is saved as its IBAN, shown masked and revealed with "Show"; leaving with
-// unsaved changes asks first; they don't see a colleague's personal details or bank account; someone
-// invited in Settings → Team is on the Org structure as Invited (CD-226) and the owner edits several
-// sections of their card with one Save; the card has no App access, History, Roles or "Timesheet
-// required", and its "⋯" menu has no Invite, Link or Unlink (CD-226); the owner deactivates someone
-// with a direct report from the "⋯" menu, who moves to the chosen manager, and Delete appears only
-// then; withdrawing an invitation takes the person off the Org structure; on a phone the card fits
-// the screen.
+// The Person page (CD-140; one Save for the whole page since CD-225; redesigned by CD-589): a member
+// opens their own page, sees it under the Org chart with an Active tag and no Bank account card,
+// changes their work phone and address inline and saves once; leaving with unsaved changes asks
+// "Discard your changes?" in the glass confirm; they don't see a colleague's personal details and
+// can't edit them; someone invited in Settings → Team is on the Org structure with a Pending tag
+// (CD-226) and the owner edits several cards with one Save, under Team; the page has no App access,
+// History, Roles or "Timesheet required", and its "⋯" menu has no Invite, Link or Unlink (CD-226);
+// the owner deactivates someone with a direct report from the "⋯" menu, who moves to the chosen
+// manager, and Delete appears only then (back to Team); withdrawing an invitation takes the person
+// off the Org structure; on a phone the page fits the screen.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, confirmInApp, createWorkspace, email, eventually, finishOnboarding, setValue, signIn, steps, text, useBrowser, sidewaysOverflow } from '../lib/harness.mjs';
+import { api, BASE_URL, click, confirmGlass, createWorkspace, email, eventually, finishOnboarding, setValue, signIn, steps, text, useBrowser, sidewaysOverflow } from '../lib/harness.mjs';
 
 const PHONE = { width: 375, height: 812, isMobile: true, hasTouch: true };
-const DOMESTIC = '260-0056010016113-79';
-const IBAN_GROUPED = 'RS35 2600 0560 1001 6113 79';
 
 describe('employee card', () => {
   const browser = useBrowser();
@@ -43,14 +41,40 @@ describe('employee card', () => {
   /** Opens the header's "⋯" menu and picks an item. */
   async function menu(page, item) {
     await click(page, '[data-testid=emp-menu]');
-    await click(page, `.emp-menu button::-p-text(${item})`);
+    await click(page, `[role=menu] [role=menuitem]::-p-text(${item})`);
   }
+  /** The "⋯" menu's items in order, "---" for the separator before the red ones (CD-589). */
   const menuItems = async (page) => {
     await click(page, '[data-testid=emp-menu]');
-    const items = await page.$$eval('.emp-menu button', (els) => els.map((b) => b.textContent.trim()));
-    await click(page, '[data-testid=emp-menu]');
+    await page.waitForSelector('[role=menu] [role=menuitem]');
+    const items = await page.$eval('[role=menu] [role=menuitem], [role=menu] [role=separator]', (els) => els.map((b) => (b.getAttribute('role') === 'separator' ? '---' : b.textContent.trim())));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[role=menu]'));
     return items;
   };
+  /** Picks the option starting with `label` in a glass Dropdown (people read "Name, Job title"). */
+  async function choose(page, testId, label) {
+    await click(page, `[data-testid=${testId}]`);
+    await page.waitForSelector('.gs-menu [role=option]');
+    const found = await page.evaluate((label) => {
+      const opt = [...document.querySelectorAll('.gs-menu [role=option]')].find((el) => el.textContent.trim() === label || el.textContent.trim().startsWith(label + ','));
+      opt?.click();
+      return !!opt;
+    }, label);
+    assert.ok(found, `no option "${label}" in ${testId}`);
+    await page.waitForFunction(() => !document.querySelector('.gs-menu [role=option]'));
+  }
+  /** Types a date (dd.mm.yyyy) into a glass date field and leaves it (CD-568). */
+  async function typeDate(page, testId, ddmmyyyy) {
+    await click(page, `[data-testid=${testId}-input]`);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('a');
+    await page.keyboard.up('Control');
+    await page.type(`[data-testid=${testId}-input]`, ddmmyyyy);
+    await page.keyboard.press('Tab');
+  }
+  /** The labels of a card's rows, in order. */
+  const rowLabels = (page, card) => page.$eval(`[data-testid=${card}] .emr-row > .emr-k`, (els) => els.map((el) => el.textContent.trim()));
   /** Invites `label`'s address in Settings → Team (the API), which creates their record (CD-226); fills `fields` on it. */
   async function invited(label, fields = {}) {
     const { invitation } = await api(olga, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email(label), role: 'member' }) });
@@ -79,9 +103,13 @@ describe('employee card', () => {
     await mia.goto(`${BASE_URL}/people/${miaEmployee}`, { waitUntil: 'networkidle0' });
     await mia.waitForSelector('[data-testid=emp-name]');
     assert.equal(await textOf(mia, '[data-testid=emp-name]'), 'Mia Member');
-    assert.equal(await textOf(mia, '[data-testid=emp-account]'), 'Has account');
-    // Their own bank account is on Overview; their personal details on the Personal tab (CD-361).
-    await mia.waitForSelector('[data-testid=emp-bank]');
+    // One status tag from the account (CD-589); the page sits under the Org chart for a member.
+    assert.equal(await textOf(mia, '[data-testid=emp-status]'), 'Active');
+    assert.match(await textOf(mia, '.cp-crumb'), /^Org chart/);
+    assert.equal(await mia.$('[data-testid=emp-account]'), null, 'no account line');
+    // No Bank account card (CD-589); their personal details on the Personal tab (CD-361).
+    await mia.waitForSelector('[data-testid=employee-timeoff]');
+    assert.equal(await mia.$('[data-testid=emp-bank]'), null, 'no bank account card');
     assert.equal(await mia.$('[data-testid=emp-personal]'), null, 'personal details are not on Overview');
     await mia.waitForSelector('[data-testid=emp-tab-personal]');
     // Nothing to save yet.
@@ -117,13 +145,13 @@ describe('employee card', () => {
   step('the Personal tab has the birthday (their date of birth) in Personal details, and spouse, children and pets in Family information (CD-361)', async () => {
     await click(mia, '[data-testid=emp-tab-personal]');
     // The date of birth is Birthday in Personal details, below the private phone; Family information has no second one.
-    await mia.waitForSelector('[data-testid=emp-personal] input[name=dateOfBirth]');
-    assert.equal(await mia.$eval('[data-testid=emp-personal] input[name=dateOfBirth]', (el) => el.getAttribute('aria-label')), 'Birthday');
-    const order = await mia.$$eval('[data-testid=emp-personal] input', (els) => els.map((el) => el.name));
-    assert.equal(order.indexOf('dateOfBirth'), order.indexOf('privatePhone') + 1, order.join(','));
-    assert.equal(await mia.$('[data-testid=emp-family] input[name=dateOfBirth]'), null, 'no second date of birth');
+    await mia.waitForSelector('[data-testid=emp-dateOfBirth-input]');
+    assert.equal(await mia.$eval('[data-testid=emp-dateOfBirth-input]', (el) => el.getAttribute('aria-label')), 'Birthday');
+    const order = await rowLabels(mia, 'emp-personal');
+    assert.equal(order.indexOf('Birthday'), order.indexOf('Private phone') + 1, order.join(','));
+    assert.ok(!(await rowLabels(mia, 'emp-family')).some((l) => /birth/i.test(l)), 'no second date of birth');
     assert.match(await mia.$eval('[data-testid=emp-family]', (el) => el.innerText), /^Family information/);
-    await setValue(mia, '[data-testid=emp-personal] input[name=dateOfBirth]', '1990-05-01');
+    await typeDate(mia, 'emp-dateOfBirth', '01.05.1990');
     await setValue(mia, '[data-testid=emp-family] input[name=spouse]', 'Jovana');
     await setValue(mia, '[data-testid=emp-family] input[name=children]', 'Luka (6)');
     await setValue(mia, '[data-testid=emp-family] input[name=pets]', 'Cat Mica');
@@ -134,28 +162,12 @@ describe('employee card', () => {
     await mia.waitForSelector('[data-testid=emp-work]');
   });
 
-  step('a domestic account number is saved as its IBAN, masked until "Show"', async () => {
-    await mia.type('[data-testid=emp-bank] input[name=iban]', DOMESTIC);
-    await mia.waitForSelector('[data-testid=emp-iban-preview]');
-    assert.match(await textOf(mia, '[data-testid=emp-iban-preview]'), new RegExp(IBAN_GROUPED));
-    await save(mia);
-    await mia.waitForSelector('[data-testid=emp-iban]');
-    const masked = await textOf(mia, '[data-testid=emp-iban]');
-    assert.match(masked, /^RS35 .*•/, `masked: ${masked}`);
-    assert.ok(!masked.includes('2600 0560'), 'the middle is hidden');
-    // The input is empty again: an empty input keeps the stored number.
-    assert.equal(await valueOf(mia, '[data-testid=emp-bank] input[name=iban]'), '');
-    await click(mia, '[data-testid=emp-bank] button::-p-text(Show)');
-    await mia.waitForFunction((full) => document.querySelector('[data-testid=emp-iban]')?.textContent === full, {}, IBAN_GROUPED);
-    assert.match(await text(mia), new RegExp(DOMESTIC), 'the domestic form below');
-  });
-
   step('leaving the card with unsaved changes asks "Discard your changes?"', async () => {
     await setValue(mia, '[data-testid=emp-work] input[name=workPhone]', '+381 64 000 0000');
     await mia.waitForSelector('[data-testid=emp-save][data-dirty]');
     // The Person page is in the Employees glass shell (CD-590): its sidebar's Org chart link leaves it.
     await click(mia, '[data-testid=employees-sidebar] a.gs-nav-row[href="/org"]');
-    assert.equal(await confirmInApp(mia), 'Discard your changes?');
+    assert.equal(await confirmGlass(mia), 'Discard your changes?');
     await mia.waitForFunction(() => location.pathname === '/org');
     // Discarded: nothing was saved.
     assert.equal((await api(mia, `/people/employees/${miaEmployee}`)).workPhone, '+381 64 123 4567');
@@ -167,7 +179,6 @@ describe('employee card', () => {
     assert.equal(await textOf(mia, '[data-testid=emp-name]'), 'Olga Owner');
     assert.equal(await mia.$('[data-testid=emp-personal]'), null, 'no personal details section');
     assert.equal(await mia.$('[data-testid=emp-tabs]'), null, 'no Personal tab (CD-361)');
-    assert.equal(await mia.$('[data-testid=emp-bank]'), null, 'no bank account section');
     assert.equal(await mia.$('[data-testid=emp-work] input'), null, "can't edit a colleague");
     assert.equal(await mia.$('[data-testid=emp-save]'), null, 'no Save');
     const card = await api(mia, `/people/employees/${olgaEmployee}`);
@@ -181,7 +192,8 @@ describe('employee card', () => {
     await olga.waitForFunction(() => document.body.innerText.includes('Nova Zaposlena'));
     await olga.goto(`${BASE_URL}/people/${nova}`, { waitUntil: 'networkidle0' });
     await olga.waitForFunction(() => document.querySelector('[data-testid=emp-name]')?.textContent === 'Nova Zaposlena');
-    assert.equal(await textOf(olga, '[data-testid=emp-account]'), 'Invited');
+    assert.equal(await textOf(olga, '[data-testid=emp-status]'), 'Pending');
+    assert.match(await textOf(olga, '.cp-crumb'), /^Team/, 'the owner opens it from Team (CD-589)');
     assert.equal((await api(olga, `/people/employees/${nova}`)).workEmail, email('card-nova'));
 
     // Work (with the manager) and Personal details at once.
@@ -189,8 +201,7 @@ describe('employee card', () => {
     await setValue(olga, '[data-testid=emp-work] input[name=jobTitle]', 'Office manager');
     await setValue(olga, '[data-testid=emp-work] input[name=weeklyHours]', '32');
     // The manager is chosen in Work (CD-228).
-    await olga.waitForFunction((id) => !!document.querySelector(`[data-testid=emp-work] select[name=managerId] option[value="${id}"]`), {}, olgaEmployee);
-    await setValue(olga, '[data-testid=emp-work] select[name=managerId]', olgaEmployee);
+    await choose(olga, 'emp-managerId', 'Olga Owner');
     await click(olga, '[data-testid=emp-tab-personal]');
     await olga.waitForSelector('[data-testid=emp-personal] input[name=addressCity]');
     await setValue(olga, '[data-testid=emp-personal] input[name=addressCity]', 'Novi Sad');
@@ -199,7 +210,7 @@ describe('employee card', () => {
     await olga.waitForSelector('[data-testid=emp-work] input[name=jobTitle]');
     assert.equal(await valueOf(olga, '[data-testid=emp-work] input[name=jobTitle]'), 'Office manager');
     assert.equal(await valueOf(olga, '[data-testid=emp-work] input[name=weeklyHours]'), '32');
-    assert.equal(await valueOf(olga, '[data-testid=emp-work] select[name=managerId]'), olgaEmployee);
+    assert.match(await textOf(olga, '[data-testid=emp-managerId]'), /^Olga Owner/);
     await click(olga, '[data-testid=emp-tab-personal]');
     await olga.waitForSelector('[data-testid=emp-personal] input[name=addressCity]');
     assert.equal(await valueOf(olga, '[data-testid=emp-personal] input[name=addressCity]'), 'Novi Sad');
@@ -208,13 +219,14 @@ describe('employee card', () => {
     assert.equal(card.managerId, olgaEmployee);
   });
 
-  step('the card has no History, Reporting or "Timesheet required"', async () => {
+  step('the page has no History, Reporting or "Timesheet required"', async () => {
     for (const section of ['emp-history', 'emp-reporting']) assert.equal(await olga.$(`[data-testid=${section}]`), null, `${section} hidden`);
     const body = await text(olga);
     assert.ok(!/Timesheet required/.test(body), 'no Timesheet required row');
     assert.ok(!/Sign-in email|Workspace role/.test(body), 'no sign-in email or workspace role');
-    // The menu has the pending invitation's actions and Deactivate; no Invite, Link or Unlink (CD-226).
+    // The menu has the pending invitation's actions, then the red ones after a separator; no Invite, Link or Unlink (CD-226).
     const items = await menuItems(olga);
+    assert.deepEqual(items, ['Resend invitation', 'Copy invite link', '---', 'Withdraw invitation', 'Deactivate']);
     for (const item of ['Resend invitation', 'Copy invite link', 'Withdraw invitation', 'Deactivate']) assert.ok(items.includes(item), `${item}: ${items.join(', ')}`);
     for (const item of ['Invite to Pultly', 'Link to member', 'Unlink account', 'Delete']) assert.ok(!items.includes(item), `no ${item}: ${items.join(', ')}`);
     // A member's card: Deactivate, no Unlink.
@@ -230,25 +242,27 @@ describe('employee card', () => {
     report = await invited('card-petar', { firstName: 'Petar', lastName: 'Ostaje', employmentStartDate: start, managerId: leaver });
     await olga.goto(`${BASE_URL}/people/${leaver}`, { waitUntil: 'networkidle0' });
     await olga.waitForSelector('[data-testid=emp-status]');
-    assert.equal(await textOf(olga, '[data-testid=emp-status]'), 'Active');
+    assert.equal(await textOf(olga, '[data-testid=emp-status]'), 'Pending');
     assert.ok(!(await menuItems(olga)).includes('Delete'), 'no Delete while active');
     await menu(olga, 'Deactivate');
-    await olga.waitForSelector('.modal select[name=reportsManagerId]');
+    await olga.waitForSelector('[data-testid=deactivate-dialog] [data-testid=deactivate-manager]');
     // The pickers load: Olga is offered as the new manager.
-    await olga.waitForFunction((id) => !!document.querySelector(`.modal select[name=reportsManagerId] option[value="${id}"]`), {}, olgaEmployee);
-    await setValue(olga, '.modal select[name=reportsManagerId]', olgaEmployee);
-    await setValue(olga, '.modal select[name=reason]', 'resigned');
-    await click(olga, '.modal .modal-actions button::-p-text(Deactivate)');
-    await olga.waitForFunction(() => /Inactive since/.test(document.querySelector('[data-testid=emp-status]')?.textContent ?? ''));
+    await choose(olga, 'deactivate-manager', 'Olga Owner');
+    await choose(olga, 'deactivate-reason', 'Resigned');
+    assert.equal((await textOf(olga, '[data-testid=deactivate-confirm]')).trim(), 'Deactivate', 'today: Deactivate, not Schedule');
+    await click(olga, '[data-testid=deactivate-confirm]');
+    await olga.waitForFunction(() => !document.querySelector('[data-testid=deactivate-dialog]'));
+    await olga.waitForFunction(() => document.querySelector('[data-testid=emp-status]')?.textContent === 'Inactive');
     const moved = await eventually(async () => (await api(olga, `/people/employees/${report}`)).managerId === olgaEmployee);
     assert.ok(moved, 'the report now reports to Olga');
 
     // Now Delete is offered, and works.
     const items = await menuItems(olga);
-    assert.ok(items.includes('Delete') && items.includes('Reactivate') && !items.includes('Deactivate'), items.join(', '));
+    assert.deepEqual(items, ['Reactivate', '---', 'Delete']);
     await menu(olga, 'Delete');
-    assert.equal(await confirmInApp(olga), 'Delete Rade Odlazić?');
-    await olga.waitForFunction(() => location.pathname === '/org');
+    assert.equal(await confirmGlass(olga), 'Delete Rade Odlazić?');
+    // Back to Team (CD-589).
+    await olga.waitForFunction(() => location.pathname === '/team');
     await assert.rejects(api(olga, `/people/employees/${leaver}`), /404/, 'the record is gone');
     const list = await api(olga, '/people/employees?status=active,leaving,inactive');
     assert.ok(!list.employees.some((e) => e.id === leaver), 'not in the directory');
@@ -259,8 +273,8 @@ describe('employee card', () => {
     await olga.goto(`${BASE_URL}/people/${gone}`, { waitUntil: 'networkidle0' });
     await olga.waitForSelector('[data-testid=emp-menu]');
     await menu(olga, 'Withdraw invitation');
-    assert.equal(await confirmInApp(olga), 'Withdraw the invitation to Vera Povučena?');
-    await olga.waitForFunction(() => location.pathname === '/org');
+    assert.equal(await confirmGlass(olga), 'Withdraw the invitation to Vera Povučena?');
+    await olga.waitForFunction(() => location.pathname === '/team');
     await assert.rejects(api(olga, `/people/employees/${gone}`), /404/, 'the record went with the invitation');
     const list = await api(olga, '/people/employees');
     assert.ok(!list.employees.some((e) => e.id === gone), 'not in the directory');
@@ -269,8 +283,8 @@ describe('employee card', () => {
   step('on a phone the card fits and its actions are in the menu', async () => {
     await mia.setViewport(PHONE);
     await mia.goto(`${BASE_URL}/people/${miaEmployee}`, { waitUntil: 'networkidle0' });
-    await mia.waitForSelector('[data-testid=emp-bank]');
-    assert.deepEqual(await sideways(mia), [], 'nothing on the card runs off the screen');
+    await mia.waitForSelector('[data-testid=emp-work]');
+    assert.deepEqual(await sideways(mia), [], 'nothing on the page runs off the screen');
 
     await olga.setViewport(PHONE);
     await olga.goto(`${BASE_URL}/people/${report}`, { waitUntil: 'networkidle0' });
@@ -278,6 +292,6 @@ describe('employee card', () => {
     assert.deepEqual(await sideways(olga), [], "nothing in the owner's view runs off the screen");
     await olga.waitForSelector('[data-testid=emp-save]', { visible: true });
     await click(olga, '[data-testid=emp-menu]');
-    await olga.waitForSelector('.emp-menu button::-p-text(Deactivate)', { visible: true });
+    await olga.waitForSelector('[role=menu] [role=menuitem]::-p-text(Deactivate)', { visible: true });
   });
 });
