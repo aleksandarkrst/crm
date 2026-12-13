@@ -67,6 +67,17 @@ describe('invitation with a team', () => {
     expect(await asTenantSql(tenant, 'select id from employees where lower(work_email) = $1', [email])).toEqual([]);
   });
 
+  it('moves a record an Admin added by hand (no account yet) into the team, and audits it', async () => {
+    const email = `invteam-existing-${Date.now()}@example.test`;
+    const { id } = await ok('POST', '/people/employees', { ...as(), body: { firstName: 'Petar', lastName: 'Nikolić', workEmail: email, employmentStartDate: '2024-03-01' } });
+    await asTenantSql(tenant, 'update employees set unit_id = $1 where id = $2', [support, id]);
+    await ok('POST', '/team/invitations', { ...as(), body: { email, unitId: implementation } });
+    expect((await invitationOf(email)).employeeId).toBe(id);
+    expect(await placement(id)).toEqual({ unit_id: implementation, manager_id: ownerEmployee });
+    const audits = await asTenantSql<{ n: number }>(tenant, `select count(*)::int as n from audit_logs where action = 'employees.assigned' and data->>'employeeId' = $1 and data->>'via' = 'invitation'`, [id]);
+    expect(audits[0]!.n).toBe(1);
+  });
+
   it('without a unit works as before: the record has no team', async () => {
     const email = `invteam-none-${Date.now()}@example.test`;
     await ok('POST', '/team/invitations', { ...as(), body: { email } });

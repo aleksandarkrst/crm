@@ -3,9 +3,9 @@ import { Icon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
 import { Chevron } from '../../components/ui';
 import type { ApiOrgLevel, ApiOrgUnit } from '../../lib/api';
-import { orgApi } from '../../lib/orgApi';
 import { orgError } from '../../store/org';
 import { pickerEntries, type PickerOption } from '../../store/teamTable';
+import { useStore } from '../../store/store';
 import { useEscape } from '../settings/parts';
 
 /**
@@ -36,6 +36,7 @@ export function TeamPicker({
   setOpen: (open: boolean) => void;
 }) {
   const [q, setQ] = useState('');
+  const { addTeam } = useStore();
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -64,11 +65,8 @@ export function TeamPicker({
     setAdding(true);
     setProblem(null);
     try {
-      // The lowest level ("Team" by default), so it can be moved under a department later.
-      let lowest = [...levels].sort((a, b) => a.position - b.position).at(-1);
-      if (!lowest) lowest = (await orgApi.createLevel('Team')).at(-1);
-      if (!lowest) throw new Error('The Org chart has no levels');
-      const { unit } = await orgApi.createUnit({ levelId: lowest.id, name: trimmed, parentId: null });
+      // At the lowest level ("Team" by default), so it can be moved under a department later.
+      const unit = await addTeam(trimmed, levels);
       setName('');
       onCreated(unit);
       pick(unit.id);

@@ -277,7 +277,7 @@ describe('module and workspace switcher', () => {
     await inWorkspace(secondWorkspace);
     await page.waitForSelector('[data-testid=home-modules]');
     assert.equal(new URL(page.url()).pathname, '/');
-    assert.deepEqual(await page.$eval('[data-testid=home-modules] [data-module]', (els) => els.map((el) => el.dataset.module)), ['crm', 'employees', 'settings']);
+    assert.deepEqual(await page.$$eval('[data-testid=home-modules] [data-module]', (els) => els.map((el) => el.dataset.module)), ['crm', 'employees', 'settings']);
   });
 
   step('modules turned off show "Not in this workspace"; Settings → Modules turns them on (CD-318)', async () => {
@@ -315,7 +315,7 @@ describe('module and workspace switcher', () => {
     await inWorkspace(firstWorkspace);
     await page.waitForSelector('[data-testid=home-modules]');
     assert.equal(new URL(page.url()).pathname, '/');
-    assert.deepEqual(await page.$eval('[data-testid=home-modules] [data-module]', (els) => els.map((el) => el.dataset.module)), ['employees', 'settings']);
+    assert.deepEqual(await page.$$eval('[data-testid=home-modules] [data-module]', (els) => els.map((el) => el.dataset.module)), ['employees', 'settings']);
     await setModules(firstWorkspace, ['planning', 'crm', 'projects', 'employees', 'timesheet', 'timeoff', 'finance', 'reporting']);
     // Home's workspace switcher: the workspaces, the current one ticked; picking one opens its Home.
     await click(page, '[data-testid=home-workspace]');

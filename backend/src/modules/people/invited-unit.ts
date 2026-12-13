@@ -22,8 +22,11 @@ export async function assertLowestUnit(tx: Tx, unitId: string): Promise<void> {
  * Puts the employee record of an invitation (`createInvitedEmployee`) in the picked unit, with the
  * manager the org rules give (the unit's lead, else the nearest lead above, else the CEO): the same
  * path as the Person page. Accepting the invitation links this record, so they join in the team.
- * No emails: the person has not joined yet.
+ * No emails: the person has not joined yet. The record can be one an Admin added by hand (no
+ * account yet), which may sit in another unit: it moves, so the caller audits a change. Resolves to
+ * whether anything changed (unit or manager).
  */
-export async function placeInvitedEmployee(tx: Tx, tenantId: string, employeeId: string, unitId: string, opts: { jobs: JobsService; actorUserId: string | null }): Promise<void> {
-  await changeOrg(tx, tenantId, [{ employeeId, unitId }], { jobs: opts.jobs, actorUserId: opts.actorUserId, clearLeadRoles: false, emails: false });
+export async function placeInvitedEmployee(tx: Tx, tenantId: string, employeeId: string, unitId: string, opts: { jobs: JobsService; actorUserId: string | null }): Promise<{ changed: boolean }> {
+  const written = await changeOrg(tx, tenantId, [{ employeeId, unitId }], { jobs: opts.jobs, actorUserId: opts.actorUserId, clearLeadRoles: false, emails: false });
+  return { changed: written.changed.length > 0 || written.managerChanges.length > 0 };
 }

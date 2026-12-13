@@ -295,7 +295,6 @@ function TeamPage() {
             const id = withdrawing.id;
             setWithdrawing(null);
             revokeInvitation(id);
-            set((x) => ({ orgRev: x.orgRev + 1 }));
           }}
         />
       )}

@@ -42,9 +42,12 @@ describe('team and invitations', () => {
     bobLink = await createInvite(owner, bobEmail, ['Bob', 'Builder']);
     assert.ok(bobLink.startsWith(BASE_URL + '/invite/'), bobLink);
     // The invitation carries the invitee's name since CD-318; its row says Pending, in its team, until they join.
-    await owner.waitForSelector(`[data-testid=team-row][data-invite-email="${bobEmail}"]`);
-    const row = await teamRowText(owner, 'Bob Builder');
-    assert.ok(row.includes('Pending') && row.includes('Sales'), row);
+    // The team comes with the directory, read again after the invitation.
+    await owner.waitForFunction((address) => {
+      const row = document.querySelector(`[data-testid=team-table] [data-testid=team-row][data-invite-email="${address}"]`);
+      return row?.innerText.includes('Pending') && row.innerText.includes('Sales');
+    }, {}, bobEmail);
+    assert.ok((await teamRowText(owner, 'Bob Builder')).includes('Member'), 'invited as a Member');
     // The invited record is in the team, with no lead yet there, so no manager (CD-590).
     const record = (await api(owner, '/people/employees')).employees.find((e) => e.fullName === 'Bob Builder');
     assert.ok(record?.unitId, 'the record is in the team');
@@ -86,7 +89,7 @@ describe('team and invitations', () => {
     // Change role offers Admin and Member only, and saves at once (CD-590).
     await owner.evaluate(() => [...document.querySelectorAll('[data-testid=team-row]')].find((r) => r.textContent.includes('Bob Builder'))?.querySelector('[data-testid=team-row-menu]')?.click());
     await click(owner, '[data-testid=team-row-menu-list] [data-testid=team-change-role]');
-    const roles = await owner.$eval('[data-testid=team-row-menu-list] .glm-item:not(.glm-back) .glm-label', (els) => els.map((e) => e.textContent.trim()));
+    const roles = await owner.$$eval('[data-testid=team-row-menu-list] .glm-item:not(.glm-back) .glm-label', (els) => els.map((e) => e.textContent.trim()));
     assert.deepEqual(roles, ['Admin', 'Member']);
     await click(owner, '[data-testid=team-row-menu-list] [data-testid=team-role-admin]');
     await owner.waitForFunction(() => document.body.innerText.includes('Bob Builder is now an Admin'));

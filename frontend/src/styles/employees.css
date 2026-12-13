@@ -13,7 +13,6 @@ body.em-mod .gs-main, body.em-mod .gs-tokens, body.em-mod .fr-pop, body.em-mod .
   --gs-green-shadow: 0 4px 12px rgba(184, 51, 106, 0.25); --gs-green-wash: #FCE7F0;
   --gs-check-bg: rgba(252, 231, 240, 0.75);
   --em-tint: rgba(184, 51, 106, 0.08); --pj-tint: rgba(184, 51, 106, 0.08); --em-ring: rgba(184, 51, 106, 0.16);
-  --em-line: rgba(60, 60, 67, 0.08); --em-row-line: rgba(60, 60, 67, 0.06);
 }
 /* The filter menus are the older white popovers: their ticks and links follow the module too. */
 body.em-mod .fr-pop { --brand: #B8336A; }
@@ -28,7 +27,7 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 
 /* ---------------------------------------------------------------- shared Employees parts (emg-*) */
 /* A person's initials: pink, 28 px (the Team table), 24 px in a picker. */
-.emg-face { width: 28px; height: 28px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: #FCE7F0; color: #6E1B3D; font-size: 11px; font-weight: 600; }
+.emg-face { width: 28px; height: 28px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-green-soft); color: var(--gs-green-dark); font-size: 11px; font-weight: 600; }
 /* The row ⋯ (every Employees table and list): 30 px, plain, a light tint on hover or while its menu is open. */
 .emg-dots { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--gs-text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex: none; }
 .emg-dots:hover, .emg-dots[aria-expanded='true'] { background: var(--gs-chip); color: var(--gs-ink); }
@@ -52,13 +51,13 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emt-card { border-radius: 18px; min-width: 0; overflow: hidden; }
 .emt-scroll { overflow-x: auto; }
 .emt-table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13.5px; }
-.emt-table th { font-size: 12px; font-weight: 600; color: var(--gs-text-2); text-align: left; padding: 12px 14px 10px; border-bottom: 1px solid var(--em-line); white-space: nowrap; }
-.emt-table td { padding: 9px 14px; border-top: 1px solid var(--em-row-line); vertical-align: middle; }
+.emt-table th { font-size: 12px; font-weight: 600; color: var(--gs-text-2); text-align: left; padding: 12px 14px 10px; border-bottom: 1px solid var(--gs-divider); white-space: nowrap; }
+.emt-table td { padding: 9px 14px; border-top: 1px solid var(--gs-divider-2); vertical-align: middle; }
 .emt-table tbody tr:first-child td { border-top: 0; }
 .emt-table th:first-child, .emt-table td:first-child { padding-left: 18px; }
 .emt-table th:last-child, .emt-table td:last-child { padding-right: 18px; }
 .emt-table tbody tr { cursor: pointer; }
-.emt-table tbody tr:hover td { background: rgba(255, 255, 255, 0.5); }
+.emt-table tbody tr:hover td { background: var(--gs-drop-faint); }
 .emt-table .end { width: 44px; text-align: right; }
 .emt-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .emt-person-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -67,13 +66,13 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emt-sub { font-size: 12px; line-height: 16px; color: var(--gs-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .emt-email { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--gs-ink); }
 .emt-mail-state { font-size: 12px; line-height: 16px; color: var(--gs-text-2); }
-.emt-mail-state.bad { color: #B0001A; }
+.emt-mail-state.bad { color: var(--gs-danger-dark); }
 .emt-muted { color: var(--gs-text-2); }
 .emt-empty { padding: 28px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 13.5px; color: var(--gs-text-2); }
 .emt-empty b { color: var(--gs-ink); font-weight: 600; }
 /* The phone list (board HRM-Team-Phone): one block per person. */
 .emt-list { display: none; }
-.emt-prow { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--em-row-line); cursor: pointer; }
+.emt-prow { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--gs-divider-2); cursor: pointer; }
 .emt-prow:first-child { border-top: 0; }
 .emt-prow-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .emt-prow-head .emt-person-text { flex: 1; }
@@ -85,40 +84,40 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emi-names { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .emi-label-row { display: flex; align-items: center; gap: 6px; }
 .emi-done { display: flex; flex-direction: column; gap: 14px; }
-.emi-hint-box { padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, 0.08); font-size: 13px; line-height: 19px; color: var(--gs-ink); }
+.emi-hint-box { padding: 12px 14px; border-radius: 12px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .emi-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--gs-ink); cursor: pointer; }
 /* The info button after "Team *" (board HRM-Team-Invite-NoOrg). */
-.tp-i { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: #FCE7F0; color: #B8336A; cursor: pointer; flex: none; }
-.tp-i:hover, .tp-i[aria-expanded='true'] { background: #F8D3E2; }
+.tp-i { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-green-soft); color: var(--gs-green); cursor: pointer; flex: none; }
+.tp-i:hover, .tp-i[aria-expanded='true'] { box-shadow: inset 0 0 0 1px var(--gs-green); }
 .tp-pop { width: 340px; max-width: calc(100vw - 32px); padding: 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .tp-pop h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .tp-pop p { margin: 0; }
 .tp-pop ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .tp-pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 /* The field's picked team: "Implementation in Delivery". */
-.tp-path { color: #8E8E93; font-weight: 400; }
+.tp-path { color: var(--gs-muted); font-weight: 400; }
 /* The menu: as wide as the field (the glass box takes its width from it). */
 .popover.nd-pop.tp-menu-pop { width: auto; max-width: calc(100vw - 24px); }
 .tp-menu { display: flex; flex-direction: column; gap: 4px; max-height: 340px; }
-.tp-search { height: 34px; border: 0; border-radius: 10px; background: rgba(120, 120, 128, 0.1); padding: 0 12px; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; width: 100%; box-sizing: border-box; }
+.tp-search { height: 34px; border: 0; border-radius: 10px; background: var(--gs-chip); padding: 0 12px; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; width: 100%; box-sizing: border-box; }
 .tp-search:focus-visible { box-shadow: 0 0 0 2px var(--gs-green); }
 .tp-list { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
-.tp-grp { padding: 10px 10px 4px; font-size: 11.5px; font-weight: 600; color: #6E6E73; }
+.tp-grp { padding: 10px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--gs-text-2); }
 .tp-opt { min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 5px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: inherit; color: var(--gs-ink); cursor: pointer; width: 100%; }
 .tp-opt.in { padding-left: 22px; }
-.tp-opt:hover, .tp-opt:focus-visible { background: var(--em-tint, rgba(184, 51, 106, 0.08)); outline: none; }
+.tp-opt:hover, .tp-opt:focus-visible { background: var(--em-tint, var(--gs-chip)); outline: none; }
 .tp-opt-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .tp-opt-name { font-size: 13.5px; font-weight: 500; }
 .tp-opt[aria-selected='true'] .tp-opt-name { font-weight: 600; }
 .tp-opt-sub { font-size: 12px; color: var(--gs-text-2); }
 .tp-opt .ok { color: transparent; display: flex; flex: none; }
-.tp-opt[aria-selected='true'] .ok { color: #B8336A; }
+.tp-opt[aria-selected='true'] .ok { color: var(--gs-green); }
 .tp-none, .tp-empty { padding: 10px; font-size: 13px; color: var(--gs-text-2); }
-.tp-sep { height: 1px; margin: 4px 0; background: rgba(60, 60, 67, 0.08); }
+.tp-sep { height: 1px; margin: 4px 0; background: var(--gs-divider); }
 .tp-newrow { display: flex; gap: 8px; padding: 4px 2px 0; }
 .tp-newrow .gs-input { flex: 1; min-width: 0; }
 .tp-new-hint { padding: 2px 4px 4px; font-size: 12px; color: var(--gs-text-2); }
-.tp-hint { font-size: 12.5px; line-height: 17px; color: #6E6E73; font-weight: 400; }
+.tp-hint { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); font-weight: 400; }
 
 @media (max-width: 600px) {
   .emt-bar [data-testid='filter-chip-role'], .emt-bar [data-testid='filter-chip-team'] { display: none; }

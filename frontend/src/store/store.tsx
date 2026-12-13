@@ -38,6 +38,8 @@ import {
 } from './selectors';
 import { bonusRuleProblems, dealTotals } from './dealMath';
 import { sortPlans, type VisitPlan } from './visitPlans';
+import { orgApi } from '../lib/orgApi';
+import type { ApiOrgLevel, ApiOrgUnit } from '../lib/api';
 import { CONTACT_EXTRA_KEYS } from './types';
 import type { BillingFrequency, BonusRule, ChannelCode, CompanyStatus, ContactExtra, SaleType, CustomFieldDef, DealDiscount, DealLine, Installment, Lead, LeadTask, LogEntry, NewContactDraft, Person, Profile, SegKey, Stage, State, TaskState, TaxMode, Workspace } from './types';
 
@@ -2166,6 +2168,18 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
           return null;
         }
       },
+      /**
+       * Adds a team at the Org chart's lowest level ("Team", made if there are no levels), at the top:
+       * Invite people's picker when the workspace has no teams yet (CD-590). Throws, for the picker to say why.
+       */
+      addTeam: async (name: string, levels: readonly ApiOrgLevel[]): Promise<ApiOrgUnit> => {
+        let lowest = [...levels].sort((a, b) => a.position - b.position).at(-1);
+        if (!lowest) lowest = (await orgApi.createLevel('Team')).at(-1);
+        if (!lowest) throw new Error('The Org chart has no levels');
+        const { unit } = await orgApi.createUnit({ levelId: lowest.id, name, parentId: null });
+        set((x) => ({ orgRev: x.orgRev + 1 }));
+        return unit;
+      },
       /** Reloads only the team (the Team tab polls this while invitation emails are on their way). */
       refreshTeam: async () => {
         try {
@@ -2211,7 +2225,8 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
       },
       revokeInvitation: (id: string) => {
         set((x) => ({ team: x.team.filter((m) => m.id !== id) }));
-        void save(() => crmApi.revokeInvitation(id), undefined, 'withdrawing the invitation');
+        // The invited record leaves the Org chart: the Team table's directory is read again once it has (CD-590).
+        void save(() => crmApi.revokeInvitation(id), () => set((x) => ({ orgRev: x.orgRev + 1 })), 'withdrawing the invitation');
       },
       setMemberRole: (userId: string, role: ApiRole) => {
         void save(() => crmApi.updateMember(userId, role), reload, 'the role');

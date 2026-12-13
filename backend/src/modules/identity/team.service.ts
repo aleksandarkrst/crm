@@ -88,7 +88,11 @@ export class TeamService {
       if (unitId) await assertLowestUnit(tx, unitId);
       const names = input.firstName && input.lastName ? { firstName: input.firstName, lastName: input.lastName } : null;
       const employeeId = await createInvitedEmployee(tx, ctx.tenantId, input.email, names);
-      if (employeeId && unitId) await placeInvitedEmployee(tx, ctx.tenantId, employeeId, unitId, { jobs: this.jobs, actorUserId: ctx.userId });
+      if (employeeId && unitId) {
+        const placed = await placeInvitedEmployee(tx, ctx.tenantId, employeeId, unitId, { jobs: this.jobs, actorUserId: ctx.userId });
+        // As the Org chart's Add people does: the invitation's own entry doesn't name the team, and the record may have moved.
+        if (placed.changed) await this.audit.record(tx, ctx, { action: 'employees.assigned', entityType: 'org_unit', entityId: unitId, data: { count: 1, employeeId, via: 'invitation' } });
+      }
       return createInvitation(tx, { jobs: this.jobs, audit: this.audit, env: this.env }, ctx, { ...invitation, employeeId });
     });
   }
