@@ -8,7 +8,7 @@ import { type AuthUser, hasRole, type TenantContext } from '../../shared/authori
 import { DatabaseService, type Tx } from '../../shared/database/database.service';
 import { employees, INVITATION_ROLES, invitations, MEMBERSHIP_ROLES, memberships, tenants, users } from '../../shared/database/schema';
 import { JobsService } from '../../shared/events/jobs.service';
-import { createInvitedEmployee, dropUnusedInvitedEmployees, linkNewMember } from '../people';
+import { assertLowestUnit, createInvitedEmployee, dropUnusedInvitedEmployees, type InvitedPlacement, linkNewMember, placeInvitedEmployee } from '../people';
 import { IdentityService } from './identity.service';
 import { inviteLinkBox } from './invitation-email';
 import { createInvitation, hashInviteToken, invitationColumns, inviteExpiry, keepAnOwner, pendingInvitation as pending, removeMembership } from './membership';
@@ -20,6 +20,11 @@ export const CreateInvitation = z.object({
   /** The invitee's names (CD-318): the email greets them by first name; their employee record and display name start with them. */
   firstName: personName.optional(),
   lastName: personName.optional(),
+  /**
+   * The team they join (CD-590): a unit with no units inside it. Their employee record gets it and
+   * the manager the org rules give. Optional in the API: onboarding and older clients send none.
+   */
+  unitId: z.uuid().optional(),
 });
 export const UpdateMember = z.object({ role: z.enum(MEMBERSHIP_ROLES) });
 /** Pending invitation role (Admin or Member only — invitations never carry Owner). */
@@ -74,13 +79,26 @@ export class TeamService {
    * Returns the one-time token; the frontend turns it into the invite link. The worker emails the
    * link too (job "identity.invitation-email", queued in this transaction). The invited person gets
    * an employee record (CD-226, people's `createInvitedEmployee`), shown as Invited on the Org
-   * structure; accepting links it.
+   * chart; accepting links it. With a `unitId` that record is put in the team first (CD-590), unless it
+   * already has a unit or leads one ("kept"); when there is no record to use (the email belongs to
+   * someone who left) they join with no team ("none"). `placement` tells the dialog which.
    */
   invite(ctx: TenantContext, input: CreateInvitation) {
     return this.database.withTenant(ctx.tenantId, async (tx) => {
+      const { unitId, ...invitation } = input;
+      if (unitId) await assertLowestUnit(tx, unitId);
       const names = input.firstName && input.lastName ? { firstName: input.firstName, lastName: input.lastName } : null;
       const employeeId = await createInvitedEmployee(tx, ctx.tenantId, input.email, names);
-      return createInvitation(tx, { jobs: this.jobs, audit: this.audit, env: this.env }, ctx, { ...input, employeeId });
+      let placement: InvitedPlacement | undefined;
+      if (unitId && !employeeId) placement = { placement: 'none' };
+      else if (unitId && employeeId) {
+        const { changed, ...placed } = await placeInvitedEmployee(tx, ctx.tenantId, employeeId, unitId, { jobs: this.jobs, actorUserId: ctx.userId });
+        placement = placed;
+        // As the Org chart's Add people does: the invitation's own entry doesn't name the team.
+        if (changed) await this.audit.record(tx, ctx, { action: 'employees.assigned', entityType: 'org_unit', entityId: unitId, data: { count: 1, employeeId, via: 'invitation' } });
+      }
+      const made = await createInvitation(tx, { jobs: this.jobs, audit: this.audit, env: this.env }, ctx, { ...invitation, employeeId });
+      return placement ? { ...made, ...placement } : made;
     });
   }
 

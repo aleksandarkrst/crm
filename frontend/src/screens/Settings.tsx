@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Icon, type IconName } from '../components/icons';
-import { MODULES, WORKSPACE_MODULES, enabledModules, type WorkspaceModule } from '../components/modules';
+import { ALWAYS_ON_MODULES, MODULES, WORKSPACE_MODULES, enabledModules, type WorkspaceModule } from '../components/modules';
 import { paths } from '../lib/paths';
 import { useStore } from '../store/store';
 import { CrmPage } from './settings/CrmPage';
@@ -62,7 +62,8 @@ export function useModuleSwitch() {
   const { s, setWorkspace } = useStore();
   const [asking, setAsking] = useState<WorkspaceModule | null>(null);
   const on = (id: WorkspaceModule) => s.workspace.modules.includes(id);
-  const apply = (id: WorkspaceModule, next: boolean) => setWorkspace({ modules: WORKSPACE_MODULES.filter((m) => (m === id ? next : s.workspace.modules.includes(m))) }, `${moduleName(id)} is ${next ? 'on' : 'off'}`);
+  // Employees is always on (CD-590): the API refuses a list without it.
+  const apply = (id: WorkspaceModule, next: boolean) => setWorkspace({ modules: WORKSPACE_MODULES.filter((m) => ALWAYS_ON_MODULES.includes(m) || (m === id ? next : s.workspace.modules.includes(m))) }, `${moduleName(id)} is ${next ? 'on' : 'off'}`);
   const flip = (id: WorkspaceModule) => (on(id) ? setAsking(id) : apply(id, true));
   const dialog = asking && (
     <Confirm
@@ -124,7 +125,8 @@ export function Settings() {
       after={sw.dialog}
     >
       <div className="gs-page" data-testid="settings-content" data-section={page.k}>
-        {page.module && (
+        {/* No switch for a module that is always on (Employees, CD-590). */}
+        {page.module && !ALWAYS_ON_MODULES.includes(page.module) && (
           <div className={'gs-modcard' + (off ? ' off' : '')} data-testid="module-switch-card">
             <Card>
               <Row

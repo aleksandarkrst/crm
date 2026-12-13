@@ -49,19 +49,19 @@ export function EmployeeCard() {
 
   if (card === undefined)
     return (
-      <Screen title="Employee" parent={{ label: 'Org structure', to: ORG }}>
+      <Screen title="Employee" parent={{ label: 'Org chart', to: ORG }}>
         <span className="emp-note">Loading…</span>
       </Screen>
     );
   if (card === null || card === 'error')
     return (
-      <Screen title="Employee" parent={{ label: 'Org structure', to: ORG }}>
+      <Screen title="Employee" parent={{ label: 'Org chart', to: ORG }}>
         <div className="card card-pad emp-note">{card === null ? 'This employee does not exist, or you cannot see them.' : 'The employee could not be loaded. Try again in a moment.'}</div>
       </Screen>
     );
 
   return (
-    <Screen title="Employee" parent={{ label: 'Org structure', to: ORG }}>
+    <Screen title="Employee" parent={{ label: 'Org chart', to: ORG }}>
       <CardBody key={card.id} card={card} open={setDialog} />
       {dialog === 'deactivate' && <DeactivateDialog card={card} onClose={() => setDialog(null)} />}
       {dialog === 'reactivate' && <ReactivateDialog card={card} onClose={() => setDialog(null)} />}
@@ -212,7 +212,7 @@ function CardHeader({ card, open, canSave, dirty, busy, onSave }: { card: ApiEmp
   };
   // Withdrawing takes the person off the Org structure (CD-226), so the card closes.
   const withdraw = async (invitationId: string) => {
-    if (!(await askConfirm({ title: `Withdraw the invitation to ${card.fullName}?`, message: 'They are taken off the org structure.', confirmLabel: 'Withdraw', danger: true }))) return;
+    if (!(await askConfirm({ title: `Withdraw the invitation to ${card.fullName}?`, message: 'They are taken off the Org chart.', confirmLabel: 'Withdraw', danger: true }))) return;
     if (await employeeCard.withdrawInvitation(card.id, invitationId)) navigate(ORG);
   };
 

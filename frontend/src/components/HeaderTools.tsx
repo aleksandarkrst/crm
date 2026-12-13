@@ -16,9 +16,9 @@ export function HeaderCenter({ create = true }: { create?: boolean }) {
   // The Projects module searches its own records first (CD-229).
   const terms = useTerms();
   // In the workspace's words ("Search jobs, activities, opportunities", CD-564); Timesheet's palette finds tasks, work orders and people (CD-571);
-  // Time off's, people (CD-576).
+  // Time off's and Employees', people (CD-576, CD-590).
   const moduleId = currentModule(pathname, session.userId).id;
-  const placeholder = moduleId === 'projects' ? `Search ${terms.projects}, ${terms.tasks}, opportunities` : moduleId === 'timesheet' ? `Search ${terms.tasks}, work orders, people` : moduleId === 'timeoff' ? 'Search people' : 'Search opportunities, companies, contacts';
+  const placeholder = moduleId === 'projects' ? `Search ${terms.projects}, ${terms.tasks}, opportunities` : moduleId === 'timesheet' ? `Search ${terms.tasks}, work orders, people` : moduleId === 'timeoff' || moduleId === 'employees' ? 'Search people' : 'Search opportunities, companies, contacts';
   // On Companies, Contacts, the Pipeline and Products the search filters the page as you type (CD-533,
   // CD-537, CD-535: opportunity, company or contact name; CD-539: product name, description or unit);
   // Ctrl K still opens the palette.

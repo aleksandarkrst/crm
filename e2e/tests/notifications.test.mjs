@@ -1,27 +1,15 @@
-// Emails (CD-7, CD-16): the Team tab shows that an invitation email was sent, can resend it and copy
-// its link; the Notifications tab saves your own settings and they survive a reload.
+// Emails (CD-7, CD-16): the Team page shows that an invitation email was sent, and its row's ⋯
+// resends it and copies its link (CD-590); the Notifications tab saves your own settings and they survive a reload.
 // Needs the worker running against the same database, with the log mail driver (the default).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 // Visit plans and Reports are switched off for now (CD-522); these steps come back with the flag.
 import { VISIT_PLANS_ENABLED } from '../../frontend/src/lib/features.ts';
-import { api, BASE_URL, clickButton, email, eventually, newUserWithWorkspace, steps, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, email, eventually, inviteInDialog, newUserWithWorkspace, steps, teamRowMenu, text, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
-/** The status line under a pending invitation in the Team tab. */
+/** The status line under a pending invitation's email on the Team page. */
 const inviteStatus = (page, address) =>
   page.evaluate((address) => document.querySelector(`[data-invite-email="${address}"] .invite-email-status`)?.textContent ?? null, address);
-
-/** Clicks a button with this label in the invitation's cell. */
-const clickInInvite = (page, address, label) =>
-  page.evaluate(
-    (address, label) => {
-      const button = [...(document.querySelector(`[data-invite-email="${address}"]`)?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
-      button?.click();
-      return !!button && !button.disabled;
-    },
-    address,
-    label,
-  );
 
 const isOn = (page, id) => page.$eval(`[data-notification="${id}"] [role=switch]`, (el) => el.getAttribute('aria-checked') === 'true');
 
@@ -39,15 +27,10 @@ describe('emails: invitations and notification settings', () => {
   let link;
   step('inviting someone emails them the link, and the Team tab says it was sent', async () => {
     await page.goto(BASE_URL + '/team', { waitUntil: 'networkidle0' });
-    await clickButton(page, 'Invite member');
-    await page.type('[data-testid=invite-first-name]', 'Invited');
-    await page.type('[data-testid=invite-last-name]', 'Person');
-    await page.type('input[placeholder="name@company.com"]', invitee);
-    await clickButton(page, 'Send invitation');
-    const input = await page.waitForSelector('input[readonly]');
-    link = await input.evaluate((el) => el.value);
+    await click(page, '[data-testid=team-invite]');
+    link = await inviteInDialog(page, { first: 'Invited', last: 'Person', address: invitee, keepOpen: true });
     assert.match(await text(page), /We are emailing an invitation to/);
-    await clickButton(page, 'Done');
+    await click(page, '[data-testid=invite-done]');
 
     // The worker sends it; the tab polls until it has.
     await page.waitForFunction((address) => document.querySelector(`[data-invite-email="${address}"] .invite-email-status`)?.textContent.startsWith('Email sent'), { timeout: 20_000 }, invitee);
@@ -59,7 +42,7 @@ describe('emails: invitations and notification settings', () => {
 
   step('Resend emails it again', async () => {
     await waitForToastToClear(page).catch(() => {});
-    assert.ok(await clickInInvite(page, invitee, 'Resend'), 'Resend button');
+    await teamRowMenu(page, 'Invited Person', 'Resend invitation');
     await page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('again'));
     const mails = await eventually(async () => {
       const list = await api(page, `/dev/mail?to=${encodeURIComponent(invitee)}`);
@@ -71,11 +54,7 @@ describe('emails: invitations and notification settings', () => {
 
   step('Copy link gives the same link as the email', async () => {
     await waitForToastToClear(page).catch(() => {});
-    // Show link first puts the link in a field under the invitation; Copy link then takes its place (CD-487).
-    assert.ok(await clickInInvite(page, invitee, 'Show link'), 'Show link button');
-    const shown = await page.waitForSelector(`[data-invite-email="${invitee}"] [data-testid="pending-invite-link"]`);
-    assert.equal(await shown.evaluate((el) => el.value), link, 'the shown link is the emailed one');
-    assert.ok(await clickInInvite(page, invitee, 'Copy link'), 'Copy link button');
+    await teamRowMenu(page, 'Invited Person', 'Copy invite link');
     // Headless Chrome may refuse the clipboard; the toast then shows the link instead.
     await page.waitForFunction(() => /Invite link (copied|: )/.test(document.querySelector('.toast')?.textContent ?? ''));
     const team = await api(page, '/team');

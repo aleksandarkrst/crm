@@ -5,10 +5,12 @@ import { useEscape } from '../screens/settings/parts';
 /**
  * One item of a glass menu: a 13.5 px row, an optional line under it (a contact's job title), red when
  * `danger` (Delete), ticked when `on` (the value picked now), and a divider above it with `divider`.
+ * With `items` it opens a submenu in the same sheet (Team's "Change role ›", CD-590), with a row back.
  */
 export type GlassMenuItem = {
   label: string;
-  onClick: () => void;
+  onClick?: () => void;
+  items?: GlassMenuItem[];
   sub?: string;
   danger?: boolean;
   on?: boolean;
@@ -48,10 +50,17 @@ export function GlassMenu({
   minWidth?: number;
 }) {
   const [open, setOpen] = useState(false);
+  // The item whose submenu is showing, by position.
+  const [sub, setSub] = useState<number | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<React.CSSProperties | null>(null);
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    setSub(null);
+  };
+  const parent = sub === null ? null : items[sub];
+  const shown = parent?.items ?? items;
   useEscape(open, () => {
     close();
     button.current?.focus();
@@ -71,7 +80,7 @@ export function GlassMenu({
     const wanted = align === 'end' ? a.right - p.width : a.left;
     const left = Math.max(MARGIN, Math.min(wanted, vw - MARGIN - p.width));
     setAt({ top, left, transformOrigin: `${top < a.top ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}` });
-  }, [open, align, items.length]);
+  }, [open, align, items.length, sub]);
 
   useEffect(() => {
     if (!open) return;
@@ -82,14 +91,18 @@ export function GlassMenu({
     window.addEventListener('scroll', scroll, true);
     window.addEventListener('resize', close);
     // The picked row (or the first one) takes the focus, so the arrows and Enter work at once.
-    const first = sheet.current?.querySelector<HTMLButtonElement>('.glm-item.on:not(:disabled)') ?? sheet.current?.querySelector<HTMLButtonElement>('.glm-item:not(:disabled)');
-    first?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener('mousedown', down);
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);
+  // The picked row (or the first one) takes the focus, so the arrows and Enter work at once; again in a submenu.
+  useEffect(() => {
+    if (!open) return;
+    const first = sheet.current?.querySelector<HTMLButtonElement>('.glm-item.on:not(:disabled)') ?? sheet.current?.querySelector<HTMLButtonElement>('.glm-item:not(:disabled):not(.glm-back)') ?? sheet.current?.querySelector<HTMLButtonElement>('.glm-item:not(:disabled)');
+    first?.focus({ preventScroll: true });
+  }, [open, sub]);
 
   if (!items.length) return null;
   const move = (e: React.KeyboardEvent) => {
@@ -103,7 +116,7 @@ export function GlassMenu({
 
   return (
     <>
-      <button ref={button} type="button" className={buttonClass} aria-label={label} aria-haspopup="menu" aria-expanded={open} data-testid={testId} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className={buttonClass} aria-label={label} aria-haspopup="menu" aria-expanded={open} data-testid={testId} onClick={() => (open ? close() : setOpen(true))}>
         {trigger ?? (
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="5" cy="12" r="1.7" />
@@ -125,26 +138,48 @@ export function GlassMenu({
               // Measured first (hidden), then placed: a long list still opens above a button near the bottom.
               style={{ minWidth, ...(at ?? { top: 0, left: 0, opacity: 0, pointerEvents: 'none' }) }}
             >
+              {parent && (
+                <button type="button" role="menuitem" className="glm-item glm-back" data-testid="glm-back" onClick={() => setSub(null)}>
+                  <span className="glm-text">
+                    <span className="glm-label">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M15 5l-7 7 7 7" />
+                      </svg>
+                      {parent.label}
+                    </span>
+                  </span>
+                </button>
+              )}
+              {parent && <span className="glm-sep" role="separator" />}
               {/* Keyed by position: two rows may carry the same label (two opportunities of one title; Bugbot on #271). */}
-              {items.map((it, i) => [
+              {shown.map((it, i) => [
                 it.divider && <span key={`sep-${i}`} className="glm-sep" role="separator" />,
                 <button
                   key={`item-${i}`}
                   type="button"
                   role={it.on === undefined ? 'menuitem' : 'menuitemradio'}
                   aria-checked={it.on === undefined ? undefined : it.on}
+                  aria-haspopup={it.items ? 'menu' : undefined}
                   className={'glm-item' + (it.danger ? ' red' : '') + (it.on ? ' on' : '')}
                   data-testid={it.testId}
                   disabled={it.disabled}
                   onClick={() => {
+                    if (it.items) return setSub(i);
                     close();
-                    it.onClick();
+                    it.onClick?.();
                   }}
                 >
                   <span className="glm-text">
                     <span className="glm-label">{it.label}</span>
                     {it.sub && <span className="glm-sub">{it.sub}</span>}
                   </span>
+                  {it.items && (
+                    <span className="glm-more" aria-hidden="true">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 5l7 7-7 7" />
+                      </svg>
+                    </span>
+                  )}
                   {it.on !== undefined && (
                     <svg className="glm-tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M5 12.5l4.5 4.5L19 7.5" />

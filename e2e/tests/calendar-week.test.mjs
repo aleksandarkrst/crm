@@ -282,7 +282,7 @@ describe('the Meetings week: making, moving and resizing meetings', () => {
     await click(page, '[data-testid=meeting-add-people]');
     await click(page, '[data-testid=meeting-invite-colleague]');
     await page.waitForFunction(() => location.pathname === '/team');
-    await page.waitForFunction(() => document.body.innerText.includes('Invite a teammate'));
+    await page.waitForSelector('[data-testid=invite-dialog]');
     assert.equal(await page.$(DIALOG), null, 'the dialog closed');
   });
 

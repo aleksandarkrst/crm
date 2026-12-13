@@ -186,6 +186,7 @@ export const mapTeam = (apiTeam: { members: ApiMember[]; invitations: ApiInvitat
     role: ROLE_LABEL[i.role],
     status: 'Invited',
     invite: { emailStatus: i.emailStatus, emailSentAt: i.emailSentAt, emailError: i.emailError, hasLink: i.hasLink },
+    employeeId: i.employeeId ?? null,
   })),
 ];
 

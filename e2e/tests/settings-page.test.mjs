@@ -6,7 +6,6 @@ import { describe } from 'node:test';
 import { api, BASE_URL, chooseOption, click, confirmGlass, eventually, fillField, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
 
 const POP = '[data-testid=module-switcher-pop]';
-const LOGO = '[data-testid=module-switcher]';
 
 describe('settings page', () => {
   const browser = useBrowser();
@@ -21,9 +20,13 @@ describe('settings page', () => {
     await newUserWithWorkspace(page, { label: 'settingspage', name: 'Stella Settings', workspace: 'Settings Co' });
   });
 
-  step('from Employees, the switcher opens Workspace settings: six pages, no module sidebar (TC 1)', async () => {
+  step('from Employees, the switcher (Ctrl+J in the glass shell, CD-590) opens Workspace settings: six pages, no module sidebar (TC 1)', async () => {
     await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
-    await click(page, LOGO);
+    await page.waitForSelector('[data-testid=employees-sidebar] .gs-nav-row');
+    await page.click('h1');
+    await page.keyboard.down('Control');
+    await page.keyboard.press('j');
+    await page.keyboard.up('Control');
     await click(page, `${POP} [data-module=settings]`);
     await page.waitForFunction(() => location.pathname === '/settings/general');
     await page.waitForSelector('[data-testid=settings-nav] .gs-nav-row');

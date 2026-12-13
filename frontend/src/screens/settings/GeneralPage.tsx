@@ -18,8 +18,9 @@ const LANGUAGES = [
 /**
  * The modules listed, in the sidebar's order. Planning, Finance and Reporting aren't built yet, so
  * they aren't offered here (their switches come back with them): 'planning', 'finance', 'reporting'.
+ * Employees is always on (CD-590), so it has no switch.
  */
-const LISTED: readonly WorkspaceModule[] = ['crm', 'projects', 'employees', 'timesheet', 'timeoff'];
+const LISTED: readonly WorkspaceModule[] = ['crm', 'projects', 'timesheet', 'timeoff'];
 
 /**
  * Workspace settings → General (CD-524 spec 2, design G-Settings): Workspace, Company details and

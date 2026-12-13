@@ -117,12 +117,13 @@ describe('command palette, + menu and account menu', () => {
     await page.waitForFunction(() => !document.querySelector('[data-testid=product-dialog]'));
   });
 
-  step(`"Go to" reaches pages of other modules: Org structure (Employees) and ${VISIT_PLANS_ENABLED ? 'Reports' : 'Contacts'}`, async () => {
-    const rows = await search(page, 'org structure');
-    assert.equal(rows[0].title, 'Org structure', JSON.stringify(rows));
+  step(`"Go to" reaches pages of other modules: Org chart (Employees) and ${VISIT_PLANS_ENABLED ? 'Reports' : 'Contacts'}`, async () => {
+    const rows = await search(page, 'org chart');
+    assert.equal(rows[0].title, 'Org chart', JSON.stringify(rows));
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => location.pathname === '/org');
-    await page.waitForFunction(() => document.querySelector('[data-testid=module-switcher]')?.getAttribute('data-current-module') === 'employees');
+    // Employees is in the glass shell (CD-590).
+    await page.waitForSelector('[data-testid=employees-sidebar] a.gs-nav-row.on[href="/org"]');
     const reports = await search(page, 'reports');
     if (VISIT_PLANS_ENABLED) {
       assert.equal(reports[0].title, 'Reports', JSON.stringify(reports));
@@ -149,7 +150,7 @@ describe('command palette, + menu and account menu', () => {
     await page.waitForFunction(() => !document.querySelector('.modal'));
   });
 
-  step('the + menu has no "Employee" (CD-226: people join by invitation); the Org structure offers to create a unit', async () => {
+  step('the + menu has no "Employee" (CD-226: people join by invitation); the Org chart offers to create a unit', async () => {
     await click(page, '[data-testid=new-menu]');
     await page.waitForSelector('[data-testid=new-task]');
     assert.equal(await page.$('[data-testid=new-employee]'), null, 'no Employee in the + menu');

@@ -82,10 +82,10 @@ const PROJECTS_NAV: NavDef[] = [
   { to: paths.workOrders, label: 'Work orders', icon: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.3-.7-.7-2.3 2.4-2.4Z', phone: true },
 ];
 
-/** Employees' pages (CD-521): Team (Members, moved from Settings), the Org structure (CD-137) and Today's status (CD-162: managers and Admins). */
+/** Employees' pages (CD-521, in this order since CD-590): Team (Members, moved from Settings), the Org chart (CD-137, "Org structure" before) and Today's status (CD-162: managers and Admins). */
 const EMPLOYEES_NAV: NavDef[] = [
   { to: paths.team(), label: 'Team', icon: 'M7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20v-1a5 5 0 0 1 10 0v1M12 20v-1a5 5 0 0 1 10 0v1', admins: true },
-  { to: paths.org(), label: 'Org structure', icon: 'M9.5 3.5h5v4h-5zM3.5 16.5h5v4h-5zM15.5 16.5h5v4h-5zM12 7.5v4.5M6 16.5v-2.5h12v2.5', phone: true },
+  { to: paths.org(), label: 'Org chart', icon: 'M9.5 3.5h5v4h-5zM3.5 16.5h5v4h-5zM15.5 16.5h5v4h-5zM12 7.5v4.5M6 16.5v-2.5h12v2.5', phone: true },
   { to: paths.teamStatus(), label: "Today's status", icon: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8', managers: true },
 ];
 
@@ -109,7 +109,7 @@ const TIMEOFF_NAV: NavDef[] = [
 
 /**
  * The modules in the switcher (CD-214, CD-223, CD-279), in the design's grid order. Each is its own
- * app with its own sidebar. Employees goes to the Org structure page (milestone 13, CD-137), which
+ * app with its own sidebar. Employees goes to the Org chart page (milestone 13, CD-137), which
  * everyone may open; its employee cards (/people/…) belong to it too. Timesheet and Time off were
  * part of Workforce until CD-521. Workspace settings opens Settings, which (like Profile settings)
  * belongs to no module and has its own sidebar (CD-524, CD-525).
@@ -126,7 +126,7 @@ export const MODULES: ModuleDef[] = [
     keywords: 'sales deals leads clients customers contacts offers proposals',
   },
   { id: 'projects', name: 'Projects', description: 'Tasks, work orders, dispatch', icon: 'projects', to: paths.projects, screens: ['/projects', '/tasks', '/work-orders', '/workload'], nav: PROJECTS_NAV, keywords: 'jobs work service technicians' },
-  { id: 'employees', name: 'Employees', description: 'Team, org structure, who is in today', icon: 'employees', to: paths.org(), screens: ['/team', '/org', '/people', '/team-status'], nav: EMPLOYEES_NAV, keywords: 'people staff hr members departments' },
+  { id: 'employees', name: 'Employees', description: 'Team, org chart, who is in today', icon: 'employees', to: paths.org(), screens: ['/team', '/org', '/people', '/team-status'], nav: EMPLOYEES_NAV, keywords: 'people staff hr members departments' },
   { id: 'timesheet', name: 'Timesheet', description: 'Hours and approvals', icon: 'timesheet', to: paths.timesheet(), screens: ['/timesheet', '/approvals'], nav: TIMESHEET_NAV, keywords: 'time hours weeks entries' },
   { id: 'timeoff', name: 'Time off', description: 'Vacation and balances', icon: 'timeoff', to: paths.timeOff(), screens: ['/timeoff'], nav: TIMEOFF_NAV, keywords: 'leave holiday absence sick days' },
   { id: 'settings', name: 'Workspace settings', description: 'Workspace and members', icon: 'settings', to: paths.settings(), screens: [], nav: [], managers: true, settings: true, keywords: 'settings preferences configuration modules' },
@@ -138,8 +138,11 @@ export const MODULES: ModuleDef[] = [
 /** Where you land with nothing else to go by: the CRM. */
 export const DEFAULT_MODULE = MODULES.find((m) => m.id === 'crm')!;
 
-/** All on when the API didn't say (an older API, a tenant just created). */
-export const enabledModules = (modules: readonly string[] | undefined): readonly string[] => modules ?? WORKSPACE_MODULES;
+/** Modules a workspace can't turn off (CD-590: Employees); the API always lists them too. */
+export const ALWAYS_ON_MODULES: readonly WorkspaceModule[] = ['employees'];
+
+/** All on when the API didn't say (an older API, a tenant just created); Employees always. */
+export const enabledModules = (modules: readonly string[] | undefined): readonly string[] => (modules ? [...modules, ...ALWAYS_ON_MODULES.filter((m) => !modules.includes(m))] : WORKSPACE_MODULES);
 
 /**
  * Why this person can't open the module in a workspace with these modules turned on, or null when
@@ -197,7 +200,7 @@ const lastKey = (userId: string) => `crm.module.${userId}`;
 export function lastModule(userId: string): ModuleDef | undefined {
   try {
     const stored = localStorage.getItem(lastKey(userId));
-    // Workforce (before CD-521) is Employees now: the page it opened, the Org structure, is there.
+    // Workforce (before CD-521) is Employees now: the page it opened, the Org chart, is there.
     const id = stored === 'workforce' ? 'employees' : stored;
     return MODULES.find((m) => m.id === id && m.to && !m.settings);
   } catch {

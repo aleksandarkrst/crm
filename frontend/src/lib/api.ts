@@ -643,6 +643,13 @@ export interface ApiMember {
   /** Their employee record (milestone 13): Settings → Team links to the card. */
   employeeId: string | null;
 }
+/**
+ * What became of the team picked in Invite people (CD-590): "placed" in it; "kept", the person's record
+ * already has a unit or leads one and stays there; "none", the email belongs to someone who left, so
+ * they join without a team. Absent without a team.
+ */
+export type ApiInvitedPlacement = { placement?: 'placed' | 'none' } | { placement: 'kept'; unitName: string | null };
+
 export interface ApiInvitation {
   id: string;
   email: string;
@@ -658,6 +665,8 @@ export interface ApiInvitation {
   /** The invitee's names as typed by the inviter (CD-318); null on older invitations. */
   firstName: string | null;
   lastName: string | null;
+  /** The employee record the invitation made or uses (CD-226); null when the email belongs to someone who left. */
+  employeeId?: string | null;
 }
 export interface ApiInvitePreview {
   tenantName: string;
@@ -1164,7 +1173,8 @@ export const crmApi = {
   removeSampleData: () => api<ApiSampleRemoval>('/onboarding/sample-data', { method: 'DELETE' }),
 
   team: () => api<{ members: ApiMember[]; invitations: ApiInvitation[] }>('/team'),
-  invite: (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }) => api<{ invitation: ApiInvitation; token: string }>('/team/invitations', { method: 'POST', json: { email, role, ...names } }),
+  /** `unitId`: the team they join (CD-590), a unit with no units inside; their employee record gets it and its lead as manager. */
+  invite: (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string) => api<{ invitation: ApiInvitation; token: string } & ApiInvitedPlacement>('/team/invitations', { method: 'POST', json: { email, role, ...names, ...(unitId ? { unitId } : {}) } }),
   revokeInvitation: (id: string) => api(`/team/invitations/${id}`, { method: 'DELETE' }),
   resendInvitation: (id: string) => api<ApiInvitation>(`/team/invitations/${id}/resend`, { method: 'POST' }),
   invitationLink: (id: string) => api<{ token: string }>(`/team/invitations/${id}/link`),

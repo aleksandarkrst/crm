@@ -209,7 +209,7 @@ export function Timesheet() {
     return (
       <Screen title="Timesheet" parent={parent}>
         <div className="tsg-page">
-          <Empty title="No timesheet for you here" text="You don't have an employee record in this workspace, so there are no hours to enter. An admin can add you on the Org structure page." />
+          <Empty title="No timesheet for you here" text="You don't have an employee record in this workspace, so there are no hours to enter. An admin can add you on the Org chart page." />
         </div>
       </Screen>
     );

@@ -24,14 +24,14 @@ describe('Home (CD-288)', () => {
     assert.deepEqual(ids('member', WORKSPACE_MODULES), ['crm', 'projects', 'employees', 'timesheet', 'timeoff']);
   });
 
-  it('leaves out modules turned off in Workspace settings and those not built yet', () => {
-    assert.deepEqual(ids('member', ['crm', 'timeoff', 'planning', 'finance']), ['crm', 'timeoff']);
-    assert.deepEqual(ids('owner', ['projects']), ['projects', 'settings']);
+  it('leaves out modules turned off in Workspace settings and those not built yet; Employees is always on (CD-590)', () => {
+    assert.deepEqual(ids('member', ['crm', 'timeoff', 'planning', 'finance']), ['crm', 'employees', 'timeoff']);
+    assert.deepEqual(ids('owner', ['projects']), ['projects', 'employees', 'settings']);
   });
 
-  it('has no module tiles when none is on: only Settings, for owners and admins', () => {
-    assert.deepEqual(ids('member', []), []);
-    assert.deepEqual(ids('admin', []), ['settings']);
+  it('always has the Employees tile, even with no module stored (CD-590), and Settings for owners and admins', () => {
+    assert.deepEqual(ids('member', []), ['employees']);
+    assert.deepEqual(ids('admin', []), ['employees', 'settings']);
   });
 
   it('opens each module where the switcher does', () => {

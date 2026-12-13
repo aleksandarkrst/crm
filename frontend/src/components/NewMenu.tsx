@@ -11,8 +11,9 @@ import { Popover } from './Popover';
  * screen (on a deal's screen, a new task or contact is for that deal). While it is open, the
  * letter next to an item runs it. In the Projects module it is "Create in Projects" with that
  * module's own items (CD-229; Task and Work order join with CD-146 and CD-265); in Time off "Create in
- * Time off" with "Time off request" (CD-576), which no other module's menu has. With nothing to
- * create (Time off without an employee record) there is no "+".
+ * Time off" with "Time off request" (CD-576), which no other module's menu has; in Employees "Create in
+ * Employees" with "Invite people" for owners and admins (CD-590). With nothing to create (Time off without
+ * an employee record, Employees for members) there is no "+".
  */
 export function NewMenu() {
   const { session } = useStore();
@@ -21,7 +22,9 @@ export function NewMenu() {
   const moduleId = currentModule(pathname, session.userId).id;
   const inProjects = moduleId === 'projects';
   const inTimeOff = moduleId === 'timeoff';
-  const items = useCommands().filter((c) => c.group === 'Create' && (inProjects ? c.module === 'projects' : inTimeOff ? c.module === 'timeoff' : c.module !== 'timeoff'));
+  const inEmployees = moduleId === 'employees';
+  const own = inProjects ? 'projects' : inTimeOff ? 'timeoff' : inEmployees ? 'employees' : null;
+  const items = useCommands().filter((c) => c.group === 'Create' && (own ? c.module === own : c.module !== 'timeoff' && c.module !== 'employees'));
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLButtonElement>(null);
@@ -88,9 +91,9 @@ export function NewMenu() {
       {open && (
         // Placed by the Popover so it stays on screen at phone width (CD-490).
         <Popover anchor={ref} onClose={() => setOpen(false)} className="menu-pop new-menu-pop" role="menu" label="Create new">
-          {(inProjects || inTimeOff) && (
+          {own && (
             <span className="caps-muted" style={{ display: 'block', padding: '6px 10px 4px' }}>
-              Create in {inTimeOff ? 'Time off' : terms.Projects}
+              Create in {inTimeOff ? 'Time off' : inEmployees ? 'Employees' : terms.Projects}
             </span>
           )}
           {items.map((it, i) => (

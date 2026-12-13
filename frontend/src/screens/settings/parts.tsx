@@ -799,11 +799,14 @@ export function Confirm({
   move,
   blocked,
   icon = 'trash',
+  cancelLabel = 'Cancel',
   testId,
 }: {
   title: string;
   text: ReactNode;
   confirmLabel: string;
+  /** The grey button: "Back" in the redesigned modules' sheets (CD-590). */
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
   move?: { label: string; options: Opt[]; value: string; onPick: (v: string) => void };
@@ -841,7 +844,7 @@ export function Confirm({
           )}
           <div className="gs-sheet-actions">
             <button type="button" className="gs-btn" onClick={onCancel}>
-              Cancel
+              {cancelLabel}
             </button>
             <button type="button" className="gs-btn red" data-testid="gs-confirm" disabled={blocked || (!!move && !move.value)} onClick={onConfirm}>
               {confirmLabel}

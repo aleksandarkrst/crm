@@ -36,28 +36,41 @@ describe('workspace settings', () => {
     expect(ws.name).toContain('Settings');
   });
 
-  it('modules: all on by default; owners and admins turn them off; GET /me lists them per workspace (CD-279)', async () => {
+  it('modules: all on by default; owners and admins turn them off, never Employees; GET /me lists them per workspace (CD-279, CD-590)', async () => {
     const all = ['planning', 'crm', 'projects', 'employees', 'timesheet', 'timeoff', 'finance', 'reporting'];
     expect((await ok('GET', '/workspace', as(member))).modules).toEqual(all);
     expect((await call('PATCH', '/workspace', { ...as(member), body: { modules: ['crm'] } })).status).toBe(403);
     expect((await call('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'service'] } })).status).toBe(400);
     expect((await call('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'crm'] } })).status).toBe(400);
-    expect((await ok('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'projects'] } })).modules).toEqual(['crm', 'projects']);
+    // Employees can't be turned off (CD-590).
+    const off = await call('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'projects'] } });
+    expect(off.status).toBe(400);
+    expect(JSON.stringify(off.body)).toContain('The Employees module is always on.');
+    expect((await call('PATCH', '/workspace', { ...as(owner), body: { modules: [] } })).status).toBe(400);
+    expect((await ok('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'projects', 'employees'] } })).modules).toEqual(['crm', 'projects', 'employees']);
     const me = await ok('GET', '/me', { token: member.token });
-    expect(me.tenants.find((t: { id: string }) => t.id === tenant).modules).toEqual(['crm', 'projects']);
-    // None is allowed too (the switcher then says the workspace has no modules turned on).
-    expect((await ok('PATCH', '/workspace', { ...as(owner), body: { modules: [] } })).modules).toEqual([]);
+    expect(me.tenants.find((t: { id: string }) => t.id === tenant).modules).toEqual(['crm', 'projects', 'employees']);
+    // Employees alone is the fewest there can be.
+    expect((await ok('PATCH', '/workspace', { ...as(owner), body: { modules: ['employees'] } })).modules).toEqual(['employees']);
     await ok('PATCH', '/workspace', { ...as(owner), body: { modules: all } });
+  });
+
+  it('shows Employees on for a workspace that turned it off before it became mandatory (CD-590)', async () => {
+    await asTenantSql(tenant, "update tenants set modules = '{crm,projects}' where id = $1", [tenant]);
+    expect((await ok('GET', '/workspace', as(member))).modules).toEqual(['crm', 'projects', 'employees']);
+    expect((await ok('GET', '/me', { token: member.token })).tenants.find((t: { id: string }) => t.id === tenant).modules).toEqual(['crm', 'projects', 'employees']);
+    await ok('PATCH', '/workspace', { ...as(owner), body: { modules: ['planning', 'crm', 'projects', 'employees', 'timesheet', 'timeoff', 'finance', 'reporting'] } });
   });
 
   it('keeps the legacy workforce key in the row while Employees, Timesheet or Time off is on, never in the API (CD-521)', async () => {
     const stored = async () => (await asTenantSql<{ modules: string[] }>(tenant, 'select modules from tenants where id = $1', [tenant]))[0]!.modules;
     expect(await stored()).toContain('workforce');
-    expect((await ok('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'timeoff'] } })).modules).toEqual(['crm', 'timeoff']);
-    expect((await stored()).sort()).toEqual(['crm', 'timeoff', 'workforce']);
-    expect((await ok('GET', '/me', { token: member.token })).tenants.find((t: { id: string }) => t.id === tenant).modules).toEqual(['crm', 'timeoff']);
-    await ok('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'projects'] } });
-    expect(await stored()).toEqual(['crm', 'projects']);
+    expect((await ok('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'timeoff', 'employees'] } })).modules).toEqual(['crm', 'timeoff', 'employees']);
+    expect((await stored()).sort()).toEqual(['crm', 'employees', 'timeoff', 'workforce']);
+    expect((await ok('GET', '/me', { token: member.token })).tenants.find((t: { id: string }) => t.id === tenant).modules).toEqual(['crm', 'timeoff', 'employees']);
+    // Employees is always on (CD-590), so the key always stays.
+    await ok('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'projects', 'employees'] } });
+    expect(await stored()).toEqual(['crm', 'projects', 'employees', 'workforce']);
     expect((await call('PATCH', '/workspace', { ...as(admin), body: { modules: ['crm', 'workforce'] } })).status).toBe(400);
     await ok('PATCH', '/workspace', { ...as(owner), body: { modules: ['planning', 'crm', 'projects', 'employees', 'timesheet', 'timeoff', 'finance', 'reporting'] } });
   });

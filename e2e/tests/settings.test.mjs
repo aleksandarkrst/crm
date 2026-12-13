@@ -64,12 +64,11 @@ describe('settings and discovery fields', () => {
     assert.equal(await page.$eval('[data-testid="workspace-timezone"]', (el) => el.dataset.zone), 'Europe/London');
     assert.equal(await page.$eval('[data-testid=workspace-fiscal-month]', (el) => el.dataset.value), '4');
     assert.equal(await page.$eval('[data-testid=customer-email-language] button[aria-pressed=true]', (el) => el.textContent), 'Srpski');
-    // The session has the new name: the CRM's glass sidebar (CD-530) and the module switcher in
-    // another module's rail name the workspace.
+    // The session has the new name: the CRM's glass sidebar (CD-530) and Employees' (CD-590) name the workspace.
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
     await page.waitForFunction((name) => document.querySelector('[data-testid=crm-sidebar] .gs-side-who')?.textContent.includes(name), {}, workspaceName);
     await page.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
-    await page.waitForFunction((name) => document.querySelector('[data-testid=module-switcher]')?.title.includes(name), {}, workspaceName);
+    await page.waitForFunction((name) => document.querySelector('[data-testid=employees-sidebar] .gs-side-who')?.textContent.includes(name), {}, workspaceName);
     // Profile settings is an area of its own, like Workspace settings: no module rail (CD-525).
     await page.goto(`${BASE_URL}/profile`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=account-nav]');
@@ -183,8 +182,8 @@ describe('settings and discovery fields', () => {
     await page.waitForFunction(() => document.querySelector('.home-none')?.textContent.startsWith('No module matches that.'));
     await page.keyboard.press('Escape');
     assert.equal(await page.$eval('[data-testid=home-search]', (el) => el.value), '');
-    // A tile opens its module; the CRM glass sidebar's mark (CD-530), and in another module Home in
-    // the rail and the Pultly mark, take them back.
+    // A tile opens its module; each glass sidebar's mark takes them back (the CRM CD-530, Projects
+    // CD-564, Employees CD-590).
     await click(page, '[data-testid=home-modules] [data-module=crm]');
     await page.waitForFunction(() => location.pathname === '/pipeline');
     await click(page, '[data-testid=crm-sidebar] a.gs-home');
@@ -194,13 +193,10 @@ describe('settings and discovery fields', () => {
     await page.waitForFunction(() => location.pathname === '/projects');
     await click(page, '[data-testid=projects-sidebar] a.gs-home');
     await page.waitForSelector('[data-testid=home-modules]');
+    // And Employees since CD-590.
     await click(page, '[data-testid=home-modules] [data-module=employees]');
     await page.waitForFunction(() => location.pathname === '/org');
-    await click(page, '.app-sidebar nav a.nav-item[href="/"]');
-    await page.waitForSelector('[data-testid=home-modules]');
-    await click(page, '[data-testid=home-modules] [data-module=employees]');
-    await page.waitForFunction(() => location.pathname === '/org');
-    await click(page, '.app-sidebar a.ws-logo');
+    await click(page, '[data-testid=employees-sidebar] a.gs-home');
     await page.waitForSelector('[data-testid=home-modules]');
   });
 
@@ -222,11 +218,11 @@ describe('settings and discovery fields', () => {
     }
     // Home has no Workspace settings tile for them either.
     assert.equal(await member.$('[data-testid=home-modules] [data-module=settings]'), null, 'no Settings tile on Home');
-    // Not in a module's sidebar (the CRM's glass one has no Settings link at all, CD-530), the account
-    // menu, the Pipeline's funnel or the command search.
+    // Not in a module's sidebar (the glass ones have no Settings link at all, CD-530, CD-590), the
+    // account menu, the Pipeline's funnel or the command search.
     await member.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
-    await member.waitForSelector('.app-sidebar');
-    assert.equal(await member.$('.app-sidebar a[href="/settings"]'), null, 'no Settings in the sidebar');
+    await member.waitForSelector('[data-testid=employees-sidebar] .gs-nav-row');
+    assert.equal(await member.$('[data-testid=employees-sidebar] a[href^="/settings"]'), null, 'no Settings in the sidebar');
     await member.goto(BASE_URL + '/pipeline', { waitUntil: 'networkidle0' });
     assert.equal(await member.$('[data-testid=pipeline-edit-funnel]'), null, 'no Edit funnel pencil');
     await click(member, '[data-testid=account-menu]');
@@ -262,17 +258,16 @@ describe('settings and discovery fields', () => {
     await member.goto(`${BASE_URL}/settings/workspace`, { waitUntil: 'networkidle0' });
     await member.waitForFunction((name) => document.querySelector('[data-testid="workspace-info-name"]')?.value === name, {}, workspaceName);
     assert.equal(await member.$eval('[data-testid=workspace-currency]', (el) => el.dataset.value), 'RSD');
-    // Settings has no module sidebar (CD-524): the link is in a module's sidebar. The CRM's glass
-    // sidebar (CD-530) has none; for now Workspace settings is reached there through Home or Ctrl+K.
-    await member.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
-    await member.waitForSelector('.app-sidebar a[href="/settings"]');
+    // The glass sidebars have no Settings link (CD-530, CD-590): Workspace settings is Home's tile (or Ctrl+K, Ctrl+J).
+    await member.goto(BASE_URL, { waitUntil: 'networkidle0' });
+    await member.waitForSelector('[data-testid=home-modules] [data-module=settings]');
     await member.goto(`${BASE_URL}/settings/general`, { waitUntil: 'networkidle0' });
     await member.waitForSelector('[data-testid=settings-nav]');
 
     await api(page, `/team/members/${user.id}`, { method: 'PATCH', body: JSON.stringify({ role: 'member' }) });
     await member.reload({ waitUntil: 'networkidle0' });
     await member.waitForSelector('[data-testid=home-modules]');
-    assert.equal(await member.$('.app-sidebar a[href="/settings"]'), null, 'no Settings in the sidebar');
+    assert.equal(await member.$('[data-testid=home-modules] [data-module=settings]'), null, 'no Settings tile on Home');
   });
 
   it('throws no uncaught errors in the page', () => {
