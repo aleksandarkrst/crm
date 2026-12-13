@@ -1,18 +1,16 @@
 import { useState } from 'react';
-import { type ApiSickLeave, SICK_STATUS_LABEL, timeOffApi } from '../../lib/timeOffApi';
+import { type ApiSickLeave, timeOffApi } from '../../lib/timeOffApi';
 import { useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
 import { type RowAction, sickActions } from '../../store/timeOffApprovals';
 import { type MenuItem, RowMenu } from '../settings/parts';
 import { DetailsModal } from '../timeoff/DetailsModal';
-import { sickPeriodLabel, useTimeOffNames } from '../timeoff/parts';
+import { sickPeriodLabel, sickStatus, StatusTag, useTimeOffNames } from '../timeoff/parts';
 import { RequestDialog } from '../timeoff/RequestDialog';
 import { SetEndDialog } from '../timeoff/SetEndDialog';
 import { CancelSickDialog, EditSickDialog } from '../timeoff/SickDialogs';
-import { Tag, type TagTone } from '../timesheet/tags';
 import { Card } from './parts';
 
-const TONE: Record<ApiSickLeave['status'], TagTone> = { reported: 'amber', confirmed: 'green', rejected: 'red', cancelled: 'grey' };
 const workingDays = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 
 /** What the row ⋯ offers on the Person page: Approve and Reject stay on Time off's Approvals (CD-577). */
@@ -74,7 +72,7 @@ export function SickLeaveCard({ employeeId, canReport }: { employeeId: string; c
                 <span className="emr-sub">{workingDays(r.workingDays)}</span>
                 {r.stillOpen && <span className="emr-sub emr-warn">Still open: check the end date</span>}
               </span>
-              <Tag tone={TONE[r.status]}>{SICK_STATUS_LABEL[r.status]}</Tag>
+              <StatusTag status={sickStatus(r.status)} />
               <RowMenu label={`Actions for sick leave ${sickPeriodLabel(r)}`} items={menu(r)} testId="sick-row-menu" buttonClass="emg-dots" />
             </div>
           ))}

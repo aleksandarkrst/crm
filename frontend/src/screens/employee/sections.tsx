@@ -220,7 +220,7 @@ export function WorkSection({ card }: { card: ApiEmployeeCard }) {
                     )}
                   </span>
                 </div>
-                <Hint>Changing the team makes its lead the manager. You can still pick another manager below.</Hint>
+                {allUnits.length > 0 && <Hint>Changing the team makes its lead the manager. You can still pick another manager below.</Hint>}
               </>
             ) : (
               <Row label="Team" testId="emp-team">

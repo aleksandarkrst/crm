@@ -172,10 +172,13 @@ export function RequestDialog({ employeeId, employees, admin, sickOnly: onlySick
             <EmployeePick value={employee} people={employees} onPick={setEmployee} />
           </div>
         )}
-        <div className="gs-label">
-          <span>Request type</span>
-          <Dropdown label="Request type" value={pick} width="100%" testId="request-type" options={options} onChange={choose} />
-        </div>
+        {/* The Person page's Report sick leave has only the one type: its title says it (CD-589). */}
+        {!onlySick && (
+          <div className="gs-label">
+            <span>Request type</span>
+            <Dropdown label="Request type" value={pick} width="100%" testId="request-type" options={options} onChange={choose} />
+          </div>
+        )}
         {sick ? (
           <div className="gs-label">
             <span>{openEnded ? 'First sick day' : 'Sick days'}</span>
@@ -259,7 +262,7 @@ export function RequestDialog({ employeeId, employees, admin, sickOnly: onlySick
           Back
         </button>
         <button type="button" className="gs-btn primary" disabled={busy || blocked} onClick={() => void submit()} data-testid="request-submit">
-          {busy ? 'Sending…' : preview?.autoApproved ? 'Take time off' : 'Send request'}
+          {busy ? 'Sending…' : onlySick ? 'Report' : preview?.autoApproved ? 'Take time off' : 'Send request'}
         </button>
       </div>
     </Modal>
