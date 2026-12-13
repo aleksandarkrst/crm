@@ -20,8 +20,14 @@ export type WorkspaceModule = (typeof WORKSPACE_MODULES)[number];
  * removes it from the rows and from `tenants_modules_ck`.
  */
 const WORKFORCE_PARTS: readonly string[] = ['employees', 'timesheet', 'timeoff'];
-export const shownModules = (stored: readonly string[]): WorkspaceModule[] => stored.filter((m): m is WorkspaceModule => (WORKSPACE_MODULES as readonly string[]).includes(m));
-export const storedModules = (chosen: readonly WorkspaceModule[]): string[] => (chosen.some((m) => WORKFORCE_PARTS.includes(m)) ? [...chosen, 'workforce'] : [...chosen]);
+/** Modules that can't be turned off (CD-590: Employees). A workspace that turned one off before still shows it on, and saving keeps it. */
+export const ALWAYS_ON_MODULES: readonly WorkspaceModule[] = ['employees'];
+const withAlwaysOn = <T extends string>(list: readonly T[]): T[] => [...list, ...ALWAYS_ON_MODULES.filter((m) => !list.includes(m as T))] as T[];
+export const shownModules = (stored: readonly string[]): WorkspaceModule[] => withAlwaysOn(stored.filter((m): m is WorkspaceModule => (WORKSPACE_MODULES as readonly string[]).includes(m)));
+export const storedModules = (chosen: readonly WorkspaceModule[]): string[] => {
+  const all = withAlwaysOn(chosen);
+  return all.some((m) => WORKFORCE_PARTS.includes(m)) ? [...all, 'workforce'] : all;
+};
 
 export const CUSTOMER_EMAIL_LANGUAGES = ['en', 'sr'] as const;
 /** How the timesheet shows hours (CD-153): 7.50 or 7:30. */

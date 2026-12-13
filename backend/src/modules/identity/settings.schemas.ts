@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APPROVAL_MODES, CUSTOMER_EMAIL_LANGUAGES, DATE_FORMATS, DEADLINE_WEEKS, PROFILE_LANGUAGES, START_PAGES, TIME_FORMATS, WORKSPACE_MODULES } from '../../shared/database/schema';
+import { ALWAYS_ON_MODULES, APPROVAL_MODES, CUSTOMER_EMAIL_LANGUAGES, DATE_FORMATS, DEADLINE_WEEKS, PROFILE_LANGUAGES, START_PAGES, TIME_FORMATS, WORKSPACE_MODULES } from '../../shared/database/schema';
 import { MB_MESSAGE, mbValid, PIB_MESSAGE, pibValid } from '../../shared/validation/serbian-ids';
 
 // ICU's lists (Node ships full ICU): every ISO 4217 code and every canonical IANA zone.
@@ -122,7 +122,12 @@ export const UpdateWorkspace = z
     // Hour limit mode (CD-149, Settings → Projects): Warn saves time beyond a limit, Block refuses it.
     hourLimitMode: z.enum(['warn', 'block']),
     // The modules turned on (CD-279): each once; any subset, none included.
-    modules: z.array(z.enum(WORKSPACE_MODULES)).max(WORKSPACE_MODULES.length).refine((m) => new Set(m).size === m.length, 'Each module once'),
+    // Employees can't be turned off (CD-590).
+    modules: z
+      .array(z.enum(WORKSPACE_MODULES))
+      .max(WORKSPACE_MODULES.length)
+      .refine((m) => new Set(m).size === m.length, 'Each module once')
+      .refine((m) => ALWAYS_ON_MODULES.every((a) => m.includes(a)), 'The Employees module is always on.'),
     // What the workspace calls projects and tasks (CD-143): all four names at once.
     terms: WorkspaceTerms,
     // Settings → Workforce (CD-153): any of the timesheet settings.
