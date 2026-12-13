@@ -48,8 +48,8 @@ describe('module and workspace switcher', () => {
       })),
     );
   /** In Employees: its glass sidebar with its pages (CD-590), and no switcher button, "More" or old sidebar. */
-  const inEmployees = async (p = page) => {
-    await p.waitForFunction((sel, pages) => [...document.querySelectorAll(`${sel} .gs-nav-row .label`)].map((el) => el.textContent).join() === pages.join(), {}, EMPLOYEES_SIDEBAR, EMPLOYEES_PAGES);
+  const inEmployees = async (p = page, pages = EMPLOYEES_PAGES) => {
+    await p.waitForFunction((sel, pages) => [...document.querySelectorAll(`${sel} .gs-nav-row .label`)].map((el) => el.textContent).join() === pages.join(), {}, EMPLOYEES_SIDEBAR, pages);
     assert.equal(await p.$(LOGO), null, 'no switcher button in Employees');
     assert.equal(await p.$(MORE), null, 'no "More" in Employees');
     assert.equal(await p.$('.app-sidebar'), null, 'no module sidebar in Employees');
@@ -79,7 +79,8 @@ describe('module and workspace switcher', () => {
   };
   /** The glass modules have no switcher button (CD-530, CD-590): Ctrl+J opens the switcher there. */
   const openFromCrm = async (p = page) => {
-    await p.click('h1');
+    // The page's heading comes with its screen, which can still be loading after a module switch.
+    await (await p.waitForSelector('h1')).click();
     await ctrlJ(p);
     await p.waitForSelector(POP);
   };
@@ -339,7 +340,8 @@ describe('module and workspace switcher', () => {
     await member.waitForSelector(`${POP} [data-module=crm]`);
     assert.equal(await member.$(`${POP} [data-module=settings]`), null, 'no Workspace settings tile');
     await member.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
-    await inEmployees(member);
+    // A member sees the Org chart only: Team is for Admins, Today's status for managers.
+    await inEmployees(member, ['Org chart']);
     await openFromCrm(member);
     await member.waitForSelector(`${POP} [data-module=crm]`);
     assert.equal(await member.$(`${POP} [data-module=settings]`), null, 'no Workspace settings tile');
