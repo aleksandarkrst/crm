@@ -47,7 +47,7 @@ describe('employee card', () => {
   const menuItems = async (page) => {
     await click(page, '[data-testid=emp-menu]');
     await page.waitForSelector('[role=menu] [role=menuitem]');
-    const items = await page.$eval('[role=menu] [role=menuitem], [role=menu] [role=separator]', (els) => els.map((b) => (b.getAttribute('role') === 'separator' ? '---' : b.textContent.trim())));
+    const items = await page.$$eval('[role=menu] [role=menuitem], [role=menu] [role=separator]', (els) => els.map((b) => (b.getAttribute('role') === 'separator' ? '---' : b.textContent.trim())));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('[role=menu]'));
     return items;
@@ -74,7 +74,7 @@ describe('employee card', () => {
     await page.keyboard.press('Tab');
   }
   /** The labels of a card's rows, in order. */
-  const rowLabels = (page, card) => page.$eval(`[data-testid=${card}] .emr-row > .emr-k`, (els) => els.map((el) => el.textContent.trim()));
+  const rowLabels = (page, card) => page.$$eval(`[data-testid=${card}] .emr-row > .emr-k`, (els) => els.map((el) => el.textContent.trim()));
   /** Invites `label`'s address in Settings → Team (the API), which creates their record (CD-226); fills `fields` on it. */
   async function invited(label, fields = {}) {
     const { invitation } = await api(olga, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email(label), role: 'member' }) });
