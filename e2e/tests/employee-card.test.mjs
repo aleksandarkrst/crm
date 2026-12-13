@@ -10,7 +10,7 @@
 // the screen.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, confirmInApp, createWorkspace, email, eventually, finishOnboarding, setValue, signIn, steps, text, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, confirmInApp, createWorkspace, email, eventually, finishOnboarding, setValue, signIn, steps, text, useBrowser, sidewaysOverflow } from '../lib/harness.mjs';
 
 const PHONE = { width: 375, height: 812, isMobile: true, hasTouch: true };
 const DOMESTIC = '260-0056010016113-79';
@@ -30,7 +30,8 @@ describe('employee card', () => {
   /** The text of an element. */
   const textOf = (page, selector) => page.$eval(selector, (el) => el.textContent);
   /** How far the page scrolls sideways (0 when everything fits). */
-  const sideways = (page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
+  // The Person page is in the glass shell, which clips overflow: list what sticks out instead (CD-590).
+  const sideways = (page) => sidewaysOverflow(page);
   /** The value of a card input. */
   const valueOf = (page, selector) => page.$eval(selector, (el) => el.value);
   /** Clicks the card's one Save (highlighted when there are changes) and waits until it is clean again. */
@@ -152,7 +153,8 @@ describe('employee card', () => {
   step('leaving the card with unsaved changes asks "Discard your changes?"', async () => {
     await setValue(mia, '[data-testid=emp-work] input[name=workPhone]', '+381 64 000 0000');
     await mia.waitForSelector('[data-testid=emp-save][data-dirty]');
-    await click(mia, 'a.header-parent');
+    // The Person page is in the Employees glass shell (CD-590): its sidebar's Org chart link leaves it.
+    await click(mia, '[data-testid=employees-sidebar] a.gs-nav-row[href="/org"]');
     assert.equal(await confirmInApp(mia), 'Discard your changes?');
     await mia.waitForFunction(() => location.pathname === '/org');
     // Discarded: nothing was saved.
@@ -268,12 +270,12 @@ describe('employee card', () => {
     await mia.setViewport(PHONE);
     await mia.goto(`${BASE_URL}/people/${miaEmployee}`, { waitUntil: 'networkidle0' });
     await mia.waitForSelector('[data-testid=emp-bank]');
-    assert.ok((await sideways(mia)) <= 0, `the card scrolls sideways by ${await sideways(mia)}px`);
+    assert.deepEqual(await sideways(mia), [], 'nothing on the card runs off the screen');
 
     await olga.setViewport(PHONE);
     await olga.goto(`${BASE_URL}/people/${report}`, { waitUntil: 'networkidle0' });
     await olga.waitForSelector('[data-testid=emp-header]');
-    assert.ok((await sideways(olga)) <= 0, `the owner's view scrolls sideways by ${await sideways(olga)}px`);
+    assert.deepEqual(await sideways(olga), [], "nothing in the owner's view runs off the screen");
     await olga.waitForSelector('[data-testid=emp-save]', { visible: true });
     await click(olga, '[data-testid=emp-menu]');
     await olga.waitForSelector('.emp-menu button::-p-text(Deactivate)', { visible: true });

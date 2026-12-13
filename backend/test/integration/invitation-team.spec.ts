@@ -5,7 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, createTenant, ok, type Session, signIn } from './helpers';
-import { accessOf, asTenantSql, createDepartment, createTeam } from './people-helpers';
+import { accessOf, asTenantSql, createDepartment, createTeam, joinAsEmployee } from './people-helpers';
 
 let owner: Session;
 let outsider: Session;
@@ -67,15 +67,48 @@ describe('invitation with a team', () => {
     expect(await asTenantSql(tenant, 'select id from employees where lower(work_email) = $1', [email])).toEqual([]);
   });
 
-  it('moves a record an Admin added by hand (no account yet) into the team, and audits it', async () => {
+  it('places a record an Admin added by hand without a team, and audits it', async () => {
     const email = `invteam-existing-${Date.now()}@example.test`;
     const { id } = await ok('POST', '/people/employees', { ...as(), body: { firstName: 'Petar', lastName: 'Nikolić', workEmail: email, employmentStartDate: '2024-03-01' } });
-    await asTenantSql(tenant, 'update employees set unit_id = $1 where id = $2', [support, id]);
-    await ok('POST', '/team/invitations', { ...as(), body: { email, unitId: implementation } });
+    const made = await ok('POST', '/team/invitations', { ...as(), body: { email, unitId: implementation } });
+    expect(made.placement).toBe('placed');
     expect((await invitationOf(email)).employeeId).toBe(id);
     expect(await placement(id)).toEqual({ unit_id: implementation, manager_id: ownerEmployee });
     const audits = await asTenantSql<{ n: number }>(tenant, `select count(*)::int as n from audit_logs where action = 'employees.assigned' and data->>'employeeId' = $1 and data->>'via' = 'invitation'`, [id]);
     expect(audits[0]!.n).toBe(1);
+  });
+
+  it('keeps a hand-added record that already has a team where it is', async () => {
+    const email = `invteam-placed-${Date.now()}@example.test`;
+    const { id } = await ok('POST', '/people/employees', { ...as(), body: { firstName: 'Mila', lastName: 'Radić', workEmail: email, employmentStartDate: '2024-03-01' } });
+    await asTenantSql(tenant, 'update employees set unit_id = $1 where id = $2', [support, id]);
+    const made = await ok('POST', '/team/invitations', { ...as(), body: { email, unitId: implementation } });
+    expect(made).toMatchObject({ placement: 'kept', unitName: 'Support' });
+    expect((await placement(id)).unit_id).toBe(support);
+  });
+
+  it('invites again someone removed from the workspace who leads a department: they keep the department and its lead', async () => {
+    const maja = await signIn('invteam-maja');
+    const majaEmployee = await joinAsEmployee(owner, tenant, maja);
+    await asTenantSql(tenant, 'update employees set unit_id = $1 where id = $2', [delivery, majaEmployee]);
+    await asTenantSql(tenant, 'update org_units set lead_employee_id = $1 where id = $2', [majaEmployee, delivery]);
+    await ok('DELETE', `/team/members/${maja.userId}`, as());
+    // Before CD-590's fix this was 409 heads_unit for every team the picker offers (Delivery has teams inside).
+    const made = await ok('POST', '/team/invitations', { ...as(), body: { email: maja.email, role: 'member', firstName: 'Maja', lastName: 'Lukić', unitId: implementation } });
+    expect(made).toMatchObject({ placement: 'kept', unitName: 'Delivery' });
+    expect((await invitationOf(maja.email)).employeeId).toBe(majaEmployee);
+    expect((await placement(majaEmployee)).unit_id).toBe(delivery);
+    const [unit] = await asTenantSql<{ lead_employee_id: string | null }>(tenant, 'select lead_employee_id from org_units where id = $1', [delivery]);
+    expect(unit!.lead_employee_id).toBe(majaEmployee);
+  });
+
+  it('says when the email belongs to someone who left: no record to place, they join without a team', async () => {
+    const email = `invteam-left-${Date.now()}@example.test`;
+    const { id } = await ok('POST', '/people/employees', { ...as(), body: { firstName: 'Goran', lastName: 'Ilić', workEmail: email, employmentStartDate: '2024-03-01' } });
+    await asTenantSql(tenant, 'update employees set deactivated_at = now() where id = $1', [id]);
+    const made = await ok('POST', '/team/invitations', { ...as(), body: { email, unitId: implementation } });
+    expect(made.placement).toBe('none');
+    expect((await invitationOf(email)).employeeId).toBeNull();
   });
 
   it('without a unit works as before: the record has no team', async () => {

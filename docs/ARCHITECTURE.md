@@ -693,9 +693,13 @@ and admins can resend or copy it later.
   `unitId` is optional in the API and must be a unit of this workspace with no units inside it, else 400
   (`assertLowestUnit`, people's `invited-unit.ts`; RLS hides other workspaces' units). The invitation's employee
   record (`createInvitedEmployee`) goes into that unit through `changeOrg`, so its manager is the unit's lead, else
-  the nearest lead above, else the CEO, and it keeps both on accepting. When the email matches a record an Admin
-  added by hand (no account yet), that record moves, and the move is audited (`employees.assigned`, `via: invitation`).
-  No emails go out for the placement: the person hasn't joined. With no units the dialog adds a top-level team at
+  the nearest lead above, else the CEO, and it keeps both on accepting. Only a record with no unit that leads none
+  is placed (a new one, or one an Admin added by hand without a team; audited as `employees.assigned`, `via: invitation`).
+  A record that already has its place (someone removed from the workspace who stayed with the company, a unit's lead)
+  keeps its unit and manager, so a re-invite never moves a lead or fails on `heads_unit`. When the email belongs to
+  someone who left, there is no record to place and they join without a team. The response's `placement` (`placed`,
+  `kept` with `unitName`, `none`) lets the dialog's success view say so. No emails go out for the placement: the
+  person hasn't joined. With no units the dialog adds a top-level team at
   the lowest level inline (store `addTeam`).
 - **Email status**: `invitations.email_status` is `queued` (waiting for the worker, or retrying
   after a failed send, with `email_error` set), `sent` (`email_sent_at`) or `failed` (every retry

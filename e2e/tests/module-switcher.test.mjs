@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 // Visit plans and Reports are switched off for now (CD-522); these steps come back with the flag.
 import { VISIT_PLANS_ENABLED } from '../../frontend/src/lib/features.ts';
-import { api, BASE_URL, click, clickButton, email, finishOnboarding, newUserWithWorkspace, RUN, signIn, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, clickButton, email, finishOnboarding, newUserWithWorkspace, RUN, signIn, steps, useBrowser, waitForToastToClear, sidewaysOverflow } from '../lib/harness.mjs';
 
 const POP = '[data-testid=module-switcher-pop]';
 const LOGO = '[data-testid=module-switcher]';
@@ -361,8 +361,8 @@ describe('module and workspace switcher', () => {
       await page.goto(BASE_URL + path, { waitUntil: 'networkidle0' });
       await page.waitForSelector(`${sidebar} .gs-nav-row`);
       assert.equal(await page.$('[data-testid=nav-more]'), null, `no bottom bar on ${path}`);
-      const across = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
-      assert.ok(across <= 0, `${path} scrolls sideways by ${across}px`);
+      // Glass pages clip overflow, so look for what sticks out rather than at scrollWidth (CD-590).
+      assert.deepEqual(await sidewaysOverflow(page), [], `nothing on ${path} runs off the screen`);
     }
     await page.goto(BASE_URL + '/org', { waitUntil: 'networkidle0' });
     await openFromCrm();

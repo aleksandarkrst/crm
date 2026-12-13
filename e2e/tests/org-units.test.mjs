@@ -6,7 +6,7 @@
 // from the company node; a level with units can't be removed; the panel fits a phone.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, confirmGlass, email, setValue, signIn, createWorkspace, steps, useBrowser, waitForToastToClear } from '../lib/harness.mjs';
+import { api, BASE_URL, click, confirmGlass, email, setValue, signIn, createWorkspace, steps, useBrowser, waitForToastToClear, sidewaysOverflow } from '../lib/harness.mjs';
 
 describe('org levels and units', () => {
   const browser = useBrowser();
@@ -241,7 +241,8 @@ describe('org levels and units', () => {
     await page.waitForSelector(`[data-testid=org-unit][data-unit="${unit.commercial}"] [data-testid=unit-menu]`);
     await click(page, `[data-testid=org-unit][data-unit="${unit.commercial}"] [data-testid=unit-menu]`);
     await page.waitForSelector('[data-testid=unit-menu-rename]');
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling at 375 px');
+    // The glass shell clips overflow, so look for what sticks out rather than at scrollWidth (CD-590).
+    assert.deepEqual(await sidewaysOverflow(page), [], 'nothing runs off the screen at 375 px');
     await page.setViewport({ width: 1400, height: 1100 });
   });
 });

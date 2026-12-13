@@ -6,7 +6,7 @@ export { PeopleAccess } from './people-access';
 export { CallerAccess, FUNCTIONAL_ROLES, type FunctionalRole } from './caller-access';
 export { ABSENCE_SOURCE, absenceRegistry, type AbsenceSource, type Approver, type ApproverResult, resolveApprovers, SELF_APPROVED_LABEL } from './approvers';
 export { createInvitedEmployee, dropUnusedInvitedEmployees, linkNewMember, type NewMember, syncMemberNames, syncWorkEmail, unlinkMember } from './linking';
-export { assertLowestUnit, placeInvitedEmployee } from './invited-unit';
+export { assertLowestUnit, type InvitedPlacement, placeInvitedEmployee } from './invited-unit';
 export { assertValidManager, lockReportingLines, loopMessage, type ManagerChange, queueManagerEmails, setManagers } from './reporting-lines';
 export { UNIT_USAGE, type UnitUsage } from './unit-usage';
 export { applyCeoRule } from './org.service';

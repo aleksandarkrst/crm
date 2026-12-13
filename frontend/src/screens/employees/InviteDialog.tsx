@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Popover } from '../../components/Popover';
 import { paths } from '../../lib/paths';
 import { useTeamDirectory } from '../../store/org';
-import { managerHint } from '../../store/teamTable';
+import { managerHint, placementNote } from '../../store/teamTable';
 import { useStore } from '../../store/store';
 import { Dropdown, Modal, useEscape } from '../settings/parts';
 import { TeamPicker } from './TeamPicker';
@@ -34,6 +34,7 @@ export function InviteDialog() {
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [teamNote, setTeamNote] = useState<string | null>(null);
   const close = () => set({ inviteOpen: false });
   useEscape(info, () => {
     setInfo(false);
@@ -49,7 +50,9 @@ export function InviteDialog() {
     setBusy(true);
     const made = await inviteMember(email.trim(), role, { firstName: firstName.trim(), lastName: lastName.trim() }, unitId ?? undefined);
     setBusy(false);
-    if (made) setLink(made);
+    if (!made) return;
+    setLink(made.link);
+    setTeamNote(placementNote(made.placed, firstName.trim()));
   };
   const copy = () =>
     navigator.clipboard
@@ -62,6 +65,11 @@ export function InviteDialog() {
       <Modal title="Invite people" onClose={close} testId="invite-dialog">
         <div className="emi-done">
           <div className="emi-hint-box">We are emailing an invitation to {email.trim()}. The Team list shows when it has been sent, and you can resend it or copy the link from there.</div>
+          {teamNote && (
+            <div className="emi-hint-box" data-testid="invite-team-note">
+              {teamNote}
+            </div>
+          )}
           <label className="gs-label">
             <span>Or send them the link yourself</span>
             <input className="gs-input" readOnly value={link} data-testid="invite-link" onFocus={(e) => e.target.select()} />
@@ -197,3 +205,4 @@ export function InviteDialog() {
     </Modal>
   );
 }
+

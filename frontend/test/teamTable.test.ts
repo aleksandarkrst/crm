@@ -1,7 +1,7 @@
 // Employees → Team (CD-590): the table's rows and filters and the Team picker (`npm test` in frontend).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { filterTeamRows, lowestUnits, managerHint, NO_TEAM, pickerEntries, teamFilterChanged, teamRows, type TeamDirectoryRow, type TeamUnit } from '../src/store/teamTable.ts';
+import { filterTeamRows, lowestUnits, managerHint, NO_TEAM, pickerEntries, placementNote, teamFilterChanged, teamRows, type TeamDirectoryRow, type TeamUnit } from '../src/store/teamTable.ts';
 import type { TeamMember } from '../src/store/types.ts';
 
 const team: TeamMember[] = [
@@ -86,5 +86,19 @@ describe('the Team picker', () => {
     assert.equal(managerHint('support', units, names, null), 'The team has no lead yet, so Maja Lukić becomes their manager.');
     assert.equal(managerHint('sales', units, names, 'e-ceo'), 'The team has no lead yet, so Vesna CEO becomes their manager.');
     assert.equal(managerHint('sales', units, names, null), 'The team has no lead yet, so they start without a manager.');
+  });
+});
+
+describe('placementNote (the success view when the picked team did not apply)', () => {
+  it('says nothing when the person was placed, or no team was asked for', () => {
+    assert.equal(placementNote({ placement: 'placed' }, 'Ana'), null);
+    assert.equal(placementNote({}, 'Ana'), null);
+  });
+  it('names the unit a record keeps', () => {
+    assert.equal(placementNote({ placement: 'kept', unitName: 'Delivery' }, 'Maja'), 'Maja already has a place on the Org chart (Delivery), so it stays as it is. Change it on their page.');
+    assert.equal(placementNote({ placement: 'kept', unitName: null }, ''), 'This person already has a place on the Org chart, so it stays as it is. Change it on their page.');
+  });
+  it('says someone who left joins without a team', () => {
+    assert.equal(placementNote({ placement: 'none' }, 'Goran'), 'Goran left the company before, so they join without a team. Set it on their page once they have joined.');
   });
 });

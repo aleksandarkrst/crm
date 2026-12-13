@@ -3,7 +3,7 @@
 // invitations are withdrawn and members removed, and people who left show as Inactive (CD-590).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { api, BASE_URL, click, clickButton, confirmGlass, createReadyCompany, email, eventually, inviteOnTeamPage, signIn, steps, teamRowMenu, teamRowText, text, useBrowser, createWorkspace, finishOnboarding } from '../lib/harness.mjs';
+import { api, BASE_URL, click, clickButton, confirmGlass, createReadyCompany, email, eventually, inviteOnTeamPage, signIn, steps, teamRowMenu, teamRowText, text, useBrowser, sidewaysOverflow, createWorkspace, finishOnboarding } from '../lib/harness.mjs';
 
 describe('team and invitations', () => {
   const browser = useBrowser();
@@ -128,6 +128,58 @@ describe('team and invitations', () => {
     const removed = await eventually(async () => (await api(owner, '/team')).members.length === 1);
     assert.ok(removed, 'only the owner is left');
     assert.equal((await api(bob, '/me')).tenants.length, 0);
+  });
+
+  let bobRecordId;
+  step('inviting the removed member again keeps their place on the Org chart, and says so', async () => {
+    // Their record still sits in Sales (removed from the workspace, not from the company): it stays there (CD-590 review).
+    await inviteOnTeamPage(owner, { first: 'Bob', last: 'Builder', address: bobEmail, team: 'Sales', keepOpen: true });
+    const note = await owner.$eval('[data-testid=invite-team-note]', (el) => el.textContent);
+    assert.ok(note.includes('Bob already has a place on the Org chart (Sales)'), note);
+    await click(owner, '[data-testid=invite-done]');
+    const pending = (await api(owner, '/team')).invitations.find((i) => i.email === bobEmail);
+    bobRecordId = pending.employeeId;
+    await api(owner, '/team/invitations/' + pending.id, { method: 'DELETE' });
+  });
+
+  step('someone who left is Inactive: hidden by default, shown when the Status filter asks for it', async () => {
+    // Removed, Bob keeps an employee record without an account (not listed until he leaves); the re-invitation named it.
+    assert.ok(bobRecordId, "Bob's record stays after the removal");
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    await api(owner, `/people/employees/${bobRecordId}/deactivate`, { method: 'POST', body: JSON.stringify({ lastWorkingDay: yesterday, reportsManagerId: null }) });
+    await owner.goto(BASE_URL + '/team', { waitUntil: 'networkidle0' });
+    await owner.waitForFunction(() => document.querySelector('[data-testid=team-table]')?.innerText.includes('Olivia Owner'));
+    assert.ok(!(await owner.$eval('[data-testid=team-table]', (el) => el.innerText)).includes('Bob Builder'), 'Inactive people are hidden by default');
+    await click(owner, '[data-testid=filter-chip-status]');
+    await click(owner, '[data-testid=filter-pop-status] [data-testid=filter-option][data-value=inactive]');
+    await owner.waitForSelector('[data-testid=team-table] [data-testid=team-row][data-status=inactive]');
+    const row = await teamRowText(owner, 'Bob Builder');
+    assert.ok(row.includes('Inactive'), row);
+    await owner.keyboard.press('Escape');
+  });
+
+  step('on a phone each person is one block that fits the card, with no sideways scroll', async () => {
+    await owner.setViewport({ width: 375, height: 812 });
+    try {
+      await owner.goto(BASE_URL + '/team', { waitUntil: 'networkidle0' });
+      await owner.waitForSelector('[data-testid=team-list] [data-testid=team-block]');
+      const fit = await owner.evaluate(() => {
+        const list = document.querySelector('[data-testid=team-list]');
+        const card = list.getBoundingClientRect();
+        const over = [];
+        for (const el of list.querySelectorAll('.emt-prow, .emt-prow .tsg-tag, .emt-prow .emg-dots')) {
+          const r = el.getBoundingClientRect();
+          if (r.right > card.right + 0.5 || r.left < card.left - 0.5) over.push(el.className + ' ' + el.textContent.trim().slice(0, 30));
+        }
+        return { over, cardRight: card.right, viewport: document.documentElement.clientWidth, table: getComputedStyle(document.querySelector('.emt-scroll')).display };
+      });
+      assert.deepEqual(fit.over, [], 'blocks, tags and ⋯ stay inside the card');
+      assert.ok(fit.cardRight <= fit.viewport, `the card fits the screen (${fit.cardRight} > ${fit.viewport})`);
+      assert.equal(fit.table, 'none', 'the table is replaced by the blocks');
+      assert.deepEqual(await sidewaysOverflow(owner), [], 'nothing runs off the screen');
+    } finally {
+      await owner.setViewport({ width: 1400, height: 1100 });
+    }
   });
 
   it('throws no uncaught errors in the pages', () => {

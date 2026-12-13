@@ -39,7 +39,7 @@ import {
 import { bonusRuleProblems, dealTotals } from './dealMath';
 import { sortPlans, type VisitPlan } from './visitPlans';
 import { orgApi } from '../lib/orgApi';
-import type { ApiOrgLevel, ApiOrgUnit } from '../lib/api';
+import type { ApiInvitedPlacement, ApiOrgLevel, ApiOrgUnit } from '../lib/api';
 import { CONTACT_EXTRA_KEYS } from './types';
 import type { BillingFrequency, BonusRule, ChannelCode, CompanyStatus, ContactExtra, SaleType, CustomFieldDef, DealDiscount, DealLine, Installment, Lead, LeadTask, LogEntry, NewContactDraft, Person, Profile, SegKey, Stage, State, TaskState, TaxMode, Workspace } from './types';
 
@@ -2156,13 +2156,14 @@ function useStoreImpl(data: WorkspaceData, session: Session) {
 
       // ---------------------------------------------------------- team
       /** Creates an invitation, which the worker emails (CD-7), and returns its link to copy as a fallback. */
-      inviteMember: async (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string): Promise<string | null> => {
+      inviteMember: async (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string): Promise<{ link: string; placed: ApiInvitedPlacement } | null> => {
         try {
-          const { token } = await crmApi.invite(email, role, names, unitId);
+          const made = await crmApi.invite(email, role, names, unitId);
+          const placed: ApiInvitedPlacement = made.placement === 'kept' ? { placement: 'kept', unitName: made.unitName } : { placement: made.placement };
           await reload();
           // The new record's team shows in the Team table, which reads the people directory (CD-590).
           set((x) => ({ orgRev: x.orgRev + 1 }));
-          return `${window.location.origin}/invite/${token}`;
+          return { link: `${window.location.origin}/invite/${made.token}`, placed };
         } catch (err) {
           flash('Not invited: ' + errText(err));
           return null;

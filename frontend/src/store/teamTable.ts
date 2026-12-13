@@ -1,4 +1,4 @@
-import type { ApiOrgUnit } from '../lib/api';
+import type { ApiOrgUnit, ApiInvitedPlacement } from '../lib/api';
 import type { ApiDirectoryRow } from '../lib/orgApi';
 import type { TeamMember } from './types';
 
@@ -155,4 +155,15 @@ export function managerHint(unitId: string, units: readonly TeamUnit[], names: R
   }
   const ceo = ceoId ? names.get(ceoId) : undefined;
   return ceo ? `The team has no lead yet, so ${ceo} becomes their manager.` : 'The team has no lead yet, so they start without a manager.';
+}
+
+/**
+ * The success view's line when the picked team didn't apply (CD-590 review): their record keeps its
+ * place on the Org chart, or they left the company before and join without a team.
+ */
+export function placementNote(placed: ApiInvitedPlacement, firstName: string): string | null {
+  const who = firstName || 'This person';
+  if (placed.placement === 'kept') return `${who} already has a place on the Org chart${placed.unitName ? ` (${placed.unitName})` : ''}, so it stays as it is. Change it on their page.`;
+  if (placed.placement === 'none') return `${who} left the company before, so they join without a team. Set it on their page once they have joined.`;
+  return null;
 }

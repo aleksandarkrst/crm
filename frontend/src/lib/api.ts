@@ -643,6 +643,13 @@ export interface ApiMember {
   /** Their employee record (milestone 13): Settings → Team links to the card. */
   employeeId: string | null;
 }
+/**
+ * What became of the team picked in Invite people (CD-590): "placed" in it; "kept", the person's record
+ * already has a unit or leads one and stays there; "none", the email belongs to someone who left, so
+ * they join without a team. Absent without a team.
+ */
+export type ApiInvitedPlacement = { placement?: 'placed' | 'none' } | { placement: 'kept'; unitName: string | null };
+
 export interface ApiInvitation {
   id: string;
   email: string;
@@ -1167,7 +1174,7 @@ export const crmApi = {
 
   team: () => api<{ members: ApiMember[]; invitations: ApiInvitation[] }>('/team'),
   /** `unitId`: the team they join (CD-590), a unit with no units inside; their employee record gets it and its lead as manager. */
-  invite: (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string) => api<{ invitation: ApiInvitation; token: string }>('/team/invitations', { method: 'POST', json: { email, role, ...names, ...(unitId ? { unitId } : {}) } }),
+  invite: (email: string, role: 'admin' | 'member', names?: { firstName: string; lastName: string }, unitId?: string) => api<{ invitation: ApiInvitation; token: string } & ApiInvitedPlacement>('/team/invitations', { method: 'POST', json: { email, role, ...names, ...(unitId ? { unitId } : {}) } }),
   revokeInvitation: (id: string) => api(`/team/invitations/${id}`, { method: 'DELETE' }),
   resendInvitation: (id: string) => api<ApiInvitation>(`/team/invitations/${id}/resend`, { method: 'POST' }),
   invitationLink: (id: string) => api<{ token: string }>(`/team/invitations/${id}/link`),

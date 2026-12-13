@@ -141,6 +141,33 @@ export async function newTab(page) {
 export const text = (page) => page.evaluate(() => document.body.innerText);
 
 /**
+ * What runs past the screen's right edge, as "tag.class: text" (at most 5): the glass shell (`.gs`) clips its
+ * overflow, so `documentElement.scrollWidth` stays at the screen width even when a row is cut off (CD-590
+ * review). An element counts when it is partly on screen and sticks out on the right, unless an ancestor below
+ * the shell scrolls or clips sideways itself (a table in its own scroll box), or it is aria-hidden decoration.
+ * Empty when everything fits.
+ */
+export const sidewaysOverflow = (page) =>
+  page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const root = document.querySelector('.gs') ?? document.body;
+    const contained = (el) => {
+      for (let p = el.parentElement; p && p !== root && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true;
+      return false;
+    };
+    const out = [];
+    for (const el of root.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.left >= vw || r.right <= vw + 1) continue;
+      // Decoration (the shell's background blobs) is aria-hidden and may bleed past the edge on purpose.
+      if (el.closest('[aria-hidden="true"]') || getComputedStyle(el).visibility === 'hidden' || contained(el)) continue;
+      out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}: ${(el.textContent ?? '').trim().slice(0, 30)} (${Math.round(r.right - vw)}px)`);
+      if (out.length === 5) break;
+    }
+    return out;
+  });
+
+/**
  * Clicks the first element matching a CSS/Puppeteer selector once it is there. If a re-render
  * replaced the element between finding and clicking it ("Node is detached from document", raised
  * before any mouse event, so nothing was clicked), it finds the selector again and clicks that,
