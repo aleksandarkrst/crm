@@ -44,7 +44,7 @@ describe('the Workforce split (CD-521)', () => {
 
   it('shows owners and admins every page; Team is theirs only', () => {
     for (const role of ['owner', 'admin']) {
-      assert.deepEqual(labels('employees', role), ['Team', 'Org structure', "Today's status"]);
+      assert.deepEqual(labels('employees', role), ['Team', 'Org chart', "Today's status"]);
       assert.deepEqual(labels('timesheet', role), ['Timesheet', 'Approvals']);
       // Time off's pages (CD-576): Decisions only in a Serbian workspace.
       assert.deepEqual(labels('timeoff', role), ['My time off', 'Approvals', 'Timeline', 'Balances']);
@@ -52,13 +52,13 @@ describe('the Workforce split (CD-521)', () => {
     }
     assert.deepEqual(navFor(mod('timeoff'), 'member', false, undefined, 'RS').map((n) => n.label), ['My time off', 'Timeline']);
     assert.deepEqual(navFor(mod('timeoff'), 'member', true, undefined, 'RS').map((n) => n.label), ['My time off', 'Approvals', 'Timeline', 'Balances']);
-    assert.deepEqual(labels('employees', 'member', true), ['Org structure', "Today's status"]);
+    assert.deepEqual(labels('employees', 'member', true), ['Org chart', "Today's status"]);
   });
 
   it('shows Approvals to managers only among members', () => {
     assert.deepEqual(labels('timesheet', 'member', true), ['Timesheet', 'Approvals']);
     assert.deepEqual(labels('timesheet', 'member', false), ['Timesheet']);
-    assert.deepEqual(labels('employees', 'member', false), ['Org structure']);
+    assert.deepEqual(labels('employees', 'member', false), ['Org chart']);
   });
 
   it('turns each new module off on its own', () => {

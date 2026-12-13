@@ -97,7 +97,8 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .tp-pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 /* The field's picked team: "Implementation in Delivery". */
 .tp-path { color: #8E8E93; font-weight: 400; }
-/* The menu: as wide as the field. */
+/* The menu: as wide as the field (the glass box takes its width from it). */
+.popover.nd-pop.tp-menu-pop { width: auto; max-width: calc(100vw - 24px); }
 .tp-menu { display: flex; flex-direction: column; gap: 4px; max-height: 340px; }
 .tp-search { height: 34px; border: 0; border-radius: 10px; background: rgba(120, 120, 128, 0.1); padding: 0 12px; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; width: 100%; box-sizing: border-box; }
 .tp-search:focus-visible { box-shadow: 0 0 0 2px var(--gs-green); }

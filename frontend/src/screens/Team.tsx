@@ -275,7 +275,7 @@ function TeamPage() {
           confirmLabel="Leave"
           cancelLabel="Back"
           icon="lock"
-          testId="team-leave-confirm"
+          testId="glass-confirm"
           onCancel={() => setLeaving(false)}
           onConfirm={() => {
             setLeaving(false);
@@ -289,7 +289,7 @@ function TeamPage() {
           text="They are taken off the Org chart."
           confirmLabel="Withdraw"
           cancelLabel="Back"
-          testId="team-withdraw-confirm"
+          testId="glass-confirm"
           onCancel={() => setWithdrawing(null)}
           onConfirm={() => {
             const id = withdrawing.id;

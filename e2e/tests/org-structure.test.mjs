@@ -54,16 +54,16 @@ describe('org structure', () => {
     id.olga = (await api(page, '/people/access')).employeeId;
   });
 
-  step('Employees opens "Org structure", its sidebar page (CD-521); the chart shows everyone by unit', async () => {
+  step('Employees opens "Org chart", its sidebar page (CD-521, CD-590); the chart shows everyone by unit', async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
-    // Each module has its own sidebar (CD-223): Org structure is in Employees'.
+    // Each module has its own sidebar (CD-223): Org chart is in Employees' glass sidebar (CD-590).
     await page.waitForSelector('[data-testid=crm-sidebar] .gs-nav-row');
     assert.equal(await page.$('[data-testid=crm-sidebar] a[href="/org"]'), null, 'not in the CRM sidebar');
     // The CRM's glass sidebar has no switcher button (CD-530): its mark goes Home, whose Employees tile opens it.
     await click(page, '[data-testid=crm-sidebar] a.gs-home');
     await click(page, '[data-testid=home-modules] [data-module=employees]');
     await page.waitForFunction(() => location.pathname === '/org');
-    await page.waitForSelector('.app-sidebar a[href="/org"].active');
+    await page.waitForSelector('[data-testid=employees-sidebar] a.gs-nav-row.on[href="/org"]');
     await page.waitForSelector('[data-testid=org-chart-units]');
     await page.waitForFunction(() => document.querySelector('[data-testid=org-count]')?.textContent === '7 employees');
     // Each unit with its own people, then the units inside it (CD-226); "No unit" last.

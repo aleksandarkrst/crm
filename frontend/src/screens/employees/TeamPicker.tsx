@@ -118,7 +118,7 @@ export function TeamPicker({
         <Chevron />
       </button>
       {open && (
-        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop" label="Pick a team" testId="team-picker" keepOnScroll>
+        <Popover anchor={ref} onClose={close} className="gs-tokens nd-pop tp-menu-pop" label="Pick a team" testId="team-picker" keepOnScroll>
           {/* As wide as the field; 12 px is the menu's padding. */}
           <div className="tp-menu" style={{ width: Math.max(240, (ref.current?.offsetWidth ?? 332) - 12) }}>
             {none ? (

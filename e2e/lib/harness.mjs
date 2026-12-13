@@ -495,3 +495,60 @@ export async function clearPreloadedHolidays(page) {
   const year = new Date().getUTCFullYear();
   for (const y of [year - 1, year, year + 1]) for (const h of await api(page, `/timesheet/holidays?year=${y}`)) await api(page, `/timesheet/holidays/${h.id}`, { method: 'DELETE' });
 }
+
+/**
+ * Fills Employees → Invite people (CD-590), which must be open, sends it and resolves to the
+ * invitation link (the dialog is closed with Done). The team is required: `team` picks that team
+ * by name; without it the first one listed is picked, and a workspace with no teams yet gets one
+ * named `newTeam` (added inline, as the dialog offers). `keepOpen` leaves the success view open.
+ */
+export async function inviteInDialog(page, { first, last, address, role = 'member', team, newTeam = 'General', keepOpen = false }) {
+  await page.waitForSelector('[data-testid=invite-dialog] [data-testid=invite-first-name]');
+  await page.type('[data-testid=invite-first-name]', first);
+  await page.type('[data-testid=invite-last-name]', last);
+  await page.type('[data-testid=invite-email]', address);
+  if (role !== 'member') await chooseOption(page, '[data-testid=invite-role]', role === 'admin' ? 'Admin' : role);
+  await click(page, '[data-testid=invite-team]');
+  const picker = await page.waitForSelector('[data-testid=team-picker] [data-testid=team-new-name], [data-testid=team-picker] [data-testid=team-picker-option]');
+  const empty = await picker.evaluate((el) => el.dataset.testid === 'team-new-name');
+  await picker.dispose();
+  if (empty) {
+    await page.type('[data-testid=team-new-name]', newTeam);
+    await click(page, '[data-testid=team-new-add]');
+  } else if (team) await click(page, `[data-testid=team-picker] [data-testid=team-picker-option]::-p-text(${team})`);
+  else await click(page, '[data-testid=team-picker] [data-testid=team-picker-option]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid=team-picker]') && !document.querySelector('[data-testid=invite-send]')?.disabled);
+  await click(page, '[data-testid=invite-send]');
+  const input = await page.waitForSelector('[data-testid=invite-link]');
+  const link = await input.evaluate((el) => el.value);
+  await input.dispose();
+  if (keepOpen) return link;
+  await click(page, '[data-testid=invite-done]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid=invite-dialog]'));
+  return link;
+}
+
+/** Opens Employees → Team and Invite people, invites (see inviteInDialog) and resolves to the link. */
+export async function inviteOnTeamPage(page, invite) {
+  await page.goto(BASE_URL + '/team', { waitUntil: 'networkidle0' });
+  await click(page, '[data-testid=team-invite]');
+  return inviteInDialog(page, invite);
+}
+
+/** The Team table row (CD-590) whose text mentions `who`, as its innerText ('' if there is none). */
+export const teamRowText = (page, who) => page.evaluate((who) => [...document.querySelectorAll('[data-testid=team-table] [data-testid=team-row]')].find((r) => r.textContent.includes(who))?.innerText ?? '', who);
+
+/**
+ * Picks an item of the ⋯ menu on the Team row that mentions `who` (CD-590): `path` is the item's
+ * label, or labels through a submenu (['Change role', 'Admin']).
+ */
+export async function teamRowMenu(page, who, path) {
+  const opened = await page.evaluate((who) => {
+    const row = [...document.querySelectorAll('[data-testid=team-table] [data-testid=team-row]')].find((r) => r.textContent.includes(who));
+    const button = row?.querySelector('[data-testid=team-row-menu]');
+    button?.click();
+    return !!button;
+  }, who);
+  if (!opened) throw new Error(`No Team row for ${who}`);
+  for (const label of [path].flat()) await click(page, `[data-testid=team-row-menu-list] .glm-item::-p-text(${label})`);
+}

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { describe } from 'node:test';
 // Visit plans and Reports are switched off for now (CD-522); these steps come back with the flag.
 import { VISIT_PLANS_ENABLED } from '../../frontend/src/lib/features.ts';
-import { api, BASE_URL, click, clickButton, createWorkspace, email, eventually, finishOnboarding, setValue, signIn, steps, text, useBrowser } from '../lib/harness.mjs';
+import { api, BASE_URL, click, clickButton, createWorkspace, email, eventually, finishOnboarding, inviteOnTeamPage, setValue, signIn, steps, text, useBrowser } from '../lib/harness.mjs';
 
 describe('roles and permissions', () => {
   const browser = useBrowser();
@@ -52,16 +52,9 @@ describe('roles and permissions', () => {
     assert.ok(!labels.some((l) => /\(Q\d+\)/.test(l)), labels.filter((l) => /\(Q/.test(l)).join(', '));
   });
 
-  step('the Team tab invites a new member, who is an Employee', async () => {
+  step('Team invites a new member, who is an Employee', async () => {
     const hana = await browser.person('hana');
-    await olga.goto(`${BASE_URL}/team`, { waitUntil: 'networkidle0' });
-    await clickButton(olga, 'Invite member');
-    await olga.type('[data-testid=invite-first-name]', 'Invited');
-    await olga.type('[data-testid=invite-last-name]', 'Person');
-    await olga.type('input[placeholder="name@company.com"]', email('roles-hana'));
-    await clickButton(olga, 'Send invitation');
-    const link = await (await olga.waitForSelector('input[readonly]')).evaluate((el) => el.value);
-    await clickButton(olga, 'Done');
+    const link = await inviteOnTeamPage(olga, { first: 'Invited', last: 'Person', address: email('roles-hana') });
     const invitation = (await api(olga, '/team')).invitations.find((i) => i.email === email('roles-hana'));
     assert.equal(invitation.assignedRoles, undefined);
 
