@@ -1,9 +1,14 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/icons';
+import { Popover } from '../../components/Popover';
+import { Chevron } from '../../components/ui';
 import type { ApiEmployee } from '../../lib/api';
-import { Avatar, Chevron } from '../../components/ui';
-import { foldName, initialsOfEmployee } from '../../store/people';
+import { fold, foldIncludes } from '../../store/filters';
+import { initialsOfEmployee } from '../../store/people';
+import { initialsOf } from '../../store/selectors';
+import { Confirm, useEscape } from '../settings/parts';
 
-/** True on phones (≤700px, as the CSS): the chart becomes an indented list, list rows become cards. */
+/** True on phones (≤700px, as the CSS): the chart becomes an indented list. */
 export function usePhone(): boolean {
   const query = '(max-width: 700px)';
   const [phone, setPhone] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
@@ -17,17 +22,21 @@ export function usePhone(): boolean {
   return phone;
 }
 
-/** Warning icons for Admins (spec 5.3): no manager, start date missing. */
-export function IssueIcons({ e }: { e: ApiEmployee }) {
+/** The data issues an Admin sees on a person card (spec 5.3): no manager, start date missing. */
+export function issuesOf(e: ApiEmployee): string[] {
   const issues = e.hr?.dataIssues ?? [];
-  const shown = [issues.includes('no_manager') && 'No manager', issues.includes('no_start_date') && 'Start date missing'].filter(Boolean) as string[];
+  return [issues.includes('no_manager') && 'No manager', issues.includes('no_start_date') && 'Start date missing'].filter(Boolean) as string[];
+}
+
+/** The warning on a person card (board HRM-Org): an amber round "!", its issues in the tooltip. */
+export function IssueIcons({ e }: { e: ApiEmployee }) {
+  const shown = issuesOf(e);
   if (!shown.length) return null;
   return (
-    <span className="org-issues" data-testid="org-issue" title={shown.join(' · ')} aria-label={shown.join(', ')}>
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M12 3 2 20h20L12 3ZM12 10v4M12 17.5h.01" />
+    <span className="emo-warn" data-testid="org-issue" title={shown.join(', ')} aria-label={shown.join(', ')}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
+        <path d="M12 7v6M12 17v.5" />
       </svg>
-      {shown.length > 1 && <span>{shown.length}</span>}
     </span>
   );
 }
@@ -35,244 +44,102 @@ export function IssueIcons({ e }: { e: ApiEmployee }) {
 /** Dragging a person on the chart (spec 6.3, CD-226): the employee id travels as this type. */
 export const DRAG_TYPE = 'text/x-employee';
 
-/**
- * One person on the chart: initials, name, job title (and unit, on the reporting tree), warnings
- * for HR. A button: clicking opens the card. Draggable when the caller may move people (spec 6.3);
- * with `onDropPerson`, another person dropped on it makes this person their manager (CD-226).
- */
-export function PersonBox({
-  e,
-  onOpen,
-  badge,
-  tone,
-  sub,
-  hr,
-  dim,
-  hit,
-  draggable,
-  extra,
-  onDropPerson,
-}: {
-  e: ApiEmployee;
-  onOpen: (id: string) => void;
-  badge?: string;
-  /** Leads (and the CEO) and managers stand out from employees (CD-228). */
-  tone?: 'lead' | 'manager';
-  sub?: string | null;
-  hr: boolean;
-  dim?: boolean;
-  hit?: boolean;
-  draggable?: boolean;
-  extra?: ReactNode;
-  /** Someone was dropped on this person: make this person their manager (the caller confirms). */
-  onDropPerson?: (draggedId: string) => void;
-}) {
-  const [over, setOver] = useState(false);
-  const drop = onDropPerson
-    ? {
-        onDragOver: (ev: React.DragEvent) => {
-          if (!ev.dataTransfer.types.includes(DRAG_TYPE)) return;
-          ev.preventDefault();
-          ev.stopPropagation();
-          ev.dataTransfer.dropEffect = 'move';
-          if (!over) setOver(true);
-        },
-        onDragLeave: () => setOver(false),
-        onDrop: (ev: React.DragEvent) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          setOver(false);
-          const id = ev.dataTransfer.getData(DRAG_TYPE);
-          if (id && id !== e.id) onDropPerson(id);
-        },
-      }
-    : {};
+/** A person's initials in the module's pink circle (`emg-face`). */
+export function Face({ e, small }: { e: Pick<ApiEmployee, 'firstName' | 'lastName'> | { fullName: string }; small?: boolean }) {
   return (
-    <button
-      type="button"
-      className={'org-person' + (tone ? ` is-${tone}` : '') + (dim ? ' is-dim' : '') + (hit ? ' is-hit' : '') + (over ? ' is-over' : '')}
-      data-testid="org-person"
-      data-id={e.id}
-      draggable={draggable}
-      onDragStart={draggable ? (ev) => ev.dataTransfer.setData(DRAG_TYPE, e.id) : undefined}
-      {...drop}
-      onClick={() => onOpen(e.id)}
-      title={e.fullName}
-    >
-      <Avatar initials={initialsOfEmployee(e)} size={26} font={10} />
-      <span className="org-person-text">
-        <span className="org-person-name">
-          <span className="org-person-label">{e.fullName}</span>
-          {badge && <span className={'org-badge' + (tone ? ` is-${tone}` : '')}>{badge}</span>}
-        </span>
-        {(e.jobTitle || sub) && <span className="org-person-sub">{[e.jobTitle, sub].filter(Boolean).join(' · ')}</span>}
-      </span>
-      {hr && <IssueIcons e={e} />}
-      {extra}
-    </button>
+    <span className={'emg-face' + (small ? ' sm' : '')} aria-hidden="true">
+      {'firstName' in e ? initialsOfEmployee(e) : initialsOf(e.fullName)}
+    </span>
   );
 }
 
+/** One person to pick: the directory row or the Org chart's employee. */
+export type PickPerson = { id: string; fullName: string; jobTitle: string | null };
+
 /**
- * A dropdown of checkboxes ("Unit: Sales +1"), for the filters that take several values. Options
- * with a `group` show under its heading (the units by level, CD-226); `depth` indents them.
+ * The glass menu that picks one person by typing (CD-588): a search, then the people with their job
+ * title, a tick on the picked one. `none` adds a first row for nobody ("No lead", "No CEO"), the empty
+ * value. Escape closes it before the dialog under it.
  */
-export function MultiSelect({
-  label,
-  options,
-  value,
-  onChange,
-  testId,
-  empty,
-  emptyAction,
-}: {
-  label: string;
-  options: { value: string; label: string; group?: string; depth?: number }[];
-  value: string[];
-  onChange: (v: string[]) => void;
-  testId: string;
-  empty?: string;
-  /** Shown under `empty` when there are no options at all, e.g. "Create a unit" (CD-224). */
-  emptyAction?: (close: () => void) => ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (ev: MouseEvent) => {
-      if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
-  }, [open]);
-  const chosen = options.filter((o) => value.includes(o.value));
-  const shown = search.trim() ? options.filter((o) => foldName(o.label).includes(foldName(search.trim()))) : options;
-  const text = chosen.length === 0 ? label : `${label}: ${chosen[0]!.label}${chosen.length > 1 ? ` +${chosen.length - 1}` : ''}`;
+export function PersonPop({ anchor, people, value, none, label, onPick, onClose, testId, width = 300 }: { anchor: React.RefObject<HTMLElement | null>; people: readonly PickPerson[]; value: string | null; none?: string; label: string; onPick: (id: string | null) => void; onClose: () => void; testId?: string; width?: number }) {
+  const [q, setQ] = useState('');
+  const query = fold(q.trim());
+  const shown = (query ? people.filter((p) => foldIncludes(`${p.fullName} ${p.jobTitle ?? ''}`, query)) : people).slice(0, 100);
+  useEscape(true, onClose);
+  const row = (id: string | null, name: string, sub: string | null, face: ReactNode) => (
+    <button key={id ?? '__none'} type="button" role="option" aria-selected={id === value} className="tp-opt" data-testid="org-picker-item" data-value={id ?? ''} onClick={() => onPick(id)}>
+      {face}
+      <span className="tp-opt-text">
+        <span className="tp-opt-name">{name}</span>
+        {sub && <span className="tp-opt-sub">{sub}</span>}
+      </span>
+      <span className="ok">
+        <Icon name="check" size={13} />
+      </span>
+    </button>
+  );
   return (
-    <div className="org-multi" ref={ref}>
-      <button type="button" className={'cal-select org-multi-btn' + (chosen.length ? ' on' : '')} data-testid={testId} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="org-multi-label">{text}</span>
+    <Popover anchor={anchor} onClose={onClose} className="gs-tokens nd-pop tp-menu-pop" label={label} testId={testId} keepOnScroll>
+      <div className="tp-menu" style={{ width }}>
+        <input className="tp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label="Search people" autoFocus />
+        <div className="tp-list" role="listbox" aria-label={label}>
+          {none && !query && row(null, none, null, null)}
+          {shown.map((p) => row(p.id, p.fullName, p.jobTitle, <Face e={p} small />))}
+          {!shown.length && <span className="tp-none">Nobody matches.</span>}
+        </div>
+      </div>
+    </Popover>
+  );
+}
+
+/** A glass field that picks one person with PersonPop (a unit's lead, CD-588). */
+export function PersonSelect({ people, value, onChange, none, placeholder, label, testId }: { people: readonly PickPerson[]; value: string | null; onChange: (id: string | null) => void; none?: string; placeholder: string; label: string; testId?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const picked = value ? people.find((p) => p.id === value) : null;
+  const close = () => {
+    setOpen(false);
+    ref.current?.focus();
+  };
+  return (
+    <div className="gs-dd" style={{ width: '100%' }}>
+      <button ref={ref} type="button" className="gs-ddb" style={{ width: '100%' }} data-testid={testId} data-value={value ?? ''} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${picked ? picked.fullName : (none ?? 'not set')}`} onClick={() => setOpen(!open)}>
+        <span className={'v' + (picked || none ? '' : ' gs-placeholder')}>{picked ? picked.fullName : (none ?? placeholder)}</span>
         <Chevron />
       </button>
       {open && (
-        <div className="org-multi-pop" role="listbox" aria-multiselectable>
-          {options.length > 8 && <input className="form-input org-multi-search" placeholder="Search…" value={search} onChange={(ev) => setSearch(ev.target.value)} autoFocus />}
-          {shown.length === 0 && <div className="org-multi-empty">{options.length ? 'Nothing matches' : (empty ?? 'Nothing to pick')}</div>}
-          {options.length === 0 && emptyAction?.(() => setOpen(false))}
-          {shown.map((o, i) => (
-            <div key={o.value} className="org-multi-entry">
-              {o.group && o.group !== shown[i - 1]?.group && <div className="org-multi-group">{o.group}</div>}
-              <label className="org-multi-item" style={o.depth ? { paddingLeft: 10 + o.depth * 14 } : undefined}>
-                <input type="checkbox" checked={value.includes(o.value)} onChange={() => onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value])} />
-                <span>{o.label}</span>
-              </label>
-            </div>
-          ))}
-          {chosen.length > 0 && (
-            <button type="button" className="org-multi-clear" onClick={() => onChange([])}>
-              Clear
-            </button>
-          )}
-        </div>
+        <PersonPop
+          anchor={ref}
+          people={people}
+          value={value}
+          none={none}
+          label={label}
+          testId={testId ? `${testId}-pop` : undefined}
+          width={Math.max(260, (ref.current?.offsetWidth ?? 332) - 12)}
+          onClose={close}
+          onPick={(id) => {
+            close();
+            if (id !== value) onChange(id);
+          }}
+        />
       )}
     </div>
   );
 }
 
+type Ask = { title: string; text: ReactNode; confirmLabel: string; icon?: 'trash' | 'lock' };
+
 /**
- * Picks one employee by typing (name, job title, email): the Manager filter, "Set manager" and the
- * CEO. Shows the first 50 matches; `none` adds a choice for "nobody", `me` one for yourself.
+ * The glass confirm with Back as its grey button (the Employees sheets, CD-590): `ask(...)` resolves
+ * true on the confirm button, false on Back, the X, Escape or the scrim; render `dialog` in the page.
  */
-export function EmployeePicker({
-  employees,
-  value,
-  onChange,
-  placeholder,
-  testId,
-  none,
-  me,
-  autoFocus,
-  inline,
-}: {
-  employees: readonly ApiEmployee[];
-  value: string | null;
-  onChange: (id: string | null) => void;
-  placeholder: string;
-  testId: string;
-  none?: string;
-  /** The caller's own employee id: a "Me" choice on top (the Manager filter). */
-  me?: string | null;
-  autoFocus?: boolean;
-  inline?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (ev: MouseEvent) => {
-      if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown, true);
-    return () => document.removeEventListener('mousedown', onDown, true);
-  }, [open]);
-  const current = value ? employees.find((e) => e.id === value) : null;
-  const q = foldName(search.trim());
-  const matches = (q ? employees.filter((e) => foldName(`${e.fullName} ${e.jobTitle ?? ''} ${e.workEmail ?? ''}`).includes(q)) : employees).slice(0, 50);
-  return (
-    <div className={inline ? 'org-picker is-inline' : 'org-picker'} ref={ref}>
-      <input
-        className="form-input"
-        data-testid={testId}
-        placeholder={current ? current.fullName : placeholder}
-        value={open ? search : (current?.fullName ?? '')}
-        autoFocus={autoFocus}
-        onFocus={() => {
-          setSearch('');
-          setOpen(true);
-        }}
-        onChange={(ev) => {
-          setSearch(ev.target.value);
-          setOpen(true);
-        }}
-        onKeyDown={(ev) => {
-          if (ev.key === 'Escape' && open) {
-            ev.preventDefault(); // closes the list, not the dialog around it (CD-490)
-            setOpen(false);
-          }
-          if (ev.key === 'Enter' && matches[0]) {
-            ev.preventDefault();
-            onChange(matches[0].id);
-            setOpen(false);
-          }
-        }}
-        aria-label={placeholder}
-      />
-      {open && (
-        <div className="org-multi-pop org-picker-pop" role="listbox">
-          {none && (
-            <button type="button" className="org-picker-item" onClick={() => (onChange(null), setOpen(false))}>
-              <span className="org-person-sub">{none}</span>
-            </button>
-          )}
-          {me && !q && (
-            <button type="button" className="org-picker-item" data-testid="org-picker-me" onClick={() => (onChange(me), setOpen(false))}>
-              <span className="org-person-name">Me</span>
-            </button>
-          )}
-          {matches.length === 0 && <div className="org-multi-empty">Nobody matches</div>}
-          {matches.map((e) => (
-            <button key={e.id} type="button" role="option" aria-selected={e.id === value} className="org-picker-item" data-testid="org-picker-item" onClick={() => (onChange(e.id), setOpen(false))}>
-              <Avatar initials={initialsOfEmployee(e)} size={22} font={9.5} />
-              <span className="org-person-text">
-                <span className="org-person-name">{e.fullName}</span>
-                {e.jobTitle && <span className="org-person-sub">{e.jobTitle}</span>}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+export function useBackAsk(): [(a: Ask) => Promise<boolean>, ReactNode] {
+  const [open, setOpen] = useState<(Ask & { resolve: (ok: boolean) => void }) | null>(null);
+  const ask = (a: Ask) => new Promise<boolean>((resolve) => setOpen({ ...a, resolve }));
+  const answer = (ok: boolean) => {
+    open?.resolve(ok);
+    setOpen(null);
+  };
+  const dialog = open && <Confirm title={open.title} text={open.text} confirmLabel={open.confirmLabel} icon={open.icon ?? 'lock'} cancelLabel="Back" testId="org-ask" onConfirm={() => answer(true)} onCancel={() => answer(false)} />;
+  return [ask, dialog];
 }
