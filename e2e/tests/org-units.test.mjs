@@ -29,11 +29,14 @@ describe('org levels and units', () => {
     await page.waitForSelector('[data-testid=org-chart-units], [data-testid=org-no-units]');
   };
   const box = (unitId) => `[data-testid=org-unit][data-unit="${unitId}"]`;
-  /** Picks a person in a glass person field (a button that opens a searchable list). */
+  /** Picks a person in a glass person field (a button that opens a searchable list); returns the ids it offered. */
   const pickPerson = async (field, employeeId) => {
     await click(page, `[data-testid=${field}]`);
+    await page.waitForSelector(`[data-testid=${field}-pop] [data-testid=org-picker-item]`);
+    const offered = await page.$$eval(`[data-testid=${field}-pop] [data-testid=org-picker-item]`, (els) => els.map((e) => e.dataset.value));
     await click(page, `[data-testid=${field}-pop] [data-testid=org-picker-item][data-value="${employeeId}"]`);
     await page.waitForFunction((field) => !document.querySelector(`[data-testid=${field}-pop]`), {}, field);
+    return offered;
   };
   /** An item of a unit's ⋯ menu. */
   const unitMenu = async (unitId, item) => {
@@ -70,7 +73,8 @@ describe('org levels and units', () => {
       await page.waitForFunction((label) => [...document.querySelectorAll('[role=option]')].some((o) => o.textContent.trim() === label), {}, parent);
       await page.evaluate((label) => [...document.querySelectorAll('[role=option]')].find((o) => o.textContent.trim() === label).click(), parent);
     }
-    if (lead) await pickPerson('unit-create-lead', lead);
+    // The CEO sits in the company node: never offered as a unit's lead.
+    if (lead) assert.ok(!(await pickPerson('unit-create-lead', lead)).includes(id.ceo), 'the CEO is not offered as a lead');
     await click(page, '[data-testid=unit-create-save]');
     await page.waitForFunction(() => !document.querySelector('[data-testid=unit-create-save]'));
     return unitId(name);
@@ -136,9 +140,9 @@ describe('org levels and units', () => {
   step('Create → New sector with a lead: in a CEO-only org the lead reports to the CEO', async () => {
     await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ ceoEmployeeId: id.ceo }) });
     await openOrg();
-    // No units yet: the chart offers to create one of the top level.
-    await page.waitForSelector('[data-testid=org-no-units] [data-testid=org-add-unit]');
-    // The Create menu has one entry per level.
+    // No units yet: the card says so, and Create is the one way in (it has one entry per level).
+    await page.waitForSelector('[data-testid=org-no-units]');
+    assert.equal(await page.$('[data-testid=org-no-units] button'), null, 'no button of its own');
     await click(page, '[data-testid=org-create]');
     assert.deepEqual(await page.$$eval('[data-testid=org-create-menu] [data-testid^=org-create-]', (els) => els.map((e) => e.textContent)), ['New sector', 'New department', 'New team']);
     await page.keyboard.press('Escape');
@@ -182,7 +186,7 @@ describe('org levels and units', () => {
     unit.service = (await api(page, '/people/org-units', { method: 'POST', body: JSON.stringify({ levelId: (await api(page, '/people/org-levels'))[1].id, name: 'Service' }) })).unit.id;
     await openOrg();
     await unitMenu(unit.service, 'lead');
-    await pickPerson('unit-lead', id.nina);
+    assert.ok(!(await pickPerson('unit-lead', id.nina)).includes(id.ceo), 'the CEO is not offered as a lead');
     await page.waitForSelector('[data-testid=unit-lead-preview]');
     assert.match(await page.$eval('[data-testid=unit-lead-preview]', (e) => e.textContent), /Nina Member will report to Cira Ceo\./);
     await click(page, '[data-testid=unit-lead-save]');
@@ -283,6 +287,10 @@ describe('org levels and units', () => {
   step('the units can be set up on a phone', async () => {
     await page.setViewport({ width: 375, height: 800 });
     await openOrg();
+    // Create is a + on the filter row, level with the first chip, not on a line of its own.
+    const [chip, plus] = await page.evaluate(() => ['.emo-filters > *', '[data-testid=org-create]'].map((s) => document.querySelector(s).getBoundingClientRect().top));
+    assert.equal(plus, chip, 'Create stays on the filter row');
+    assert.equal(await page.$eval('[data-testid=org-create]', (e) => [e.textContent.trim(), e.getAttribute('aria-label')].join('|')), '|Create');
     await click(page, `[data-testid=org-unit][data-unit="${unit.commercial}"] [data-testid=unit-menu]`);
     // On a phone people are added from the ⋯ menu (there is no dragging).
     await page.waitForSelector('[data-testid=unit-menu-addPeople]');

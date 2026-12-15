@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { GlassMenu } from '../components/GlassMenu';
+import { Icon } from '../components/icons';
 import { Screen } from '../components/Layout';
 import type { ApiEmployee, ApiOrgLevel } from '../lib/api';
 import { paths } from '../lib/paths';
@@ -161,11 +162,7 @@ export function OrgStructure() {
     body = (
       <>
         {noUnits && (
-          <StateCard title={`No units yet. Group people into ${top.name.toLowerCase()}s such as Sales or Service.`} testId="org-no-units">
-            <button type="button" className="gs-btn primary" data-testid="org-add-unit" onClick={() => newUnit(top)}>
-              New {top.name.toLowerCase()}
-            </button>
-          </StateCard>
+          <StateCard title={`No units yet. Group people into ${top.name.toLowerCase()}s such as Sales or Service.`} testId="org-no-units" />
         )}
         {phone ? <UnitList company={company} chart={chart} onOpen={open} admin={admin} manage={manage} /> : <UnitChart company={company} chart={chart} employees={chartPeople} onOpen={open} admin={admin} drag={drag} manage={manage} />}
       </>
@@ -182,12 +179,17 @@ export function OrgStructure() {
               <GlassMenu
                 label="Create"
                 trigger={
-                  <>
-                    Create
-                    {chevron}
-                  </>
+                  // On a phone Create is a + so it stays on the filter row.
+                  phone ? (
+                    <Icon name="plus" size={16} />
+                  ) : (
+                    <>
+                      Create
+                      {chevron}
+                    </>
+                  )
                 }
-                buttonClass="gs-btn primary emo-create"
+                buttonClass={'gs-btn primary emo-create' + (phone ? ' icon' : '')}
                 testId="org-create"
                 menuTestId="org-create-menu"
                 align="end"

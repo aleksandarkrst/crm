@@ -155,8 +155,10 @@ describe('command palette, + menu and account menu', () => {
     await page.waitForSelector('[data-testid=new-task]');
     assert.equal(await page.$('[data-testid=new-employee]'), null, 'no Employee in the + menu');
     await page.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
-    // No units yet: the chart offers to create one of the top level (CD-226, CD-588).
-    await click(page, '[data-testid=org-no-units] [data-testid=org-add-unit]');
+    // No units yet: the card says so, and Create offers one of each level (CD-226, CD-588).
+    await page.waitForSelector('[data-testid=org-no-units]');
+    await click(page, '[data-testid=org-create]');
+    await click(page, '[data-testid=org-create-Department]');
     await page.waitForSelector('[data-testid=unit-create-name]');
     assert.match(await page.$eval('[data-testid=unit-create-dialog]', (el) => el.textContent), /New department/);
     await clickButton(page, 'Back');

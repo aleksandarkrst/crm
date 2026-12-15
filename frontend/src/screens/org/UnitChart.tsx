@@ -296,7 +296,6 @@ export function UnitChart({ company, chart, employees, onOpen, admin, drag, mana
                 <section className={'emo-ubox emo-noteam' + (over?.key === 'u:' ? ' drop-on' : '')} data-testid="org-unit" data-unit="" aria-label="No team" {...unitTarget(null)}>
                   <span className="emo-utitles">
                     <b className="emo-uname">No team</b>
-                    <span className="emo-ulevel">Not in a team</span>
                   </span>
                   <span className="emo-cap">People</span>
                   {chart.noUnit.map((e) => card(e))}
@@ -376,7 +375,7 @@ export function UnitList({ company, chart, onOpen, admin, manage }: Omit<Props, 
       {chart.roots.map((n) => unit(n, 1))}
       {chart.noUnit.length > 0 && (
         <div className="emo-lunit" data-testid="org-unit" data-unit="">
-          {head('No team', 'Not in a team', 1)}
+          {head('No team', null, 1)}
           {chart.noUnit.map((e) => card(e, 2))}
         </div>
       )}

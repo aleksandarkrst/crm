@@ -17,6 +17,10 @@ import { Confirm, Dropdown, Modal } from '../settings/parts';
 import { Face, PersonSelect, useBackAsk } from './parts';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The CEO sits in the company node, never in a unit: the lead pickers leave them out (a CEO who leads a unit today stays shown). */
+function withoutCeo<T extends { id: string }>(people: readonly T[], ceoId: string | null, keep: string | null = null): T[] {
+  return people.filter((e) => e.id !== ceoId || e.id === keep);
+}
 /** "Ana Petrović, Marko Ilić and 3 others". */
 function names(people: { fullName: string }[], max = 6): string {
   if (people.length <= max) return people.length <= 1 ? (people[0]?.fullName ?? '') : `${people.slice(0, -1).map((p) => p.fullName).join(', ')} and ${people.at(-1)!.fullName}`;
@@ -92,6 +96,7 @@ const Problem = ({ text }: { text: string | null }) =>
  * directly under the company) and lead. The lead joins the unit and reports to the nearest lead above, else the CEO.
  */
 export function CreateUnitDialog({ level, parentId = null, onClose }: { level: ApiOrgLevel; parentId?: string | null; onClose: () => void }) {
+  const { s } = useStore();
   const { data } = useOrgStructure(true);
   const [name, setName] = useState('');
   const [parent, setParent] = useState<string>(parentId ?? COMPANY);
@@ -117,7 +122,7 @@ export function CreateUnitDialog({ level, parentId = null, onClose }: { level: A
       </div>
       <div className="gs-label">
         Lead
-        <PersonSelect people={data?.employees ?? []} value={lead} onChange={setLead} none="No lead" placeholder="No lead" label="Lead" testId="unit-create-lead" />
+        <PersonSelect people={withoutCeo(data?.employees ?? [], s.workspace.ceoEmployeeId)} value={lead} onChange={setLead} none="No lead" placeholder="No lead" label="Lead" testId="unit-create-lead" />
       </div>
       <Problem text={problem} />
       <Actions busy={busy} ok={ok} label={`Create ${noun}`} onBack={onClose} onSave={save} testId="unit-create-save" />
@@ -177,6 +182,7 @@ function RenameUnit({ unit, onClose }: { unit: ApiOrgUnit; onClose: () => void }
  * manager because of a loop, and the unit the person stops leading.
  */
 function LeadDialog({ unit, data, onClose }: { unit: ApiOrgUnit; data: OrgStructure; onClose: () => void }) {
+  const { s } = useStore();
   const [lead, setLead] = useState<string | null>(unit.leadEmployeeId);
   const [preview, setPreview] = useState<(LeadPreview & { lead: string }) | null>(null);
   const { busy, problem, run, asking } = useRun(onClose);
@@ -200,7 +206,7 @@ function LeadDialog({ unit, data, onClose }: { unit: ApiOrgUnit; data: OrgStruct
     <Modal title={`Lead of ${unit.name}`} desc="The lead joins the unit and is shown on top of it on the chart." onClose={onClose} testId="unit-lead-dialog">
       <div className="gs-label">
         Lead
-        <PersonSelect people={data.employees} value={lead} onChange={setLead} none="No lead" placeholder="No lead" label="Lead" testId="unit-lead" />
+        <PersonSelect people={withoutCeo(data.employees, s.workspace.ceoEmployeeId, unit.leadEmployeeId)} value={lead} onChange={setLead} none="No lead" placeholder="No lead" label="Lead" testId="unit-lead" />
       </div>
       {changed && shown && (
         <div className="emo-note" data-testid="unit-lead-preview">
