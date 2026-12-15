@@ -4325,70 +4325,67 @@ join by invitation from Settings → Team, which creates their record. `drizzle/
 
 ### Org structure page (CD-137)
 
-`/org` (`screens/OrgStructure.tsx`, parts in `screens/org/`), sidebar "Org structure" after Products
-(under "More" on phones), for every member. In the module switcher (CD-214) it is Workforce
-(`components/modules.ts`, current on `/org` and `/people/…`).
+`/org` (`screens/OrgStructure.tsx`, parts in `screens/org/`; glass since CD-588), "Org chart" in the Employees module's
+glass sidebar (CD-590, pink `body.em-mod`), for every member. One page: the filter chips and the
+actions on one row, then the chart by unit (board HRM-Org). The list, Reporting lines and bulk
+actions went with CD-588: the Team page is the list, and a person's Team and Manager change on the
+chart or on their page.
 
 - **Data**: the store's people slice (`store/people.ts`, `s.people`) reads `GET /people/access`, then
   the whole directory (inactive too for HR), the org levels and units, when a screen watches it
   (`people.watch()`; Ctrl/⌘K calls `people.ensure()`). Live hints `employee`, `org_unit`,
   `org_level`, `employee_role` read it again (debounced), this tab's own included (CD-225); they
-  don't reload the CRM lists. Everything else
-  (filters, search, sort, both charts) runs in the browser on that copy, with the API's rules
-  mirrored in pure functions (`filterEmployees`, `reportIdsBelow`, `unitChart`,
-  `reportingTree`). The UI never assumes `employment`, `hr` or `roles` exist on a row: an empty cell
-  is what the caller may not see.
-- **URL state**: `?tab=chart|list&mode=department|reporting&q=&unit=&manager=&scope=indirect&status=&account=&issues=&sort=&dir=desc`
-  (`paths.org(...)`; `mode=department` is the unit chart, the default). Links from before CD-226
-  (`dept=`, `team=`) still filter: the units kept those ids (`unitIdsFromParams`). The search box updates the URL 150 ms after typing stops.
-- **Search**: name, job title, work email (and employee number for HR), accent- and case-free
-  (`foldName`: "petrovic" finds Petrović, đ → d, and "dj" works too). Ctrl/⌘K lists up to five
-  employees ("Employees") and opens their card (`paths.employee(id)` = `/people/:id`).
-- **Filters** (both tabs), all dropdowns since CD-225 (`MultiSelect`, `EmployeePicker`): one
-  **Unit** filter grouped by level, each unit with its path (CD-226; a unit includes the units
-  inside it), manager (a "Me" choice for managers; once one
-  is chosen, a Scope select: Direct reports / Including indirect), status (Active and Leaving by
-  default; Inactive for HR), account (Admin: Has account / Invited), data issues (HR). The URL parameters are unchanged, so
-  links keep working. Phones fold them under "Filters".
-- **Chart** (`ChartFrame`): scrolls inside its card, never the page; Fit / 100% / − / + zoom (CSS
-  transform, the box takes the scaled size) and pan by dragging the background. Inactive people
-  never appear.
-  - *By unit* (CD-226, `screens/org/UnitChart.tsx`): a **company node** on top (CD-225): the
-    workspace's name and the CEO (`workspace.ceoEmployeeId`; Admins "Set CEO" / "Change" with an
-    `EmployeePicker`, saved through `PATCH /api/workspace`); the units directly under the company
-    below it, then each unit's units nested below it, with CSS connector lines (`.org-unit-children`).
-    Each unit box: name, level, the lead on top (shown once: never again among members), the
-    direct members by name; "No unit" (people without a unit) last. Units by level, then name. The
-    CEO is never in a unit. Filters hide units with nobody in them or below; without filters every
-    unit shows. Admins on desktop drag a person onto a unit (a dialog: "From … to Commercial ›
-    Sales. Lena Lead becomes their manager.") or **onto a person** (a dialog: "Make Ivo the manager
-    of Bo? Bo moves to Commercial › Sales › North."), then `POST /employees/bulk` with that one id
-    (`unitId`, or `managerId`; moving a lead asks first). `unitChart`, `reportingTree` and the unit
-    helpers (`unitTree`, `unitPath`, `unitsBelow`, `managerForUnit`, `unitForManager`) are in
-    `store/orgChart.ts` (pure, unit-tested in `frontend/test` with three levels).
-  - *Reporting lines*: a tree from `managerId` drawn with CSS connectors; roots side by side, the
-    CEO first when set, then the biggest. Two levels open by default; a node's reports fold. Reports that have no reports
-    of their own stack in a column (keeps wide teams narrow). Filters dim instead of hiding; the
-    search opens the path to every hit, highlights them and scrolls to the first. Admins on desktop
-    drag a person onto another to make them the manager (the same dialog, CD-226).
-  - Phones (≤700px): an indented, foldable list (the company node, then the units → people; or
-    manager → reports).
-- **List** (`EmployeeList`): virtualised (fixed row height, only rows on screen in the page; tested
-  with 5,000), sticky header, sortable columns, default by last name. `.org-list-inner` is
-  `width: max-content; min-width: 100%`, so the header's background spans every column (CD-225). Columns by caller
-  (`screens/org/columns.tsx`): directory columns for all (Unit with the path as a tooltip); Start date and Employment type for
-  managers and HR; Status and Account for HR; Roles for Admins. Phones get cards (name, job title,
-  team).
-- **Bulk actions** (HR, ticked rows): Set unit (each gets the unit's lead as manager), Set manager
-  (each joins the manager's unit; the server's loop message shows in the dialog) and Export selected ("Invite selected" was removed by CD-226). **Export
-  CSV** (HR): the filtered rows with the visible columns (`lib/csv.ts`); "Include personal details and
-  bank accounts" adds them from `POST /employees/export` (audited).
-- `/people/:id` is the employee card (CD-140, below).
+  don't reload the CRM lists. Filters and the chart run in the browser on that copy, with the API's
+  rules mirrored in pure functions (`filterEmployees`, `reportIdsBelow`, `unitChart`, `orgMove`).
+  The UI never assumes `employment`, `hr` or `roles` exist on a row.
+- **URL state**: `?unit=&manager=&scope=indirect&status=&account=&issues=` (`paths.org(...)`). Links
+  from before CD-226 (`dept=`, `team=`) still filter: the units kept those ids
+  (`unitIdsFromParams`). Old `tab`, `mode`, `sort` and `q` are ignored; `?new=unit` opens New
+  <top level> for an Admin.
+- **Search**: one way, the top bar's (Ctrl/⌘K lists up to five employees, accent- and case-free
+  through `foldName`, and opens their card at `/people/:id`). The page has no search field.
+- **Filter chips** (`screens/org/Filters.tsx`, the glass `fr-chip` pattern): Unit (each unit by its
+  path; a unit includes the units inside it), Manager (searchable; once one is chosen, "Direct
+  reports only" / "Including indirect reports" in the same popover) and Status (Active and Leaving by
+  default, at least one; Inactive for Admins). Admins add Account and Data issues from "+ Filter";
+  "Clear" resets them. On a phone only Status is pinned, the rest are under "+ Filter".
+- **Actions**: Admins get Create ▾ (New <level> per level, `org-create-<Level>`); everyone gets ⋯
+  with Export CSV (`ExportDialog`): the filtered people with the caller's columns
+  (`exportColumns`: Name, Job title, Team, Manager, contacts; Start date and Employment type for
+  managers and Admins; Status, Account and Roles for Admins), and for Admins "Include personal
+  details and bank accounts" from `POST /employees/export` (audited).
+- **Chart** (`ChartFrame`, a glass card): a legend (Admins on desktop: what dragging does) and zoom
+  (−, 100%, +, Fit; CSS transform, the box takes the scaled size); it scrolls inside its card, never
+  the page, and pans by dragging the background. Inactive people never appear.
+  - *Company node* on top: the workspace's name, "Company", the CEO (`workspace.ceoEmployeeId`;
+    Admins "Set CEO" / "Change CEO" with the glass person picker, saved through `PATCH
+    /api/workspace`). The CEO is never in a unit.
+  - *Units* (`screens/org/UnitChart.tsx`): the top units side by side below the company, each unit's
+    units nested below it, joined by CSS connector lines (`.emo-kids`). Each box: name, level, ⋯ (Admins:
+    Add <level> inside, Change lead, Rename, Move, Delete), "Lead" with the lead's card (shown once),
+    "Members", and "Add people" on units with no units inside. "No team" (dashed) last. A person card
+    is the face, the name and the job title, with data-issue icons for Admins; it opens their page.
+    Filters hide units with nobody in them or below.
+  - *Dragging* (Admins on desktop): onto a team moves the person (`MoveDialog`: "Move X to Y?",
+    the Team row and, when it changes, the Manager row: the team's lead, else the lead above, else
+    the CEO, from `orgMove`); onto a person makes them the manager (`ManagerDropDialog`, saying
+    which team they move to). The target gets a pink ring and a hint follows the cursor
+    (`dropHint`, portaled to the body: the glass card's blur would hold a fixed element). Both save
+    with `POST /employees/bulk` for that one id; moving a lead asks first ("Change the lead?",
+    `withHeadConfirm`). The server's loop message shows in the sheet.
+  - Every sheet is a glass `Modal` with Back and one primary button (`UnitDialogs.tsx`,
+    `OrgDialogs.tsx`); Delete unit is a glass `Confirm`, blocked while the unit has people or units.
+  - Phones (≤700px): an indented list (company, then units → people, "No team" last), no dragging;
+    people are added from a team's ⋯ menu.
+  - `unitChart`, `orgMove`, `dropHint`, `todayLine` and the unit helpers (`unitTree`, `unitPath`,
+    `unitsBelow`, `managerForUnit`, `unitForManager`) are in `store/orgChart.ts`, pure and
+    unit-tested in `frontend/test` (`people.test.ts`, `orgMove.test.ts`). `reportingTree` stays for
+    other screens.
+- **Empty states**: no units yet (Admins: "Add <level>"), nobody matches the filters ("Clear
+  filters"), nobody yet ("Invite people"), and a load error with "Try again".
 - **Who is on it** (CD-226): members and people with a pending invitation (Inactive: people who
   left, for HR); the API leaves out everyone else. There is no Add employee or Import: people join
   by invitation in Settings → Team, which creates their record (Invited).
-- Measured with a mock API and a production build: 1,000 employees open the department chart (before CD-226) in
-  ~0.6–1.1 s and the list in ~0.4 s (page load included); 5,000 rows in the list ~0.5 s.
 
 ### Roles and permissions (CD-142; Administration and Payroll removed by CD-225)
 
