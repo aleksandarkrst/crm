@@ -4349,11 +4349,11 @@ chart or on their page.
   reports only" / "Including indirect reports" in the same popover) and Status (Active and Leaving by
   default, at least one; Inactive for Admins). Admins add Account and Data issues from "+ Filter";
   "Clear" resets them. On a phone only Status is pinned, the rest are under "+ Filter".
-- **Actions**: Admins get Create ▾ (New <level> per level, `org-create-<Level>`); everyone gets ⋯
-  with Export CSV (`ExportDialog`): the filtered people with the caller's columns
-  (`exportColumns`: Name, Job title, Team, Manager, contacts; Start date and Employment type for
-  managers and Admins; Status, Account and Roles for Admins), and for Admins "Include personal
-  details and bank accounts" from `POST /employees/export` (audited).
+- **Actions** (Admins): Create ▾ (New <level> per level, `org-create-<Level>`) and ⋯ with Export CSV
+  (`ExportDialog`): the people the filters show, inactive included, with the columns of
+  `exportColumns` (Name, Job title, Team, Manager, contacts, Start date, Employment type, Status,
+  Account, Roles), and "Include personal details and bank accounts" from `POST /employees/export`
+  (audited).
 - **Chart** (`ChartFrame`, a glass card): a legend (Admins on desktop: what dragging does) and zoom
   (−, 100%, +, Fit; CSS transform, the box takes the scaled size); it scrolls inside its card, never
   the page, and pans by dragging the background. Inactive people never appear.
@@ -4374,7 +4374,7 @@ chart or on their page.
     with `POST /employees/bulk` for that one id; moving a lead asks first ("Change the lead?",
     `withHeadConfirm`). The server's loop message shows in the sheet.
   - Every sheet is a glass `Modal` with Back and one primary button (`UnitDialogs.tsx`,
-    `OrgDialogs.tsx`); Delete unit is a glass `Confirm`, blocked while the unit has people or units.
+    `OrgDialogs.tsx`); Delete unit is a glass `Confirm`, blocked while units sit inside it or something else uses it; its people are left without a team and keep their managers.
   - Phones (≤700px): an indented list (company, then units → people, "No team" last), no dragging;
     people are added from a team's ⋯ menu.
   - `unitChart`, `orgMove`, `dropHint`, `todayLine` and the unit helpers (`unitTree`, `unitPath`,

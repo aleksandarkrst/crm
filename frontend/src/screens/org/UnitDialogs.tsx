@@ -303,14 +303,16 @@ function AddPeople({ unit, data, onClose }: { unit: ApiOrgUnit; data: OrgStructu
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const { busy, problem, run, asking } = useRun(onClose);
+  const ceoId = s.workspace.ceoEmployeeId;
   const candidates = useMemo(() => {
     const q = fold(search.trim());
-    return data.employees.filter((e) => e.unitId !== unit.id && e.id !== unit.leadEmployeeId && (!q || foldIncludes(`${e.fullName} ${e.jobTitle ?? ''} ${e.unitName ?? ''}`, q)));
-  }, [data.employees, search, unit.id, unit.leadEmployeeId]);
+    // The CEO sits in the company node, never in a team.
+    return data.employees.filter((e) => e.unitId !== unit.id && e.id !== unit.leadEmployeeId && e.id !== ceoId && (!q || foldIncludes(`${e.fullName} ${e.jobTitle ?? ''} ${e.unitName ?? ''}`, q)));
+  }, [data.employees, search, unit.id, unit.leadEmployeeId, ceoId]);
   const togglePick = (id: string) => setPicked((x) => (x.includes(id) ? x.filter((p) => p !== id) : [...x, id]));
   const level = data.levels.find((l) => l.id === unit.levelId);
   const lead = unit.leadEmployeeId ? data.employees.find((e) => e.id === unit.leadEmployeeId) : undefined;
-  const managerId = managerForUnit(data.units, unit.id, '', s.workspace.ceoEmployeeId);
+  const managerId = managerForUnit(data.units, unit.id, '', ceoId);
   const managerName = data.employees.find((e) => e.id === managerId)?.fullName;
   const desc = lead
     ? `Each gets the ${(level?.name ?? 'unit').toLowerCase()}'s lead, ${lead.fullName}, as manager. People in another team move from it.`

@@ -99,7 +99,7 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 /* The menu: as wide as the field (the glass box takes its width from it). */
 .popover.nd-pop.tp-menu-pop { width: auto; max-width: calc(100vw - 24px); }
 .tp-menu { display: flex; flex-direction: column; gap: 4px; max-height: 340px; }
-.tp-search { height: 34px; border: 0; border-radius: 10px; background: var(--gs-chip); padding: 0 12px; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; width: 100%; box-sizing: border-box; }
+.tp-search { flex: none; height: 34px; border: 0; border-radius: 10px; background: var(--gs-chip); padding: 0 12px; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; width: 100%; box-sizing: border-box; }
 .tp-search:focus-visible { box-shadow: 0 0 0 2px var(--gs-green); }
 .tp-list { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
 .tp-grp { padding: 10px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--gs-text-2); }
