@@ -87,8 +87,13 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emi-hint-box { padding: 12px 14px; border-radius: 12px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .emi-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--gs-ink); cursor: pointer; }
 /* The info button after "Team *" (board HRM-Team-Invite-NoOrg). */
-.tp-i { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-green-soft); color: var(--gs-green); cursor: pointer; flex: none; }
-.tp-i:hover, .tp-i[aria-expanded='true'] { box-shadow: inset 0 0 0 1px var(--gs-green); }
+/* The team info icon: a 16 px outline info icon with no fill at rest. Its ::before is a 22 px disc behind
+   it, soft pink on hover or while open, and it keeps the 22 px hit area without making the label line taller. */
+.tp-i { position: relative; isolation: isolate; width: 16px; height: 16px; border: 0; padding: 0; background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--gs-green); cursor: pointer; flex: none; border-radius: 50%; }
+.tp-i::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; z-index: -1; }
+.tp-i:hover::before, .tp-i[aria-expanded='true']::before { background: var(--gs-green-soft); }
+.tp-i:focus-visible { outline: none; }
+.tp-i:focus-visible::before { box-shadow: 0 0 0 2px var(--gs-green); }
 .tp-pop { width: 340px; max-width: calc(100vw - 32px); padding: 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .tp-pop h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .tp-pop p { margin: 0; }

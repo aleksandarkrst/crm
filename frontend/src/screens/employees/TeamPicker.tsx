@@ -218,9 +218,11 @@ export function TeamInfo({ workspaceName, onOpenOrg, onGotIt }: { workspaceName:
   return (
     <>
       <button ref={ref} type="button" className="tp-i" aria-label="How teams work" aria-expanded={info} data-testid="team-info" onClick={() => setInfo(!info)}>
-        {/* A large "i" in a small circle (Aleksandar, 15 Dec, CD-589). */}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-          <path d="M12 10.5v8M12 5.5v.01" />
+        {/* The outline info icon (Aleksandar, 15 Dec, CD-589): a ring with the "i" inside, all in the module's colour. */}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="11" x2="12" y2="16" />
+          <circle cx="12" cy="7.8" r="1.2" fill="currentColor" stroke="none" />
         </svg>
       </button>
       {info && (
