@@ -54,7 +54,7 @@ export function SickLeaveCard({ employeeId, canReport }: { employeeId: string; c
       aside={
         canReport && (
           <button type="button" className="emr-plain" onClick={() => setOpen({ kind: 'report' })} data-testid="sick-report">
-            Report sick leave
+            Report {names.sickLeave.toLocaleLowerCase()}
           </button>
         )
       }

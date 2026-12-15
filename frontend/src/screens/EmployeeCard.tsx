@@ -246,7 +246,7 @@ function CardHeader({ card, ask, open, canSave, dirty, busy, onSave }: { card: A
               {busy ? 'Saving' : 'Save'}
             </button>
           )}
-          <RowMenu label={`More actions for ${card.fullName}`} items={items} testId="emp-menu" buttonClass="emg-dots emr-dots" />
+          <RowMenu label={`More actions for ${card.fullName}`} items={items} testId="emp-menu" buttonClass="emg-dots" />
         </span>
       )}
     </section>

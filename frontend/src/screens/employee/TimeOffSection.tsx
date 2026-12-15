@@ -59,6 +59,7 @@ export function TimeOffSection({ id }: { id: string }) {
       {data && editing && (
         <ProfileDialog
           profile={data}
+          onSaved={set}
           onDone={(saved) => {
             setEditing(false);
             if (saved) set(saved);
@@ -187,7 +188,7 @@ function YearNotes({ profile, e }: { profile: ApiTimeOffProfile; e: ApiEntitleme
  * individual extra days of this year or next year, with the reason they are given (CD-589: they were on
  * the year rows, which are gone). One Save sends what changed.
  */
-function ProfileDialog({ profile, onDone }: { profile: ApiTimeOffProfile; onDone: (saved?: ApiTimeOffProfile) => void }) {
+function ProfileDialog({ profile, onDone, onSaved }: { profile: ApiTimeOffProfile; onDone: (saved?: ApiTimeOffProfile) => void; onSaved: (p: ApiTimeOffProfile) => void }) {
   const { data: policies } = useProjectsRead<ApiTimeOffPolicy[]>(true, () => timeOffApi.policies.list(), 'timeoff:policies', 'timeOffRev');
   const { flash } = useStore();
   const years = upcoming(profile);
@@ -213,6 +214,8 @@ function ProfileDialog({ profile, onDone }: { profile: ApiTimeOffProfile; onDone
     const changedYears: { year: number; days: number; reason: string | null }[] = [];
     for (const e of years) {
       const v = individual[String(e.year)]!;
+      // A year left as it was isn't checked: an older entitlement may have days without a reason.
+      if (v.days === String(e.individualDays) && v.reason === (e.individualReason ?? '')) continue;
       const n = /^\d+$/.test(v.days.trim()) ? Number(v.days.trim()) : null;
       const wrong = n === null || n > 60 ? `Individual days ${e.year} are 0 to 60` : n > 0 && !v.reason.trim() ? `A reason is needed for the individual days of ${e.year}` : null;
       if (wrong || n === null) {
@@ -225,13 +228,15 @@ function ProfileDialog({ profile, onDone }: { profile: ApiTimeOffProfile; onDone
     if (!Object.keys(patch).length && !changedYears.length) return onDone();
     setBusy(true);
     setProblem(null);
+    let p: ApiTimeOffProfile | undefined;
     try {
-      let p: ApiTimeOffProfile | undefined;
       if (Object.keys(patch).length) p = await timeOffApi.updateProfile(profile.employeeId, patch);
       for (const c of changedYears) p = await timeOffApi.updateEntitlement(profile.employeeId, c.year, { individualDays: c.days, individualReason: c.reason });
       flash('Saved');
       onDone(p);
     } catch (err) {
+      // Part of it may have saved already (the profile before a year failed): the card shows that.
+      if (p) onSaved(p);
       setProblem(projectError(err));
       setBusy(false);
     }
