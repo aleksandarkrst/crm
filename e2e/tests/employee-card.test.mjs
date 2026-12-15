@@ -219,6 +219,90 @@ describe('employee card', () => {
     assert.equal(card.managerId, olgaEmployee);
   });
 
+  /** A figure of the Time off card's balance, by its label ("Entitlement"); waits until it reads `want`. */
+  const figureIs = (page, label, want) =>
+    page.waitForFunction((label, want) => [...document.querySelectorAll('[data-testid=balance-card] .emr-fig')].find((el) => el.firstElementChild?.textContent === label)?.querySelector('b')?.textContent === want, {}, label, want);
+  /** Sets a year's individual days (and reason) in the Time off card's Edit, then Save (CD-589). */
+  async function individualDays(page, year, days, reason) {
+    await click(page, '[data-testid=timeoff-edit]');
+    await page.waitForSelector('[data-testid=timeoff-profile-dialog] [data-testid=timeoff-individual-days]');
+    // From October next year's entitlement is there too: the dialog then asks which year.
+    if (await page.$('[data-testid=timeoff-individual-year]')) await choose(page, 'timeoff-individual-year', String(year));
+    await setValue(page, '[data-testid=timeoff-individual-days]', String(days));
+    if (reason !== undefined) await setValue(page, '[data-testid=timeoff-individual-reason]', reason);
+    await click(page, '[data-testid=timeoff-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=timeoff-profile-dialog]'));
+  }
+
+  step("the owner gives individual days in the Time off card's Edit: the year's note and the Entitlement show them; then back to none (CD-589)", async () => {
+    await api(olga, `/people/employees/${nova}`, { method: 'PATCH', body: JSON.stringify({ employmentStartDate: '2024-03-01' }) });
+    await olga.goto(`${BASE_URL}/people/${nova}`, { waitUntil: 'networkidle0' });
+    await olga.waitForSelector('[data-testid=balance-card] .emr-fig');
+    // No "Vacation days <year>" rows any more: the figures carry the year.
+    assert.equal(await olga.$('[data-testid=timeoff-year]'), null, 'no year rows');
+    const year = Number(await olga.$eval('[data-testid=balance-card]', (el) => el.dataset.year));
+    const before = Number(await olga.$$eval('[data-testid=balance-card] .emr-fig', (els) => els.find((el) => el.firstElementChild?.textContent === 'Entitlement')?.querySelector('b')?.textContent));
+    await individualDays(olga, year, 2, 'Collective agreement');
+    await olga.waitForFunction((y) => document.querySelector(`[data-testid=timeoff-year-note][data-year="${y}"]`)?.textContent.includes(`${y}: 2 individual days (Collective agreement).`), {}, year);
+    await figureIs(olga, 'Entitlement', String(before + 2));
+    const saved = (await api(olga, `/timeoff/employees/${nova}/profile`)).entitlements.find((e) => e.year === year);
+    assert.deepEqual([saved.individualDays, saved.individualReason], [2, 'Collective agreement']);
+
+    await individualDays(olga, year, 0);
+    await olga.waitForFunction((y) => !document.querySelector(`[data-testid=timeoff-year-note][data-year="${y}"]`), {}, year);
+    await figureIs(olga, 'Entitlement', String(before));
+    const back = (await api(olga, `/timeoff/employees/${nova}/profile`)).entitlements.find((e) => e.year === year);
+    assert.deepEqual([back.individualDays, back.individualReason], [0, null]);
+  });
+
+  step('the owner reports sick leave for someone else from their page: the dialog has only that type (CD-589)', async () => {
+    await olga.goto(`${BASE_URL}/people/${nova}`, { waitUntil: 'networkidle0' });
+    await click(olga, '[data-testid=sick-report]');
+    await olga.waitForSelector('[data-testid=request-dialog] [data-testid=sick-dates-open]');
+    assert.equal(await textOf(olga, '[data-testid=request-dialog] h2'), 'Report sick leave');
+    assert.equal(await olga.$('[data-testid=request-type]'), null, 'no Request type picker');
+    assert.equal(await olga.$('[data-testid=request-employee]'), null, 'no employee picker: it is for this person');
+    await click(olga, '[data-testid=sick-dates-open]');
+    await olga.waitForSelector('[data-testid=sick-dates-calendar]');
+    const [day] = await olga.$$eval('[data-testid=sick-dates-calendar] .drp-day:not(.other)', (els) =>
+      els.map((el) => el.dataset.date).filter((d) => {
+        const w = new Date(`${d}T00:00:00Z`).getUTCDay();
+        return w >= 1 && w <= 5;
+      }),
+    );
+    await click(olga, `[data-testid=sick-dates-calendar] .drp-day[data-date="${day}"]`);
+    await olga.waitForFunction(() => !document.querySelector('[data-testid=sick-dates-calendar]'));
+    assert.equal((await textOf(olga, '[data-testid=request-submit]')).trim(), 'Report');
+    await click(olga, '[data-testid=request-submit]');
+    await olga.waitForFunction(() => !document.querySelector('[data-testid=request-dialog]'));
+    // The record is Nova's, and shows on her page's Sick leave card.
+    await olga.waitForSelector('[data-testid=employee-sick-leave] [data-testid=sick-row-menu]');
+    const records = await api(olga, `/timeoff/sick-leave?employeeId=${nova}`);
+    assert.deepEqual(
+      records.map((r) => [r.employee.id, r.startDate]),
+      [[nova, day]],
+    );
+  });
+
+  step('"No team" in the Work card\'s Team picker takes someone out of their team (CD-589)', async () => {
+    const [top] = await api(olga, '/people/org-levels');
+    const unit = (await api(olga, '/people/org-units', { method: 'POST', body: JSON.stringify({ levelId: top.id, name: 'Kancelarija' }) })).unit.id;
+    await api(olga, `/people/employees/${nova}`, { method: 'PATCH', body: JSON.stringify({ unitId: unit }) });
+    await olga.goto(`${BASE_URL}/people/${nova}`, { waitUntil: 'networkidle0' });
+    await olga.waitForFunction(() => document.querySelector('[data-testid=emp-team]')?.textContent.includes('Kancelarija'));
+    await click(olga, '[data-testid=emp-team]');
+    await olga.waitForSelector('[data-testid=team-picker] [data-testid=team-picker-none]');
+    // "No team" comes last, after the teams.
+    assert.equal(await olga.$eval('[data-testid=team-picker]', (pop) => [...pop.querySelectorAll('[role=option]')].pop()?.dataset.testid), 'team-picker-none');
+    await click(olga, '[data-testid=team-picker-none]');
+    await olga.waitForFunction(() => !document.querySelector('[data-testid=team-picker]'));
+    assert.match(await textOf(olga, '[data-testid=emp-team]'), /No team/);
+    await save(olga);
+    const card = await api(olga, `/people/employees/${nova}`);
+    assert.equal(card.unitId, null);
+    assert.equal(card.managerId, olgaEmployee, 'the manager stays');
+  });
+
   step('the page has no History, Reporting or "Timesheet required"', async () => {
     for (const section of ['emp-history', 'emp-reporting']) assert.equal(await olga.$(`[data-testid=${section}]`), null, `${section} hidden`);
     const body = await text(olga);
