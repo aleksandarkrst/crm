@@ -94,7 +94,8 @@ describe('refusals and emails use the names', () => {
 
   it('the request, decision and unpaid leave emails name the types as the workspace does', async () => {
     const r = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: `${NEXT}-03-02`, endDate: `${NEXT}-03-03` } });
-    const requested = await eventually(async () => (await mailTo(owner, mgr.email)).find((m) => m.subject.startsWith('Time off requested') && m.text.includes(`${NEXT}`)) ?? null, 'the requested email');
+    // By the request's link, not the year: from mid-December the first test's requests fall in next year too.
+    const requested = await eventually(async () => (await mailTo(owner, mgr.email)).find((m) => m.subject.startsWith('Time off requested') && m.text.includes(r.id)) ?? null, 'the requested email');
     expect(requested.text).toContain('requested godišnji odmor in Time off names');
     await ok('POST', `/timeoff/requests/${r.id}/approve`, { ...as(mgr), body: {} }, 200);
     const decided = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith('Time off approved') && m.text.includes('godišnji odmor')) ?? null, 'the decided email');
