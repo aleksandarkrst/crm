@@ -406,9 +406,11 @@ export const useGlassCrm = () => useContext(GlassCrm) !== null;
 /**
  * Whether the sidebar row `to` is lit: an opportunity is under Pipeline, a meeting under Meetings. An
  * admin entering time for someone (`/timesheet?employee=`) came from Approvals, so Approvals is lit
- * there, not Timesheet (CD-571). The unlinked Workload page lights none.
+ * there, not Timesheet (CD-571). The unlinked Workload page lights none. A Person page lights the list it
+ * opens from (CD-589): Team for Admins and the owner, the Org chart for the others, who can't open Team.
  */
-const navOn = (pathname: string, search: string, to: string) => {
+const navOn = (pathname: string, search: string, to: string, admin: boolean) => {
+  if (onPage(pathname, '/people')) return to === (admin ? paths.team() : paths.org());
   if (pathname === paths.timesheet() && new URLSearchParams(search).has('employee')) return to === paths.approvals();
   // My time off is /timeoff, the parent of Time off's other pages (CD-576): lit on its own route only.
   if (to === paths.timeOff()) return pathname === to;
@@ -497,7 +499,7 @@ function GlassShell({ id }: { id: GlassModule }) {
           </div>
           <nav className="gs-nav" aria-label={`${name} pages`}>
             {items.map((n) => {
-              const on = navOn(pathname, search, n.to);
+              const on = navOn(pathname, search, n.to, admin);
               // Overdue to-dos on the CRM's Today; Projects' items have no counts (CD-564); Time off's Approvals its waiting requests (CD-576).
               const badge = n.to === paths.today ? overdue : n.to === paths.timeOffApprovals() ? waiting : 0;
               const badgeTitle = n.to === paths.today ? `${badge} of your tasks overdue` : `${badge} waiting for approval`;
