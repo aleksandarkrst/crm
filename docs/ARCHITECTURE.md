@@ -4292,9 +4292,11 @@ People reaches identity only through `modules/identity/index.ts`: `createInvitat
   **Team picker** (`screens/employees/TeamPicker.tsx` with "No team" last and the "How teams work"
   popover when there are no teams; shows "Implementation in Delivery") and **Manager** (CD-228: any
   active colleague or "No manager", with the note on what saving does, `data-testid=emp-derived`).
-  No Leads row (the Org chart shows who leads what). Time off: policy and prior experience (edited
-  in a glass dialog), the balance figures with Adjust balance (`AdjustBalanceDialog`), each year
-  with Individual days and Recalculate, a link to the balance history (My time off for one's own
+  No Leads row (the Org chart shows who leads what). Time off: policy and prior experience, the balance
+  figures with Adjust balance (`AdjustBalanceDialog`), a short note for a year with individual days
+  or a policy change, no "Vacation days <year>" rows (Aleksandar, 15 Dec); Edit (glass) changes the
+  policy, the prior experience and the individual days of this year or next; Recalculate is on Time
+  off, Balances only. A link to the balance history (My time off for one's own
   page, Balances for others). Sick leave (`SickLeaveCard.tsx`): the person's sick leave with each
   row's ⋯ (Details, Edit, Set end date, Cancel sick leave; approving stays on Approvals) and Report
   sick leave (`RequestDialog` with `sickOnly`). Timesheet: late weeks and returned weeks; "Open

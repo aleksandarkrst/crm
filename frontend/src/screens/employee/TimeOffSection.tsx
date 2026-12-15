@@ -2,14 +2,12 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../lib/api';
 import { paths } from '../../lib/paths';
-import { type ApiBalance, type ApiEntitlement, type ApiTimeOffPolicy, type ApiTimeOffProfile, entitlementParts, timeOffApi } from '../../lib/timeOffApi';
+import { type ApiBalance, type ApiEntitlement, type ApiTimeOffPolicy, type ApiTimeOffProfile, timeOffApi } from '../../lib/timeOffApi';
 import { projectError, useProjectsRead } from '../../store/projects';
 import { useStore } from '../../store/store';
-import { useGlassAsk } from '../meeting/useGlassAsk';
 import { Dropdown, Modal } from '../settings/parts';
 import { AdjustBalanceDialog } from '../timeoff/AdjustBalanceDialog';
 import { useBalance } from '../timeoff/BalanceCard';
-import { Tag } from '../timesheet/tags';
 import { Card, dateLabel, Row, Val } from './parts';
 
 const days = (n: number) => `${n} ${Math.abs(n) === 1 ? 'day' : 'days'}`;
@@ -17,14 +15,15 @@ const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 /**
  * The Person page's Time off card (CD-163, spec 5.3, 5.4; glass since CD-589, board HRM-Person): the
- * policy and prior work experience, this year's balance as figures (CD-164), and the vacation
- * entitlement per year (this year, next year from October). Shown to the employee, their managers and
- * Admins (the API decides: a 403 hides the card); Admins change the policy and prior experience (Edit),
- * adjust the balance, add individual days with a reason and press Recalculate, each in a glass dialog.
+ * policy and prior work experience, and this year's balance as figures (CD-164). Shown to the employee,
+ * their managers and Admins (the API decides: a 403 hides the card). Admins change the policy, the prior
+ * experience and the individual days of this year or next year in Edit, and adjust the balance, each in a
+ * glass dialog. No "Vacation days <year>" rows (Aleksandar, 15 Dec: the balance figures already show the
+ * year); Recalculate is on Time off → Balances, for the selected people and year.
  */
 export function TimeOffSection({ id }: { id: string }) {
   const { s } = useStore();
-  const { data, error, reload, set } = useProjectsRead<ApiTimeOffProfile | null>(
+  const { data, error, set } = useProjectsRead<ApiTimeOffProfile | null>(
     true,
     () => timeOffApi.profile(id).catch((err) => (err instanceof ApiError && (err.status === 403 || err.status === 404) ? null : Promise.reject(err))),
     `timeoff:profile:${id}`,
@@ -56,7 +55,7 @@ export function TimeOffSection({ id }: { id: string }) {
           Time off could not be loaded. {error}
         </p>
       )}
-      {data && <ProfileView profile={data} onChanged={(p) => (p ? set(p) : void reload())} />}
+      {data && <ProfileView profile={data} />}
       {data && editing && (
         <ProfileDialog
           profile={data}
@@ -70,7 +69,10 @@ export function TimeOffSection({ id }: { id: string }) {
   );
 }
 
-function ProfileView({ profile, onChanged }: { profile: ApiTimeOffProfile; onChanged: (p?: ApiTimeOffProfile) => void }) {
+/** This year's and (from October) next year's entitlements: the years Edit can give individual days for. */
+const upcoming = (profile: ApiTimeOffProfile) => profile.entitlements.filter((e) => e.year >= profile.currentYear);
+
+function ProfileView({ profile }: { profile: ApiTimeOffProfile }) {
   return (
     <>
       <div className="emr-kvs">
@@ -88,11 +90,9 @@ function ProfileView({ profile, onChanged }: { profile: ApiTimeOffProfile; onCha
         </p>
       )}
       {profile.startDate && <BalanceBlock employeeId={profile.employeeId} />}
-      {profile.entitlements
-        .filter((e) => e.year >= profile.currentYear)
-        .map((e) => (
-          <EntitlementRow key={e.id} profile={profile} e={e} onChanged={onChanged} />
-        ))}
+      {upcoming(profile).map((e) => (
+        <YearNotes key={e.id} profile={profile} e={e} />
+      ))}
       <p className="emr-cnote emr-cnote-line">Visible to the employee, their managers and Admins. Admins change the policy, prior experience and individual days.</p>
     </>
   );
@@ -165,157 +165,70 @@ function BalanceFigures({ balance }: { balance: ApiBalance }) {
   );
 }
 
-/** One year's entitlement: the total, its parts, and the Admin actions (Individual days, Recalculate). */
-function EntitlementRow({ profile, e, onChanged }: { profile: ApiTimeOffProfile; e: ApiEntitlement; onChanged: (p?: ApiTimeOffProfile) => void }) {
-  const { flash } = useStore();
-  const [ask, dialog] = useGlassAsk();
-  const [individual, setIndividual] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const recalculate = async () => {
-    setBusy(true);
-    try {
-      const preview = await timeOffApi.recalculate(profile.employeeId, e.year, true);
-      const after = preview.after;
-      const ok = await ask({
-        title: `Recalculate ${e.year}?`,
-        text: after
-          ? `${days(e.totalDays)} now; ${days(after.totalDays)} after (${entitlementParts(after)}${after.monthsWorked !== null ? `, ${after.monthsWorked} of 12 months` : ''}) with the policy ${profile.policy.name}.${e.frozen ? ' Days of this year were already approved.' : ''}`
-          : 'The employee has no start date, so there is nothing to calculate.',
-        confirmLabel: 'Recalculate',
-        cancelLabel: 'Back',
-        icon: 'clock',
-        testId: 'glass-confirm',
-      });
-      if (ok && after) {
-        const res = await timeOffApi.recalculate(profile.employeeId, e.year, false);
-        flash(res.after && res.before && res.after.totalDays === res.before.totalDays ? 'Nothing changed' : 'Recalculated');
-        onChanged(res.profile ?? undefined);
-      }
-    } catch (err) {
-      flash(projectError(err));
-    }
-    setBusy(false);
-  };
-  const parts = [entitlementParts(e), e.monthsWorked !== null && `${e.monthsWorked} of 12 months (${e.annualDays} for a full year)`, e.policy.id !== profile.policy.id && `calculated with ${e.policy.name}`].filter(Boolean).join(', ');
+/**
+ * What a year's row used to say that the figures don't (CD-589): the individual days and their reason,
+ * and a policy change that Recalculate on Balances would apply. Nothing when there is nothing to say.
+ */
+function YearNotes({ profile, e }: { profile: ApiTimeOffProfile; e: ApiEntitlement }) {
+  const notes = [
+    e.individualDays > 0 && `${e.year}: ${e.individualDays} individual ${e.individualDays === 1 ? 'day' : 'days'}${e.individualReason ? ` (${e.individualReason})` : ''}.`,
+    e.policyOutdated && `The policy changed to ${profile.policy.name}. It applies from next year; Recalculate on Time off, Balances applies it to ${e.year}.`,
+  ].filter(Boolean);
+  if (!notes.length) return null;
   return (
-    <div className="emr-ent" data-testid="timeoff-year" data-year={e.year}>
-      <span className="emr-ct2">
-        <b>Vacation days {e.year}</b>
-        <span className="emr-sub">{parts}</span>
-        {e.individualDays > 0 && e.individualReason && <span className="emr-sub">Individual days: {e.individualReason}</span>}
-        {e.frozen && (
-          <span className="emr-tagline">
-            <Tag tone="grey">Days approved</Tag>
-            <span className="emr-sub">Only Recalculate changes this year now.</span>
-          </span>
-        )}
-        {e.policyOutdated && (
-          <span className="emr-sub emr-warn">
-            The policy changed to {profile.policy.name}. It applies from next year; Recalculate applies it to {e.year}.
-          </span>
-        )}
-      </span>
-      <span className="emr-num" data-testid="timeoff-total">
-        {e.totalDays}
-      </span>
-      {profile.canEdit && (
-        <span className="emr-ent-actions">
-          <button type="button" className="emr-plain" disabled={busy} onClick={() => setIndividual(true)} data-testid="timeoff-individual-edit">
-            Individual days
-          </button>
-          <button type="button" className="emr-plain" disabled={busy} onClick={() => void recalculate()} data-testid="timeoff-recalculate">
-            Recalculate
-          </button>
-        </span>
-      )}
-      {individual && (
-        <IndividualDialog
-          profile={profile}
-          e={e}
-          onDone={(p) => {
-            setIndividual(false);
-            if (p) onChanged(p);
-          }}
-        />
-      )}
-      {dialog}
-    </div>
+    <p className="emr-cnote" data-testid="timeoff-year-note" data-year={e.year}>
+      {notes.join(' ')}
+    </p>
   );
 }
 
-/** Individual extra days for a year, with the reason they are given (Admins). */
-function IndividualDialog({ profile, e, onDone }: { profile: ApiTimeOffProfile; e: ApiEntitlement; onDone: (saved?: ApiTimeOffProfile) => void }) {
-  const { flash } = useStore();
-  const [daysText, setDaysText] = useState(String(e.individualDays));
-  const [reason, setReason] = useState(e.individualReason ?? '');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = async () => {
-    const n = /^\d+$/.test(daysText.trim()) ? Number(daysText.trim()) : null;
-    if (n === null || n > 60) return setProblem('Individual days are 0 to 60');
-    if (n > 0 && !reason.trim()) return setProblem('A reason is needed for individual extra days');
-    setBusy(true);
-    setProblem(null);
-    try {
-      const p = await timeOffApi.updateEntitlement(profile.employeeId, e.year, { individualDays: n, individualReason: n ? reason.trim() : null });
-      flash('Saved');
-      onDone(p);
-    } catch (err) {
-      setProblem(projectError(err));
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title={`Individual days ${e.year}`} desc="Extra vacation days on top of the policy, with the reason they are given." onClose={() => !busy && onDone()} narrow testId="timeoff-individual">
-      <div className="emr-dialog">
-        <label className="gs-label">
-          <span>Days</span>
-          <input className="gs-input" inputMode="numeric" value={daysText} onChange={(ev) => setDaysText(ev.target.value)} aria-label="Individual extra days" data-testid="timeoff-individual-days" />
-        </label>
-        <label className="gs-label">
-          <span>Reason</span>
-          <input className="gs-input" value={reason} maxLength={300} placeholder="e.g. Collective agreement: working conditions" onChange={(ev) => setReason(ev.target.value)} aria-label="Reason" data-testid="timeoff-individual-reason" />
-          <span className="tp-hint">Do not enter health information.</span>
-        </label>
-        {problem && (
-          <span className="gs-error" role="alert">
-            {problem}
-          </span>
-        )}
-      </div>
-      <div className="gs-sheet-actions">
-        <button type="button" className="gs-btn" disabled={busy} onClick={() => onDone()}>
-          Back
-        </button>
-        <button type="button" className="gs-btn primary" disabled={busy} onClick={() => void save()} data-testid="timeoff-individual-save">
-          {busy ? 'Saving' : 'Save'}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-/** Admins: the policy (from next year) and the prior work experience (years and months). */
+/**
+ * Admins (Edit): the policy (from next year), the prior work experience (years and months) and the
+ * individual extra days of this year or next year, with the reason they are given (CD-589: they were on
+ * the year rows, which are gone). One Save sends what changed.
+ */
 function ProfileDialog({ profile, onDone }: { profile: ApiTimeOffProfile; onDone: (saved?: ApiTimeOffProfile) => void }) {
   const { data: policies } = useProjectsRead<ApiTimeOffPolicy[]>(true, () => timeOffApi.policies.list(), 'timeoff:policies', 'timeOffRev');
   const { flash } = useStore();
+  const years = upcoming(profile);
   const [policyId, setPolicyId] = useState(profile.policy.id);
-  const [years, setYears] = useState(String(Math.floor(profile.priorExperienceMonths / 12)));
-  const [months, setMonths] = useState(String(profile.priorExperienceMonths % 12));
+  const [priorYears, setPriorYears] = useState(String(Math.floor(profile.priorExperienceMonths / 12)));
+  const [priorMonths, setPriorMonths] = useState(String(profile.priorExperienceMonths % 12));
+  // Individual days per year, as typed; the year shown is picked when there are two.
+  const [year, setYear] = useState(String(years[0]?.year ?? profile.currentYear));
+  const [individual, setIndividual] = useState<Record<string, { days: string; reason: string }>>(() =>
+    Object.fromEntries(years.map((e) => [String(e.year), { days: String(e.individualDays), reason: e.individualReason ?? '' }])),
+  );
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const shown = individual[year];
+  const setShown = (patch: Partial<{ days: string; reason: string }>) => setIndividual((all) => ({ ...all, [year]: { ...all[year]!, ...patch } }));
   const save = async () => {
-    const y = /^\d+$/.test(years.trim()) ? Number(years.trim()) : null;
-    const m = /^\d+$/.test(months.trim()) ? Number(months.trim()) : null;
+    const y = /^\d+$/.test(priorYears.trim()) ? Number(priorYears.trim()) : null;
+    const m = /^\d+$/.test(priorMonths.trim()) ? Number(priorMonths.trim()) : null;
     if (y === null || m === null || m > 11 || y * 12 + m > 600) return setProblem('Prior experience is years and months (0 to 11), up to 50 years');
     const patch: { policyId?: string; priorExperienceMonths?: number } = {};
     if (policyId !== profile.policy.id) patch.policyId = policyId;
     if (y * 12 + m !== profile.priorExperienceMonths) patch.priorExperienceMonths = y * 12 + m;
-    if (!Object.keys(patch).length) return onDone();
+    const changedYears: { year: number; days: number; reason: string | null }[] = [];
+    for (const e of years) {
+      const v = individual[String(e.year)]!;
+      const n = /^\d+$/.test(v.days.trim()) ? Number(v.days.trim()) : null;
+      const wrong = n === null || n > 60 ? `Individual days ${e.year} are 0 to 60` : n > 0 && !v.reason.trim() ? `A reason is needed for the individual days of ${e.year}` : null;
+      if (wrong || n === null) {
+        setYear(String(e.year));
+        return setProblem(wrong);
+      }
+      const reason = n ? v.reason.trim() : null;
+      if (n !== e.individualDays || reason !== (e.individualDays ? e.individualReason : null)) changedYears.push({ year: e.year, days: n, reason });
+    }
+    if (!Object.keys(patch).length && !changedYears.length) return onDone();
     setBusy(true);
     setProblem(null);
     try {
-      const p = await timeOffApi.updateProfile(profile.employeeId, patch);
+      let p: ApiTimeOffProfile | undefined;
+      if (Object.keys(patch).length) p = await timeOffApi.updateProfile(profile.employeeId, patch);
+      for (const c of changedYears) p = await timeOffApi.updateEntitlement(profile.employeeId, c.year, { individualDays: c.days, individualReason: c.reason });
       flash('Saved');
       onDone(p);
     } catch (err) {
@@ -325,23 +238,39 @@ function ProfileDialog({ profile, onDone }: { profile: ApiTimeOffProfile; onDone
   };
   const options = (policies ?? [{ id: profile.policy.id, name: profile.policy.name } as ApiTimeOffPolicy]).map((p) => ({ value: p.id, label: p.isDefault ? `${p.name} (default)` : p.name }));
   return (
-    <Modal title="Time off" desc="The vacation policy and the work experience before joining the company." onClose={() => !busy && onDone()} testId="timeoff-profile-dialog">
+    <Modal title="Time off" desc="The vacation policy, the work experience before joining the company and individual extra days." onClose={() => !busy && onDone()} testId="timeoff-profile-dialog">
       <div className="emr-dialog">
         <div className="gs-label">
           <span>Vacation policy</span>
           <Dropdown label="Vacation policy" value={policyId} options={options} width="100%" onChange={setPolicyId} testId="timeoff-policy-select" />
-          {policyId !== profile.policy.id && <span className="tp-hint">A new policy takes effect from next year. Recalculate on a year applies it there too.</span>}
+          {policyId !== profile.policy.id && <span className="tp-hint">A new policy takes effect from next year. Recalculate on Time off, Balances applies it to this year.</span>}
         </div>
         <div className="gs-label">
           <span>Prior work experience</span>
           <span className="emr-prior">
-            <input className="gs-input s" inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} aria-label="Years" data-testid="timeoff-prior-years" />
+            <input className="gs-input s" inputMode="numeric" value={priorYears} onChange={(e) => setPriorYears(e.target.value)} aria-label="Years" data-testid="timeoff-prior-years" />
             <span>years</span>
-            <input className="gs-input s" inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} aria-label="Months" data-testid="timeoff-prior-months" />
+            <input className="gs-input s" inputMode="numeric" value={priorMonths} onChange={(e) => setPriorMonths(e.target.value)} aria-label="Months" data-testid="timeoff-prior-months" />
             <span>months</span>
           </span>
           <span className="tp-hint">For the policy's experience rows. Counted with the time since the start date{profile.startDate ? ` (${dateLabel(profile.startDate)})` : ''}.</span>
         </div>
+        {shown && (
+          <div className="gs-label">
+            <span>Individual days</span>
+            <span className="emr-prior">
+              {years.length > 1 ? (
+                <Dropdown label="Year" value={year} options={years.map((e) => ({ value: String(e.year), label: String(e.year) }))} width={96} onChange={setYear} testId="timeoff-individual-year" />
+              ) : (
+                <span>{year}</span>
+              )}
+              <input className="gs-input s" inputMode="numeric" value={shown.days} onChange={(e) => setShown({ days: e.target.value })} aria-label={`Individual extra days ${year}`} data-testid="timeoff-individual-days" />
+              <span>days</span>
+            </span>
+            <input className="gs-input" value={shown.reason} maxLength={300} placeholder="Reason, e.g. Collective agreement: working conditions" onChange={(e) => setShown({ reason: e.target.value })} aria-label={`Reason for the individual days ${year}`} data-testid="timeoff-individual-reason" />
+            <span className="tp-hint">Extra vacation days on top of the policy. Do not enter health information.</span>
+          </div>
+        )}
         {problem && (
           <span className="gs-error" role="alert">
             {problem}
