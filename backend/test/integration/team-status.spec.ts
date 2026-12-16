@@ -41,7 +41,7 @@ const dm = (shown: string, from: string, to?: string) => {
   const one = (d: string, y: boolean) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}${y ? ` ${d.slice(0, 4)}` : ''}`;
   if (!to) return one(from, from.slice(0, 4) !== shown.slice(0, 4));
   const y = from.slice(0, 4) !== shown.slice(0, 4) || to.slice(0, 4) !== shown.slice(0, 4);
-  return `${from.slice(0, 7) === to.slice(0, 7) ? Number(from.slice(8, 10)) : one(from, y)} to ${one(to, y)}`;
+  return `${from.slice(0, 7) === to.slice(0, 7) && !y ? Number(from.slice(8, 10)) : one(from, y)} to ${one(to, y)}`;
 };
 const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 const status = (s: Session, date?: string, scope?: 'reports') => ok<View>('GET', `/timesheet/status?${new URLSearchParams({ ...(date ? { date } : {}), ...(scope ? { scope } : {}) })}`, as(s));
