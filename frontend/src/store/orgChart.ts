@@ -89,6 +89,47 @@ export function unitForManager(units: readonly ApiOrgUnit[], employees: readonly
   return units.find((u) => u.leadEmployeeId === managerId)?.id ?? employees.find((e) => e.id === managerId)?.unitId ?? null;
 }
 
+/** What moving someone to a unit (or to "No team", null) changes (CD-588's Move dialog and drag hint). */
+export interface OrgMove {
+  /** The team today and after the move, as paths ("Sales › Field sales"); null: no team. */
+  from: string | null;
+  to: string | null;
+  /** Their manager today and after (the org rules' guess); null: no manager. */
+  oldManager: string | null;
+  newManager: string | null;
+  /** The manager changes: the dialog shows the Manager row and its first sentence only then. */
+  managerChanges: boolean;
+}
+
+/** The move of `person` to `toUnitId`: to a unit they get its lead (else the lead above, else the CEO); to "No team" they keep their manager. */
+export function orgMove(units: readonly ApiOrgUnit[], employees: readonly Pick<ApiEmployee, 'id' | 'fullName'>[], person: Pick<ApiEmployee, 'id' | 'unitId' | 'managerId'>, toUnitId: string | null, ceoId: string | null): OrgMove {
+  const name = (id: string | null) => (id ? (employees.find((e) => e.id === id)?.fullName ?? null) : null);
+  const next = toUnitId ? managerForUnit(units, toUnitId, person.id, ceoId) : (person.managerId ?? null);
+  const changes = !!toUnitId && !!next && next !== (person.managerId ?? null);
+  return {
+    from: person.unitId ? unitPathLabel(units, person.unitId) || null : null,
+    to: toUnitId ? unitPathLabel(units, toUnitId) || null : null,
+    oldManager: name(person.managerId ?? null),
+    newManager: changes ? name(next) : name(person.managerId ?? null),
+    managerChanges: changes,
+  };
+}
+
+/** "Today they are in Sales and report to Dragan Popović." */
+export function todayLine(move: OrgMove): string {
+  const team = move.from ? `are in ${move.from}` : 'have no team';
+  const manager = move.oldManager ? `report to ${move.oldManager}` : move.from ? 'have no manager' : 'no manager';
+  return `Today they ${team} and ${manager}.`;
+}
+
+/** The hint under the cursor while a person is dragged over a unit, "No team" or another person (CD-588). */
+export function dropHint(name: string, target: { kind: 'unit'; move: OrgMove } | { kind: 'person'; manager: string }): string {
+  if (target.kind === 'person') return `Drop to make ${target.manager} ${name}'s manager.`;
+  const { move } = target;
+  if (!move.to) return `Drop to take ${name} out of their team.`;
+  return move.managerChanges && move.newManager ? `Drop to move ${name} here. ${move.newManager} becomes their manager.` : `Drop to move ${name} here.`;
+}
+
 /**
  * The unit filter's ids from the page's URL: `unit=`, and links from before CD-226 (`dept=`,
  * `team=`; departments and teams became units with the same ids; a team narrowed its department).

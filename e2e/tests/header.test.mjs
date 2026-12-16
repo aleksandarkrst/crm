@@ -155,14 +155,14 @@ describe('command palette, + menu and account menu', () => {
     await page.waitForSelector('[data-testid=new-task]');
     assert.equal(await page.$('[data-testid=new-employee]'), null, 'no Employee in the + menu');
     await page.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
-    // No units yet: the chart and the Unit filter offer to create one (CD-226).
+    // No units yet: the card says so, and Create offers one of each level (CD-226, CD-588).
     await page.waitForSelector('[data-testid=org-no-units]');
-    await click(page, '[data-testid=org-filter-unit]');
-    await click(page, '[data-testid=org-filter-add-unit]');
+    await click(page, '[data-testid=org-create]');
+    await click(page, '[data-testid=org-create-Department]');
     await page.waitForSelector('[data-testid=unit-create-name]');
-    assert.match(await page.$eval('.modal', (el) => el.textContent), /New department/);
-    await clickButton(page, 'Cancel');
-    await page.waitForFunction(() => !document.querySelector('.modal'));
+    assert.match(await page.$eval('[data-testid=unit-create-dialog]', (el) => el.textContent), /New department/);
+    await clickButton(page, 'Back');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=unit-create-dialog]'));
   });
 
   step('the avatar menu opens your account; the bell lists your tasks due', async () => {
