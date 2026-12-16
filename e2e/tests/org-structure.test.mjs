@@ -212,6 +212,19 @@ describe('org structure', () => {
     assert.equal((await card(id.marko)).managerId, id.ana);
   });
 
+  step('an Admin exports the people the filters match from the ⋯, with personal details if ticked', async () => {
+    await openOrg();
+    await click(page, '[data-testid=org-more]');
+    await click(page, '[data-testid=org-more-menu] [data-testid=org-export]');
+    await page.waitForSelector('[data-testid=org-export-dialog]');
+    assert.match(await page.$eval('[data-testid=org-export-dialog]', (e) => e.innerText), /Exports the 7 employees the filters match./);
+    // Personal details and bank accounts come from the audited export endpoint.
+    await click(page, '[data-testid=org-export-personal]');
+    await click(page, '[data-testid=org-export-save]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=org-export-dialog]'));
+    await page.waitForFunction(() => /Exported 7 employees/.test(document.querySelector('.toast')?.textContent ?? ''));
+  });
+
   step('Ctrl K finds an employee without accents and opens their card', async () => {
     await page.goto(`${BASE_URL}/pipeline`, { waitUntil: 'networkidle0' });
     await page.keyboard.down('Control');
@@ -225,7 +238,7 @@ describe('org structure', () => {
     await page.waitForFunction((ana) => location.pathname === `/people/${ana}`, {}, id.ana);
   });
 
-  step('a member sees the chart without Admin chips, warnings, Create or dragging', async () => {
+  step('a member sees the chart without Admin chips, warnings, Create, Export or dragging', async () => {
     const { token } = await api(page, '/team/invitations', { method: 'POST', body: JSON.stringify({ email: email('org-mia'), role: 'member' }) });
     const mia = await browser.person('mia');
     await mia.goto(`${BASE_URL}/invite/${token}`, { waitUntil: 'networkidle0' });
@@ -235,7 +248,7 @@ describe('org structure', () => {
     await mia.goto(`${BASE_URL}/org`, { waitUntil: 'networkidle0' });
     await mia.waitForFunction((sel) => document.querySelectorAll(sel).length === 8, {}, PERSON);
     assert.ok((await unitNames(mia)).includes('Mia Member'));
-    for (const admin of ['org-filter-add', 'org-filter-issues', 'org-filter-account', 'org-create', 'org-issue', 'org-legend', 'unit-menu', 'unit-add-person', 'org-set-ceo']) {
+    for (const admin of ['org-filter-add', 'org-filter-issues', 'org-filter-account', 'org-create', 'org-more', 'org-issue', 'org-legend', 'unit-menu', 'unit-add-person', 'org-set-ceo']) {
       assert.equal(await mia.$(`[data-testid=${admin}]`), null, `no ${admin} for a member`);
     }
     assert.equal(await mia.$('[data-testid=org-person][draggable=true]'), null, 'nothing to drag');

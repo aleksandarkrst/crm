@@ -144,7 +144,7 @@ const PERSONAL_COLUMNS: CsvColumn<ApiEmployeePersonalExport>[] = [
  * Export CSV (Admins): the people the filters show. "Include personal details and bank accounts" reads
  * them from the server, which writes an audit entry.
  */
-export function ExportDialog({ rows, columns, loadPersonal, onClose, onDone }: { rows: ApiEmployee[]; columns: CsvColumn<ApiEmployee>[]; loadPersonal: (ids: string[]) => Promise<ApiEmployeePersonalExport[]>; onClose: () => void; onDone: (msg: string) => void }) {
+export function ExportDialog({ rows, offChart = 0, columns, loadPersonal, onClose, onDone }: { rows: ApiEmployee[]; offChart?: number; columns: CsvColumn<ApiEmployee>[]; loadPersonal: (ids: string[]) => Promise<ApiEmployeePersonalExport[]>; onClose: () => void; onDone: (msg: string) => void }) {
   const [personal, setPersonal] = useState(false);
   const { busy, error, save } = useSave(async () => {
     try {
@@ -168,7 +168,12 @@ export function ExportDialog({ rows, columns, loadPersonal, onClose, onDone }: {
     </label>
   );
   return (
-    <Modal title="Export CSV" desc={`Exports the ${employeesLabel(rows.length)} the filters show.`} onClose={onClose} testId="org-export-dialog">
+    <Modal
+      title="Export CSV"
+      desc={`Exports the ${employeesLabel(rows.length)} the filters match${!offChart ? '.' : offChart === rows.length ? '. Inactive people are not on the chart.' : `, ${offChart} of them inactive and not on the chart.`}`}
+      onClose={onClose}
+      testId="org-export-dialog"
+    >
       {check}
       <Footer busy={busy} error={error} onBack={onClose} onSave={() => void save()} label="Export" testId="org-export-save" />
     </Modal>

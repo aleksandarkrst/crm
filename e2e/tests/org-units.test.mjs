@@ -299,4 +299,22 @@ describe('org levels and units', () => {
     assert.deepEqual(await sidewaysOverflow(page), [], 'nothing runs off the screen at 375 px');
     await page.setViewport({ width: 1400, height: 1100 });
   });
+
+  step(`dragging a unit's lead to another team asks "Change the lead?" first; Continue moves them`, async () => {
+    await openOrg();
+    await page.waitForSelector(`${box(unit.north)} [data-testid=org-person].lead[data-employee="${id.ivo}"]`);
+    await drag(`[data-testid=org-person][data-employee="${id.ivo}"]`, box(unit.service));
+    await page.waitForSelector('[data-testid=org-move-dialog]');
+    await click(page, '[data-testid=org-move-save]');
+    // The server refuses to move a lead silently: the glass ask stacks over the sheet with its message.
+    await page.waitForSelector('[data-testid=org-ask]');
+    const ask = await page.$eval('[data-testid=org-ask]', (e) => e.innerText);
+    assert.match(ask, /Change the lead?/);
+    assert.match(ask, /Ivo Team is lead of North/);
+    await click(page, '[data-testid=org-ask] button::-p-text(Continue)');
+    await page.waitForFunction(() => !document.querySelector('[data-testid=org-move-dialog]') && !document.querySelector('[data-testid=org-ask]'));
+    const ivo = await employee(id.ivo);
+    assert.equal(ivo.unitId, unit.service);
+    assert.equal((await api(page, '/people/org-units')).find((u) => u.id === unit.north).leadEmployeeId, null, 'North has no lead now');
+  });
 });

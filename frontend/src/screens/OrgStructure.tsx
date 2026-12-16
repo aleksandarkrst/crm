@@ -80,6 +80,8 @@ export function OrgStructure() {
   const filtered = useMemo(() => filterEmployees(employees, filters, access, units), [employees, filters, access, units]);
   const chartPeople = useMemo(() => employees.filter((e) => e.status !== 'inactive'), [employees]);
   const chartMatches = useMemo(() => filtered.filter((e) => e.status !== 'inactive'), [filtered]);
+  // With Inactive ticked the export holds people the chart leaves out: the page and the export sheet say so.
+  const offChart = filtered.length - chartMatches.length;
 
   const ceoId = s.workspace.ceoEmployeeId;
   const ceo = useMemo(() => chartPeople.find((e) => e.id === ceoId) ?? null, [chartPeople, ceoId]);
@@ -142,7 +144,11 @@ export function OrgStructure() {
     body = <StateCard title="Loading" />;
   } else if (!chartMatches.length && dirty) {
     body = (
-      <StateCard title="Nobody matches these filters" text="Change or clear the filters to see more people." testId="org-empty">
+      <StateCard
+        title="Nobody matches these filters"
+        text={offChart ? 'Inactive people are not on the chart. Export CSV in the ⋯ includes them.' : 'Change or clear the filters to see more people.'}
+        testId="org-empty"
+      >
         <button type="button" className="gs-btn" onClick={clearFilters}>
           Clear filters
         </button>
@@ -206,7 +212,7 @@ export function OrgStructure() {
 
       {dialog?.kind === 'unit' &&
         (dialog.action.kind === 'create' ? <CreateUnitDialog level={dialog.action.level} parentId={dialog.action.parentId} onClose={closeUnitDialog} /> : org.data && <UnitDialog action={dialog.action} data={org.data} onClose={closeUnitDialog} />)}
-      {dialog?.kind === 'export' && <ExportDialog rows={filtered} columns={exportColumns(access, units)} loadPersonal={actions.exportPersonal} onClose={() => setDialog(null)} onDone={(msg) => flash(msg)} />}
+      {dialog?.kind === 'export' && <ExportDialog rows={filtered} offChart={offChart} columns={exportColumns(access, units)} loadPersonal={actions.exportPersonal} onClose={() => setDialog(null)} onDone={(msg) => flash(msg)} />}
       {dialog?.kind === 'move' &&
         (() => {
           const { employee, unitId } = dialog;
