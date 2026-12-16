@@ -1,255 +1,269 @@
-import { useMemo } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DateRangePicker } from '../components/DateRangePicker';
 import { EmptyState } from '../components/EmptyState';
 import { Screen } from '../components/Layout';
 import { paths } from '../lib/paths';
-import { addDays, type ApiDayStatus, type ApiStatusRow } from '../lib/timesheetApi';
-import { fold, foldIncludes } from '../store/search';
+import { addDays, type ApiStatusRow } from '../lib/timesheetApi';
+import { initialsOf } from '../store/selectors';
 import { useStore } from '../store/store';
 import { useTeamStatus } from '../store/timesheet';
-import { STATUS_COUNTERS, StatusBadge, statusCounts, TimesheetCell } from './teamStatus/parts';
+import { chipOptions, longDate, readStatus, scopedRows, shownRows, STATUS_VALUE_LABEL, type StatusFilter, statusFilterChanged, statusGroups, statusOptions, statusValue, type StatusValue, teamCell, tileCounts } from '../store/teamStatusView';
+import { Switch } from './settings/parts';
+import { ValueChip } from './timeoff/parts';
+import { Tag, type TagTone } from './timesheet/tags';
 
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+type Param = 'date' | 'department' | 'team' | 'manager' | 'status' | 'q' | 'all' | 'group';
+
+const TONE: Record<StatusValue, TagTone> = { working: 'green', time_off: 'amber', public_holiday: 'grey', non_working: 'grey', not_employed: 'grey' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "Tuesday 13 Oct 2026". */
-const longDate = (date: string) => `${WEEKDAYS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]} ${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
-/** Employee · Team · Status · Details · Timesheet (the list's columns). */
-const COLS = 'minmax(180px, 1.3fr) minmax(120px, 0.8fr) 150px minmax(160px, 1.2fr)';
-const COLS_TS = `${COLS} minmax(150px, 0.9fr)`;
+/** "17 Sep 2026", for the date field's limits. */
+const dayText = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
-/** The people below `managerId` at any depth, from the rows' managers. */
-function subtree(rows: ApiStatusRow[], managerId: string): Set<string> {
-  const below = new Map<string, string[]>();
-  for (const r of rows) if (r.manager) below.set(r.manager.id, [...(below.get(r.manager.id) ?? []), r.id]);
-  const out = new Set<string>();
-  const queue = [managerId];
-  while (queue.length) {
-    for (const id of below.get(queue.shift()!) ?? []) {
-      if (out.has(id)) continue;
-      out.add(id);
-      queue.push(id);
-    }
-  }
-  return out;
-}
-
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-const uniq = <T extends { id: string; name: string }>(items: (T | null)[]) => [...new Map(items.filter((x): x is T => !!x).map((x) => [x.id, x])).values()].sort(byName);
+const chevron = (d: string) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={d} />
+  </svg>
+);
 
 /**
- * Today's status (CD-162, spec 15 section 12, design `Timesheet.dc.html#cd-162`): who is working,
- * away or off on a date, for managers and Admins. Counters on top (a counter filters the list),
- * then one row per employee grouped by department, with the filters of 12.1 kept in the address.
- * Managers see their direct and indirect reports, Admins everyone; the timesheet column shows
- * last week for the people the caller approves.
+ * Employees → Today's status (CD-591, boards HRM-Status and HRM-Status-Phone; CD-162 before): who is
+ * working on a day and who is away, for managers (their direct and indirect reports), Admins and the
+ * owner (everyone). The day row, two tiles (Working and Time off, each "of N"; a click filters), the
+ * CRM chips, the two switches, then the glass table grouped by department. Below 600 px one block per
+ * person. The day and the filters stay in the address. Sick leave is Time off; business trips are not
+ * shown. The rules are in store/teamStatusView.ts, the Details wording in the backend (team-status.ts).
  */
 export function TeamStatus() {
   const { s } = useStore();
   const [params, setParams] = useSearchParams();
   const date = params.get('date') ?? undefined;
   const { data, error } = useTeamStatus(true, date);
-  const f = {
-    department: params.get('department') ?? '',
-    team: params.get('team') ?? '',
-    manager: params.get('manager') ?? '',
-    status: (params.get('status') ?? '') as ApiDayStatus | '',
-    q: params.get('q') ?? '',
-    all: params.get('all') === '1',
-    flat: params.get('group') === 'none',
+  const all = params.get('all') === '1';
+  // The search keeps its own text: the address follows a moment later, and reading it back would drop fast typing.
+  const [q, setQ] = useState(() => params.get('q') ?? '');
+  const f: StatusFilter = {
+    q,
+    department: params.get('department'),
+    team: params.get('team'),
+    manager: params.get('manager'),
+    status: readStatus(params.get('status'), all),
+    all,
+    grouped: params.get('group') !== 'none',
   };
-  const go = (next: Partial<Record<'date' | 'department' | 'team' | 'manager' | 'status' | 'q' | 'all' | 'group', string | null>>) => {
-    const p = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
-    else p.delete(k);
-    setParams(p, { replace: true });
-  };
-
-  const rows = useMemo(() => data?.rows ?? [], [data]);
-  /** Everything but the status filter: the counters count these, so a counter and the list always agree. */
-  const scoped = useMemo(() => {
-    const inManager = f.manager ? subtree(rows, f.manager) : null;
-    const q = fold(f.q);
-    return rows.filter(
-      (r) =>
-        (f.all || r.status !== 'not_employed') &&
-        (!f.department || r.department?.id === f.department) &&
-        (!f.team || r.team?.id === f.team) &&
-        (!inManager || inManager.has(r.id)) &&
-        (!q || foldIncludes(`${r.name} ${r.jobTitle ?? ''}`, q)),
+  const go = (next: Partial<Record<Param, string | null>>) =>
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
+        else p.delete(k);
+        return p;
+      },
+      { replace: true },
     );
-  }, [rows, f.all, f.department, f.team, f.manager, f.q]);
-  const shown = f.status ? scoped.filter((r) => r.status === f.status) : scoped;
-  const counts = statusCounts(scoped);
+  const search = (text: string) => {
+    setQ(text);
+    go({ q: text || null });
+  };
+  const clear = () => {
+    setQ('');
+    go({ q: null, department: null, team: null, manager: null, status: null, all: null, group: null });
+  };
 
   if (!data) {
-    return <Screen title="Today's status">{error ? <EmptyState title="Today's status could not be loaded" text={error} /> : <div className="ts-help">Loading</div>}</Screen>;
+    return <Screen title="Today's status">{error ? <EmptyState title="Today's status could not be loaded" text={error} /> : <div className="ems-help">Loading</div>}</Screen>;
   }
 
-  const departments = uniq(rows.map((r) => r.department));
-  const teams = uniq(rows.filter((r) => !f.department || r.department?.id === f.department).map((r) => r.team));
-  const managers = uniq(rows.map((r) => r.manager));
-  const withTimesheet = rows.some((r) => r.timesheet);
-  const cols = withTimesheet ? COLS_TS : COLS;
+  const rows = data.rows;
+  // Everything but the Status filter: the tiles count these, so a tile and the table always agree.
+  const scoped = scopedRows(rows, f);
+  const tiles = tileCounts(scoped);
+  const { departments, teams, managers } = chipOptions(rows, f.department);
+  const groups = statusGroups(shownRows(scoped, f.status), departments, f.grouped);
   const updated = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: s.workspace?.timezone }).format(new Date(data.updatedAt));
-  const groups = f.flat
-    ? [{ id: 'all', name: '', rows: shown }]
-    : [...departments.map((d) => ({ id: d.id, name: d.name, rows: shown.filter((r) => r.department?.id === d.id) })), { id: 'none', name: 'No department', rows: shown.filter((r) => !r.department) }].filter((g) => g.rows.length);
-  const counters = STATUS_COUNTERS.filter((c) => c.always || counts[c.status] > 0 || f.status === c.status).filter((c) => c.status !== 'not_employed' || f.all);
+  const toDay = (day: string) => go({ date: day === data.today ? null : day });
+  const tile = (status: 'working' | 'time_off') => go({ status: f.status === status ? null : status });
+
+  const tag = (r: ApiStatusRow) => {
+    const v = statusValue(r.status);
+    return (
+      <Tag tone={TONE[v]} testId="tst-tag">
+        {STATUS_VALUE_LABEL[v]}
+      </Tag>
+    );
+  };
+  const details = (r: ApiStatusRow) =>
+    r.detail || r.note ? (
+      <span className="ems-detail">
+        {r.detail && <span>{r.detail}</span>}
+        {r.note && <span className="ems-sub">{r.note}</span>}
+      </span>
+    ) : (
+      <span className="ems-muted">-</span>
+    );
+  const face = (r: ApiStatusRow) => (
+    <span className="emg-face" aria-hidden="true">
+      {initialsOf(r.name)}
+    </span>
+  );
+  const name = (r: ApiStatusRow) => (
+    <Link to={paths.employee(r.id)} className="ems-name" data-testid="tst-name">
+      {r.name}
+    </Link>
+  );
 
   return (
     <Screen title="Today's status">
-      <div className="tst-page" data-testid="team-status">
-        <div className="ts-toolbar tst-toolbar">
-          <button type="button" className="btn-plain ts-arrow" aria-label="Previous day" data-testid="tst-prev" disabled={data.date <= data.minDate} onClick={() => go({ date: addDays(data.date, -1) })}>
-            ←
+      <div className="ems-page" data-testid="team-status">
+        <div className="ems-day">
+          <button type="button" className="gs-btn ems-arrow" aria-label="Previous day" data-testid="tst-prev" disabled={data.date <= data.minDate} onClick={() => toDay(addDays(data.date, -1))}>
+            {chevron('M15 6l-6 6 6 6')}
           </button>
-          <button type="button" className="btn-plain" data-testid="tst-today" disabled={data.date === data.today} onClick={() => go({ date: null })}>
+          <button type="button" className="gs-btn small" data-testid="tst-today" disabled={data.date === data.today} onClick={() => go({ date: null })}>
             Today
           </button>
-          <button type="button" className="btn-plain ts-arrow" aria-label="Next day" data-testid="tst-next" disabled={data.date >= data.maxDate} onClick={() => go({ date: addDays(data.date, 1) })}>
-            →
+          <button type="button" className="gs-btn ems-arrow" aria-label="Next day" data-testid="tst-next" disabled={data.date >= data.maxDate} onClick={() => toDay(addDays(data.date, 1))}>
+            {chevron('M9 6l6 6-6 6')}
           </button>
-          <span className="ts-week-label" data-testid="tst-date">
-            {longDate(data.date)}
-          </span>
-          <input
-            type="date"
-            className="form-input tst-date"
-            aria-label="Date"
-            min={data.minDate}
-            max={data.maxDate}
-            value={data.date}
-            onChange={(e) => e.target.value && go({ date: e.target.value === data.today ? null : e.target.value })}
-            data-testid="tst-date-input"
-          />
-          <span className="ts-due tst-updated">Updated {updated}</span>
-        </div>
-
-        <div className="tst-counters" data-testid="tst-counters">
-          {counters.map((c) => (
-            <button
-              key={c.status}
-              type="button"
-              className="tst-counter"
-              aria-pressed={f.status === c.status}
-              onClick={() => go({ status: f.status === c.status ? null : c.status })}
-              data-testid={`tst-count-${c.status}`}
-            >
-              <span className="tst-counter-label">
-                <span className="tst-dot" style={{ background: c.dot }} />
-                <span className="caps">{c.label}</span>
-              </span>
-              <span className="tst-counter-n">{counts[c.status]}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="bal-filters">
-          <input className="form-input tst-search" type="search" placeholder="Search by name" aria-label="Search by name" value={f.q} onChange={(e) => go({ q: e.target.value || null })} data-testid="tst-search" />
-          <select className="form-input" value={f.department} onChange={(e) => go({ department: e.target.value || null, team: null })} aria-label="Department" data-testid="tst-department">
-            <option value="">All departments</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <select className="form-input" value={f.team} onChange={(e) => go({ team: e.target.value || null })} aria-label="Team" data-testid="tst-team">
-            <option value="">All teams</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select className="form-input" value={f.manager} onChange={(e) => go({ manager: e.target.value || null })} aria-label="Manager" data-testid="tst-manager">
-            <option value="">All managers</option>
-            {managers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-          <select className="form-input" value={f.status} onChange={(e) => go({ status: e.target.value || null })} aria-label="Status" data-testid="tst-status">
-            <option value="">All statuses</option>
-            {STATUS_COUNTERS.filter((c) => c.status !== 'not_employed' || f.all).map((c) => (
-              <option key={c.status} value={c.status}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          <label className="tst-check">
-            <input type="checkbox" checked={!f.flat} onChange={(e) => go({ group: e.target.checked ? null : 'none' })} />
-            Group by department
-          </label>
-          <label className="tst-check">
-            <input type="checkbox" checked={f.all} onChange={(e) => go({ all: e.target.checked ? '1' : null, status: !e.target.checked && f.status === 'not_employed' ? null : f.status || null })} data-testid="tst-all" />
-            Show former and future employees
-          </label>
-        </div>
-
-        <div className="ap-table tst-table" data-testid="tst-list">
-          <div className="table-head tst-row" style={{ gridTemplateColumns: cols }}>
-            <span className="th">Employee</span>
-            <span className="th">Team</span>
-            <span className="th">Status</span>
-            <span className="th">Details</span>
-            {withTimesheet && <span className="th">Last week</span>}
+          <div className="ems-date">
+            <DateRangePicker
+              glass
+              single
+              label="Day"
+              testId="tst-date"
+              display={(r) => longDate(r.from)}
+              value={{ from: data.date, to: data.date }}
+              month={data.date.slice(0, 7)}
+              placeholder="dd.mm.yyyy"
+              disabledDates={(d) => (d < data.minDate || d > data.maxDate ? `Today's status shows ${dayText(data.minDate)} to ${dayText(data.maxDate)}` : null)}
+              disabledMessage={`Pick a day from ${dayText(data.minDate)} to ${dayText(data.maxDate)}.`}
+              onChange={(r) => r.from !== data.date && toDay(r.from)}
+            />
           </div>
-          {shown.length === 0 && (
-            <div className="ts-help" style={{ padding: 16 }}>
-              Nobody matches these filters.
-            </div>
-          )}
-          {groups.map((g) => (
-            <div key={g.id} data-testid={`tst-group-${g.id}`}>
-              {g.name && (
-                <div className="tst-group">
-                  <span className="caps">{g.name}</span>
-                  <span className="emp-note">{g.rows.length}</span>
-                </div>
-              )}
-              {g.rows.map((r) => (
-                <div key={r.id} className="table-row tst-row" style={{ gridTemplateColumns: cols }} data-testid={`tst-row-${r.id}`} data-status={r.status}>
-                  <span className="tst-person">
-                    <span className="avatar tst-avatar">{initials(r.name)}</span>
-                    <span className="tst-person-text">
-                      <Link to={paths.employee(r.id)} className="tst-name">
-                        {r.name}
-                      </Link>
-                      {r.jobTitle && <span className="emp-note">{r.jobTitle}</span>}
-                    </span>
-                  </span>
-                  <span className="tst-cell" data-label="Team">
-                    {r.team?.name ?? (f.flat ? (r.department?.name ?? '') : '')}
-                  </span>
-                  <span className="tst-cell" data-label="Status">
-                    <StatusBadge status={r.status} label={r.label} />
-                  </span>
-                  <span className="tst-cell tst-detail" data-label="Details">
-                    {r.detail}
-                    {r.note && <span className="tst-note">{r.note}</span>}
-                  </span>
-                  {withTimesheet && (
-                    <span className="tst-cell" data-label="Last week">
-                      <TimesheetCell t={r.timesheet} />
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          ))}
+          <span className="ems-spacer" />
+          <span className="ems-updated" data-testid="tst-updated">
+            Updated {updated}
+          </span>
         </div>
-        <span className="emp-note">
-          Working means expected at work; it does not prove presence. Managers see their direct and indirect reports; Admins see everyone. Sick leave never shows its type. Last week's timesheet shows for the people you approve.
-        </span>
+
+        <div className="ems-tiles" data-testid="tst-counters">
+          <button type="button" className="gs-glass ems-tile" aria-pressed={f.status === 'working'} onClick={() => tile('working')} data-testid="tst-count-working">
+            <span className="ems-tile-cap">
+              <span className="ems-dot working" aria-hidden />
+              Working
+            </span>
+            <span className="ems-tile-fig">
+              <b data-testid="tst-count">{tiles.working}</b>
+              <span className="ems-sub">of {tiles.of} {tiles.of === 1 ? 'person' : 'people'}</span>
+            </span>
+          </button>
+          <button type="button" className="gs-glass ems-tile" aria-pressed={f.status === 'time_off'} onClick={() => tile('time_off')} data-testid="tst-count-time_off">
+            <span className="ems-tile-cap">
+              <span className="ems-dot off" aria-hidden />
+              Time off
+            </span>
+            <span className="ems-tile-fig">
+              <b data-testid="tst-count">{tiles.timeOff}</b>
+              <span className="ems-sub">of {tiles.of} {tiles.of === 1 ? 'person' : 'people'}</span>
+            </span>
+            <span className="ems-sub ems-tile-line">Vacation, sick leave and other time off</span>
+          </button>
+        </div>
+
+        <div className="ems-bar">
+          <label className="ems-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input type="search" placeholder="Search by name" aria-label="Search by name" value={q} onChange={(e) => search(e.target.value)} data-testid="tst-search" />
+          </label>
+          <ValueChip id="department" label="Department" allLabel="Any" search value={f.department} options={departments.map((d) => ({ value: d.id, label: d.name }))} onPick={(v) => go({ department: v, team: null })} />
+          <ValueChip id="team" label="Team" allLabel="Any" search value={f.team} options={teams.map((t) => ({ value: t.id, label: t.name }))} onPick={(v) => go({ team: v })} />
+          <ValueChip id="manager" label="Manager" allLabel="Any" search value={f.manager} options={managers.map((m) => ({ value: m.id, label: m.name }))} onPick={(v) => go({ manager: v })} />
+          <ValueChip id="status" label="Status" allLabel="Any" value={f.status} options={statusOptions(f.all).map((v) => ({ value: v, label: STATUS_VALUE_LABEL[v] }))} onPick={(v) => go({ status: v })} />
+          {statusFilterChanged(f) && (
+            <button type="button" className="fr-clear" data-testid="filter-clear" onClick={clear}>
+              Clear
+            </button>
+          )}
+          <span className="ems-spacer" />
+          <span className="ems-switches">
+            <label className="ems-switch">
+              <Switch on={f.grouped} label="Group by department" testId="tst-group" onChange={(on) => go({ group: on ? null : 'none' })} />
+              Group by department
+            </label>
+            <label className="ems-switch">
+              <Switch on={f.all} label="Show former and future employees" testId="tst-all" onChange={(on) => go({ all: on ? '1' : null, status: !on && f.status === 'not_employed' ? null : f.status })} />
+              Show former and future employees
+            </label>
+          </span>
+        </div>
+
+        <div className="gs-glass ems-card" data-testid="tst-list">
+          {!groups.length ? (
+            <div className="emt-empty" data-testid="filter-empty">
+              <b>Nobody matches these filters.</b>
+              <button type="button" className="gs-btn small" onClick={clear}>
+                Clear filters
+              </button>
+            </div>
+          ) : (
+            <>
+              <table className="emt-table ems-table" data-testid="tst-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Team</th>
+                    <th>Status</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                {groups.map((g) => (
+                  <tbody key={g.id} data-testid={`tst-group-${g.id}`}>
+                    {g.name && (
+                      <tr className="ems-grp">
+                        <td colSpan={4}>{g.name}</td>
+                      </tr>
+                    )}
+                    {g.rows.map((r) => (
+                      <tr key={r.id} data-testid={`tst-row-${r.id}`} data-status={statusValue(r.status)}>
+                        <td>
+                          <span className="emt-person">
+                            {face(r)}
+                            {name(r)}
+                          </span>
+                        </td>
+                        <td className={r.team || r.department ? undefined : 'ems-muted'}>{teamCell(r)}</td>
+                        <td>{tag(r)}</td>
+                        <td>{details(r)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
+              <div className="ems-list" data-testid="tst-blocks">
+                {groups.map((g) => (
+                  <div key={g.id}>
+                    {g.name && <div className="ems-grp">{g.name}</div>}
+                    {g.rows.map((r) => (
+                      <div key={r.id} className="ems-prow" data-testid={`tst-block-${r.id}`} data-status={statusValue(r.status)}>
+                        {face(r)}
+                        <span className="ems-prow-text">
+                          {name(r)}
+                          {r.detail && <span className="ems-sub">{r.detail}</span>}
+                          {r.note && <span className="ems-sub">{r.note}</span>}
+                        </span>
+                        {tag(r)}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        <p className="ems-note">Working means expected at work; it does not prove presence. Managers see their direct and indirect reports; Admins see everyone. Sick leave never shows its type.</p>
       </div>
     </Screen>
   );

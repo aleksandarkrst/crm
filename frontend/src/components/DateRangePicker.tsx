@@ -67,6 +67,8 @@ const shiftMonth = (month: string, by: number) => {
  * `disabledDates` (CD-576, Aleksandar 8 Dec): days that can't be picked, each with its reason ("Already approved:
  * Vacation"), greyed in the calendar with the reason on hover. A day or a range that takes one in, clicked or typed, is
  * refused with `disabledMessage` under the field, and the value before stays.
+ * `display` (CD-591, Today's status, glass single only): how the date reads while the field isn't focused
+ * ("Thursday 10 Dec 2026"); focused, it reads dd.mm.yyyy and is typed as any glass date.
  */
 export function DateRangePicker({
   value,
@@ -85,6 +87,7 @@ export function DateRangePicker({
   max,
   disabledDates,
   disabledMessage = "Some of these days can't be picked",
+  display,
 }: {
   value: DateRange | null;
   onChange: (r: DateRange) => void;
@@ -106,6 +109,8 @@ export function DateRangePicker({
   disabledDates?: (day: string) => string | null;
   /** The line under the field when a picked or typed day or range takes in such a day. */
   disabledMessage?: string;
+  /** How a set date reads while the field isn't focused (glass single); focused, it reads dd.mm.yyyy. */
+  display?: (r: DateRange) => string;
 } & ({ typeable?: false } | { typeable: true; onClear: () => void })) {
   const [open, setOpen] = useState(false);
   // On top of the Escape stack, so Escape closes the calendar, not the dialog it is in (CD-556).
@@ -126,6 +131,14 @@ export function DateRangePicker({
   // A press on the field focuses it by hand: its date is then selected, as with Tab, but not when a dialog
   // focuses its first field as it opens (CD-577 review: Edit sick leave opened with the date selected).
   const pressed = useRef(false);
+  // With `display`, the field changes its text as it takes the focus: the date is selected once it reads dd.mm.yyyy.
+  const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  const selectOnFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (focused && selectOnFocus.current) input.current?.select();
+    selectOnFocus.current = false;
+  }, [focused]);
   const tellBad = useRef(onBad);
   tellBad.current = onBad;
   /**
@@ -229,6 +242,7 @@ export function DateRangePicker({
       {typed ? (
         <div ref={box} className={'drp-box' + (open ? ' open' : '')}>
           <input
+            ref={input}
             className="gs-input drp-input"
             data-testid={testId ? `${testId}-input` : undefined}
             aria-label={label}
@@ -237,14 +251,18 @@ export function DateRangePicker({
             autoComplete="off"
             maxLength={typedRange ? 32 : 24}
             placeholder={placeholder}
-            value={text ?? (value ? (typedRange ? dmyRange(value) : dmy(value.from)) : '')}
+            value={text ?? (value ? (typedRange ? dmyRange(value) : display && !focused ? display(value) : dmy(value.from)) : '')}
             // The date is selected on entering the field, so typing replaces it (as the typed time does).
             onPointerDown={(e) => {
               pressed.current = document.activeElement !== e.currentTarget;
             }}
             onFocus={(e) => {
-              if (pressed.current || e.target.matches(':focus-visible')) e.target.select();
+              const select = pressed.current || e.target.matches(':focus-visible');
               pressed.current = false;
+              if (display && !typedRange) {
+                selectOnFocus.current = select;
+                setFocused(true);
+              } else if (select) e.target.select();
             }}
             onMouseUp={(e) => e.preventDefault()}
             // A click opens the calendar with a mouse; on a phone the tap brings up the keyboard, whose scroll would close it
@@ -287,7 +305,10 @@ export function DateRangePicker({
                 setOpen(false);
               } else if (e.key === 'Tab') setOpen(false);
             }}
-            onBlur={() => commit(text)}
+            onBlur={() => {
+              commit(text);
+              setFocused(false);
+            }}
           />
           <button type="button" className="drp-cal" tabIndex={-1} aria-label={`Pick the ${label.toLowerCase()} from the calendar`} aria-expanded={open} onClick={toggle} data-testid={testId ? `${testId}-open` : undefined}>
             <Icon name="calendar" size={15} />

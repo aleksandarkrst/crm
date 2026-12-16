@@ -2867,7 +2867,7 @@ sick leave types, so an Edit never opens on the defaults and writes them over a 
   Edit, Deactivate, Delete, Edit Vacation and its policy editor, Sick and Unpaid leave) and `workforce-settings.test.mjs`
   (holidays: the Year dropdown and typed ranges).
 
-### Today's status (CD-162)
+### Today's status (CD-162, CD-591)
 
 Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ahead), for managers
 (anyone with reports) and Admins; everyone else gets 403 and no sidebar entry.
@@ -2875,7 +2875,10 @@ Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ah
 - **API:** `GET /api/timesheet/status?date=&scope=reports` (timesheet module, `TeamStatusService`).
   One row per employee: department and team (the top two units of their org line), manager,
   `status`, `label`, `detail`, a pending-request `note`, `report`, and last week's `timesheet`
-  (taken from the Approvals list, so only for the people the caller approves).
+  (taken from the Approvals list, so only for the people the caller approves; the page no longer
+  shows it since CD-591). `detail` reads "Vacation, 8 to 12 Dec, back on 15 Dec", "Unpaid leave,
+  10 Dec" for one day, "Sick leave since 8 Dec" for an open one, years only when not the shown
+  day's (`rangeText`, `absenceDetail`); sick leave carries the workspace's name, never its type.
 - **The rule** is pure (`team-status.ts`, `dayStatus`, unit-tested): Not employed, full-day public
   holiday, sick leave, time off, business trip, non-working day without hours, Working ("Weekend
   work" with hours on a non-working day; a part-day holiday's name otherwise). First match wins.
@@ -2886,10 +2889,15 @@ Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ah
 - **Visibility (12.3, decided 17 Oct 2026):** managers see their direct and indirect reports (not
   themselves), Admins every employee, both with exact absence types. Deactivated people are for
   Admins only.
-- **Frontend:** Workforce → Today's status (`screens/TeamStatus.tsx`): counters (a counter filters
-  the list), department, team, manager and status filters, search, grouping by department, all
-  kept in the address (the Team today card on Today was dropped in CD-532). It re-reads on
-  `statusRev` (time off, timesheet, holiday, workspace and people hints).
+- **Frontend:** Employees → Today's status (`screens/TeamStatus.tsx`, pink glass shell, `ems-*` in
+  employees.css; CD-591 redesign): the day row (‹ Today › and the date field), two tiles, Working
+  and Time off (sick leave counts as Time off; business trips are not shown; a tile filters the
+  list), the Department, Team, Manager and Status chips, a name search, Group by department and
+  Show former and future employees, all kept in the address. The table (Employee, Team, Status,
+  Details) becomes one block per person below 600 px. The filtering and grouping rules are pure in
+  `store/teamStatusView.ts` (unit-tested); `?status=sick_leave` from older links reads as Time
+  off. The Team today card on Today was dropped in CD-532. It re-reads on `statusRev` (time off,
+  timesheet, holiday, workspace and people hints).
 
 ## Products, deal products and currency (CD-83)
 
