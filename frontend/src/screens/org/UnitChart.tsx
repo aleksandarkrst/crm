@@ -229,9 +229,9 @@ export function UnitChart({ company, chart, employees, onOpen, admin, drag, mana
             ? (ev) => {
                 ev.dataTransfer.setData(DRAG_TYPE, e.id);
                 ev.dataTransfer.effectAllowed = 'move';
-                // The ghost: the card, tilted, in a pink ring (board HRM-Org-Drag).
+                // The ghost: the card, tilted, in a pink ring (board HRM-Org-Drag). On the body, so it brings the glass tokens.
                 const ghost = (ev.currentTarget as HTMLElement).cloneNode(true) as HTMLElement;
-                ghost.classList.add('emo-ghost');
+                ghost.classList.add('gs-tokens', 'emo-ghost');
                 ghost.style.width = `${(ev.currentTarget as HTMLElement).offsetWidth}px`;
                 document.body.appendChild(ghost);
                 ev.dataTransfer.setDragImage(ghost, 24, 20);
@@ -308,7 +308,7 @@ export function UnitChart({ company, chart, employees, onOpen, admin, drag, mana
       {/* On the body: the glass card's blur would hold a fixed element inside it. */}
       {over &&
         createPortal(
-          <span className="emo-dhint" data-testid="org-drop-hint" style={{ left: over.x + 14, top: over.y + 18 }}>
+          <span className="gs-tokens emo-dhint" data-testid="org-drop-hint" style={{ left: over.x + 14, top: over.y + 18 }}>
             {over.hint}
           </span>,
           document.body,

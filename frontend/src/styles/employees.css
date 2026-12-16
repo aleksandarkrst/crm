@@ -13,6 +13,11 @@ body.em-mod .gs-main, body.em-mod .gs-tokens, body.em-mod .fr-pop, body.em-mod .
   --gs-green-shadow: 0 4px 12px rgba(184, 51, 106, 0.25); --gs-green-wash: #FCE7F0;
   --gs-check-bg: rgba(252, 231, 240, 0.75);
   --em-tint: rgba(184, 51, 106, 0.08); --pj-tint: rgba(184, 51, 106, 0.08); --em-ring: rgba(184, 51, 106, 0.16);
+  /* The Org chart: its connector lines (darker than --gs-border so they read across the glass), a person card's
+     pink outline (lead, hover), a drop target's fill and lift, the drag hint's lift. */
+  --em-connector: rgba(60, 60, 67, 0.22);
+  --em-outline: rgba(184, 51, 106, 0.3); --em-drop-bg: rgba(252, 231, 240, 0.85);
+  --em-drop-shadow: 0 14px 40px rgba(184, 51, 106, 0.2); --em-hint-shadow: 0 8px 22px rgba(184, 51, 106, 0.28);
 }
 /* The filter menus are the older white popovers: their ticks and links follow the module too. */
 body.em-mod .fr-pop { --brand: #B8336A; }
@@ -208,15 +213,15 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 }
 
 /* ---------------------------------------------------------------- Org chart (emo-*, CD-588, boards HRM-Org*) */
-.emo-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); --emo-line: rgba(60, 60, 67, 0.22); }
+.emo-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); --emo-line: var(--em-connector); }
 .emo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-width: 0; }
 .emo-filters { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .emo-filters .fr-clear { color: var(--gs-green); }
 .emo-chip .fr-chip-val { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .emo-chip-pop .fr-list { max-height: 320px; overflow-y: auto; }
 .emo-chip-pop .fr-opt-text { display: flex; flex-direction: column; min-width: 0; }
-.emo-chip-pop .fr-sub { font-size: 12px; color: var(--muted); }
-.emo-chip-pop .emo-scope { max-height: none; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--divider-2); }
+.emo-chip-pop .fr-sub { font-size: 12px; color: var(--gs-text-2); }
+.emo-chip-pop .emo-scope { max-height: none; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--gs-divider-2); }
 .emo-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 .emo-create { display: inline-flex; align-items: center; gap: 6px; }
 /* As tall as the filter chips beside it. */
@@ -225,6 +230,9 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 @media (max-width: 700px) {
   .emo-bar { flex-wrap: nowrap; align-items: flex-start; }
   .emo-filters { flex: 1 1 0; }
+  /* A set chip (a long manager's name) fits the column beside Create and ⋯. */
+  .emo-chip { min-width: 0; max-width: 100%; }
+  .emo-chip .fr-chip-val { max-width: 120px; }
 }
 .emo-phone-note { margin: 0 4px; font-size: 13px; line-height: 19px; color: var(--gs-text-2); }
 /* Loading, an error, nobody yet, nobody matching, no units: a glass card. */
@@ -236,12 +244,12 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emo-card { border-radius: 20px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
 .emo-card-head { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px 0; }
 .emo-legend { flex: 1; min-width: 0; }
-.emo-legend-rows { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; line-height: 18px; color: #3A3A3C; }
+.emo-legend-rows { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; line-height: 18px; color: var(--gs-ink-3); }
 .emo-lg { display: inline-flex; align-items: center; gap: 8px; }
 .emo-lg-ic { width: 26px; height: 26px; border-radius: 8px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-green-soft); color: var(--gs-green); }
-.emo-zoom { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(120, 120, 128, 0.12); flex: none; margin-left: auto; }
+.emo-zoom { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--gs-chip); flex: none; margin-left: auto; }
 .emo-zoom button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--gs-ink); height: 26px; min-width: 26px; padding: 0 8px; border-radius: 999px; cursor: pointer; }
-.emo-zoom button:hover { background: rgba(255, 255, 255, 0.85); }
+.emo-zoom button:hover { background: var(--gs-field); }
 .emo-frame { overflow: auto; min-height: 360px; max-height: calc(100vh - 270px); padding: 22px 16px 28px; cursor: grab; }
 .emo-frame.is-panning { cursor: grabbing; user-select: none; }
 .emo-size { margin: 0 auto; }
@@ -257,8 +265,8 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emo-kids > .emo-branch::after { left: 50%; border-left: 1.5px solid var(--emo-line); }
 .emo-kids > .emo-branch:first-child::before, .emo-kids > .emo-branch:last-child::after { border-top: 0; }
 .emo-company, .emo-ubox { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; width: 250px; box-sizing: border-box; transition: background 0.15s ease, box-shadow 0.15s ease; }
-.emo-ubox.drop-on { box-shadow: 0 0 0 2px var(--gs-green), 0 14px 40px rgba(184, 51, 106, 0.2); background: rgba(252, 231, 240, 0.78); }
-.emo-noteam { background: rgba(255, 255, 255, 0.35); border: 1.5px dashed rgba(60, 60, 67, 0.28); }
+.emo-ubox.drop-on { box-shadow: 0 0 0 2px var(--gs-green), var(--em-drop-shadow); background: var(--em-drop-bg); }
+.emo-noteam { background: var(--gs-drop-faint); border: 1.5px dashed var(--gs-dash); }
 .emo-uhead { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .emo-uhead .emg-dots { margin: -4px -4px 0 auto; }
 .emo-utitles { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 17px; }
@@ -270,22 +278,22 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emo-addp:hover, .emo-addp[aria-expanded='true'] { background: var(--em-tint); }
 
 /* A person: the face, the name and job title, the data-issue warning for Admins. */
-.emo-pcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.9); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, 0.08); min-width: 0; color: var(--gs-ink); cursor: pointer; transition: box-shadow 0.15s ease, opacity 0.15s ease; }
-.emo-pcard:hover { box-shadow: inset 0 0 0 1.5px rgba(184, 51, 106, 0.35); }
+.emo-pcard { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.9); box-shadow: inset 0 0 0 1px var(--gs-divider); min-width: 0; color: var(--gs-ink); cursor: pointer; transition: box-shadow 0.15s ease, opacity 0.15s ease; }
+.emo-pcard:hover { box-shadow: inset 0 0 0 1.5px var(--em-outline); }
 .emo-pcard:focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
-.emo-pcard.lead { background: var(--white); box-shadow: inset 0 0 0 1.5px rgba(184, 51, 106, 0.3); }
+.emo-pcard.lead { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--em-outline); }
 .emo-pcard[draggable='true'] { cursor: grab; }
 .emo-pcard.dragging { opacity: 0.4; }
-.emo-pcard.drop-on { box-shadow: 0 0 0 2px var(--gs-green); background: rgba(252, 231, 240, 0.9); }
+.emo-pcard.drop-on { box-shadow: 0 0 0 2px var(--gs-green); background: var(--em-drop-bg); }
 .emo-pcard-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 17px; }
 .emo-pcard-text b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .emo-pcard-text span { font-size: 12px; color: var(--gs-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.emo-warn { flex: none; margin-left: auto; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #FDF1DE; color: #9A5B00; }
+.emo-warn { flex: none; margin-left: auto; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-amber-bg); color: var(--gs-amber); }
 .emg-face.sm { width: 22px; height: 22px; font-size: 9.5px; }
 /* While dragging: the card under the cursor, tilted in a pink ring, and the hint (both on the body). */
-.emo-ghost { position: fixed; top: -1000px; left: -1000px; box-sizing: border-box; transform: rotate(-3deg); background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #B8336A, 0 20px 44px rgba(13, 36, 28, 0.24); font-family: var(--gs-font, inherit); }
-.emo-ghost .emg-face { background: #FCE7F0; color: #962A57; }
-.emo-dhint { position: fixed; z-index: 1000; max-width: 280px; padding: 8px 10px; border-radius: 10px; background: #B8336A; color: #FFFFFF; font-size: 12px; font-weight: 600; line-height: 16px; pointer-events: none; box-shadow: 0 8px 22px rgba(184, 51, 106, 0.28); }
+.emo-ghost { position: fixed; top: -1000px; left: -1000px; box-sizing: border-box; transform: rotate(-3deg); background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green), var(--gs-pop-shadow); font-family: var(--gs-font, inherit); }
+.emo-ghost .emg-face { background: var(--gs-green-soft); color: var(--gs-green-dark); }
+.emo-dhint { position: fixed; z-index: 1000; max-width: 280px; padding: 8px 10px; border-radius: 10px; background: var(--gs-green); color: var(--white); font-size: 12px; font-weight: 600; line-height: 16px; pointer-events: none; box-shadow: var(--em-hint-shadow); }
 
 /* Phones: one glass card with the indented list. */
 .emo-list { border-radius: 18px; padding: 4px 0 10px; display: flex; flex-direction: column; min-width: 0; }
@@ -302,7 +310,7 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emo-rowl-from, .emo-rowl b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .emo-rowl b { font-weight: 600; }
 .emo-rowl svg { flex: none; color: var(--gs-text-2); }
-.emo-note { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--gs-green-soft); box-shadow: inset 0 0 0 1px rgba(184, 51, 106, 0.18); font-size: 13px; line-height: 19px; color: var(--gs-ink); }
+.emo-note { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--gs-green-soft); box-shadow: inset 0 0 0 1px var(--em-ring); font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .emo-cands { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; margin: 0 -6px; }
 .emo-cands-empty { padding: 12px 8px; font-size: 13px; color: var(--gs-text-2); }
 .emo-cand { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 12px; cursor: pointer; min-width: 0; }
