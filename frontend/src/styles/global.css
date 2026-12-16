@@ -462,7 +462,8 @@ html.modal-open { overflow: hidden; }
 .drp-month { font-size: 13px; font-weight: 600; }
 .drp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .drp-weekday { font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); text-align: center; padding: 2px 0 4px; }
-.drp-day { border: 0; background: transparent; border-radius: 6px; height: 30px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+/* Each day a true circle (CD-591): 30 px square, centred in its column, the number centred in it. */
+.drp-day { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; border-radius: 50%; font-size: 12.5px; color: var(--ink); cursor: pointer; }
 .drp-day.other { color: var(--muted); }
 .drp-day:hover { background: var(--bg-soft); }
 .drp-day.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
@@ -2358,7 +2359,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .drp-error { display: block; margin-top: 4px; font-size: 12px; }
 /* The date picker's calendar in the glass dialogs: a glass popover with round green days. */
 .drp-pop.drp-glass { border: 0; border-radius: 14px; background: var(--gs-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--gs-pop-shadow); font-family: var(--gs-font); color: var(--gs-ink); }
-.drp-glass .drp-day { border-radius: 999px; color: var(--gs-ink); }
+.drp-glass .drp-day { color: var(--gs-ink); }
 .drp-glass .drp-day.other { color: var(--gs-faint); }
 .drp-glass .drp-day:hover { background: var(--gs-chip); }
 .drp-glass .drp-day.on, .drp-glass .drp-day.edge { background: var(--gs-green); color: var(--white); font-weight: 600; }

@@ -95,6 +95,15 @@ describe("employees: today's status", () => {
     assert.equal(name, ink);
   });
 
+  step('the calendar marks the shown day with a circle', async () => {
+    await click(admin, '[data-testid=tst-date-open]');
+    const day = await admin.waitForSelector(`.drp-day.edge[data-date="${shown}"]`, { visible: true });
+    const { width, height, radius } = await day.evaluate((el) => ({ ...el.getBoundingClientRect().toJSON(), radius: getComputedStyle(el).borderRadius }));
+    assert.deepEqual([width, height, radius], [30, 30, '50%']);
+    await admin.keyboard.press('Escape');
+    await admin.waitForSelector('.drp-day', { hidden: true });
+  });
+
   step('a tile filters by its status and a second click clears it', async () => {
     await click(admin, '[data-testid=tst-count-time_off]');
     await settle(admin, `?date=${shown}&status=time_off`);
