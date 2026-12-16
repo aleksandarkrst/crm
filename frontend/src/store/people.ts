@@ -112,12 +112,12 @@ export const ACCOUNT_LABEL: Record<ApiAccountState, string> = { linked: 'Has acc
 export const ISSUE_FILTERS: { value: ApiDataIssue; label: string }[] = [
   { value: 'no_manager', label: 'No manager' },
   { value: 'no_start_date', label: 'Start date missing' },
-  { value: 'no_unit', label: 'No unit' },
+  { value: 'no_unit', label: 'No team' },
 ];
 export const ISSUE_LABEL: Record<ApiDataIssue, string> = {
   no_manager: 'No manager',
   no_start_date: 'Start date missing',
-  no_unit: 'No unit',
+  no_unit: 'No team',
   manager_no_account: 'Manager has no account',
   no_employee_number: 'Employee number missing',
 };
@@ -321,11 +321,11 @@ export function peopleActions(ctx: Ctx) {
    * "Set unit" / "Set manager" for the ticked rows (spec 5.4), and a drop on the chart (a person on
    * a unit or on a person, CD-226). All or nothing on the server, which applies the org rules.
    * Moving a unit's lead elsewhere asks first (CD-225). Returns an error message, or null when
-   * saved (or not confirmed).
+   * saved (or not confirmed). `ask`: the page's glass confirm for that question (CD-588).
    */
-  const bulkUpdate = async (input: BulkEmployeesInput, done: string): Promise<string | null> => {
+  const bulkUpdate = async (input: BulkEmployeesInput, done: string, ask?: (message: string) => Promise<boolean>): Promise<string | null> => {
     try {
-      const saved = await withHeadConfirm((clear) => peopleApi.bulkUpdate(clear ? { ...input, clearLeadRoles: true } : input));
+      const saved = await withHeadConfirm((clear) => peopleApi.bulkUpdate(clear ? { ...input, clearLeadRoles: true } : input), ask);
       if (!saved) return null;
       const { updated } = saved;
       await load();

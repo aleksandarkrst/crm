@@ -1,414 +1,384 @@
-import { useEffect, useRef, useState } from 'react';
-import { Avatar } from '../../components/ui';
-import type { ApiEmployee, ApiOrgLevel } from '../../lib/api';
-import type { ApiDirectoryRow } from '../../lib/orgApi';
-import type { UnitChart as UnitChartData, UnitNode } from '../../store/people';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { GlassMenu, type GlassMenuItem } from '../../components/GlassMenu';
+import type { ApiEmployee, ApiOrgLevel, ApiOrgUnit } from '../../lib/api';
+import { dropHint, type OrgMove, type UnitChart as UnitChartData, type UnitNode } from '../../store/orgChart';
 import { ChartFrame } from './ChartFrame';
-import { DRAG_TYPE, EmployeePicker, PersonBox } from './parts';
+import { DRAG_TYPE, Face, IssueIcons, PersonPop, type PickPerson } from './parts';
 import type { UnitAction } from './UnitDialogs';
 
-/** Where a person was dropped on the chart (spec 6.3, CD-226): a unit, or "No unit". */
-export interface DropTarget {
-  unitId: string | null;
-  label: string;
-}
-
-/** The company node on top of the units (CD-225): the workspace's name and its CEO. */
+/** The company node on top of the units: the workspace's name and its CEO. */
 export interface CompanyNode {
   name: string;
   ceo: ApiEmployee | null;
-  /** Admins pick the CEO ("Set CEO" / "Change"); null: read-only. */
+  /** Admins pick the CEO ("Set CEO" / "Change CEO"); null: read-only. */
   setCeo: ((employeeId: string | null) => void) | null;
   /** Who can be picked: active employees. */
-  employees: readonly ApiEmployee[];
-  /** "4 units · 9 people", under the name. */
-  summary: string;
+  people: readonly PickPerson[];
 }
 
-/** Admins set the units up on the chart (CD-228): the lead, "Add person" and the unit's menu. */
+/** Admins set the units up on the chart: the unit's ⋯ and "Add people". */
 export interface UnitManage {
-  /** The levels, for "Add <the level below>". */
   levels: readonly ApiOrgLevel[];
-  /** Who can lead a unit: active employees. */
-  employees: readonly ApiDirectoryRow[];
+  units: readonly ApiOrgUnit[];
   act: (action: UnitAction) => void;
+}
+
+/** Dragging people on the chart (Admins, desktop): where a drop leads, and what happens on it. */
+export interface ChartDrag {
+  /** What moving the person to the unit (null: "No team") changes, for the hint. */
+  move: (employee: ApiEmployee, unitId: string | null) => OrgMove;
+  /** Dropped on a unit box or "No team": the page confirms the move. */
+  onDropUnit: (employee: ApiEmployee, unitId: string | null) => void;
+  /** Dropped on a person: the page confirms "Make [them] the manager". */
+  onDropPerson: (employee: ApiEmployee, manager: ApiEmployee) => void;
 }
 
 interface Props {
   company: CompanyNode;
   chart: UnitChartData;
+  /** Everyone on the chart, to find who is dragged. */
+  employees: readonly ApiEmployee[];
   onOpen: (id: string) => void;
-  hr: boolean;
-  /** Who may be dragged (desktop, Admins); null: dragging is off. */
-  canDrag: ((e: ApiEmployee) => boolean) | null;
-  /** A person dropped on a unit box. */
-  onDrop: (employeeId: string, target: DropTarget) => void;
-  /** A person dropped on a person: make the second one the first one's manager (CD-226). */
-  onDropOnPerson: (employeeId: string, managerId: string) => void;
-  /** People someone reports to: marked "Manager" on the chart (CD-228). */
-  managers: ReadonlySet<string>;
-  /** Admins: change the units right on the chart. Null: read-only. */
+  /** Admins see the data-issue warning on cards. */
+  admin: boolean;
+  /** Desktop Admins; null: no dragging. */
+  drag: ChartDrag | null;
+  /** Admins: the units' ⋯ and "Add people". Null: read-only. */
   manage: UnitManage | null;
 }
 
-const plural = (n: number) => (n === 1 ? '1 person' : `${n} people`);
-
-/** A drop zone for dragged people: highlights while something is over it. */
-function useDrop(target: DropTarget, onDrop: Props['onDrop'], enabled: boolean) {
-  const [over, setOver] = useState(false);
-  if (!enabled) return { over: false, props: {} };
-  return {
-    over,
-    props: {
-      onDragOver: (e: React.DragEvent) => {
-        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = 'move';
-        if (!over) setOver(true);
-      },
-      onDragLeave: (e: React.DragEvent) => {
-        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setOver(false);
-      },
-      onDrop: (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setOver(false);
-        const id = e.dataTransfer.getData(DRAG_TYPE);
-        if (id) onDrop(id, target);
-      },
-    },
-  };
+/** The legend over the chart (Admins, desktop; board HRM-Org). */
+function Legend() {
+  return (
+    <div className="emo-legend-rows" data-testid="org-legend">
+      <span className="emo-lg">
+        <span className="emo-lg-ic" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M8 12h8M12 8v8" />
+          </svg>
+        </span>
+        Drag a person onto a team to move them. The team's lead becomes their manager.
+      </span>
+      <span className="emo-lg">
+        <span className="emo-lg-ic" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="7" r="3.5" />
+            <path d="M5.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5" />
+          </svg>
+        </span>
+        Drag a person onto another person to make that person their manager.
+      </span>
+    </div>
+  );
 }
 
-/** "Lead", "Manager" (someone reports to them) or nothing (an employee), CD-228. */
-function roleOf(e: ApiEmployee, managers: ReadonlySet<string>, lead?: boolean): { badge?: string; tone?: 'lead' | 'manager' } {
-  if (lead) return { badge: 'Lead', tone: 'lead' };
-  return managers.has(e.id) ? { badge: 'Manager', tone: 'manager' } : {};
-}
-
-/** A person on the chart, draggable and a drop target for "make them the manager" (Admins, desktop). */
-function Person({ e, props, lead }: { e: ApiEmployee; props: Props; lead?: boolean }) {
-  const drag = !!props.canDrag?.(e);
-  const role = roleOf(e, props.managers, lead);
-  return <PersonBox e={e} onOpen={props.onOpen} hr={props.hr} badge={role.badge} tone={role.tone} draggable={drag} onDropPerson={props.canDrag ? (id) => props.onDropOnPerson(id, e.id) : undefined} />;
-}
-
-/** The "⋯" on a unit (Admins): add a unit of the level below, rename, move, delete. */
-function UnitMenu({ node, manage }: { node: UnitNode; manage: UnitManage }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (ev: MouseEvent) => {
-      if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
-    };
-    const onKey = (ev: KeyboardEvent) => ev.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown, true);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown, true);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+/** The unit's ⋯ (Admins): Add [level below] inside, Change lead, Rename, Move, Delete; on phones "Add people" first. */
+function UnitMenu({ node, manage, phone }: { node: UnitNode; manage: UnitManage; phone: boolean }) {
   const unit = node.unit;
   const own = node.level?.position;
   const below = own === undefined ? undefined : [...manage.levels].sort((a, b) => a.position - b.position).find((l) => l.position > own);
-  const items: { label: string; action: UnitAction; danger?: boolean }[] = [
-    ...(below ? [{ label: `Add ${below.name.toLowerCase()}`, action: { kind: 'create', level: below, parentId: unit.id } as UnitAction }] : []),
-    { label: 'Rename', action: { kind: 'rename', unit } },
-    { label: 'Move', action: { kind: 'move', unit } },
-    { label: 'Delete', action: { kind: 'delete', unit }, danger: true },
+  const items: GlassMenuItem[] = [
+    ...(phone ? [{ label: 'Add people', testId: 'unit-menu-addPeople', onClick: () => manage.act({ kind: 'addPeople', unit }) }] : []),
+    ...(below ? [{ label: `Add ${below.name.toLowerCase()} inside`, testId: 'unit-menu-create', onClick: () => manage.act({ kind: 'create', level: below, parentId: unit.id }) }] : []),
+    { label: 'Change lead', testId: 'unit-menu-lead', onClick: () => manage.act({ kind: 'lead', unit }) },
+    { label: 'Rename', testId: 'unit-menu-rename', onClick: () => manage.act({ kind: 'rename', unit }) },
+    { label: 'Move', testId: 'unit-menu-move', onClick: () => manage.act({ kind: 'move', unit }) },
+    { label: 'Delete', testId: 'unit-menu-delete', danger: true, divider: true, onClick: () => manage.act({ kind: 'delete', unit }) },
   ];
-  return (
-    <div className="org-unit-menu" ref={ref}>
-      <button type="button" className="org-unit-menu-btn" aria-label={`${unit.name}: more`} title="More" aria-haspopup="menu" aria-expanded={open} data-testid="unit-menu" onClick={() => setOpen(!open)}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
-        </svg>
-      </button>
-      {open && (
-        <div className="menu-pop org-unit-menu-pop" role="menu">
-          {items.map(({ label, action, danger }) => (
-            <button
-              key={label}
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              data-testid={'unit-menu-' + action.kind}
-              onClick={() => {
-                setOpen(false);
-                manage.act(action);
-              }}
-            >
-              <span className="menu-item-title" style={danger ? { color: 'var(--danger)' } : undefined}>
-                {label}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <GlassMenu label={`${unit.name}: more`} items={items} buttonClass="emg-dots" testId="unit-menu" menuTestId="unit-menu-list" align="end" minWidth={200} />;
 }
 
-/** The lead of a unit: a picker for Admins (it opens the lead dialog, which shows what changes), else the name. */
-function LeadPicker({ node, manage }: { node: UnitNode; manage: UnitManage | null }) {
-  const unit = node.unit;
-  return (
-    <div className="org-unit-lead-row">
-      <span className="org-unit-lead-label">Lead</span>
-      {manage ? (
-        <select
-          className="org-unit-lead-select"
-          aria-label={`Lead of ${unit.name}`}
-          data-testid="unit-lead-select"
-          value={unit.leadEmployeeId ?? ''}
-          onChange={(e) => manage.act({ kind: 'lead', unit, leadId: e.target.value || null })}
-        >
-          <option value="">No lead yet</option>
-          {manage.employees.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.fullName}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <span className={'org-unit-lead-name' + (unit.leadName ? '' : ' is-none')}>{unit.leadName ?? 'No lead yet'}</span>
-      )}
-    </div>
-  );
-}
-
-/**
- * One unit (CD-228, after the design's org chart): a column with the header card (name, level,
- * people, lead), the lead on top, the unit's people hanging below the lead, "Add person" for
- * Admins, then the units inside it with connectors.
- */
-function UnitBox({ node, props }: { node: UnitNode; props: Props }) {
-  const drop = useDrop({ unitId: node.unit.id, label: node.unit.name }, props.onDrop, !!props.canDrag);
-  const { manage } = props;
-  return (
-    <section className={'org-unit' + (drop.over ? ' is-over' : '')} data-testid="org-unit" data-unit={node.unit.id} aria-label={node.unit.name} {...drop.props}>
-      <div className="org-unit-box">
-        <header className="org-unit-head">
-          <div className="org-unit-head-top">
-            <span className="org-unit-titles">
-              <span className="org-unit-name">{node.unit.name}</span>
-              {node.level && <span className="org-unit-level">{node.level.name}</span>}
-            </span>
-            <span className="org-count">{plural(node.count)}</span>
-            {manage && <UnitMenu node={node} manage={manage} />}
-          </div>
-          <LeadPicker node={node} manage={manage} />
-        </header>
-        {node.lead && (
-          <div className="org-unit-lead">
-            <Person e={node.lead} props={props} lead />
-          </div>
-        )}
-        {node.members.length > 0 && (
-          <div className="org-unit-members">
-            {node.members.map((e) => (
-              <div key={e.id} className="org-unit-member">
-                <Person e={e} props={props} />
-              </div>
-            ))}
-          </div>
-        )}
-        {!node.lead && !node.members.length && !node.children.length && !manage && <div className="org-empty-team">Nobody yet</div>}
-        {manage && (
-          <button type="button" className="btn-dashed org-unit-add" data-testid="unit-add-person" onClick={() => manage.act({ kind: 'addPeople', unit: node.unit })}>
-            Add person
-          </button>
-        )}
-      </div>
-      {node.children.length > 0 && (
-        <div className="org-unit-children">
-          {node.children.map((c) => (
-            <UnitBox key={c.unit.id} node={c} props={props} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** People without a unit, hanging off the company node. */
-function NoUnit({ people, props }: { people: ApiEmployee[]; props: Props }) {
-  const drop = useDrop({ unitId: null, label: 'No unit' }, props.onDrop, !!props.canDrag);
-  return (
-    <section className={'org-unit is-none' + (drop.over ? ' is-over' : '')} data-testid="org-unit" data-unit="" aria-label="No unit" {...drop.props}>
-      <div className="org-unit-box">
-        <header className="org-unit-head">
-          <div className="org-unit-head-top">
-            <span className="org-unit-titles">
-              <span className="org-unit-name">No unit</span>
-            </span>
-            <span className="org-count">{plural(people.length)}</span>
-          </div>
-        </header>
-        {people.map((e) => (
-          <Person key={e.id} e={e} props={props} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** The workspace and its CEO; Admins set or change the CEO here (a workspace setting). */
-function Company({ company, onOpen, hr, onDropOnPerson }: { company: CompanyNode; onOpen: (id: string) => void; hr: boolean; onDropOnPerson?: (id: string, managerId: string) => void }) {
+/** "Set CEO" / "Change CEO" (Admins): the glass person picker, "No CEO" first. */
+function CeoButton({ company, style }: { company: CompanyNode; style?: React.CSSProperties }) {
   const [picking, setPicking] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
   const { ceo, setCeo } = company;
+  if (!setCeo) return null;
   return (
-    <div className="org-company" data-testid="org-company">
-      <div className="org-company-head">
-        <Avatar initials={(company.name.trim()[0] ?? '?').toUpperCase()} size={40} font={15} square style={{ background: 'var(--brand)', color: 'var(--white)' }} />
-        <span className="org-company-text">
-          <span className="org-company-name" data-testid="org-company-name">
-            {company.name}
-          </span>
-          <span className="org-person-sub">{company.summary}</span>
-        </span>
-      </div>
-      {ceo ? (
-        <PersonBox e={ceo} onOpen={onOpen} hr={hr} badge="CEO" tone="lead" onDropPerson={onDropOnPerson ? (id) => onDropOnPerson(id, ceo.id) : undefined} />
-      ) : (
-        <span className="org-person-sub org-company-noceo">No CEO set</span>
+    <>
+      <button ref={ref} type="button" className="emo-addp" style={style} data-testid="org-set-ceo" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+        {ceo ? 'Change CEO' : 'Set CEO'}
+      </button>
+      {picking && (
+        <PersonPop
+          anchor={ref}
+          people={company.people}
+          value={ceo?.id ?? null}
+          none="No CEO"
+          label="CEO"
+          testId="org-ceo-picker"
+          onClose={() => setPicking(false)}
+          onPick={(id) => {
+            setPicking(false);
+            if (id !== (ceo?.id ?? null)) setCeo(id);
+          }}
+        />
       )}
-      {setCeo &&
-        (picking ? (
-          <EmployeePicker
-            employees={company.employees}
-            value={ceo?.id ?? null}
-            onChange={(id) => {
-              setPicking(false);
-              setCeo(id);
-            }}
-            placeholder="Pick the CEO"
-            testId="org-ceo-picker"
-            none={ceo ? 'No CEO' : undefined}
-            autoFocus
-            inline
-          />
-        ) : (
-          <button type="button" className="btn-plain org-company-set" data-testid="org-set-ceo" onClick={() => setPicking(true)}>
-            {ceo ? 'Change CEO' : 'Set CEO'}
-          </button>
-        ))}
-    </div>
+    </>
   );
 }
 
-/**
- * "By unit" (CD-226, CD-228): the company node with the CEO on top, the units directly under the
- * company below it, each a column with its lead, people and the units inside it, nested with
- * connector lines, and "No unit" last; inside the zoomable card. Admins set the units up right
- * here (lead, Add person, the unit's menu), and on desktop drag a person onto a unit (move them) or
- * onto a person (make that person their manager); the page confirms both.
- */
-export function UnitChart(props: Props) {
-  const { chart } = props;
-  const empty = !chart.roots.length && !chart.noUnit.length;
+/** The company node: the workspace's name, "Company", then its CEO. */
+function Company({ company, card }: { company: CompanyNode; card: (e: ApiEmployee) => React.ReactNode }) {
   return (
-    <ChartFrame label="By unit">
-      <div className="org-company-tree" data-testid="org-chart-units">
-        <Company company={props.company} onOpen={props.onOpen} hr={props.hr} onDropOnPerson={props.canDrag ? props.onDropOnPerson : undefined} />
-        {empty ? (
-          <div className="empty-state">Nobody matches these filters.</div>
-        ) : (
-          <div className="org-unit-children org-units-top">
-            {chart.roots.map((n) => (
-              <UnitBox key={n.unit.id} node={n} props={props} />
-            ))}
-            {chart.noUnit.length > 0 && <NoUnit people={chart.noUnit} props={props} />}
+    <section className="gs-glass emo-company" data-testid="org-company">
+      <span className="emo-utitles">
+        <b className="emo-uname" data-testid="org-company-name">
+          {company.name}
+        </b>
+        <span className="emo-ulevel">Company</span>
+      </span>
+      <span className="emo-cap">CEO</span>
+      {company.ceo ? card(company.ceo) : <span className="emo-none">No CEO set</span>}
+      <CeoButton company={company} />
+    </section>
+  );
+}
+
+const addIcon = (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+type Over = { key: string; hint: string; x: number; y: number };
+
+/**
+ * The org chart by unit (board HRM-Org, CD-588): the company node with the CEO, the units directly under it
+ * side by side, each a glass box with its lead and members and the units inside it below, joined by lines,
+ * and "No team" last. Admins on a desktop drag a person onto a team (move them) or onto a person (make that
+ * person their manager): the target gets a pink ring, a hint follows the cursor, and the page confirms.
+ */
+export function UnitChart({ company, chart, employees, onOpen, admin, drag, manage }: Props) {
+  const [dragged, setDragged] = useState<ApiEmployee | null>(null);
+  const [over, setOver] = useState<Over | null>(null);
+
+  const end = () => {
+    setDragged(null);
+    setOver(null);
+  };
+  /** Handlers that make an element a drop target: `hint` says what the drop would do, `drop` does it. */
+  const target = (key: string, hint: (e: ApiEmployee) => string | null, drop: (e: ApiEmployee) => void) => {
+    if (!drag) return {};
+    return {
+      onDragOver: (ev: React.DragEvent) => {
+        if (!dragged || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
+        ev.stopPropagation();
+        const text = hint(dragged);
+        if (!text) {
+          if (over) setOver(null);
+          return;
+        }
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = 'move';
+        if (!over || over.key !== key || Math.abs(over.x - ev.clientX) > 2 || Math.abs(over.y - ev.clientY) > 2) setOver({ key, hint: text, x: ev.clientX, y: ev.clientY });
+      },
+      onDragLeave: (ev: React.DragEvent) => {
+        if (!(ev.currentTarget as HTMLElement).contains(ev.relatedTarget as Node | null)) setOver((o) => (o?.key === key ? null : o));
+      },
+      onDrop: (ev: React.DragEvent) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const id = ev.dataTransfer.getData(DRAG_TYPE);
+        const who = employees.find((e) => e.id === id) ?? dragged;
+        end();
+        if (who && hint(who)) drop(who);
+      },
+    };
+  };
+
+  const unitTarget = (unitId: string | null) =>
+    drag
+      ? target(
+          'u:' + (unitId ?? ''),
+          (e) => ((e.unitId ?? null) === unitId ? null : dropHint(e.fullName, { kind: 'unit', move: drag.move(e, unitId) })),
+          (e) => drag.onDropUnit(e, unitId),
+        )
+      : {};
+
+  /** A person on the chart: opens their page; for desktop Admins draggable and a drop target ("make them the manager"). */
+  const card = (e: ApiEmployee, lead = false, draggable = true) => {
+    const canDrag = !!drag && draggable;
+    const dropOn = drag
+      ? target(
+          'p:' + e.id,
+          (who) => (who.id === e.id || who.managerId === e.id ? null : dropHint(who.fullName, { kind: 'person', manager: e.fullName })),
+          (who) => drag.onDropPerson(who, e),
+        )
+      : {};
+    return (
+      <div
+        key={e.id}
+        role="button"
+        tabIndex={0}
+        className={'emo-pcard' + (lead ? ' lead' : '') + (over?.key === 'p:' + e.id ? ' drop-on' : '') + (dragged?.id === e.id ? ' dragging' : '')}
+        data-testid="org-person"
+        data-employee={e.id}
+        draggable={canDrag || undefined}
+        onClick={() => onOpen(e.id)}
+        onKeyDown={(ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            onOpen(e.id);
+          }
+        }}
+        onDragStart={
+          canDrag
+            ? (ev) => {
+                ev.dataTransfer.setData(DRAG_TYPE, e.id);
+                ev.dataTransfer.effectAllowed = 'move';
+                // The ghost: the card, tilted, in a pink ring (board HRM-Org-Drag). On the body, so it brings the glass tokens.
+                const ghost = (ev.currentTarget as HTMLElement).cloneNode(true) as HTMLElement;
+                ghost.classList.add('gs-tokens', 'emo-ghost');
+                ghost.style.width = `${(ev.currentTarget as HTMLElement).offsetWidth}px`;
+                document.body.appendChild(ghost);
+                ev.dataTransfer.setDragImage(ghost, 24, 20);
+                setTimeout(() => ghost.remove(), 0);
+                setDragged(e);
+              }
+            : undefined
+        }
+        onDragEnd={canDrag ? end : undefined}
+        {...dropOn}
+      >
+        <Face e={e} />
+        <span className="emo-pcard-text">
+          <b>{e.fullName}</b>
+          {e.jobTitle && <span>{e.jobTitle}</span>}
+        </span>
+        {admin && <IssueIcons e={e} />}
+      </div>
+    );
+  };
+
+  const hasUnitsInside = (unitId: string) => !!manage?.units.some((u) => u.parentId === unitId);
+
+  const branch = (node: UnitNode) => (
+    <div key={node.unit.id} className="emo-branch">
+      <section className={'gs-glass emo-ubox' + (over?.key === 'u:' + node.unit.id ? ' drop-on' : '')} data-testid="org-unit" data-unit={node.unit.id} aria-label={node.unit.name} {...unitTarget(node.unit.id)}>
+        <header className="emo-uhead">
+          <span className="emo-utitles">
+            <b className="emo-uname">{node.unit.name}</b>
+            {node.level && <span className="emo-ulevel">{node.level.name}</span>}
+          </span>
+          {manage && <UnitMenu node={node} manage={manage} phone={false} />}
+        </header>
+        <span className="emo-cap">Lead</span>
+        {node.lead ? card(node.lead, true) : <span className="emo-none">No lead yet</span>}
+        {node.members.length > 0 && (
+          <>
+            <span className="emo-cap">Members</span>
+            {node.members.map((e) => card(e))}
+          </>
+        )}
+        {manage && !hasUnitsInside(node.unit.id) && (
+          <button type="button" className="emo-addp" data-testid="unit-add-person" onClick={() => manage.act({ kind: 'addPeople', unit: node.unit })}>
+            {addIcon}
+            Add people
+          </button>
+        )}
+      </section>
+      {node.children.length > 0 && <div className="emo-kids">{node.children.map(branch)}</div>}
+    </div>
+  );
+
+  return (
+    <ChartFrame legend={drag ? <Legend /> : undefined}>
+      <div className="emo-tree" data-testid="org-chart-units" onDragEnd={end}>
+        <Company company={company} card={(e) => card(e, false, false)} />
+        {(chart.roots.length > 0 || chart.noUnit.length > 0) && (
+          <div className="emo-kids emo-top">
+            {chart.roots.map(branch)}
+            {chart.noUnit.length > 0 && (
+              <div className="emo-branch">
+                <section className={'emo-ubox emo-noteam' + (over?.key === 'u:' ? ' drop-on' : '')} data-testid="org-unit" data-unit="" aria-label="No team" {...unitTarget(null)}>
+                  <span className="emo-utitles">
+                    <b className="emo-uname">No team</b>
+                  </span>
+                  <span className="emo-cap">People</span>
+                  {chart.noUnit.map((e) => card(e))}
+                </section>
+              </div>
+            )}
           </div>
         )}
       </div>
+      {/* On the body: the glass card's blur would hold a fixed element inside it. */}
+      {over &&
+        createPortal(
+          <span className="gs-tokens emo-dhint" data-testid="org-drop-hint" style={{ left: over.x + 14, top: over.y + 18 }}>
+            {over.hint}
+          </span>,
+          document.body,
+        )}
     </ChartFrame>
   );
 }
 
-type OutlineProps = Pick<Props, 'onOpen' | 'hr' | 'managers' | 'manage'>;
-
-/** A unit in the phones' outline: its lead and members, then the units inside it; folds. */
-function OutlineUnit({ node, closed, toggle, props }: { node: UnitNode; closed: ReadonlySet<string>; toggle: (key: string) => void; props: OutlineProps }) {
-  const open = !closed.has(node.unit.id);
-  const { onOpen, hr, managers, manage } = props;
-  return (
-    <div className="org-outline-group" data-testid="org-unit" data-unit={node.unit.id}>
-      <div className="org-outline-head">
-        <button type="button" className="org-outline-toggle" aria-expanded={open} onClick={() => toggle(node.unit.id)}>
-          <span className="org-caret" aria-hidden>
-            {open ? '▾' : '▸'}
-          </span>
-          <span className="org-unit-name">{node.unit.name}</span>
-          {node.level && <span className="org-unit-level">{node.level.name}</span>}
-          <span className="org-count">{node.count}</span>
-        </button>
-        {manage && <UnitMenu node={node} manage={manage} />}
-      </div>
-      {open && (
-        <div className="org-outline-children">
-          {manage && <LeadPicker node={node} manage={manage} />}
-          {node.lead && <PersonBox e={node.lead} onOpen={onOpen} hr={hr} badge="Lead" tone="lead" />}
-          {node.members.map((e) => {
-            const role = roleOf(e, managers);
-            return <PersonBox key={e.id} e={e} onOpen={onOpen} hr={hr} badge={role.badge} tone={role.tone} />;
-          })}
-          {manage && (
-            <button type="button" className="btn-dashed org-unit-add" data-testid="unit-add-person" onClick={() => manage.act({ kind: 'addPeople', unit: node.unit })}>
-              Add person
-            </button>
-          )}
-          {node.children.map((c) => (
-            <OutlineUnit key={c.unit.id} node={c} closed={closed} toggle={toggle} props={props} />
-          ))}
-        </div>
-      )}
+/**
+ * Phones (board HRM-Org-Phone): one glass card with the company and its CEO, then the units as an indented
+ * list, each with its lead and people, "No team" last. No dragging and no legend: Admins add people from a team's ⋯.
+ */
+export function UnitList({ company, chart, onOpen, admin, manage }: Omit<Props, 'drag' | 'employees'>) {
+  const indent = (depth: number) => 14 + 12 * depth;
+  const card = (e: ApiEmployee, depth: number, lead = false) => (
+    <div
+      key={e.id}
+      role="button"
+      tabIndex={0}
+      className={'emo-pcard' + (lead ? ' lead' : '')}
+      style={{ marginLeft: indent(depth) }}
+      data-testid="org-person"
+      data-employee={e.id}
+      onClick={() => onOpen(e.id)}
+      onKeyDown={(ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          onOpen(e.id);
+        }
+      }}
+    >
+      <Face e={e} />
+      <span className="emo-pcard-text">
+        <b>{e.fullName}</b>
+        {e.jobTitle && <span>{e.jobTitle}</span>}
+      </span>
+      {admin && <IssueIcons e={e} />}
     </div>
   );
-}
-
-/** Phones (spec 5.3): the company, then the units as an indented, foldable list with their people. */
-export function UnitList({ company, chart, ...props }: Pick<Props, 'company' | 'chart'> & OutlineProps) {
-  const [closed, setClosed] = useState<Set<string>>(() => new Set());
-  const toggle = (key: string) =>
-    setClosed((c) => {
-      const next = new Set(c);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  const noUnitOpen = !closed.has('none');
+  const head = (name: string, sub: string | null, depth: number, menu?: React.ReactNode) => (
+    <div className="emo-orow" style={{ paddingLeft: indent(depth) }}>
+      <span className="emo-utitles">
+        <b className="emo-uname">{name}</b>
+        {sub && <span className="emo-ulevel">{sub}</span>}
+      </span>
+      {menu}
+    </div>
+  );
+  const unit = (node: UnitNode, depth: number): React.ReactNode => (
+    <div key={node.unit.id} className="emo-lunit" data-testid="org-unit" data-unit={node.unit.id}>
+      {head(node.unit.name, node.level?.name ?? null, depth, manage && <UnitMenu node={node} manage={manage} phone />)}
+      {node.lead ? card(node.lead, depth + 1, true) : <span className="emo-none" style={{ marginLeft: indent(depth + 1) }}>No lead yet</span>}
+      {node.members.map((e) => card(e, depth + 1))}
+      {node.children.map((c) => unit(c, depth + 1))}
+    </div>
+  );
   return (
-    <div className="org-outline card" data-testid="org-chart-units">
-      <Company company={company} onOpen={props.onOpen} hr={props.hr} />
-      {!chart.roots.length && !chart.noUnit.length && <div className="empty-state">Nobody matches these filters.</div>}
-      {chart.roots.map((n) => (
-        <OutlineUnit key={n.unit.id} node={n} closed={closed} toggle={toggle} props={props} />
-      ))}
+    <section className="gs-glass emo-list" data-testid="org-chart-units">
+      <div className="emo-lunit" data-testid="org-company">
+        {head(company.name, 'Company', 0)}
+        {company.ceo ? card(company.ceo, 0, true) : <span className="emo-none" style={{ marginLeft: indent(0) }}>No CEO set</span>}
+        {company.setCeo && <CeoButton company={company} style={{ marginLeft: indent(0) - 8 }} />}
+      </div>
+      {chart.roots.map((n) => unit(n, 1))}
       {chart.noUnit.length > 0 && (
-        <div className="org-outline-group" data-testid="org-unit" data-unit="">
-          <button type="button" className="org-outline-toggle" aria-expanded={noUnitOpen} onClick={() => toggle('none')}>
-            <span className="org-caret" aria-hidden>
-              {noUnitOpen ? '▾' : '▸'}
-            </span>
-            <span className="org-unit-name">No unit</span>
-            <span className="org-count">{chart.noUnit.length}</span>
-          </button>
-          {noUnitOpen && (
-            <div className="org-outline-children">
-              {chart.noUnit.map((e) => {
-                const role = roleOf(e, props.managers);
-                return <PersonBox key={e.id} e={e} onOpen={props.onOpen} hr={props.hr} badge={role.badge} tone={role.tone} />;
-              })}
-            </div>
-          )}
+        <div className="emo-lunit" data-testid="org-unit" data-unit="">
+          {head('No team', null, 1)}
+          {chart.noUnit.map((e) => card(e, 2))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

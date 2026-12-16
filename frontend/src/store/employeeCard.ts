@@ -159,9 +159,10 @@ export function employeeCardActions({ cur, set, flash, errText, conflictText, re
      * Saves the card's changes (only the fields that changed). Moving a unit's lead elsewhere asks
      * first ("… removes them as lead of Sales. Continue?"); `cancelled` when they said
      * no. A pending invitation went to the old work email: the server withdrew it, and the toast
-     * says to invite the new address in Settings → Team.
+     * says to invite the new address in Settings → Team. `confirm` asks instead of the app's confirm
+     * (the Person page's glass one, CD-589).
      */
-    save: async (id: string, patch: EmployeePatch): Promise<CardResult | { cancelled: true }> => {
+    save: async (id: string, patch: EmployeePatch, confirm?: (message: string) => Promise<boolean>): Promise<CardResult | { cancelled: true }> => {
       const before = cur().employeeCards[id];
       if (!Object.keys(patch).length) return before ? { card: before } : { error: 'Nothing to save' };
       const send = (clear: boolean) => peopleCardApi.update(id, patch, before?.version, clear);
@@ -176,7 +177,8 @@ export function employeeCardActions({ cur, set, flash, errText, conflictText, re
         'Not saved',
       );
       if (ask) {
-        if (!(await askConfirm({ title: 'Change the lead?', message: ask, confirmLabel: 'Continue' }))) return { cancelled: true };
+        const go = confirm ? await confirm(ask) : await askConfirm({ title: 'Change the lead?', message: ask, confirmLabel: 'Continue' });
+        if (!go) return { cancelled: true };
         result = await act(id, () => send(true), 'Not saved');
       }
       if ('card' in result && before?.account === 'invited' && result.card.account === 'none') flash('The invitation was withdrawn because the work email changed. Invite the new address in Settings → Team.', 7000);
