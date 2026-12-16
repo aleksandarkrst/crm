@@ -348,8 +348,6 @@ export interface ApiStatusRow {
   note: string | null;
   /** A direct or indirect report of the caller. */
   report: boolean;
-  /** Last week's timesheet: the employee's managers and Admins only. */
-  timesheet: { weekStart: string; label: string; late: boolean; notSubmitted: boolean } | null;
 }
 
 export interface ApiTeamStatus {

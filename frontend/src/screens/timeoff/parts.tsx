@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Popover } from '../../components/Popover';
 import { type ApiSickLeave, type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
+import { fold, foldIncludes } from '../../store/filters';
 import { useProjectsRead } from '../../store/projects';
 import { dayLabel, DEFAULT_NAMES, rangeLabel, sickDatesLabel, type TimeOffNames } from '../../store/timeOffRows';
 import { type MenuItem, RowMenu } from '../settings/parts';
@@ -62,17 +63,55 @@ export function RowDots({ label, items, testId }: { label: string; items: MenuIt
  * A single-value chip in the CRM filter row's style (`filter-chip-<id>`): the label, the value and a
  * menu of values with a tick. Without `allLabel` there is always a value and the chip is always set
  * (My time off's Year); with it, the first row is that "any" value (null) and the chip is set only
- * when something else is picked (Approvals' Status, the Timeline's Unit and Manager).
+ * when something else is picked (Approvals' Status, the Timeline's Unit and Manager). `search` (CD-591, Today's
+ * status): a list longer than 8 values gets a search above it, as the CRM's chips have. `foot` sits under the
+ * values (Today's status puts its former and future switch there); `active` marks the chip set while the value is
+ * the "any" one.
  */
-export function ValueChip<V extends string>({ id, label, value, options, onPick, allLabel }: { id: string; label: string; value: V | null; options: { value: V; label: string }[]; onPick: (v: V | null) => void; allLabel?: string }) {
+export function ValueChip<V extends string>({
+  id,
+  label,
+  value,
+  options,
+  onPick,
+  allLabel,
+  search,
+  foot,
+  active,
+}: {
+  id: string;
+  label: string;
+  value: V | null;
+  options: { value: V; label: string }[];
+  onPick: (v: V | null) => void;
+  allLabel?: string;
+  search?: boolean;
+  foot?: ReactNode;
+  active?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
   const ref = useRef<HTMLButtonElement>(null);
-  const rows: { value: V | null; label: string }[] = [...(allLabel ? [{ value: null, label: allLabel }] : []), ...options];
+  const searching = !!search && options.length > 8;
+  const query = fold(q.trim());
+  const matching = searching && query ? options.filter((o) => foldIncludes(o.label, query)) : options;
+  const rows: { value: V | null; label: string }[] = [...(allLabel && !(searching && query) ? [{ value: null, label: allLabel }] : []), ...matching];
   const current = options.find((o) => o.value === value)?.label ?? allLabel ?? '';
-  const set = !allLabel || value !== null;
+  const set = !allLabel || value !== null || !!active;
   return (
     <>
-      <button ref={ref} type="button" className={'fr-chip tog-chip' + (set ? ' on' : '')} data-testid={`filter-chip-${id}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        ref={ref}
+        type="button"
+        className={'fr-chip tog-chip' + (set ? ' on' : '')}
+        data-testid={`filter-chip-${id}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setQ('');
+          setOpen(!open);
+        }}
+      >
         <span className="fr-chip-label">{label}</span>
         <span className="fr-chip-val">{current}</span>
         <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -81,7 +120,13 @@ export function ValueChip<V extends string>({ id, label, value, options, onPick,
       </button>
       {open && (
         <Popover anchor={ref} onClose={() => setOpen(false)} label={label} className="fr-pop tog-chip-pop" testId={`filter-pop-${id}`} keepOnScroll>
+          {searching && (
+            <div className="fr-search">
+              <input className="fr-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label="Search" autoFocus />
+            </div>
+          )}
           <div className="fr-list">
+            {!rows.length && <span className="fr-none">No matches.</span>}
             {rows.map((o) => {
               const on = o.value === value;
               return (
@@ -107,6 +152,7 @@ export function ValueChip<V extends string>({ id, label, value, options, onPick,
               );
             })}
           </div>
+          {foot && <div className="fr-foot">{foot}</div>}
         </Popover>
       )}
     </>

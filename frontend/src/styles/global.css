@@ -462,7 +462,8 @@ html.modal-open { overflow: hidden; }
 .drp-month { font-size: 13px; font-weight: 600; }
 .drp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .drp-weekday { font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); text-align: center; padding: 2px 0 4px; }
-.drp-day { border: 0; background: transparent; border-radius: 6px; height: 30px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+/* Each day a true circle (CD-591): 30 px square, centred in its column, the number centred in it. */
+.drp-day { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; border-radius: 50%; font-size: 12.5px; color: var(--ink); cursor: pointer; }
 .drp-day.other { color: var(--muted); }
 .drp-day:hover { background: var(--bg-soft); }
 .drp-day.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
@@ -1807,36 +1808,6 @@ a.task-card-project:hover { color: var(--brand); }
 .ts-day-status.approved { color: var(--brand); }
 .ts-day-status.rejected { color: var(--warn); }
 
-/* Today's status (CD-162, design Timesheet.dc.html#cd-162) */
-.tst-page { display: flex; flex-direction: column; gap: 16px; }
-.tst-toolbar { flex-wrap: wrap; }
-.tst-date { width: auto; padding: 7px 10px; }
-.tst-updated { margin-left: auto; }
-.tst-counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.tst-counter { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; background: var(--white); text-align: left; cursor: pointer; font-family: inherit; color: var(--ink); }
-.tst-counter[aria-pressed="true"] { border-color: var(--brand); box-shadow: var(--ring); }
-.tst-counter-label { display: flex; align-items: center; gap: 6px; }
-.tst-counter-n { font-family: var(--font-display); font-size: 28px; font-weight: 600; }
-.tst-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
-.tst-search { min-width: 200px; }
-.tst-check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.tst-group { display: flex; align-items: baseline; gap: 8px; padding: 10px 16px 6px; background: var(--panel); border-bottom: 1px solid var(--divider); }
-.tst-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.tst-avatar { width: 28px; height: 28px; font-size: 11px; font-weight: 600; }
-.tst-person-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.tst-name { font-weight: 600; color: var(--ink); }
-.tst-detail { display: flex; flex-direction: column; gap: 2px; color: var(--text-2); }
-.tst-note { font-size: 12px; color: var(--warn); }
-.tst-ts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tst-badge-trip { background: var(--lime); color: var(--forest); }
-@media (max-width: 760px) {
-  .tst-table > .table-head { display: none; }
-  .tst-table .tst-row { grid-template-columns: minmax(0, 1fr) !important; gap: 6px; }
-  .tst-cell:empty { display: none; }
-  .tst-cell[data-label]::before { content: attr(data-label); display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-2); margin-bottom: 2px; }
-  .tst-updated { margin-left: 0; }
-}
-
 /* My time off (CD-350): one tile per policy, sick leave alongside. */
 .to-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .to-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--white); min-width: 0; }
@@ -2196,7 +2167,7 @@ a.td-row:hover { background: var(--gs-tile-hover); color: var(--gs-ink); }
 .drp-error { display: block; margin-top: 4px; font-size: 12px; }
 /* The date picker's calendar in the glass dialogs: a glass popover with round green days. */
 .drp-pop.drp-glass { border: 0; border-radius: 14px; background: var(--gs-glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: var(--gs-pop-shadow); font-family: var(--gs-font); color: var(--gs-ink); }
-.drp-glass .drp-day { border-radius: 999px; color: var(--gs-ink); }
+.drp-glass .drp-day { color: var(--gs-ink); }
 .drp-glass .drp-day.other { color: var(--gs-faint); }
 .drp-glass .drp-day:hover { background: var(--gs-chip); }
 .drp-glass .drp-day.on, .drp-glass .drp-day.edge { background: var(--gs-green); color: var(--white); font-weight: 600; }

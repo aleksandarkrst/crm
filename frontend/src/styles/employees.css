@@ -5,7 +5,7 @@
  * /people/…) is open: the page and what it portals (menus, dialogs, popovers) point the green tokens
  * at pink; the sidebar's current row and icons, the logo tile, the avatar in the top bar and the
  * toast stay green. The shared Employees parts use `emg-*`; each page's own styles follow below
- * (Team: `emt-*`). The Org chart, Today's status and the Person page take the shell from here.
+ * (Team: `emt-*`). The Org chart, Today's status (`ems-*`) and the Person page take the shell from here.
  */
 .em-gs { --em-blob-1: #F5B7C8; --em-blob-2: #D9C8F5; --em-blob-3: #B9CFF5; }
 body.em-mod .gs-main, body.em-mod .gs-tokens, body.em-mod .fr-pop, body.em-mod .popover {
@@ -203,6 +203,74 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
   .emr-row > [aria-hidden='true']:empty { display: none; }
   .emr-two { grid-template-columns: 1fr; }
   .emr-rowl { flex-wrap: wrap; }
+}
+
+/* ---------------------------------------------------------------- Today's status (ems-*, CD-591, boards HRM-Status*) */
+.ems-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); }
+.ems-help { font-size: 13.5px; color: var(--gs-text-2); }
+.ems-spacer { flex: 1; }
+/* The day row: ‹ Today › and the date field, "Updated 09:42" on the right. */
+.ems-day { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ems-arrow { width: 32px; height: 32px; padding: 0; }
+.ems-date .drp-box { width: 232px; }
+.ems-updated { font-size: 13px; color: var(--gs-text-2); }
+/* Two tiles side by side; the one that filters the table has the pink ring. Numbers are never coloured. */
+.ems-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ems-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 18px; border: 0; border-radius: 20px; min-width: 0; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; transition: background 0.15s ease, transform 0.1s ease-out; }
+.ems-tile:hover { background: var(--gs-glass-strong); }
+.ems-tile:active { transform: scale(0.99); }
+.ems-tile[aria-pressed='true'] { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
+.ems-tile-cap { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gs-text-2); }
+.ems-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ems-dot.working { background: var(--gs-ok); }
+.ems-dot.off { background: var(--gs-amber); }
+.ems-tile-fig { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.ems-tile-fig b { font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 34px; color: var(--gs-ink); }
+.ems-sub { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
+/* The filter row: the search, the chips and Clear on the left, Group by department on the right. */
+.ems-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.ems-bar .fr-clear { margin-left: 2px; color: var(--gs-green); }
+.ems-search { display: flex; align-items: center; gap: 8px; width: 220px; max-width: 100%; height: 36px; box-sizing: border-box; padding: 0 12px; border-radius: 999px; background: var(--gs-glass); box-shadow: inset 0 0 0 1px var(--gs-outline); color: var(--gs-text-2); }
+.ems-search:focus-within { outline: 2px solid var(--gs-green); }
+.ems-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--gs-ink); outline: none; }
+.ems-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--gs-ink); cursor: pointer; white-space: nowrap; }
+/* Show former and future employees, under the Status chip's values. */
+.ems-pop-switch { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 2px 6px; font-size: 13px; color: var(--gs-ink); cursor: pointer; white-space: nowrap; }
+/* The table (the Team table's look), its department rows, and the phone blocks. */
+.ems-card { border-radius: 18px; min-width: 0; overflow: hidden; }
+.ems-table { min-width: 0; table-layout: fixed; }
+.ems-table th:nth-child(1) { width: 30%; }
+.ems-table th:nth-child(2) { width: 20%; }
+.ems-table th:nth-child(3) { width: 150px; }
+.ems-table tbody tr { cursor: default; }
+.ems-table td { overflow-wrap: anywhere; }
+.ems-table .ems-grp td, div.ems-grp { padding: 7px 18px; background: var(--gs-drop-faint); font-size: 12px; font-weight: 600; color: var(--gs-text-2); border-top: 1px solid var(--gs-divider); }
+.ems-table tbody:first-of-type .ems-grp td { border-top: 0; }
+.ems-table tbody tr.ems-grp:hover td { background: var(--gs-drop-faint); }
+.ems-page .ems-name { font-weight: 600; color: var(--gs-ink); }
+.ems-page .ems-name:hover { color: var(--gs-green); }
+.ems-detail { display: flex; flex-direction: column; gap: 2px; }
+.ems-muted { color: var(--gs-text-2); }
+.ems-note { margin: 0 4px; font-size: 12.5px; line-height: 18px; color: var(--gs-text-2); }
+.ems-list { display: none; }
+.ems-prow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--gs-divider-2); min-width: 0; }
+.ems-list > div:first-child > .ems-prow:first-child, .ems-list > div:first-child > .ems-grp:first-child { border-top: 0; }
+.ems-prow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ems-prow-text .ems-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .ems-spacer { display: none; }
+}
+@media (max-width: 600px) {
+  .ems-tiles { gap: 10px; }
+  .ems-tile { padding: 12px 14px; }
+  .ems-tile-fig b { font-size: 24px; line-height: 28px; }
+  .ems-tile-line { display: none; }
+  .ems-search { width: 100%; }
+  .ems-date { flex: 1 1 200px; min-width: 0; }
+  .ems-date .drp-box { width: 100%; }
+  .ems-table { display: none; }
+  .ems-list { display: flex; flex-direction: column; }
 }
 
 @media (max-width: 600px) {

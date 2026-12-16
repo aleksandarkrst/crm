@@ -2,8 +2,8 @@
  * Today's status (CD-162, spec 15 section 12): managers and Admins only; the status of each
  * employee on a date by the rules and order of 12.2 (a holiday inside a vacation, sick leave over
  * time off, a vacation over a weekend, weekend work); managers see their reports, Admins everyone
- * (decided 17 Oct 2026); pending requests as a note; last week's timesheet
- * for managers above and Admins; the date picker's range.
+ * (decided 17 Oct 2026); Details with the type or Sick leave name, the dates and the day back (CD-591);
+ * pending requests as a note; no timesheet column (dropped in CD-591); the date picker's range.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, createTenant, ok, type Session, signIn, testPib } from './helpers';
@@ -20,7 +20,6 @@ interface Row {
   detail: string | null;
   note: string | null;
   report: boolean;
-  timesheet: { weekStart: string; label: string; late: boolean; notSubmitted: boolean } | null;
 }
 interface View {
   date: string;
@@ -34,6 +33,14 @@ let owner: Session, mgr: Session, emp: Session, peer: Session;
 let tenant: string, mgrId: string, empId: string, peerId: string, futureId: string, today: string, monday: string;
 const as = (s: Session) => ({ token: s.token, tenant });
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Details' dates on the day `shown` (CD-591): "8 Dec", "8 to 14 Dec", "28 Nov to 3 Dec", with the years when a date is in another year than `shown`. */
+const dm = (shown: string, from: string, to?: string) => {
+  const one = (d: string, y: boolean) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}${y ? ` ${d.slice(0, 4)}` : ''}`;
+  if (!to) return one(from, from.slice(0, 4) !== shown.slice(0, 4));
+  const y = from.slice(0, 4) !== shown.slice(0, 4) || to.slice(0, 4) !== shown.slice(0, 4);
+  return `${from.slice(0, 7) === to.slice(0, 7) && !y ? Number(from.slice(8, 10)) : one(from, y)} to ${one(to, y)}`;
+};
 const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 const status = (s: Session, date?: string, scope?: 'reports') => ok<View>('GET', `/timesheet/status?${new URLSearchParams({ ...(date ? { date } : {}), ...(scope ? { scope } : {}) })}`, as(s));
 const row = async (s: Session, id: string, date?: string) => (await status(s, date)).rows.find((r) => r.id === id);
@@ -136,7 +143,7 @@ describe('the rules in order (spec 12.2)', () => {
   });
 
   it('time off shows its type and the day back; a holiday inside it is a public holiday; its weekend is still time off', async () => {
-    expect(await row(owner, empId, start)).toMatchObject({ status: 'time_off', label: 'Vacation', detail: expect.stringMatching(/^Back on Mon /) });
+    expect(await row(owner, empId, start)).toMatchObject({ status: 'time_off', label: 'Vacation', detail: `Vacation, ${dm(start, start, addDays(start, 11))}, back on ${dm(start, addDays(start, 14))}` });
     expect(await row(owner, empId, addDays(start, 2))).toMatchObject({ status: 'public_holiday', detail: 'Company day' });
     expect(await row(owner, empId, addDays(start, 5))).toMatchObject({ status: 'time_off', label: 'Vacation' });
     // Everyone else: the holiday for all, the weekend a non-working day.
@@ -149,7 +156,8 @@ describe('the rules in order (spec 12.2)', () => {
     const types = await ok<{ id: string }[]>('GET', '/timeoff/sick-leave-types', as(owner));
     await ok('POST', '/timeoff/sick-leave', { ...as(owner), body: { employeeId: empId, startDate: addDays(start, 8), endDate: addDays(start, 9), typeId: types[0]!.id, confirm: true } });
     const sick = await row(owner, empId, addDays(start, 8));
-    expect(sick).toMatchObject({ status: 'sick_leave', label: 'Sick leave', detail: expect.stringMatching(/^Until Wed /) });
+    // CD-591: the workspace's name for Sick leave, its dates and the next working day.
+    expect(sick).toMatchObject({ status: 'sick_leave', label: 'Sick leave', detail: `Sick leave, ${dm(addDays(start, 8), addDays(start, 8), addDays(start, 9))}, back on ${dm(addDays(start, 8), addDays(start, 10))}` });
     expect(await row(owner, empId, addDays(start, 7))).toMatchObject({ status: 'time_off' });
   });
 
@@ -180,11 +188,10 @@ describe('the rules in order (spec 12.2)', () => {
   });
 });
 
-describe('the timesheet column (spec 12.3)', () => {
-  it("last week's status for the employee's managers and Admins only", async () => {
+describe('no timesheet column (CD-591, decided 13 Dec)', () => {
+  it("rows carry no last week's timesheet", async () => {
     const mine = await status(mgr);
-    const lastWeek = addDays(monday, -7);
-    expect(mine.rows.find((r) => r.id === empId)!.timesheet).toMatchObject({ weekStart: lastWeek, label: expect.any(String) });
-    expect((await row(owner, peerId))!.timesheet).toMatchObject({ weekStart: lastWeek });
+    expect(mine.rows.find((r) => r.id === empId)).not.toHaveProperty('timesheet');
+    expect(await row(owner, peerId)).not.toHaveProperty('timesheet');
   });
 });

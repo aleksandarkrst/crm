@@ -42,10 +42,33 @@ export interface StatusResult {
   detail: string | null;
 }
 
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "Wed 14 Oct". */
-export const shortDate = (date: string) => `${DAY_NAMES[isoWeekday(date) - 1]} ${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+/**
+ * A date in Details (CD-591): "14 Oct", with no weekday; "28 Dec 2026" when `withYear` (a date in another year than
+ * the day shown, or a range that takes one in).
+ */
+export const shortDate = (date: string, withYear = false) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}${withYear ? ` ${date.slice(0, 4)}` : ''}`;
+
+/** "8 to 14 Dec", "28 Nov to 3 Dec", "28 Dec 2026 to 4 Jan 2027" (both years when either isn't the shown day's), or "10 Dec" for one day. */
+export function rangeText(from: string, to: string, shown: string): string {
+  const year = shown.slice(0, 4);
+  const withYear = from.slice(0, 4) !== year || to.slice(0, 4) !== year;
+  if (from === to) return shortDate(from, withYear);
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  return `${sameMonth && !withYear ? Number(from.slice(8, 10)) : shortDate(from, withYear)} to ${shortDate(to, withYear)}`;
+}
+
+/**
+ * An absence's Details (CD-591): "Vacation, 8 to 14 Dec, back on 15 Dec"; one day, "Unpaid leave, 10 Dec"; an open
+ * sick leave, "Sick leave since 9 Dec". `name` is the type, or the workspace's name for Sick leave (never its type).
+ */
+function absenceDetail(name: string, a: StatusAbsence, shown: string, nextWorkingDay: (date: string) => string): string {
+  if (!a.to) return `${name} since ${shortDate(a.from, a.from.slice(0, 4) !== shown.slice(0, 4))}`;
+  const range = `${name}, ${rangeText(a.from, a.to, shown)}`;
+  if (a.from === a.to) return range;
+  const back = nextWorkingDay(a.to);
+  return `${range}, back on ${shortDate(back, back.slice(0, 4) !== shown.slice(0, 4))}`;
+}
 
 export const STATUS_LABEL: Record<DayStatus, string> = {
   not_employed: 'Not employed',
@@ -69,17 +92,21 @@ const fullDay = (h: Holiday, dayMinutes: number) => h.minutes === null || h.minu
 export function dayStatus(input: StatusInput): StatusResult {
   const { date, employment } = input;
   if ((employment.start && date < employment.start) || (employment.end && date > employment.end)) {
-    return { status: 'not_employed', label: STATUS_LABEL.not_employed, detail: employment.start && date < employment.start ? `Starts ${shortDate(employment.start)}` : null };
+    return { status: 'not_employed', label: STATUS_LABEL.not_employed, detail: employment.start && date < employment.start ? `Starts ${shortDate(employment.start, employment.start.slice(0, 4) !== date.slice(0, 4))}` : null };
   }
   if (input.holiday && fullDay(input.holiday, input.dayMinutes)) return { status: 'public_holiday', label: STATUS_LABEL.public_holiday, detail: input.holiday.name };
 
   const sick = input.absences.find((a) => a.kind === 'sick_leave');
   // The workspace's name for Sick leave (CD-584) comes as the absence's label.
-  if (sick) return { status: 'sick_leave', label: sick.label || STATUS_LABEL.sick_leave, detail: sick.to ? `Until ${shortDate(sick.to)}` : `Since ${shortDate(sick.from)}` };
+  if (sick) {
+    const name = sick.label || STATUS_LABEL.sick_leave;
+    return { status: 'sick_leave', label: name, detail: absenceDetail(name, sick, date, input.nextWorkingDay) };
+  }
   const off = input.absences.find((a) => a.kind === 'time_off');
-  if (off) return { status: 'time_off', label: off.label, detail: off.to ? `Back on ${shortDate(input.nextWorkingDay(off.to))}` : null };
+  if (off) return { status: 'time_off', label: off.label, detail: absenceDetail(off.label, off, date, input.nextWorkingDay) };
+  // Nothing emits a trip yet (business trips come with their own feature); kept for when it does.
   const trip = input.absences.find((a) => a.kind === 'business_trip');
-  if (trip) return { status: 'business_trip', label: STATUS_LABEL.business_trip, detail: [trip.label, trip.to ? `back on ${shortDate(input.nextWorkingDay(trip.to))}` : null].filter(Boolean).join(' · ') || null };
+  if (trip) return { status: 'business_trip', label: STATUS_LABEL.business_trip, detail: absenceDetail(trip.label, trip, date, input.nextWorkingDay) };
 
   const workingDay = input.workingDays.includes(isoWeekday(date));
   if (!workingDay && input.enteredMinutes <= 0) return { status: 'non_working', label: STATUS_LABEL.non_working, detail: null };
