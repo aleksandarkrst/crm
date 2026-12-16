@@ -212,10 +212,16 @@ export function TeamStatus() {
         <div className="gs-glass ems-card" data-testid="tst-list">
           {!groups.length ? (
             <div className="emt-empty" data-testid="filter-empty">
-              <b>Nobody matches these filters.</b>
-              <button type="button" className="gs-btn small" onClick={clear}>
-                Clear filters
-              </button>
+              {statusFilterChanged(f) ? (
+                <>
+                  <b>Nobody matches these filters.</b>
+                  <button type="button" className="gs-btn small" onClick={clear}>
+                    Clear filters
+                  </button>
+                </>
+              ) : (
+                <b>Nobody to show on this day.</b>
+              )}
             </div>
           ) : (
             <>

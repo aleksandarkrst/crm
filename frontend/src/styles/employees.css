@@ -217,7 +217,7 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 /* Two tiles side by side; the one that filters the table has the pink ring. Numbers are never coloured. */
 .ems-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .ems-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 18px; border: 0; border-radius: 20px; min-width: 0; font: inherit; color: var(--gs-ink); text-align: left; cursor: pointer; transition: background 0.15s ease, transform 0.1s ease-out; }
-.ems-tile:hover { background: var(--gs-glass-strong, rgba(255, 255, 255, 0.75)); }
+.ems-tile:hover { background: var(--gs-glass-strong); }
 .ems-tile:active { transform: scale(0.99); }
 .ems-tile[aria-pressed='true'] { background: var(--white); box-shadow: inset 0 0 0 1.5px var(--gs-green); }
 .ems-tile-cap { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gs-text-2); }
@@ -253,7 +253,7 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .ems-muted { color: var(--gs-text-2); }
 .ems-note { margin: 0 4px; font-size: 12.5px; line-height: 18px; color: var(--gs-text-2); }
 .ems-list { display: none; }
-.ems-prow { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-top: 1px solid var(--gs-divider-2); min-width: 0; }
+.ems-prow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--gs-divider-2); min-width: 0; }
 .ems-list > div:first-child > .ems-prow:first-child, .ems-list > div:first-child > .ems-grp:first-child { border-top: 0; }
 .ems-prow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ems-prow-text .ems-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
