@@ -1,6 +1,7 @@
 // Employees → Today's status in the pink glass shell (CD-591): the day row with ‹ Today › and the date field (typed,
 // out of range), the two tiles (Working, Time off; sick leave counts as Time off and never shows its type), the
-// Department chip and the name search in the URL, Clear, the empty state, Group by department, names in ink and
+// Department chip and the name search in the URL, Clear, the empty state, Group by department on the chip row, Show
+// former and future employees inside the Status chip (a future starter as Not employed), names in ink and
 // details without a middle dot ("Vacation, 8 to 12 Dec, back on 15 Dec", "Sick leave since 8 Dec"), and 375 px
 // blocks without sideways scroll.
 // `E2E_BASE_URL=http://localhost:5338 node --test tests/team-status.test.mjs` against a stack with RATE_LIMIT_ENABLED=false.
@@ -37,7 +38,7 @@ describe("employees: today's status", () => {
   let sickFrom;
   const ids = {};
 
-  step('an admin, Delivery with Ana on vacation all week and Luka on open sick leave, Petar without a department', async () => {
+  step('an admin, Delivery with Ana on vacation all week, Luka on open sick leave and Mila starting later, Petar without a department', async () => {
     admin = await browser.person('st-admin');
     await newUserWithWorkspace(admin, { label: 'st-admin', name: 'Bea Balić', workspace: 'Status Co' });
     await clearPreloadedHolidays(admin);
@@ -55,8 +56,11 @@ describe("employees: today's status", () => {
       ['ana', 'Ana', 'Marković', delivery],
       ['luka', 'Luka', 'Đurić', delivery],
       ['petar', 'Petar', 'Nikolić', null],
+      ['mila', 'Mila', 'Jović', delivery],
     ]) {
-      ids[key] = (await api(admin, '/people/employees', { method: 'POST', body: JSON.stringify({ firstName, lastName, workEmail: email(`st-${key}`), employmentStartDate: '2022-02-14', unitId }) })).id;
+      // Mila starts a month after the shown day: Not employed, listed only with the former and future switch on.
+      const employmentStartDate = key === 'mila' ? addDays(shown, 30) : '2022-02-14';
+      ids[key] = (await api(admin, '/people/employees', { method: 'POST', body: JSON.stringify({ firstName, lastName, workEmail: email(`st-${key}`), employmentStartDate, unitId }) })).id;
       // Today's status lists people with an account or a pending invitation, as Balances do.
       await api(admin, `/people/employees/${ids[key]}/invite`, { method: 'POST', body: JSON.stringify({ role: 'member' }) });
     }
@@ -137,6 +141,28 @@ describe("employees: today's status", () => {
     assert.equal((await names(admin)).length, 4);
     await click(admin, '[data-testid=tst-group]');
     await settle(admin, `?date=${shown}`);
+  });
+
+  step('Group by department sits on the chip row; Show former and future employees is a switch in the Status chip', async () => {
+    const [search, group] = await admin.$$eval('[data-testid=tst-search], [data-testid=tst-group]', (els) => els.map((el) => el.getBoundingClientRect()).map((r) => r.top + r.height / 2));
+    assert.ok(Math.abs(search - group) < 6, `Group by department on the chip row (${search} vs ${group})`);
+    assert.equal(await admin.$('[data-testid=tst-all]'), null, 'no former and future switch outside the Status chip');
+    await click(admin, '[data-testid=filter-chip-status]');
+    await click(admin, '[data-testid=filter-pop-status] [data-testid=tst-all]');
+    await settle(admin, `?date=${shown}&all=1`);
+    await count(admin, 5);
+    assert.equal(await admin.$eval(`[data-testid=tst-row-${ids.mila}]`, (el) => el.dataset.status), 'not_employed');
+    assert.equal(await tile(admin, 'working'), 'WORKING 2 of 5 people');
+    // The menu stays open, with Not employed among the values, and the chip reads Everyone.
+    const values = await admin.$$eval('[data-testid=filter-pop-status] [data-testid=filter-option]', (els) => els.map((el) => el.innerText.trim()));
+    assert.deepEqual(values, ['Everyone', 'Working', 'Time off', 'Public holiday', 'Not a working day', 'Not employed']);
+    assert.equal(await admin.$eval('[data-testid=filter-chip-status] .fr-chip-val', (el) => el.textContent), 'Everyone');
+    assert.match(await admin.$eval('[data-testid=filter-chip-status]', (el) => el.className), /\bon\b/, 'the chip reads as set');
+    await click(admin, '[data-testid=filter-pop-status] [data-testid=tst-all]');
+    await settle(admin, `?date=${shown}`);
+    await count(admin, 4);
+    await admin.keyboard.press('Escape');
+    await admin.waitForSelector('[data-testid=filter-pop-status]', { hidden: true });
   });
 
   step('a typed day outside the window says which days work; Today goes back to today', async () => {

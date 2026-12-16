@@ -2892,8 +2892,9 @@ Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ah
 - **Frontend:** Employees → Today's status (`screens/TeamStatus.tsx`, pink glass shell, `ems-*` in
   employees.css; CD-591 redesign): the day row (‹ Today › and the date field), two tiles, Working
   and Time off (sick leave counts as Time off; business trips are not shown; a tile filters the
-  list), the Department, Team, Manager and Status chips, a name search, Group by department and
-  Show former and future employees, all kept in the address. The table (Employee, Team, Status,
+  list), the Department, Team, Manager and Status chips, a name search, Group by department on
+  the right of the chips and Show former and future employees as a switch under the Status chip's
+  values (on, the chip reads Everyone and offers Not employed), all kept in the address. The table (Employee, Team, Status,
   Details) becomes one block per person below 600 px. The filtering and grouping rules are pure in
   `store/teamStatusView.ts` (unit-tested); `?status=sick_leave` from older links reads as Time
   off. The Team today card on Today was dropped in CD-532. It re-reads on `statusRev` (time off,

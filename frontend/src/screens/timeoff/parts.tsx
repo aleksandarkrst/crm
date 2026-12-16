@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Popover } from '../../components/Popover';
 import { type ApiSickLeave, type ApiSickLeaveType, type ApiTimeOffRequest, type ApiTimeOffSettings, timeOffApi } from '../../lib/timeOffApi';
 import { fold, foldIncludes } from '../../store/filters';
@@ -64,9 +64,31 @@ export function RowDots({ label, items, testId }: { label: string; items: MenuIt
  * menu of values with a tick. Without `allLabel` there is always a value and the chip is always set
  * (My time off's Year); with it, the first row is that "any" value (null) and the chip is set only
  * when something else is picked (Approvals' Status, the Timeline's Unit and Manager). `search` (CD-591, Today's
- * status): a list longer than 8 values gets a search above it, as the CRM's chips have.
+ * status): a list longer than 8 values gets a search above it, as the CRM's chips have. `foot` sits under the
+ * values (Today's status puts its former and future switch there); `active` marks the chip set while the value is
+ * the "any" one.
  */
-export function ValueChip<V extends string>({ id, label, value, options, onPick, allLabel, search }: { id: string; label: string; value: V | null; options: { value: V; label: string }[]; onPick: (v: V | null) => void; allLabel?: string; search?: boolean }) {
+export function ValueChip<V extends string>({
+  id,
+  label,
+  value,
+  options,
+  onPick,
+  allLabel,
+  search,
+  foot,
+  active,
+}: {
+  id: string;
+  label: string;
+  value: V | null;
+  options: { value: V; label: string }[];
+  onPick: (v: V | null) => void;
+  allLabel?: string;
+  search?: boolean;
+  foot?: ReactNode;
+  active?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef<HTMLButtonElement>(null);
@@ -75,7 +97,7 @@ export function ValueChip<V extends string>({ id, label, value, options, onPick,
   const matching = searching && query ? options.filter((o) => foldIncludes(o.label, query)) : options;
   const rows: { value: V | null; label: string }[] = [...(allLabel && !(searching && query) ? [{ value: null, label: allLabel }] : []), ...matching];
   const current = options.find((o) => o.value === value)?.label ?? allLabel ?? '';
-  const set = !allLabel || value !== null;
+  const set = !allLabel || value !== null || !!active;
   return (
     <>
       <button
@@ -130,6 +152,7 @@ export function ValueChip<V extends string>({ id, label, value, options, onPick,
               );
             })}
           </div>
+          {foot && <div className="fr-foot">{foot}</div>}
         </Popover>
       )}
     </>

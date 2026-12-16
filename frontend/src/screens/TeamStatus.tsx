@@ -30,7 +30,8 @@ const chevron = (d: string) => (
  * Employees → Today's status (CD-591, boards HRM-Status and HRM-Status-Phone; CD-162 before): who is
  * working on a day and who is away, for managers (their direct and indirect reports), Admins and the
  * owner (everyone). The day row, two tiles (Working and Time off, each "of N"; a click filters), the
- * CRM chips, the two switches, then the glass table grouped by department. Below 600 px one block per
+ * CRM chips with Group by department on the right (Show former and future employees is a switch in the Status
+ * chip), then the glass table grouped by department. Below 600 px one block per
  * person. The day and the filters stay in the address. Sick leave is Time off; business trips are not
  * shown. The rules are in store/teamStatusView.ts, the Details wording in the backend (team-status.ts).
  */
@@ -181,23 +182,31 @@ export function TeamStatus() {
           <ValueChip id="department" label="Department" allLabel="Any" search value={f.department} options={departments.map((d) => ({ value: d.id, label: d.name }))} onPick={(v) => go({ department: v, team: null })} />
           <ValueChip id="team" label="Team" allLabel="Any" search value={f.team} options={teams.map((t) => ({ value: t.id, label: t.name }))} onPick={(v) => go({ team: v })} />
           <ValueChip id="manager" label="Manager" allLabel="Any" search value={f.manager} options={managers.map((m) => ({ value: m.id, label: m.name }))} onPick={(v) => go({ manager: v })} />
-          <ValueChip id="status" label="Status" allLabel="Any" value={f.status} options={statusOptions(f.all).map((v) => ({ value: v, label: STATUS_VALUE_LABEL[v] }))} onPick={(v) => go({ status: v })} />
+          <ValueChip
+            id="status"
+            label="Status"
+            allLabel={f.all ? 'Everyone' : 'Any'}
+            active={f.all}
+            value={f.status}
+            options={statusOptions(f.all).map((v) => ({ value: v, label: STATUS_VALUE_LABEL[v] }))}
+            onPick={(v) => go({ status: v })}
+            foot={
+              <label className="ems-pop-switch">
+                Show former and future employees
+                <Switch on={f.all} label="Show former and future employees" testId="tst-all" onChange={(on) => go({ all: on ? '1' : null, status: !on && f.status === 'not_employed' ? null : f.status })} />
+              </label>
+            }
+          />
           {statusFilterChanged(f) && (
             <button type="button" className="fr-clear" data-testid="filter-clear" onClick={clear}>
               Clear
             </button>
           )}
           <span className="ems-spacer" />
-          <span className="ems-switches">
-            <label className="ems-switch">
-              <Switch on={f.grouped} label="Group by department" testId="tst-group" onChange={(on) => go({ group: on ? null : 'none' })} />
-              Group by department
-            </label>
-            <label className="ems-switch">
-              <Switch on={f.all} label="Show former and future employees" testId="tst-all" onChange={(on) => go({ all: on ? '1' : null, status: !on && f.status === 'not_employed' ? null : f.status })} />
-              Show former and future employees
-            </label>
-          </span>
+          <label className="ems-switch">
+            <Switch on={f.grouped} label="Group by department" testId="tst-group" onChange={(on) => go({ group: on ? null : 'none' })} />
+            Group by department
+          </label>
         </div>
 
         <div className="gs-glass ems-card" data-testid="tst-list">
