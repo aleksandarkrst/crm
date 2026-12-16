@@ -128,7 +128,8 @@ export function statusGroups(shown: readonly ApiStatusRow[], departments: readon
 }
 
 /** The Team cell: the person's team, else their department (a person placed in the department itself), else "-". */
-export const teamCell = (r: Pick<ApiStatusRow, 'team' | 'department'>) => r.team?.name ?? r.department?.name ?? '-';
+/** The Team column: the team, empty when none (CD-591); in a flat list the department stands in, as no group row names it. */
+export const teamCell = (r: Pick<ApiStatusRow, 'team' | 'department'>, grouped: boolean) => r.team?.name ?? (grouped ? '' : (r.department?.name ?? ''));
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

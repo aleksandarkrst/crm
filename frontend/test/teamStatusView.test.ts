@@ -8,7 +8,7 @@ const sales = { id: 'd-sales', name: 'Sales' };
 const delivery = { id: 'd-delivery', name: 'Delivery' };
 const field = { id: 't-field', name: 'Field sales' };
 const support = { id: 't-support', name: 'Support' };
-const row = (id: string, name: string, over: Partial<ApiStatusRow> = {}): ApiStatusRow => ({ id, name, jobTitle: null, department: null, team: null, manager: null, status: 'working', label: 'Working', detail: null, note: null, report: true, timesheet: null, ...over });
+const row = (id: string, name: string, over: Partial<ApiStatusRow> = {}): ApiStatusRow => ({ id, name, jobTitle: null, department: null, team: null, manager: null, status: 'working', label: 'Working', detail: null, note: null, report: true, ...over });
 const rows: ApiStatusRow[] = [
   row('e-vesna', 'Vesna Owner'),
   row('e-nikola', 'Nikola Manager', { department: sales, manager: { id: 'e-vesna', name: 'Vesna Owner' } }),
@@ -127,10 +127,13 @@ describe("Today's status: the table (CD-591)", () => {
     assert.equal(groups[0]!.rows.length, 5);
   });
 
-  it('shows the team, else the department, else "-"', () => {
-    assert.equal(teamCell(rows[2]!), 'Field sales');
-    assert.equal(teamCell(rows[1]!), 'Sales');
-    assert.equal(teamCell(rows[0]!), '-');
+  it('shows the team, empty when none; a flat list shows the department instead', () => {
+    assert.equal(teamCell(rows[2]!, true), 'Field sales');
+    assert.equal(teamCell(rows[1]!, true), '', 'the group row already names the department');
+    assert.equal(teamCell(rows[0]!, true), '');
+    assert.equal(teamCell(rows[2]!, false), 'Field sales');
+    assert.equal(teamCell(rows[1]!, false), 'Sales');
+    assert.equal(teamCell(rows[0]!, false), '');
   });
 
   it('writes the day as "Thursday 10 Dec 2026"', () => {

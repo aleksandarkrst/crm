@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { DateRangePicker } from '../components/DateRangePicker';
 import { EmptyState } from '../components/EmptyState';
 import { Screen } from '../components/Layout';
@@ -43,6 +43,15 @@ export function TeamStatus() {
   const all = params.get('all') === '1';
   // The search keeps its own text: the address follows a moment later, and reading it back would drop fast typing.
   const [q, setQ] = useState(() => params.get('q') ?? '');
+  // The page's own changes replace the address. A push or a pop (the sidebar's "Today's status", Back) comes from
+  // outside: the search then reads the address again, so it clears with the chips (CD-591 review).
+  const location = useLocation();
+  const navigation = useNavigationType();
+  const [seenKey, setSeenKey] = useState(location.key);
+  if (seenKey !== location.key) {
+    setSeenKey(location.key);
+    if (navigation !== 'REPLACE') setQ(params.get('q') ?? '');
+  }
   const f: StatusFilter = {
     q,
     department: params.get('department'),
@@ -249,7 +258,7 @@ export function TeamStatus() {
                             {name(r)}
                           </span>
                         </td>
-                        <td className={r.team || r.department ? undefined : 'ems-muted'}>{teamCell(r)}</td>
+                        <td>{teamCell(r, f.grouped)}</td>
                         <td>{tag(r)}</td>
                         <td>{details(r)}</td>
                       </tr>

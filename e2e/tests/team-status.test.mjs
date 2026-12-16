@@ -12,6 +12,10 @@ import { api, BASE_URL, clearPreloadedHolidays, click, email, newUserWithWorkspa
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 const dow = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay();
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** The date field's text: "Thursday 17 Dec 2026". */
+const longDay = (iso) => `${WEEKDAYS[dow(iso)]} ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const dmy = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 /** "8 Dec", with the year when it is not the shown day's (the backend's shortDate). */
 const dm = (iso, shown) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}${iso.slice(0, 4) !== shown.slice(0, 4) ? ' ' + iso.slice(0, 4) : ''}`;
 function range(from, to, shown) {
@@ -45,6 +49,7 @@ describe("employees: today's status", () => {
     ids.bea = (await api(admin, '/people/access')).employeeId;
     await api(admin, `/people/employees/${ids.bea}`, { method: 'PATCH', body: JSON.stringify({ employmentStartDate: '2020-01-15' }) });
     const { today } = await api(admin, '/timesheet/status');
+    ids.today = today;
     // The shown day: the next Wednesday, so the week around it is all working days.
     shown = addDays(today, (3 - dow(today) + 7) % 7 || 7);
     monday = addDays(shown, -2);
@@ -86,7 +91,8 @@ describe("employees: today's status", () => {
     const luka = list.find((x) => x.name === 'Luka Đurić');
     assert.equal(luka.status, 'time_off', 'sick leave counts as Time off');
     assert.equal(luka.cells[3], `Sick leave since ${dm(sickFrom, shown)}`);
-    assert.equal(list.find((x) => x.name === 'Petar Nikolić').cells[1], '-', 'no team, no department');
+    assert.equal(list.find((x) => x.name === 'Petar Nikolić').cells[1], '', 'no team: Team is empty');
+    assert.equal(list.find((x) => x.name === 'Ana Marković').cells[1], '', 'in Delivery itself: the group row names it, Team stays empty');
     assert.ok(!(await admin.$eval('[data-testid=team-status]', (el) => el.innerText)).includes('·'), 'no middle dot');
     // Grouped by department: Delivery, then No department last.
     assert.deepEqual(await admin.$$eval('[data-testid=tst-table] tr.ems-grp', (els) => els.map((el) => el.innerText.trim())), ['Delivery', 'No department']);
@@ -142,6 +148,19 @@ describe("employees: today's status", () => {
     assert.equal((await names(admin)).length, 4);
   });
 
+  step("the sidebar's Today's status clears the search with the filters", async () => {
+    await admin.type('[data-testid=tst-search]', 'luk');
+    await admin.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'luk');
+    await count(admin, 1);
+    await click(admin, 'nav a[href="/team-status"]');
+    await settle(admin, '');
+    await count(admin, 4);
+    assert.equal(await admin.$eval('[data-testid=tst-search]', (el) => el.value), '');
+    // Back to the shown day for the steps after.
+    await admin.goto(`${BASE_URL}/team-status?date=${shown}`, { waitUntil: 'networkidle0' });
+    await settle(admin, `?date=${shown}`);
+  });
+
   step('Group by department off drops the group rows, in the URL', async () => {
     await click(admin, '[data-testid=tst-group]');
     await settle(admin, `?date=${shown}&group=none`);
@@ -187,6 +206,31 @@ describe("employees: today's status", () => {
     await click(admin, '[data-testid=tst-today]');
     await settle(admin, '');
     await admin.waitForSelector('[data-testid=tst-today]:disabled');
+  });
+
+  step('a refused typed day leaves the field when › moves the page, and Today too (no Escape first)', async () => {
+    const field = () => admin.$eval('[data-testid=tst-date-input]', (el) => el.value);
+    const refuse = async () => {
+      await click(admin, '[data-testid=tst-date-input]');
+      await admin.keyboard.down('Control');
+      await admin.keyboard.press('a');
+      await admin.keyboard.up('Control');
+      await admin.keyboard.type(dmy(addDays(ids.today, 100)));
+      await admin.keyboard.press('Enter');
+      await admin.waitForSelector('[data-testid=tst-date-error]');
+    };
+    await refuse();
+    await click(admin, '[data-testid=tst-next]');
+    const next = addDays(ids.today, 1);
+    await settle(admin, `?date=${next}`);
+    await admin.waitForFunction((t) => document.querySelector('[data-testid=tst-date-input]').value === t, {}, longDay(next));
+    assert.equal(await field(), longDay(next));
+    assert.equal(await admin.$('[data-testid=tst-date-error]'), null);
+    await refuse();
+    await click(admin, '[data-testid=tst-today]');
+    await settle(admin, '');
+    await admin.waitForFunction((t) => document.querySelector('[data-testid=tst-date-input]').value === t, {}, longDay(ids.today));
+    assert.equal(await admin.$('[data-testid=tst-date-error]'), null);
   });
 
   step('at 375 px: blocks instead of the table, no sideways scroll', async () => {

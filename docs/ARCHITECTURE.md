@@ -2874,9 +2874,8 @@ Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ah
 
 - **API:** `GET /api/timesheet/status?date=&scope=reports` (timesheet module, `TeamStatusService`).
   One row per employee: department and team (the top two units of their org line), manager,
-  `status`, `label`, `detail`, a pending-request `note`, `report`, and last week's `timesheet`
-  (taken from the Approvals list, so only for the people the caller approves; the page no longer
-  shows it since CD-591). `detail` reads "Vacation, 8 to 12 Dec, back on 15 Dec", "Unpaid leave,
+  `status`, `label`, `detail`, a pending-request `note` and `report`. Last week's timesheet went
+  with its column in CD-591 (decided 13 Dec). `detail` reads "Vacation, 8 to 12 Dec, back on 15 Dec", "Unpaid leave,
   10 Dec" for one day, "Sick leave since 8 Dec" for an open one, years only when not the shown
   day's (`rangeText`, `absenceDetail`); sick leave carries the workspace's name, never its type.
 - **The rule** is pure (`team-status.ts`, `dayStatus`, unit-tested): Not employed, full-day public
@@ -2894,8 +2893,11 @@ Spec 15 section 12: who is working, away or off on a date (90 days back to 60 ah
   and Time off (sick leave counts as Time off; business trips are not shown; a tile filters the
   list), the Department, Team, Manager and Status chips, a name search, Group by department on
   the right of the chips and Show former and future employees as a switch under the Status chip's
-  values (on, the chip reads Everyone and offers Not employed), all kept in the address. The table (Employee, Team, Status,
-  Details) becomes one block per person below 600 px. The filtering and grouping rules are pure in
+  values (on, the chip reads Everyone and offers Not employed), all kept in the address; a push or
+  Back (the sidebar's link) reads the search again. The table (Employee, Team, Status, Details;
+  Team is empty without a team, and shows the department only in the flat list) becomes one block
+  per person below 600 px. A refused typed day leaves the date field when the day changes from
+  outside (arrows, Today), in every date picker. The filtering and grouping rules are pure in
   `store/teamStatusView.ts` (unit-tested); `?status=sick_leave` from older links reads as Time
   off. The Team today card on Today was dropped in CD-532. It re-reads on `statusRev` (time off,
   timesheet, holiday, workspace and people hints).

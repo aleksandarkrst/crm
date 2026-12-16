@@ -5,9 +5,8 @@ import { DatabaseService } from '../../shared/database/database.service';
 import { employees, orgUnits, tenants, timeEntries } from '../../shared/database/schema';
 import { zonedParts } from '../../shared/time/zoned-time';
 import { PeopleAccess, shownEmployee } from '../people';
-import { ApprovalsService } from './approvals.service';
 import { type DayStatus, dayStatus, nextWorkingDayAfter, statusAbsenceRegistry } from './team-status';
-import { addDays, mondayOf } from './timesheet-rules';
+import { addDays } from './timesheet-rules';
 import { holidaysBetween, timesheetSettings } from './timesheet-settings';
 
 /** How far the date picker reaches (spec 12.1): 90 days back, 60 ahead of the workspace's today. */
@@ -30,8 +29,6 @@ export interface TeamStatusRow {
   note: string | null;
   /** A direct or indirect report of the caller (the Team today card). */
   report: boolean;
-  /** Last week's timesheet (spec 12.3): only for the employee's managers and Admins, and only with a required timesheet. */
-  timesheet: { weekStart: string; label: string; late: boolean; notSubmitted: boolean } | null;
 }
 
 export interface TeamStatusView {
@@ -54,7 +51,6 @@ export class TeamStatusService {
   constructor(
     private readonly database: DatabaseService,
     private readonly people: PeopleAccess,
-    private readonly approvals: ApprovalsService,
   ) {}
 
   async list(ctx: TenantContext, date: string | undefined, scope: 'all' | 'reports'): Promise<TeamStatusView> {
@@ -86,7 +82,6 @@ export class TeamStatusService {
           start: employees.employmentStartDate,
           end: employees.employmentEndDate,
           deactivatedAt: employees.deactivatedAt,
-          timesheetRequired: employees.timesheetRequired,
         })
         .from(employees)
         // Only the people the app shows (CD-226, CD-336), as on the Org structure.
@@ -124,7 +119,7 @@ export class TeamStatusService {
       ]);
       const minutesOf = new Map(entered.map((r) => [r.employeeId, r.minutes]));
 
-      const rows: (TeamStatusRow & { timesheetRequired: boolean })[] = [];
+      const rows: TeamStatusRow[] = [];
       for (const e of people) {
         const result = dayStatus({
           date: day,
@@ -147,24 +142,11 @@ export class TeamStatusService {
           ...result,
           note: result.status !== 'time_off' && result.status !== 'sick_leave' ? (requested.get(e.id) ?? null) : null,
           report: access.isReport(e.id),
-          timesheet: null,
-          timesheetRequired: e.timesheetRequired,
         });
       }
-      return { access, today, minDate, maxDate, day, rows };
+      return { today, minDate, maxDate, day, rows };
     });
 
-    // Last week's timesheet (spec 12.3), as the Approvals list has it: managers' reports, every employee for Admins.
-    const { access, rows } = result;
-    const lastWeek = addDays(mondayOf(result.day), -7);
-    if (rows.some((r) => r.timesheetRequired && (access.isAdmin || access.isReport(r.id))) && lastWeek <= mondayOf(result.today)) {
-      const weeks = await this.approvals.list(ctx, lastWeek);
-      const byId = new Map(weeks.rows.map((w) => [w.employee.id, w]));
-      for (const r of rows) {
-        const w = access.isAdmin || access.isReport(r.id) ? byId.get(r.id) : undefined;
-        if (w) r.timesheet = { weekStart: weeks.weekStart, label: w.statusLabel, late: w.late, notSubmitted: weeks.deadlinePassed && w.missing.length > 0 };
-      }
-    }
     return {
       date: result.day,
       today: result.today,
@@ -172,7 +154,7 @@ export class TeamStatusService {
       maxDate: result.maxDate,
       scope,
       updatedAt: now.toISOString(),
-      rows: rows.map(({ timesheetRequired: _, ...r }) => r),
+      rows: result.rows,
     };
   }
 }

@@ -132,6 +132,7 @@ export function DateRangePicker({
   // focuses its first field as it opens (CD-577 review: Edit sick leave opened with the date selected).
   const pressed = useRef(false);
   // With `display`, the field changes its text as it takes the focus: the date is selected once it reads dd.mm.yyyy.
+  // `focused` is kept for every typed field: a value changed from outside clears a refused text only when it isn't focused.
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const selectOnFocus = useRef(false);
@@ -163,6 +164,10 @@ export function DateRangePicker({
   if (seen !== valueKey) {
     setSeen(valueKey);
     setBad(null);
+    // Changed from outside (Today's status' arrows and Today, CD-591 review): a refused day left in the field goes too,
+    // or the field would read one day while the page shows another. Typing changes the value with the focus in the
+    // field, and keeps its text.
+    if (!focused) setText(null);
   }
   const toggle = () => {
     if (!open) {
@@ -259,10 +264,9 @@ export function DateRangePicker({
             onFocus={(e) => {
               const select = pressed.current || e.target.matches(':focus-visible');
               pressed.current = false;
-              if (display && !typedRange) {
-                selectOnFocus.current = select;
-                setFocused(true);
-              } else if (select) e.target.select();
+              setFocused(true);
+              if (display && !typedRange) selectOnFocus.current = select;
+              else if (select) e.target.select();
             }}
             onMouseUp={(e) => e.preventDefault()}
             // A click opens the calendar with a mouse; on a phone the tap brings up the keyboard, whose scroll would close it

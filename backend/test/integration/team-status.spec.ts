@@ -3,8 +3,7 @@
  * employee on a date by the rules and order of 12.2 (a holiday inside a vacation, sick leave over
  * time off, a vacation over a weekend, weekend work); managers see their reports, Admins everyone
  * (decided 17 Oct 2026); Details with the type or Sick leave name, the dates and the day back (CD-591);
- * pending requests as a note; last week's timesheet
- * for managers above and Admins; the date picker's range.
+ * pending requests as a note; no timesheet column (dropped in CD-591); the date picker's range.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, createTenant, ok, type Session, signIn, testPib } from './helpers';
@@ -21,7 +20,6 @@ interface Row {
   detail: string | null;
   note: string | null;
   report: boolean;
-  timesheet: { weekStart: string; label: string; late: boolean; notSubmitted: boolean } | null;
 }
 interface View {
   date: string;
@@ -190,11 +188,10 @@ describe('the rules in order (spec 12.2)', () => {
   });
 });
 
-describe('the timesheet column (spec 12.3)', () => {
-  it("last week's status for the employee's managers and Admins only", async () => {
+describe('no timesheet column (CD-591, decided 13 Dec)', () => {
+  it("rows carry no last week's timesheet", async () => {
     const mine = await status(mgr);
-    const lastWeek = addDays(monday, -7);
-    expect(mine.rows.find((r) => r.id === empId)!.timesheet).toMatchObject({ weekStart: lastWeek, label: expect.any(String) });
-    expect((await row(owner, peerId))!.timesheet).toMatchObject({ weekStart: lastWeek });
+    expect(mine.rows.find((r) => r.id === empId)).not.toHaveProperty('timesheet');
+    expect(await row(owner, peerId)).not.toHaveProperty('timesheet');
   });
 });
