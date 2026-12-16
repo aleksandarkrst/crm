@@ -4,16 +4,16 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@amplitude/unified": "^1.3.1",
-    "@sentry/react": "^11.23.0",
+    "@amplitude/unified": "^1.3.4",
+    "@sentry/react": "^11.26.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@sentry/vite-plugin": "^11.23.0",
-    "@types/node": "^24.19.4",
+    "@sentry/vite-plugin": "^11.26.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
@@ -21,8 +21,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "typescript": "~6.0.2",
-    "typescript-eslint": "^8.74.0",
-    "vite": "^8.4.1"
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2"
   },
   "scripts": {
     "dev": "vite",
