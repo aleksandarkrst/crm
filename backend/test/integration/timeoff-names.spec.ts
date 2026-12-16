@@ -94,14 +94,16 @@ describe('refusals and emails use the names', () => {
 
   it('the request, decision and unpaid leave emails name the types as the workspace does', async () => {
     const r = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: `${NEXT}-03-02`, endDate: `${NEXT}-03-03` } });
-    const requested = await eventually(async () => (await mailTo(owner, mgr.email)).find((m) => m.subject.startsWith('Time off requested') && m.text.includes(`${NEXT}`)) ?? null, 'the requested email');
+    // By the request's link, not the year: from mid-December the first test's requests fall in next year too.
+    const requested = await eventually(async () => (await mailTo(owner, mgr.email)).find((m) => m.subject.startsWith('Time off requested') && m.text.includes(r.id)) ?? null, 'the requested email');
     expect(requested.text).toContain('requested godišnji odmor in Time off names');
     await ok('POST', `/timeoff/requests/${r.id}/approve`, { ...as(mgr), body: {} }, 200);
-    const decided = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith('Time off approved') && m.text.includes('godišnji odmor')) ?? null, 'the decided email');
+    const decided = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith(`Time off approved: 2 Mar ${NEXT}`)) ?? null, 'the decided email');
+    expect(decided.text).toContain('approved your godišnji odmor');
     expect(decided.text).toMatch(/Godišnji odmor days left: \d+/);
     const u = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: `${NEXT}-04-05`, endDate: `${NEXT}-04-05` } });
     await ok('POST', `/timeoff/requests/${u.id}/reject`, { ...as(mgr), body: { comment: 'Busy week' } }, 200);
-    const rejected = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith('Time off rejected')) ?? null, 'the rejected email');
+    const rejected = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith(`Time off rejected: 5 Apr ${NEXT}`)) ?? null, 'the rejected email');
     expect(rejected.text).toContain('rejected your neplaćeno odsustvo');
   });
 });

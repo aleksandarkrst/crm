@@ -65,7 +65,7 @@ grep the heading below, then read from that line to the next heading of the same
   - [API (`/api/people`, any member; rules per caller)](#api-apipeople-any-member-rules-per-caller)
   - [Levels, units and reporting lines (CD-226; departments and teams before, CD-138, CD-139)](#levels-units-and-reporting-lines-cd-226-departments-and-teams-before-cd-138-cd-139)
   - [App access and leaving (CD-140, spec 4.6–4.8)](#app-access-and-leaving-cd-140-spec-4648)
-  - [Employee card screen (CD-140)](#employee-card-screen-cd-140)
+  - [Person page (CD-140, redesigned by CD-589)](#person-page-cd-140-redesigned-by-cd-589)
   - [Import from Excel and CSV (CD-141; removed by CD-226)](#import-from-excel-and-csv-cd-141-removed-by-cd-226)
   - [Org structure page (CD-137)](#org-structure-page-cd-137)
   - [Roles and permissions (CD-142; Administration and Payroll removed by CD-225)](#roles-and-permissions-cd-142-administration-and-payroll-removed-by-cd-225)
@@ -2674,8 +2674,8 @@ information".
   "Sick leave notices"; the request list says how many days sick leave interrupted. Since CD-577 sick leave
   records are rows of the Approvals page (Pending, Approved, Rejected, Cancelled), with Approve (confirm without a
   type), Reject, Edit (no type), Set end date and Cancel sick leave in the row ⋯; no category shows anywhere, and
-  "Report sick leave" is gone from it (Request for an employee with Sick leave). The employee card keeps
-  `SickLeave.tsx` as it is.
+  "Report sick leave" is gone from it (Request for an employee with Sick leave). Since CD-589 the Person page
+  has its own glass Sick leave card (`screens/employee/SickLeaveCard.tsx`, the Approvals dialogs) and `SickLeave.tsx` is gone.
 - **Not yet**: timesheet lines for sick leave (CD-170), the business trip conflict flag
   (milestone 17), the Payroll view (no Payroll role since CD-225).
 - **Tests**: `test/integration/timeoff-sick-leave.spec.ts` (types, reporting per role and the
@@ -4268,53 +4268,68 @@ People reaches identity only through `modules/identity/index.ts`: `createInvitat
   `canReactivate` (HR); `appAccess.invitation` has `emailStatus` and `hasLink`.
 - `GET /api/team` members carry `employeeId` (Settings → Team links to the card).
 
-### Employee card screen (CD-140)
+### Person page (CD-140, redesigned by CD-589)
 
 `/people/:id` (`screens/EmployeeCard.tsx`, `screens/employee/*`), store slice
 `store/employeeCard.ts` (`useStore().employeeCard`, cards in `s.employeeCards`, pickers in
 `s.peoplePickers`, `s.myEmployeeId`), hook `useEmployeeCard(id)`, API client `peopleCardApi` in
-`lib/api.ts`.
+`lib/api.ts`. Glass, in the Employees shell (boards HRM-Person*, styles `emr-*` in
+`styles/employees.css`).
 
-- Header: initials, name, job, status (Active, Leaving on …, Inactive since …), account and role
-  badges, **Save** and a "⋯" menu (CD-225). The menu holds what the caller may do: Resend / Copy
-  invite link / Withdraw invitation (pending; withdrawing asks first and goes back to the Org
-  structure, which the person leaves), Deactivate (active), Reactivate or Cancel leaving, and Delete
-  (only once deactivated). CD-226 took out Invite to Pultly, Link to member and Unlink.
-- Sections: Work (with employment fields when returned; one "Unit" select showing the tree path,
-  "Sales › Field sales", and "Leads <unit>", CD-226; **Manager**, CD-228: any active colleague or
-  "No manager", with the note on what saving does to the unit, `data-testid=emp-derived`),
-  Personal details and Bank account only when the API returned them. Two columns, one below
-  900 px. Not shown since CD-225: App access (actions in the menu; sign-in email and workspace role
-  are in Settings → Team), History (the API and `HistorySection` stay) and Roles; since CD-228 also
-  Reporting (`ReportingSection` stays: "Reports to", "Approvals go to"): managers are set on the Org
-  structure. "Timesheet required" is commented out (a future
-  feature; the column and API stay, default Yes).
+- Where it sits (CD-589): breadcrumb and top bar "Team / [name]" for Admins and the owner (Team lit
+  in the sidebar, `navOn` in `components/Layout.tsx`), "Org chart / [name]" for the others, who
+  can't open Team.
+- Header card: initials, name, **one status tag** from the account (linked Active, invited Pending,
+  none Inactive), **Save** and the "⋯" (`emp-menu`, "More actions for [name]"; none when empty).
+  The menu holds what the caller may do: Resend invitation and Copy invite link (an open invitation
+  with a stored link), Reactivate or Cancel leaving; then after a separator the red ones: Withdraw
+  invitation, Deactivate (not while leaving) and Delete (only once deactivated). Delete and Withdraw
+  ask in the glass confirm and go back to Team. CD-226 took out Invite to Pultly, Link to member and
+  Unlink. Deactivate and Reactivate are glass dialogs (`screens/employee/dialogs.tsx`).
+- Layout: two columns (`minmax(0, 1.45fr) minmax(340px, 1fr)`, one below 1100 px). Left: the tabs
+  Overview (Time off, Sick leave, Timesheet) and Personal (Personal details, Family information;
+  the tabs only when the API returned personal details); right on both tabs: Work. Work has the
+  **Team picker** (`screens/employees/TeamPicker.tsx` with "No team" last and the "How teams work"
+  popover when there are no teams; shows "Implementation in Delivery") and **Manager** (CD-228: any
+  active colleague or "No manager", with the note on what saving does, `data-testid=emp-derived`).
+  No Leads row (the Org chart shows who leads what). Time off: policy and prior experience, the balance
+  figures with Adjust balance (`AdjustBalanceDialog`), a short note for a year with individual days
+  or a policy change, no "Vacation days <year>" rows (Aleksandar, 15 Dec); Edit (glass) changes the
+  policy, the prior experience and the individual days of this year or next; Recalculate is on Time
+  off, Balances only. A link to the balance history (My time off for one's own
+  page, Balances for others). Sick leave (`SickLeaveCard.tsx`): the person's sick leave with each
+  row's ⋯ (Details, Edit, Set end date, Cancel sick leave; approving stays on Approvals) and Report
+  sick leave (`RequestDialog` with `sickOnly`). Timesheet: late weeks and returned weeks; "Open
+  timesheet" on one's own page.
+- Not shown: Bank account (CD-589; `BankSection`, its data, reveal endpoint and `lib/iban.ts`
+  stay), App access (CD-225; actions in the menu, sign-in email and workspace role in Settings →
+  Team), History (the API and `HistorySection` stay), Roles, Reporting (CD-228; `ReportingSection`
+  stays). "Timesheet required" is commented out (a future feature; the column and API stay, default
+  Yes).
 - **One draft, one Save** (CD-225): every field in `permissions.editableFields` is an input, the rest
-  plain values (`EditableSection` with `CardEditContext`, `screens/employee/parts.tsx`). The draft
+  plain values (`EditableSection` with `CardEditContext`, `screens/employee/parts.tsx`; dates are
+  the white `dd.mm.yyyy` field, choices glass dropdowns). The draft
   holds only what was typed (`store/cardDraft.ts`, unit-tested: `changedFields`, `patchOf`), over
   the card as it is now; `cardPatch` (sections.tsx) validates and Save sends one `PATCH` with the
   changed fields and If-Match. Save is disabled when nothing changed and highlighted when
-  something did. A 409 keeps the draft and shows the conflict with "Reload"; `heads_unit`
-  asks first (see "Levels, units and reporting lines"). Leaving with unsaved changes asks "Discard your changes?"
-  (react-router `useBlocker`, so `main.tsx` uses a data router with one catch-all route; and
-  `beforeunload`).
+  something did. A problem shows in a glass card (`emp-save-problem`); a 409 keeps the draft and
+  offers "Reload"; `heads_unit` asks first in the glass confirm (`employeeCard.save(id, patch,
+  confirm)`; see "Levels, units and reporting lines"). Leaving with unsaved changes asks "Discard
+  your changes?" in the glass confirm (react-router `useBlocker`, so `main.tsx` uses a data router
+  with one catch-all route; and `beforeunload`).
 - Pickers (employees, levels, units) are read again when the org changed since they were read
   (`s.orgRev`), so a unit added on the Org page is offered at once. The Manager field in edit mode says
   what saving will do to the other field ("Saving makes Lena Lead their manager.", "Saving moves
   them to Commercial › Sales.", `data-testid=emp-derived`), from the org rules mirrored in
   `store/orgChart.ts`; the server decides. The Deactivate dialog asks for the new lead of the unit
   they lead (people who lead another unit aren't offered).
-- Bank account: masked; "Show" and "Copy" call the reveal endpoint (audited). The IBAN input
-  previews what will be saved (`lib/iban.ts`, the server's rules): a domestic number shows its
-  IBAN, a foreign one "Foreign account". The full number never comes back with the card, so the
-  input starts empty ("Keep RS35 …") and "Remove IBAN" clears it.
 - Live hints `employee`, `org_unit`, `org_level`, `employee_role` re-read the open cards and the
   pickers only (not the CRM lists), ~300 ms after the last one. This tab's own changes too
   (CD-225): the people hints are handled before the "own change" early return in `store.tsx`
   `onLiveEvent`; for those the saved card is current already, so only the pickers and the
   directory (`people.refresh()`) are read again. Card actions call `people.refresh()` as well.
 - Profile → "My employee card"; Settings → Team: "Employee card" column, and removing someone asks
-  "<name> also left the company", which opens the card's Deactivate dialog (`?deactivate=1`)
+  "<name> also left the company", which opens the page's Deactivate dialog (`?deactivate=1`)
   instead of removing the membership directly.
 ### Import from Excel and CSV (CD-141; removed by CD-226)
 

@@ -3,7 +3,7 @@
 // only).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, setValue, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, chooseOption, click, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 describe('technicians', () => {
   const browser = useBrowser();
@@ -34,13 +34,13 @@ describe('technicians', () => {
     assert.equal((await api(page, '/people/employees/' + crew)).workType, 'service');
   });
 
-  step('the employee card has the same field, and saves it', async () => {
+  step('the Person page has the same field, and saves it', async () => {
     await page.goto(BASE_URL + '/people/' + crew, { waitUntil: 'networkidle0' });
-    // An owner's card opens in edit mode.
-    await page.waitForSelector('[data-testid=emp-work] select[name=workType]');
-    assert.equal(await page.$eval('[data-testid=emp-work] select[name=workType]', (el) => el.value), 'service');
-    await setValue(page, '[data-testid=emp-work] select[name=workType]', 'office');
-    await click(page, 'button::-p-text(Save)');
+    // An owner's Person page opens in edit mode; Work type is a glass dropdown (CD-589).
+    await page.waitForSelector('[data-testid=emp-work] [data-testid=emp-workType]');
+    assert.match(await page.$eval('[data-testid=emp-workType]', (el) => el.textContent), /^Service/);
+    await chooseOption(page, '[data-testid=emp-workType]', 'Office');
+    await click(page, '[data-testid=emp-save]');
     assert.ok(await eventually(async () => (await api(page, '/people/employees/' + crew)).workType === 'office'), 'saved from the card');
     await api(page, '/people/employees/' + crew, { method: 'PATCH', body: JSON.stringify({ workType: 'service' }) });
   });

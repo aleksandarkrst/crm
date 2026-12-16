@@ -251,10 +251,10 @@ describe('org levels and units', () => {
     assert.deepEqual(ids, [id.lena, id.dora, id.ivo, id.bo].sort());
   });
 
-  step("the card's Unit shows the path; a level with units can't be removed", async () => {
+  step("the Person page's Team shows the team in its parent; a level with units can't be removed", async () => {
     await page.goto(`${BASE_URL}/people/${id.bo}`, { waitUntil: 'networkidle0' });
-    // An Admin edits it: one Unit select, each unit with its path.
-    await page.waitForFunction(() => document.querySelector('[data-testid=emp-work] select[name=unitId]')?.selectedOptions[0]?.textContent === 'Commercial › Sales › North');
+    // An Admin edits it with the Team picker (CD-589): "North in Sales".
+    await page.waitForFunction(() => /North in Sales/.test(document.querySelector('[data-testid=emp-work] [data-testid=emp-team]')?.textContent ?? ''));
     await page.goto(`${BASE_URL}/settings/employees`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('[data-testid=org-level-row][data-name=Team]');
     // The lowest level has units: no Remove, an "In use" badge instead (CD-524).

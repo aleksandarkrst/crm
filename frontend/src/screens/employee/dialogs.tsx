@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Modal, ModalHeader } from '../../components/ui';
 import type { ApiEmployeeCard, LeavingReason } from '../../lib/api';
 import { LEAVING_REASON_LABEL } from '../../store/employeeCard';
 import { useStore } from '../../store/store';
-import { todayIso } from './parts';
+import { Dropdown, Modal } from '../settings/parts';
+import { DateField, todayIso } from './parts';
 
-/** Dialogs of the employee card (CD-140): Deactivate, Reactivate. Invite and Link were removed by CD-226. */
+/**
+ * Dialogs of the Person page (CD-140; glass since CD-589, board HRM-Person-Deactivate): Deactivate,
+ * Reactivate and Cancel leaving, with Back and the action. Invite and Link were removed by CD-226.
+ */
 
-function Actions({ onCancel, label, busy, disabled, onConfirm, danger }: { onCancel: () => void; label: string; busy: boolean; disabled?: boolean; onConfirm: () => void; danger?: boolean }) {
-  const off = busy || disabled;
+function Actions({ onBack, label, busy, disabled, onConfirm, danger, testId }: { onBack: () => void; label: string; busy: boolean; disabled?: boolean; onConfirm: () => void; danger?: boolean; testId: string }) {
   return (
-    <div className="modal-actions">
-      <button type="button" className="btn btn-secondary" onClick={onCancel}>
-        Cancel
+    <div className="gs-sheet-actions">
+      <button type="button" className="gs-btn" disabled={busy} onClick={onBack}>
+        Back
       </button>
-      <button type="button" className={off ? 'btn btn-disabled' : danger ? 'btn emp-danger' : 'btn btn-primary'} disabled={off} onClick={onConfirm}>
-        {busy ? 'Working…' : label}
+      <button type="button" className={danger ? 'gs-btn red' : 'gs-btn primary'} disabled={busy || disabled} onClick={onConfirm} data-testid={testId}>
+        {busy ? 'Working' : label}
       </button>
     </div>
   );
@@ -23,7 +25,10 @@ function Actions({ onCancel, label, busy, disabled, onConfirm, danger }: { onCan
 
 // ------------------------------------------------------------------ Deactivate (spec 4.8)
 
-const REASONS = Object.entries(LEAVING_REASON_LABEL) as [LeavingReason, string][];
+const REASONS: { value: LeavingReason | ''; label: string }[] = [{ value: '', label: 'Not given' }, ...(Object.entries(LEAVING_REASON_LABEL) as [LeavingReason, string][]).map(([value, label]) => ({ value, label }))];
+
+/** "Ana Marković, Sales Manager" in the pickers (no middle dot, CD-589). */
+const personLabel = (p: { fullName: string; jobTitle?: string | null }) => (p.jobTitle ? `${p.fullName}, ${p.jobTitle}` : p.fullName);
 
 export function DeactivateDialog({ card, onClose }: { card: ApiEmployeeCard; onClose: () => void }) {
   const { s, employeeCard } = useStore();
@@ -41,11 +46,9 @@ export function DeactivateDialog({ card, onClose }: { card: ApiEmployeeCard; onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const future = lastDay > todayIso();
-  const options = people.map((p) => (
-    <option key={p.id} value={p.id}>
-      {p.jobTitle ? `${p.fullName} · ${p.jobTitle}` : p.fullName}
-    </option>
-  ));
+  const managers = [{ value: '', label: 'No manager' }, ...(card.manager && !people.some((p) => p.id === card.manager!.id) ? [{ value: card.manager.id, label: card.manager.fullName }] : []), ...people.map((p) => ({ value: p.id, label: personLabel(p) }))];
+  const newLeads = [{ value: '', label: 'Nobody' }, ...people.filter((p) => !leads.has(p.id)).map((p) => ({ value: p.id, label: personLabel(p) }))];
+  const close = () => !busy && onClose();
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -60,62 +63,49 @@ export function DeactivateDialog({ card, onClose }: { card: ApiEmployeeCard; onC
     else onClose();
   };
   return (
-    <Modal maxWidth={560} onClose={busy ? undefined : onClose}>
-      <ModalHeader title={`Deactivate ${card.fullName}`} sub="For someone leaving the company. Their access ends and their reports move to a new manager." />
-      <div className="emp-dialog-grid">
-        <label className="form-label">
-          Last working day
-          <input className="form-input" type="date" name="lastWorkingDay" value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
-        </label>
-        <label className="form-label">
-          Reason
-          <select className="form-input" name="reason" value={reason} onChange={(e) => setReason(e.target.value as LeavingReason | '')}>
-            <option value="">Not given</option>
-            {REASONS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+    <Modal title={`Deactivate ${card.fullName}`} desc="For someone leaving the company. Their access ends and their reports move to a new manager." onClose={close} testId="deactivate-dialog">
+      <div className="emr-dialog">
+        <div className="emr-two">
+          <div className="gs-label">
+            <span>
+              Last working day<span className="gs-req">*</span>
+            </span>
+            <DateField label="Last working day" value={lastDay} onChange={setLastDay} clearable testId="deactivate-last-day" />
+          </div>
+          <div className="gs-label">
+            <span>Reason</span>
+            <Dropdown label="Reason" value={reason} options={REASONS} width="100%" onChange={setReason} testId="deactivate-reason" />
+          </div>
+        </div>
+        {card.directReports.length > 0 && (
+          <div className="gs-label">
+            <span>New manager for {card.directReports.length === 1 ? card.directReports[0]!.fullName : `${card.directReports.length} direct reports`}</span>
+            <Dropdown label="New manager" value={manager} options={managers} width="100%" onChange={setManager} testId="deactivate-manager" />
+          </div>
+        )}
+        {card.leadsUnit && (
+          <div className="gs-label">
+            <span>New lead of {card.leadsUnit.name}</span>
+            <Dropdown label="New lead" value={newLead} options={newLeads} width="100%" onChange={setNewLead} testId="deactivate-lead" />
+          </div>
+        )}
+        <div className="emi-hint-box">
+          {future
+            ? `${card.fullName} keeps access and stays the manager of their reports until then. The changes apply at 00:05 the day after the last working day.`
+            : `${card.fullName} becomes inactive now${card.account === 'linked' ? ' and loses access to the workspace' : ''}.`}
+        </div>
+        {error && (
+          <span className="gs-error" role="alert">
+            {error}
+          </span>
+        )}
       </div>
-      {card.directReports.length > 0 && (
-        <label className="form-label">
-          New manager for {card.directReports.length === 1 ? card.directReports[0]!.fullName : `${card.directReports.length} direct reports`}
-          <select className="form-input" name="reportsManagerId" value={manager} onChange={(e) => setManager(e.target.value)}>
-            <option value="">No manager</option>
-            {card.manager && !people.some((p) => p.id === card.manager!.id) && <option value={card.manager.id}>{card.manager.fullName}</option>}
-            {options}
-          </select>
-        </label>
-      )}
-      {card.leadsUnit && (
-        <label className="form-label">
-          New lead of {card.leadsUnit.name}
-          <select className="form-input" name="newLead" value={newLead} onChange={(e) => setNewLead(e.target.value)}>
-            <option value="">Nobody</option>
-            {people
-              .filter((p) => !leads.has(p.id))
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.jobTitle ? `${p.fullName} · ${p.jobTitle}` : p.fullName}
-                </option>
-              ))}
-          </select>
-        </label>
-      )}
-      <div className="hint-box">
-        {future
-          ? `${card.fullName} keeps access and stays the manager of their reports until then. The changes apply at 00:05 the day after the last working day.`
-          : `${card.fullName} becomes inactive now${card.account === 'linked' ? ' and loses access to the workspace' : ''}.`}
-      </div>
-      {error && <div className="emp-error">{error}</div>}
-      <Actions onCancel={onClose} label={future ? 'Schedule' : 'Deactivate'} busy={busy} disabled={!lastDay} danger onConfirm={() => void submit()} />
+      <Actions onBack={close} label={future ? 'Schedule' : 'Deactivate'} busy={busy} disabled={!lastDay} danger onConfirm={() => void submit()} testId="deactivate-confirm" />
     </Modal>
   );
 }
 
-// ------------------------------------------------------------------ Reactivate (spec 4.8)
+// ------------------------------------------------------------------ Reactivate and Cancel leaving (spec 4.8)
 
 export function ReactivateDialog({ card, onClose }: { card: ApiEmployeeCard; onClose: () => void }) {
   const { employeeCard } = useStore();
@@ -123,6 +113,7 @@ export function ReactivateDialog({ card, onClose }: { card: ApiEmployeeCard; onC
   const [start, setStart] = useState(todayIso());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const close = () => !busy && onClose();
   const submit = async () => {
     setBusy(true);
     const r = await employeeCard.reactivate(card.id, inactive ? start : undefined);
@@ -131,19 +122,31 @@ export function ReactivateDialog({ card, onClose }: { card: ApiEmployeeCard; onC
     else onClose();
   };
   return (
-    <Modal maxWidth={480} onClose={busy ? undefined : onClose}>
-      <ModalHeader
-        title={inactive ? `Reactivate ${card.fullName}` : `Cancel ${card.fullName}'s leaving`}
-        sub={inactive ? 'For a rehire. The previous period stays in the history. They have no account until you invite them again.' : 'They stay active; nothing changes on their last working day.'}
-      />
-      {inactive && (
-        <label className="form-label">
-          New employment start date
-          <input className="form-input" type="date" name="employmentStartDate" value={start} onChange={(e) => setStart(e.target.value)} />
-        </label>
+    <Modal
+      title={inactive ? `Reactivate ${card.fullName}` : `Cancel ${card.fullName}'s leaving`}
+      desc={inactive ? 'For a rehire. The previous period stays in the history. They have no account until you invite them again.' : 'They stay active; nothing changes on their last working day.'}
+      onClose={close}
+      narrow={!inactive}
+      testId="reactivate-dialog"
+    >
+      {(inactive || error) && (
+        <div className="emr-dialog">
+          {inactive && (
+            <div className="gs-label">
+              <span>
+                New employment start date<span className="gs-req">*</span>
+              </span>
+              <DateField label="New employment start date" value={start} onChange={setStart} clearable testId="reactivate-start" />
+            </div>
+          )}
+          {error && (
+            <span className="gs-error" role="alert">
+              {error}
+            </span>
+          )}
+        </div>
       )}
-      {error && <div className="emp-error">{error}</div>}
-      <Actions onCancel={onClose} label={inactive ? 'Reactivate' : 'Cancel leaving'} busy={busy} disabled={inactive && !start} onConfirm={() => void submit()} />
+      <Actions onBack={close} label={inactive ? 'Reactivate' : 'Cancel leaving'} busy={busy} disabled={inactive && !start} onConfirm={() => void submit()} testId="reactivate-confirm" />
     </Modal>
   );
 }

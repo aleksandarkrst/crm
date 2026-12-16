@@ -87,8 +87,13 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .emi-hint-box { padding: 12px 14px; border-radius: 12px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .emi-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--gs-ink); cursor: pointer; }
 /* The info button after "Team *" (board HRM-Team-Invite-NoOrg). */
-.tp-i { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-green-soft); color: var(--gs-green); cursor: pointer; flex: none; }
-.tp-i:hover, .tp-i[aria-expanded='true'] { box-shadow: inset 0 0 0 1px var(--gs-green); }
+/* The team info icon: a 16 px outline info icon with no fill at rest. Its ::before is a 22 px disc behind
+   it, soft pink on hover or while open, and it keeps the 22 px hit area without making the label line taller. */
+.tp-i { position: relative; isolation: isolate; width: 16px; height: 16px; border: 0; padding: 0; background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--gs-green); cursor: pointer; flex: none; border-radius: 50%; }
+.tp-i::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; z-index: -1; }
+.tp-i:hover::before, .tp-i[aria-expanded='true']::before { background: var(--gs-green-soft); }
+.tp-i:focus-visible { outline: none; }
+.tp-i:focus-visible::before { box-shadow: 0 0 0 2px var(--gs-green); }
 .tp-pop { width: 340px; max-width: calc(100vw - 32px); padding: 16px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 19px; color: var(--gs-ink); }
 .tp-pop h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .tp-pop p { margin: 0; }
@@ -118,6 +123,82 @@ body.em-mod .gs-main input[type='checkbox'], body.em-mod .gs-tokens input[type='
 .tp-newrow .gs-input { flex: 1; min-width: 0; }
 .tp-new-hint { padding: 2px 4px 4px; font-size: 12px; color: var(--gs-text-2); }
 .tp-hint { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); font-weight: 400; }
+
+/* ---------------------------------------------------------------- Person page (emr-*, CD-589, boards HRM-Person*) */
+/* The old card's `emp-*` styles in global.css no longer style this page. */
+.emr-page { display: flex; flex-direction: column; gap: 18px; min-width: 0; font-family: var(--gs-font); color: var(--gs-ink); }
+.emr-page .cp-crumb a { color: var(--gs-green); font-weight: 600; }
+.emr-alone { padding: 18px; font-size: 13.5px; color: var(--gs-text-2); }
+/* The header card: the 56 px face, the name with its tag, Save and the ⋯ on the right (under the name when they don't fit). */
+.emr-head { border-radius: 18px; padding: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; min-width: 0; }
+.emr-face { width: 56px; height: 56px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--gs-green-soft); color: var(--gs-green-dark); font-size: 19px; font-weight: 600; box-shadow: 0 0 0 2px var(--gs-glass-strong); }
+.emr-head-text { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.emr-head-text h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.emr-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.emr-head-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.emr-problem { padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 13.5px; color: var(--gs-danger-dark); }
+.emr-problem > span { flex: 1 1 240px; }
+/* Two columns, about 1.45 : 1, the right one at least 340 px; one column below 1100 px (the left one would get too narrow). */
+.emr-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr); gap: 18px; align-items: start; }
+.emr-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* A section card: the title row, then rows, figures, lines and the grey note. */
+.emr-card { border-radius: 18px; min-width: 0; overflow: hidden; }
+.emr-cardh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 18px 8px; }
+.emr-cardh h2 { flex: 1 0 auto; margin: 0; font-size: 15px; font-weight: 600; }
+.emr-aside { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.emr-link { color: var(--gs-green); font-size: 13px; font-weight: 600; }
+.emr-link:hover { color: var(--gs-green-dark); }
+.emr-plain { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--gs-green); cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.emr-plain:hover:not(:disabled) { background: var(--em-tint, var(--gs-chip)); }
+.emr-plain:disabled { opacity: 0.5; cursor: default; }
+.emr-kvs { display: flex; flex-direction: column; gap: 8px; padding: 2px 18px 16px; font-size: 13.5px; }
+.emr-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 20px; }
+.emr-k { color: var(--gs-text-2); font-size: 12.5px; font-weight: 500; }
+.emr-k-i { display: inline-flex; align-items: center; gap: 6px; }
+.emr-v { min-width: 0; color: var(--gs-ink); overflow-wrap: anywhere; }
+.emr-v > .gs-dd, .emr-v > .drp { width: 100%; }
+.emr-v .gs-ddb { height: 34px; font-size: 13.5px; }
+.emr-v a { color: var(--gs-green); }
+.emr-empty { color: var(--gs-text-2); }
+.emr-cnote { margin: 0; padding: 2px 18px 16px; font-size: 12.5px; line-height: 18px; color: var(--gs-text-2); }
+.emr-cnote-line { padding-top: 10px; border-top: 1px solid var(--gs-divider); }
+.emr-warn { color: var(--gs-danger-dark); }
+.emr-subrow { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
+.emr-subrow .emr-subh { flex: 1; }
+.emr-subh { margin: 0; padding: 4px 18px 8px; font-size: 12px; font-weight: 600; color: var(--gs-text-2); }
+/* Four across on a wide card, fewer as it narrows (two on a phone). */
+.emr-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; padding: 0 18px 12px; }
+.emr-figs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.emr-fig { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--gs-drop); box-shadow: inset 0 0 0 1px var(--gs-divider); min-width: 0; }
+.emr-fig > span { font-size: 12px; color: var(--gs-text-2); }
+.emr-fig > b { font-size: 18px; line-height: 24px; font-weight: 700; color: var(--gs-ink); }
+.emr-fig > i { font-style: normal; font-size: 11.5px; line-height: 15px; color: var(--gs-text-2); }
+.emr-ct2 { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.emr-ct2 > b { font-weight: 600; }
+.emr-sub { font-size: 12.5px; line-height: 17px; color: var(--gs-text-2); }
+/* A list row (sick leave, late weeks): the text, its tags, the row ⋯. */
+.emr-rowl { display: flex; align-items: center; gap: 10px; min-height: 46px; box-sizing: border-box; padding: 8px 18px; border-top: 1px solid var(--gs-divider); font-size: 13.5px; }
+.emr-rowl .emr-ct2 { flex: 1; }
+.emr-subh + .emr-rowl, .emr-cardh + div > .emr-rowl:first-child { border-top: 0; }
+.emr-rowl .emr-tags { justify-content: flex-end; }
+/* Dialogs (Deactivate, Reactivate, Time off's). */
+.emr-dialog { display: flex; flex-direction: column; gap: 14px; }
+.emr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.emr-prior { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13.5px; }
+.emr-prior .gs-input { width: 64px; }
+
+@media (max-width: 1100px) {
+  .emr-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .emr-head { padding: 16px; }
+  .emr-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .emr-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .emr-row > .emr-k { margin-top: 6px; }
+  .emr-row > [aria-hidden='true']:empty { display: none; }
+  .emr-two { grid-template-columns: 1fr; }
+  .emr-rowl { flex-wrap: wrap; }
+}
 
 @media (max-width: 600px) {
   .emt-bar [data-testid='filter-chip-role'], .emt-bar [data-testid='filter-chip-team'] { display: none; }

@@ -44,13 +44,13 @@ describe('timesheet late', () => {
     assert.equal(await page.$('[data-testid=ts-deadline-passed]'), null);
   });
 
-  step('the employee card shows the late week and fits at phone width', async () => {
+  step('the Person page shows the late week and fits at phone width', async () => {
     await page.goto(`${BASE_URL}/people/${employeeId}`, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.querySelector('[data-testid=employee-timesheet]')?.textContent.includes('Late (12 months)'));
     const content = await page.$eval('[data-testid=employee-timesheet]', (el) => el.textContent);
     assert.match(content, /Late \(12 months\)1/);
     assert.match(content, /Recent late weeks/);
-    assert.match(content, /First submitted:/);
+    assert.match(content, /First submitted /);
     await page.setViewport({ width: 360, height: 800 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await page.setViewport({ width: 1440, height: 900 });

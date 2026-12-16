@@ -5,6 +5,8 @@ interface Ask {
   title: string;
   text: ReactNode;
   confirmLabel: string;
+  /** The grey button's words: "Back" in the redesigned modules (CD-589). */
+  cancelLabel?: string;
   icon?: 'trash' | 'lock' | 'clock';
   testId?: string;
 }
@@ -21,6 +23,6 @@ export function useGlassAsk(): [(a: Ask) => Promise<boolean>, ReactNode] {
     open?.resolve(ok);
     setOpen(null);
   };
-  const dialog = open && <Confirm title={open.title} text={open.text} confirmLabel={open.confirmLabel} icon={open.icon} testId={open.testId} onConfirm={() => answer(true)} onCancel={() => answer(false)} />;
+  const dialog = open && <Confirm title={open.title} text={open.text} confirmLabel={open.confirmLabel} cancelLabel={open.cancelLabel} icon={open.icon} testId={open.testId} onConfirm={() => answer(true)} onCancel={() => answer(false)} />;
   return [ask, dialog];
 }
