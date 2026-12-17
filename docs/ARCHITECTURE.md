@@ -653,6 +653,11 @@ The access token lasts 2 hours, so:
   it. Password fields have a show/hide eye (`password-toggle`); a wrong password rings the field.
   `public/privacy.html` is a static page with its own styles: no scripts, nothing loaded from other
   sites.
+- **Email link pages** (CD-596): Create account and Forgot password share `EmailLinkRequest` ("Check
+  your email" with the envelope badge, "Resend email in N s", **Use a different email** back to the
+  form with the address filled in), each with its own way back ("Already have an account? Sign in",
+  "Remembered it? Back to sign in"). Both link pages share `ChoosePassword`; a bad, expired or used
+  link shows the clock badge and `data-testid="link-problem"` with `data-code`.
 - **Google**: "Continue with Google" (shown when `GET /api/auth/signup/options` says so) goes through
   `/api/auth/google`, for signing in and creating an account alike. A cancelled or refused sign-in
   comes back to `/auth/callback` with a result, which the sign-in page explains.
