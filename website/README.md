@@ -1,10 +1,10 @@
 # pultly.com
 
 The public website at pultly.com: home page and blog, in English and Serbian (Latin script).
-Sign in links to the app at https://app.pultly.com/login (`VITE_APP_URL` at build time points it at
-another app, e.g. staging). Every call to action is "Book a demo": it opens `VITE_DEMO_URL` (the
-cal.com booking page) in a new tab, or an email to hello@pultly.com while that is not set
-(`src/appLinks.ts`). A React + Vite port of the approved canvas design "pultly.com, redesigned"
+There is no sign-in or sign-up on the site: people get an account after a demo call. Every call to
+action is "Book a demo", which opens `VITE_DEMO_URL` (the cal.com booking page) in a new tab
+(`src/appLinks.ts`). It has no fallback, so a build without it has buttons that link nowhere.
+The privacy link goes to the app (`VITE_APP_URL` points it at another app, e.g. staging). A React + Vite port of the approved canvas design "pultly.com, redesigned"
 (section 19b: desktop, phone below 760 px), with its own tokens in `src/styles/tokens.css`.
 
 ```bash

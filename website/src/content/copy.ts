@@ -5,7 +5,7 @@
 const en = {
   langLabel: 'Language', menu: 'Menu', mainNav: 'Main',
   navProduct: 'Product', navHow: 'How it works', navModules: 'Modules', navTeam: 'Team', navBlog: 'Blog',
-  signIn: 'Sign in', demoCta: 'Book a demo', demoHint: 'Opens the booking page',
+  demoCta: 'Book a demo', demoHint: 'Opens the booking page',
 
   eyebrow: 'One pult for the whole business', h1: 'One pult for', h1Word: 'sales.',
   heroSub: 'Pultly is one workspace for small and mid-sized businesses. CRM, projects, timesheets, time off and your team already share one screen. Organizational assessment and business planning follow.',
@@ -84,7 +84,7 @@ export type Copy = typeof en;
 const sr: Copy = {
   langLabel: 'Jezik', menu: 'Meni', mainNav: 'Glavni meni',
   navProduct: 'Proizvod', navHow: 'Kako radi', navModules: 'Moduli', navTeam: 'Tim', navBlog: 'Blog',
-  signIn: 'Prijava', demoCta: 'Zakažite demo', demoHint: 'Otvara stranicu za zakazivanje',
+  demoCta: 'Zakažite demo', demoHint: 'Otvara stranicu za zakazivanje',
 
   eyebrow: 'Jedan pult za ceo biznis', h1: 'Jedan pult za', h1Word: 'prodaju.',
   heroSub: 'Pultly je jedan radni prostor za male i srednje firme. CRM, projekti, timesheet, odsustva i vaš tim već dele jedan ekran. Slede organizaciona procena i poslovno planiranje.',

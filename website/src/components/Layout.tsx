@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { CONTACT_EMAIL, PRIVACY_URL, SIGN_IN_URL } from '../appLinks';
+import { CONTACT_EMAIL, PRIVACY_URL } from '../appLinks';
 import type { Lang } from '../content/copy';
 import { useDocumentHead } from '../head';
 import { useLang } from '../lang';
@@ -45,7 +45,6 @@ function Header() {
         <nav className="links wide-only" aria-label={t.mainNav}><NavLinks /></nav>
         <div className="right">
           <span className="wide-only"><LangSwitch /></span>
-          <a className="btn ghost sm wide-only" href={SIGN_IN_URL}>{t.signIn}</a>
           <DemoLink className="btn dark sm" />
           <button type="button" className="btn ghost sm menu-btn" aria-label={t.menu} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
             <Glyph name={menu ? 'close' : 'menu'} size={22} />
@@ -57,7 +56,6 @@ function Header() {
           <nav aria-label={t.mainNav}><NavLinks onNavigate={close} /></nav>
           <div className="mobile-menu-row">
             <LangSwitch />
-            <a className="btn ghost sm" href={SIGN_IN_URL}>{t.signIn}</a>
           </div>
         </div>
       )}
@@ -91,7 +89,7 @@ function Footer() {
         </div>
       </div>
       <div className="legal">
-        <span>© 2026 Pultly</span>
+        <span>© 2026 Simplicity Labs</span>
         <span className="grow"><LangSwitch /></span>
       </div>
     </footer>
