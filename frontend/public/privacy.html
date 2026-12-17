@@ -3,75 +3,185 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Privacy Policy · Pultly CRM</title>
+    <title>Pultly CRM Privacy Policy</title>
     <meta name="description" content="How Pultly CRM collects, uses and protects personal data." />
     <!-- A plain page, readable without signing in (Google's OAuth consent screen links here, CD-93).
-         No scripts, no fonts or anything else from other sites. -->
+         No scripts, no fonts or anything else from other sites: the glass design is CSS only (CD-595). -->
     <style>
+      /* The glass design of the sign-in card (CD-595, boards LG-Privacy and LG-Privacy-Phone). System fonts only. */
       :root {
-        --forest: #0d241c;
-        --ink: #0f1b16;
-        --text-2: #475750;
-        --muted-2: #6b7b73;
-        --border: #e2e8e4;
-        --bg-soft: #f5f7f6;
-        --white: #ffffff;
-        --brand: #14503c;
+        --bg: #eef2f0;
+        --ink: #1d1d1f;
+        --text: #3a3a3c;
+        --text-2: #6e6e73;
+        --green: #14503c;
+        --green-dark: #0d241c;
+        --green-soft: #e7f2ee;
+        --lime: #c6f16a;
+        --blob-green: #a9d8c3;
+        --blob-blue: #b9cff5;
+        --outline: rgba(60, 60, 67, 0.14);
+        --hairline: rgba(60, 60, 67, 0.08);
+        --glass: rgba(255, 255, 255, 0.62);
+        --glass-line: rgba(255, 255, 255, 0.75);
+        --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 40px rgba(13, 36, 28, 0.07);
+        --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, 'Segoe UI', system-ui, sans-serif;
+        --font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, Inter, 'Segoe UI', system-ui, sans-serif;
       }
       * { box-sizing: border-box; }
+      /* The page scrolls with the wheel, touch and keys, but shows no scroll bar (Aleksandar, 17 Dec). */
+      html { scrollbar-width: none; -ms-overflow-style: none; scroll-behavior: smooth; }
+      html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
       body {
+        position: relative;
         margin: 0;
-        background: var(--bg-soft);
+        min-height: 100vh;
+        padding: 28px 32px 32px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 28px;
+        background: var(--bg);
         color: var(--ink);
-        font: 15px/1.65 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        font-family: var(--font);
+        -webkit-font-smoothing: antialiased;
       }
-      main {
-        max-width: 760px;
-        margin: 40px auto;
-        padding: 40px 48px;
-        background: var(--white);
-        border: 1px solid var(--border);
-        border-radius: 14px;
+      .blobs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      .blob { position: absolute; border-radius: 999px; filter: blur(70px); }
+      .b1 { width: 520px; height: 520px; left: -120px; top: -160px; background: var(--blob-green); }
+      .b2 { width: 460px; height: 460px; right: -100px; top: 80px; background: var(--lime); opacity: 0.35; }
+      .b3 { width: 560px; height: 420px; left: 30%; top: 1400px; background: var(--blob-blue); opacity: 0.45; }
+      a { color: var(--green); text-decoration: underline; text-decoration-color: rgba(20, 80, 60, 0.3); text-underline-offset: 2px; }
+      a:hover { color: var(--green-dark); text-decoration-color: var(--green-dark); }
+      a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 4px; }
+      .glass {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(30px) saturate(180%);
+        backdrop-filter: blur(30px) saturate(180%);
+        border: 1px solid var(--glass-line);
+        box-shadow: var(--glass-shadow);
       }
-      .logo { display: block; width: 40px; height: 40px; }
-      h1 { font-size: 28px; letter-spacing: -0.02em; margin: 20px 0 4px; }
-      h2 { font-size: 18px; letter-spacing: -0.01em; margin: 32px 0 8px; }
-      p, li { color: var(--text-2); }
-      ul { padding-left: 20px; }
-      li { margin: 4px 0; }
+
+      /* The top row: the logo (back to the app) and Back to Pultly. */
+      .top, .wrap { position: relative; width: 100%; max-width: 1080px; }
+      .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .logo { display: inline-flex; align-items: center; gap: 10px; color: var(--green-dark); text-decoration: none; }
+      .logo:hover { color: var(--green-dark); }
+      .logo b { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.04em; font-size: 28px; line-height: 1; }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 1px var(--outline);
+        font-size: 13.5px; font-weight: 600; color: var(--ink); text-decoration: none; white-space: nowrap;
+      }
+      .btn:hover { background: #ffffff; color: var(--ink); }
+
+      /* On this page stays put while the document scrolls beside it (Aleksandar, 17 Dec). */
+      .wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+      .toc { position: sticky; top: 24px; border-radius: 20px; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+      .toc .cap { font-size: 11.5px; font-weight: 600; color: var(--text-2); padding: 2px 10px 6px; }
+      .toc a { display: block; padding: 6px 10px; border-radius: 10px; font-size: 13px; line-height: 18px; color: var(--ink); text-decoration: none; }
+      .toc a:hover { background: rgba(255, 255, 255, 0.7); }
+      .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+      /* The document. */
+      .doc { border-radius: 24px; padding: 40px 48px; font-size: 15px; line-height: 1.65; color: var(--text); overflow-wrap: break-word; }
+      h1 { margin: 0; font-family: var(--font-display); font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+      .meta { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
+      .doc .lead { margin: 20px 0 0; font-size: 16px; line-height: 1.6; color: var(--ink); }
+      section { margin-top: 28px; padding-top: 24px; border-top: 1px solid rgba(60, 60, 67, 0.1); scroll-margin-top: 24px; }
+      h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+      .doc p { margin: 10px 0 0; }
+      .doc ul { margin: 10px 0 0; padding-left: 20px; }
+      .doc li { margin: 6px 0; }
       strong { color: var(--ink); font-weight: 600; }
-      a { color: var(--brand); }
-      .meta { color: var(--muted-2); font-size: 13px; margin: 0; }
-      table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
-      th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-      th { color: var(--ink); font-weight: 600; background: var(--bg-soft); }
-      td { color: var(--text-2); }
-      footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted-2); }
-      @media (max-width: 640px) {
-        main { margin: 0; padding: 24px 16px; border: 0; border-radius: 0; }
-        table, thead, tbody, tr, th, td { display: block; }
+      code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; padding: 1px 6px; border-radius: 6px; background: rgba(120, 120, 128, 0.12); color: var(--ink); }
+
+      /* Tables in a rounded box. */
+      .tbl { margin: 12px 0 0; border-radius: 16px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--hairline); overflow: hidden; }
+      table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.55; }
+      th, td { text-align: left; vertical-align: top; padding: 12px 16px; border-top: 1px solid var(--hairline); }
+      th { padding-top: 10px; padding-bottom: 10px; border-top: 0; background: rgba(120, 120, 128, 0.06); font-size: 12px; font-weight: 600; color: var(--text-2); }
+      td:first-child { color: var(--ink); font-weight: 600; }
+      .t-collect th:first-child { width: 150px; }
+      .t-providers th:first-child { width: 33%; }
+      .t-providers th:last-child { width: 24%; }
+
+      .contact { margin-top: 28px; padding: 16px 18px; border-radius: 16px; background: var(--green-soft); color: var(--green); font-size: 14px; line-height: 20px; }
+      .contact b { font-weight: 600; }
+      .foot { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 12.5px; color: var(--text-2); }
+      .foot a { color: var(--text-2); text-decoration: none; }
+      .foot a:hover { color: var(--ink); }
+
+      /* Phones (LG-Privacy-Phone): no contents list, the card fills the width, a table row is one block. */
+      @media (max-width: 760px) {
+        body { padding: 20px 12px 28px; gap: 20px; }
+        .wrap { grid-template-columns: minmax(0, 1fr); }
+        .toc { display: none; }
+        .col { align-items: center; }
+        .doc { width: 100%; padding: 24px 18px; border-radius: 22px; }
+        h1 { font-size: 26px; line-height: 32px; }
+        .doc .lead { font-size: 15px; }
+        .b1 { width: 340px; height: 340px; left: -140px; top: -140px; }
+        .b2 { width: 300px; height: 300px; right: -150px; top: 220px; }
+        table, thead, tbody, tr, th, td { display: block; width: auto; }
         thead { display: none; }
-        td { border: 0; padding: 2px 0; }
-        tr { padding: 10px 0; border-bottom: 1px solid var(--border); }
-        td:first-child { color: var(--ink); font-weight: 600; }
+        tr { padding: 12px 14px; border-top: 1px solid var(--hairline); }
+        tbody tr:first-child { border-top: 0; }
+        td { padding: 0; border: 0; }
+        td + td { margin-top: 2px; }
+        td:nth-child(3) { color: var(--text-2); font-size: 13px; }
+        .t-collect th:first-child, .t-providers th:first-child, .t-providers th:last-child { width: auto; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
       }
     </style>
   </head>
   <body>
-    <main>
-      <img class="logo" src="/favicon.svg" alt="Pultly" />
+    <div class="blobs" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+    <header class="top">
+      <a class="logo" href="/" aria-label="Pultly">
+        <svg viewBox="0 0 64 48" height="30" width="40" fill="none" aria-hidden="true">
+          <path d="M14 4h48L52 34H4z" fill="#0D241C" />
+          <path d="M20 28h5l2.7-8h-5z" fill="#FFFFFF" />
+          <path d="M28 28h5l4-12h-5z" fill="#FFFFFF" />
+          <path d="M36 28h5l5.3-16h-5z" fill="#C6F16A" />
+          <rect x="4" y="39" width="36" height="5" rx="2.5" fill="#0D241C" />
+        </svg>
+        <b>pultly</b>
+      </a>
+      <a class="btn" href="/">Back to Pultly</a>
+    </header>
+    <div class="wrap">
+      <nav class="glass toc" aria-label="On this page">
+        <span class="cap">On this page</span>
+        <a href="#kinds">Two kinds of data</a>
+        <a href="#collect">What we collect</a>
+        <a href="#basis">Legal basis</a>
+        <a href="#google">Google sign-in</a>
+        <a href="#providers">Who helps us run Pultly</a>
+        <a href="#keep">How long we keep it</a>
+        <a href="#security">Security</a>
+        <a href="#browser">Your browser</a>
+        <a href="#rights">Your rights</a>
+        <a href="#children">Children</a>
+        <a href="#changes">Changes</a>
+      </nav>
+      <div class="col">
+    <main class="glass doc">
       <h1>Privacy Policy</h1>
-      <p class="meta">Pultly CRM · Last updated 27 September 2026</p>
+      <p class="meta">Last updated 27 September 2026</p>
 
-      <p>
+      <p class="lead">
         Pultly CRM ("Pultly", "we", "us") is a customer relationship management app at
         <a href="https://app.pultly.com">app.pultly.com</a>, run by
         <strong>Simplicity Labs</strong>, Južni bulevar 83, Belgrade, Serbia. This policy explains what personal
         data we handle when you use Pultly, why, who helps us run it, and the rights you have.
-        Questions: <a href="mailto:alex@simplicity-labs.com">alex@simplicity-labs.com</a>.
+        Questions: <a href="mailto:hello@pultly.com">hello@pultly.com</a>.
       </p>
 
-      <h2>Two kinds of data</h2>
+      <section id="kinds" aria-labelledby="kinds-h">
+      <h2 id="kinds-h">Two kinds of data</h2>
       <ul>
         <li>
           <strong>Your account.</strong> Data about you as a user: your sign-in, name, email and
@@ -86,9 +196,11 @@
           organisation about their data. We will pass on any request we receive.
         </li>
       </ul>
+      </section>
 
-      <h2>What we collect</h2>
-      <table>
+      <section id="collect" aria-labelledby="collect-h">
+      <h2 id="collect-h">What we collect</h2>
+      <div class="tbl"><table class="t-collect">
         <thead>
           <tr><th>Data</th><th>What it is</th><th>Why</th></tr>
         </thead>
@@ -150,13 +262,15 @@
             <td>To find and fix bugs.</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <p>
         We do not sell personal data, show ads, or use tracking or analytics cookies. We do not use
         workspace content to train AI models.
       </p>
+      </section>
 
-      <h2>Legal basis</h2>
+      <section id="basis" aria-labelledby="basis-h">
+      <h2 id="basis-h">Legal basis</h2>
       <p>
         We follow Serbia's Law on Personal Data Protection and, for people in the European Union, the
         General Data Protection Regulation (GDPR).
@@ -168,8 +282,10 @@
         content is processed on the instructions of the workspace owner, which is responsible for
         having a legal basis for it.
       </p>
+      </section>
 
-      <h2>Google sign-in</h2>
+      <section id="google" aria-labelledby="google-h">
+      <h2 id="google-h">Google sign-in</h2>
       <p>
         If you choose "Continue with Google", we receive only your basic profile (name, email
         address, profile picture) through the <code>openid</code>, <code>email</code> and
@@ -179,10 +295,12 @@
         <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API
         Services User Data Policy</a>, including the Limited Use requirements.
       </p>
+      </section>
 
-      <h2>Who helps us run Pultly</h2>
+      <section id="providers" aria-labelledby="providers-h">
+      <h2 id="providers-h">Who helps us run Pultly</h2>
       <p>These providers process personal data for us, under data processing agreements:</p>
-      <table>
+      <div class="tbl"><table class="t-providers">
         <thead>
           <tr><th>Provider</th><th>What for</th><th>Where</th></tr>
         </thead>
@@ -194,43 +312,51 @@
           <tr><td>Functional Software, Inc. (Sentry)</td><td>Error reports</td><td>European Union (Germany)</td></tr>
           <tr><td>Better Stack, Inc.</td><td>Uptime monitoring (checks that the app responds; no personal data)</td><td>n/a</td></tr>
         </tbody>
-      </table>
+      </table></div>
       <p>
         Where data goes to the United States, the transfer is covered by the EU-US Data Privacy
         Framework or the European Commission's Standard Contractual Clauses. Pultly does not send
         email yet (invitations are shared as links); when it does, the email provider will be added
         here. We may also disclose data if the law requires it.
       </p>
+      </section>
 
-      <h2>How long we keep it</h2>
+      <section id="keep" aria-labelledby="keep-h">
+      <h2 id="keep-h">How long we keep it</h2>
       <ul>
         <li><strong>Account and workspace data:</strong> while the account or workspace is in use. When the workspace owner asks us to close it, we delete its content.</li>
         <li><strong>Backups:</strong> up to 90 days, then deleted.</li>
         <li><strong>Server logs:</strong> a few weeks at most, then overwritten.</li>
         <li><strong>Error reports:</strong> up to 90 days.</li>
       </ul>
+      </section>
 
-      <h2>Security</h2>
+      <section id="security" aria-labelledby="security-h">
+      <h2 id="security-h">Security</h2>
       <p>
         All connections are encrypted (HTTPS). Each workspace's data is separated in the database
         so one workspace can never read another's. The database is not reachable from the internet,
         passwords are handled by our sign-in provider and never stored by Pultly, and backup copies
         are encrypted before they leave our servers.
       </p>
+      </section>
 
-      <h2>Your browser</h2>
+      <section id="browser" aria-labelledby="browser-h">
+      <h2 id="browser-h">Your browser</h2>
       <p>
         Pultly keeps you signed in with one cookie (<code>crm_session</code>, up to 30 days, removed
         when you sign out), plus a short-lived cookie while "Continue with Google" runs, and stores
         which workspace you last opened in your browser's storage, only so the app works. There are
         no advertising or analytics cookies.
       </p>
+      </section>
 
-      <h2>Your rights</h2>
+      <section id="rights" aria-labelledby="rights-h">
+      <h2 id="rights-h">Your rights</h2>
       <p>
         You can ask us for a copy of your personal data, to correct it, to delete it, to restrict or
         object to how we use it, and to receive it in a portable format. Email
-        <a href="mailto:alex@simplicity-labs.com">alex@simplicity-labs.com</a> and we will answer within one month. You
+        <a href="mailto:hello@pultly.com">hello@pultly.com</a> and we will answer within one month. You
         can also complain to a data protection authority: in Serbia, the
         <a href="https://www.poverenik.rs/en/">Commissioner for Information of Public Importance and
         Personal Data Protection</a>; in the EU, the authority where you live or work.
@@ -239,19 +365,25 @@
         Workspace owners and admins can export and delete their workspace's records in the app. To
         delete your account, email us.
       </p>
+      </section>
 
-      <h2>Children</h2>
+      <section id="children" aria-labelledby="children-h">
+      <h2 id="children-h">Children</h2>
       <p>Pultly is a business tool and is not meant for anyone under 16.</p>
+      </section>
 
-      <h2>Changes</h2>
+      <section id="changes" aria-labelledby="changes-h">
+      <h2 id="changes-h">Changes</h2>
       <p>
         When this policy changes, we update the date above. For important changes, we will tell
         workspace owners by email or in the app before they apply.
       </p>
+      </section>
 
-      <footer>
-        <a href="/">Back to Pultly</a> · © 2026 Simplicity Labs
-      </footer>
+      <div class="contact"><b>Questions about your data?</b> Email <a href="mailto:hello@pultly.com">hello@pultly.com</a>. We answer within one month.</div>
     </main>
+    <footer class="foot"><span>© 2026 Simplicity Labs</span><a href="/">Back to Pultly</a></footer>
+      </div>
+    </div>
   </body>
 </html>

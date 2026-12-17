@@ -18,7 +18,7 @@ describe('onboarding after sign-up', () => {
     await owner.goto(BASE_URL, { waitUntil: 'networkidle0' });
     await signIn(owner, email('onb-owner'), 'Olivia Onboarding');
     await owner.waitForSelector('::-p-text(Create your workspace)');
-    assert.match(await progress(owner), /Step 1 of 3 · Workspace/);
+    assert.match(await progress(owner), /Step 1 of 3, Workspace/);
     await owner.type('input[placeholder="e.g. Pultly Studio"]', 'Onboarded Co');
     await owner.select('select[aria-label="Time zone"]', 'Asia/Tokyo');
     await clickButton(owner, 'Create workspace');
@@ -27,11 +27,11 @@ describe('onboarding after sign-up', () => {
 
   step('a refresh resumes at the step it was on, with the name from the sign-in', async () => {
     await owner.reload({ waitUntil: 'networkidle0' });
-    await owner.waitForFunction(() => document.querySelector('[data-testid=onboarding-progress]')?.textContent.includes('Step 2 of 3 · About you'));
+    await owner.waitForFunction(() => document.querySelector('[data-testid=onboarding-progress]')?.textContent.includes('Step 2 of 3, About you'));
     assert.equal(await owner.$eval('input[placeholder="e.g. Ana Petrović"]', (el) => el.value), 'Olivia Onboarding');
     await owner.type('input[placeholder="e.g. Account executive"]', 'Head of sales');
     await click(owner, 'button[type=submit]');
-    await owner.waitForFunction(() => document.querySelector('[data-testid=onboarding-progress]')?.textContent.includes('Step 3 of 3 · Invite your team'));
+    await owner.waitForFunction(() => document.querySelector('[data-testid=onboarding-progress]')?.textContent.includes('Step 3 of 3, Invite your team'));
     const workspace = await api(owner, '/workspace');
     assert.equal(workspace.timezone, 'Asia/Tokyo');
   });
@@ -63,9 +63,9 @@ describe('onboarding after sign-up', () => {
     await signIn(invited, colleague, 'Colin Colleague');
     await invited.waitForSelector('::-p-text(Join Onboarded Co)');
     assert.match(await text(invited), /Olivia Onboarding invited you as a member/);
-    assert.match(await progress(invited), /Step 1 of 2 · Workspace/);
+    assert.match(await progress(invited), /Step 1 of 2, Workspace/);
     await clickButton(invited, 'Accept and join');
-    await invited.waitForFunction(() => document.querySelector('[data-testid=onboarding-progress]')?.textContent.includes('Step 2 of 2 · About you'));
+    await invited.waitForFunction(() => document.querySelector('[data-testid=onboarding-progress]')?.textContent.includes('Step 2 of 2, About you'));
     await click(invited, 'button[type=submit]');
     await invited.waitForSelector('[data-testid=home]', { timeout: 15_000 });
     const me = await api(invited, '/me');
