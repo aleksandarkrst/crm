@@ -170,11 +170,12 @@
       <div class="col">
     <main class="glass doc">
       <h1>Privacy Policy</h1>
-      <p class="meta">Last updated 27 September 2026</p>
+      <p class="meta">Last updated 17 December 2026</p>
 
       <p class="lead">
-        Pultly CRM ("Pultly", "we", "us") is a customer relationship management app at
-        <a href="https://app.pultly.com">app.pultly.com</a>, run by
+        Pultly ("Pultly", "we", "us") is a business management app at
+        <a href="https://app.pultly.com">app.pultly.com</a>, for customers and sales, projects, planning,
+        employees, timesheets and time off, run by
         <strong>Simplicity Labs</strong>, Južni bulevar 83, Belgrade, Serbia. This policy explains what personal
         data we handle when you use Pultly, why, who helps us run it, and the rights you have.
         Questions: <a href="mailto:hello@pultly.com">hello@pultly.com</a>.
@@ -189,10 +190,11 @@
         </li>
         <li>
           <strong>What you put into your workspace.</strong> Companies, contacts, deals, notes,
-          products, to-dos and documents that you and your team enter or import. This data belongs to
+          products, projects and tasks, plans, employee records, time off, timesheets and documents
+          that you and your team enter or import. This data belongs to
           the organisation that owns the workspace. It is the <strong>controller</strong>; we store
           and process it only on its behalf and on its instructions, as its
-          <strong>processor</strong>. People listed as contacts in a workspace should contact that
+          <strong>processor</strong>. People listed as contacts or employees in a workspace should contact that
           organisation about their data. We will pass on any request we receive.
         </li>
       </ul>
@@ -233,11 +235,26 @@
           <tr>
             <td>Workspace content</td>
             <td>
-              Everything entered into a workspace, which can include names, job titles, email
-              addresses, phone numbers and LinkedIn profiles of business contacts, plus uploaded
-              document templates and generated documents.
+              Everything entered into a workspace. For business contacts this can include names, job
+              titles, email addresses, phone numbers and LinkedIn profiles. For the workspace's own
+              employees it can include work details, and where the workspace enters them: date of
+              birth, private email and phone, home address, emergency contact, family members' names,
+              bank account (stored encrypted), time off and sick leave dates with the sick note
+              reference (no diagnosis is asked for), and timesheets. Plus uploaded document templates
+              and generated documents.
             </td>
             <td>To provide the service the workspace owner signed up for.</td>
+          </tr>
+          <tr>
+            <td>Emails</td>
+            <td>
+              The emails Pultly sends: invitations, sign-up and password emails, and the
+              notifications people choose to get (daily digest, assignments, meeting minutes, time off
+              and sick leave notices, documents). They contain the recipient's email address and name
+              and the workspace content they are about, sometimes as an attachment. Pultly records
+              whether each email was delivered.
+            </td>
+            <td>To sign people in, invite them, and tell them about the work they follow.</td>
           </tr>
           <tr>
             <td>Change history</td>
@@ -280,7 +297,9 @@
         (<strong>performance of a contract</strong>), and technical logs and error reports because we
         have a <strong>legitimate interest</strong> in running a secure and reliable service. Workspace
         content is processed on the instructions of the workspace owner, which is responsible for
-        having a legal basis for it.
+        having a legal basis for it. Sick leave records can reveal information about health. The
+        organisation that owns the workspace, as the employer, is responsible for having a legal basis
+        for them, such as employment law.
       </p>
       </section>
 
@@ -311,13 +330,14 @@
           <tr><td>Google LLC</td><td>"Continue with Google" sign-in (only if you use it)</td><td>United States</td></tr>
           <tr><td>Functional Software, Inc. (Sentry)</td><td>Error reports</td><td>European Union (Germany)</td></tr>
           <tr><td>Better Stack, Inc.</td><td>Uptime monitoring (checks that the app responds; no personal data)</td><td>n/a</td></tr>
+          <tr><td>Sand Dune Mail Limited (SMTP2GO)</td><td>Sending Pultly's emails</td><td>European Union</td></tr>
         </tbody>
       </table></div>
       <p>
         Where data goes to the United States, the transfer is covered by the EU-US Data Privacy
-        Framework or the European Commission's Standard Contractual Clauses. Pultly does not send
-        email yet (invitations are shared as links); when it does, the email provider will be added
-        here. We may also disclose data if the law requires it.
+        Framework or the European Commission's Standard Contractual Clauses. SMTP2GO is a New Zealand
+        company, a country the European Commission recognises as protecting personal data adequately.
+        We may also disclose data if the law requires it.
       </p>
       </section>
 
@@ -328,6 +348,7 @@
         <li><strong>Backups:</strong> up to 90 days, then deleted.</li>
         <li><strong>Server logs:</strong> a few weeks at most, then overwritten.</li>
         <li><strong>Error reports:</strong> up to 90 days.</li>
+        <li><strong>Emails:</strong> the email provider keeps sent emails and their delivery logs for 5 days, then deletes them.</li>
       </ul>
       </section>
 
@@ -337,7 +358,8 @@
         All connections are encrypted (HTTPS). Each workspace's data is separated in the database
         so one workspace can never read another's. The database is not reachable from the internet,
         passwords are handled by our sign-in provider and never stored by Pultly, and backup copies
-        are encrypted before they leave our servers.
+        are encrypted before they leave our servers. Employees' bank account numbers are also
+        encrypted in the database.
       </p>
       </section>
 
