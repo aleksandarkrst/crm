@@ -167,13 +167,23 @@ describe("employees: today's status", () => {
     await admin.waitForFunction(() => !document.querySelector('[data-testid=tst-table] tr.ems-grp'));
     assert.equal(await admin.$$eval('[data-testid=tst-table] tr.ems-grp', (els) => els.length), 0);
     assert.equal((await names(admin)).length, 4);
+    // Off differs from the default, so Clear shows.
+    await admin.waitForSelector('[data-testid=filter-clear]');
     await click(admin, '[data-testid=tst-group]');
     await settle(admin, `?date=${shown}`);
+    // The URL changes before the page does (a transition): the group rows come back and Clear goes. Measuring the row
+    // while Clear was still there failed the v1.0.7 promote (in CI's wider font Clear pushes the switch to a new line).
+    await admin.waitForFunction(() => !!document.querySelector('[data-testid=tst-table] tr.ems-grp') && !document.querySelector('[data-testid=filter-clear]'));
   });
 
   step('Group by department sits on the chip row; Show former and future employees is a switch in the Status chip', async () => {
-    const [search, group] = await admin.$$eval('[data-testid=tst-search], [data-testid=tst-group]', (els) => els.map((el) => el.getBoundingClientRect()).map((r) => r.top + r.height / 2));
-    assert.ok(Math.abs(search - group) < 6, `Group by department on the chip row (${search} vs ${group})`);
+    // The default row, in a wider font (CI's Linux Chrome falls back to DejaVu Sans, as wide as Verdana) and the page's.
+    for (const font of ['Verdana', null]) {
+      const tag = font ? await admin.addStyleTag({ content: `.gs, .gs-tokens { --gs-font: ${font} !important; }` }) : null;
+      const [search, group] = await admin.$$eval('[data-testid=tst-search], [data-testid=tst-group]', (els) => els.map((el) => el.getBoundingClientRect()).map((r) => r.top + r.height / 2));
+      await tag?.evaluate((el) => el.remove());
+      assert.ok(Math.abs(search - group) < 6, `Group by department on the chip row in ${font ?? 'the page font'} (${search} vs ${group})`);
+    }
     assert.equal(await admin.$('[data-testid=tst-all]'), null, 'no former and future switch outside the Status chip');
     await click(admin, '[data-testid=filter-chip-status]');
     await click(admin, '[data-testid=filter-pop-status] [data-testid=tst-all]');
