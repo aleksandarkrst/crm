@@ -44,22 +44,12 @@ describe('create account with email', () => {
     assert.match(await resend.evaluate((b) => b.textContent), /^Resend email in \d+ s$/);
   });
 
-  step('Use a different email goes back with the address filled in', async () => {
-    await click(visitor, '[data-testid=signup-other-email]');
-    await visitor.waitForFunction(() => document.body.innerText.includes('Create your Pultly account'));
-    assert.equal(await visitor.$eval('[data-testid=signup-email]', (i) => i.value), address);
-    // Sending again replaces the first link: only the newest works.
-    await click(visitor, '[data-testid=signup-submit]');
-    await visitor.waitForSelector('[data-testid=signup-resend]');
-  });
-
   step('the email carries a confirmation link', async () => {
     reader = await browser.person('reader');
     await newUserWithWorkspace(reader, { label: 'signup-reader', name: 'Rita Reader', workspace: 'Reader Co' });
     const mails = await eventually(async () => {
       const list = await api(reader, `/dev/mail?to=${encodeURIComponent(address)}`);
-      // Two emails, newest first: the second send replaced the first link.
-      return list.length > 1 && list;
+      return list.length > 0 && list;
     }, { timeout: 20_000 });
     assert.ok(mails, 'confirmation email');
     assert.equal(mails[0].subject, 'Confirm your email to create your Pultly account');
@@ -124,6 +114,19 @@ describe('create account with email', () => {
     ]);
     await clickButton(stranger, 'Send a new email');
     await stranger.waitForFunction(() => document.body.innerText.includes('Create your Pultly account'));
+  });
+
+  step('Use a different email goes back to Create account with the address filled in', async () => {
+    // Its own visitor and address: sending again would replace the link the steps above use.
+    const typo = await browser.person('typo');
+    const wrong = email('typo');
+    await typo.goto(BASE_URL + '/signup', { waitUntil: 'domcontentloaded' });
+    await typo.type('[data-testid=signup-email]', wrong);
+    await click(typo, '[data-testid=signup-submit]');
+    await typo.waitForSelector('[data-testid=signup-other-email]');
+    await click(typo, '[data-testid=signup-other-email]');
+    await typo.waitForFunction(() => document.body.innerText.includes('Create your Pultly account'));
+    assert.equal(await typo.$eval('[data-testid=signup-email]', (i) => i.value), wrong);
   });
 
   step('at 375 px Create account fills the width and nothing scrolls sideways', async () => {
