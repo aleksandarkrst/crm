@@ -77,10 +77,15 @@ describe('module and workspace switcher', () => {
     await p.keyboard.press('j');
     await p.keyboard.up('Control');
   };
-  /** The glass modules have no switcher button (CD-530, CD-590): Ctrl+J opens the switcher there. */
-  const openFromCrm = async (p = page) => {
+  /**
+   * The glass modules have no switcher button (CD-530, CD-590): Ctrl+J opens the switcher there. After a switch inside
+   * the app pass the new screen's `heading`: the URL changes first and the old screen's h1 stays a moment before the
+   * Loading screen replaces it (Team → Org chart keeps the same sidebar), so a bare `h1` can be the one about to go.
+   */
+  const openFromCrm = async (p = page, heading) => {
     // The page's heading comes with its screen, which can still be loading after a module switch.
-    await (await p.waitForSelector('h1')).click();
+    const h1 = heading ? (await p.waitForFunction((text) => [...document.querySelectorAll('h1')].find((el) => el.textContent === text), {}, heading)).asElement() : await p.waitForSelector('h1');
+    await h1.click();
     await ctrlJ(p);
     await p.waitForSelector(POP);
   };
@@ -142,7 +147,8 @@ describe('module and workspace switcher', () => {
     await page.waitForFunction(() => location.pathname === '/org');
     await closed();
     await inEmployees();
-    await openFromCrm();
+    // Org chart's own screen, not Team's heading on its way out (the v1.0.7 promote failed on that).
+    await openFromCrm(page, 'Org chart');
     assert.equal((await modules()).find((m) => m.current)?.id, 'employees');
     await click(page, `${POP} [data-module=crm]`);
     await page.waitForFunction(() => location.pathname === '/pipeline');
