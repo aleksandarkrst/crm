@@ -72,7 +72,7 @@ const en = {
   moreArticles: 'More articles',
 
   footTag: 'One pult for the whole business: CRM, projects, your team, timesheets and time off.',
-  footProduct: 'Product', footAccount: 'Account', footLegal: 'Legal', privacy: 'Privacy policy',
+  footProduct: 'Product', footCompany: 'Company', footLegal: 'Legal', privacy: 'Privacy policy',
 
   metaTitle: 'Pultly: one pult for the whole business',
   metaDescription: 'Pultly is one workspace for small and mid-sized businesses: CRM, projects, timesheets, time off and your team on one screen.',
@@ -151,7 +151,7 @@ const sr: Copy = {
   moreArticles: 'Još članaka',
 
   footTag: 'Jedan pult za ceo biznis: CRM, projekti, vaš tim, timesheet i odsustva.',
-  footProduct: 'Proizvod', footAccount: 'Nalog', footLegal: 'Pravno', privacy: 'Politika privatnosti',
+  footProduct: 'Proizvod', footCompany: 'Kompanija', footLegal: 'Pravno', privacy: 'Politika privatnosti',
 
   metaTitle: 'Pultly: jedan pult za ceo biznis',
   metaDescription: 'Pultly je jedan radni prostor za male i srednje firme: CRM, projekti, timesheet, odsustva i vaš tim na jednom ekranu.',

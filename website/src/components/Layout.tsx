@@ -79,13 +79,13 @@ function Footer() {
           <Link to={loc('/blog')}>{t.navBlog}</Link>
         </div>
         <div>
-          <h4>{t.footAccount}</h4>
+          <h4>{t.footCompany}</h4>
           <DemoLink className="" />
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </div>
         <div>
           <h4>{t.footLegal}</h4>
           <a href={PRIVACY_URL}>{t.privacy}</a>
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </div>
       </div>
       <div className="legal">
