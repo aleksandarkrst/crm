@@ -1,23 +1,57 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ApiError, type LinkDone, passwordApi, type SignupOptions, type SignupProblem, signupApi } from '../lib/api';
-import { adoptSession, authMode, devLogin, googleSignIn, passwordSignIn, takeSignInProblem } from '../lib/auth';
+import { adoptSession, authMode, devLogin, googleSignIn, passwordSignIn, SignInError, takeSignInProblem } from '../lib/auth';
 import { Logo } from './Logo';
+import '../styles/auth.css';
 
-/** The card every screen before the app uses: sign-in, creating an account, workspaces, invites. */
-export function Centered({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+/** The 48 px round icon above a state page's title (CD-595): an envelope, or a clock for a link problem. */
+type Badge = 'mail' | 'clock';
+
+const BADGE_ICON: Record<Badge, ReactNode> = {
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M4 7l8 6 8-6" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+};
+
+/**
+ * The card every screen before the app uses: sign-in, creating an account, workspaces, invites
+ * (CD-595): the Home blobs, the logo above a glass card, Privacy policy under it.
+ */
+export function Centered({ title, sub, badge, children }: { title: string; sub?: ReactNode; badge?: Badge; children?: ReactNode }) {
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-soft)', padding: 16 }}>
-      <div className="card card-pad" style={{ width: '100%', maxWidth: 400, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Logo height={30} />
+    <div className="au gs-tokens">
+      <div className="au-blobs" aria-hidden="true">
+        <span className="au-blob au-blob-1" />
+        <span className="au-blob au-blob-2" />
+        <span className="au-blob au-blob-3" />
+      </div>
+      <Logo height={30} />
+      <main className="au-card gs-glass">
+        {badge && (
+          <div className={`au-badge ${badge}`} aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {BADGE_ICON[badge]}
+            </svg>
+          </div>
+        )}
         <div>
-          <div className="display" style={{ fontSize: 20, lineHeight: 1.2 }}>{title}</div>
-          {sub && <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.5, marginTop: 4 }}>{sub}</div>}
+          <h1 className="au-h">{title}</h1>
+          {sub && <p className="au-sub">{sub}</p>}
         </div>
         {children}
-        <a href="/privacy.html" style={{ fontSize: 12, color: 'var(--muted-2)', alignSelf: 'center' }}>
-          Privacy policy
-        </a>
+      </main>
+      <div className="au-foot">
+        <a href="/privacy.html">Privacy policy</a>
       </div>
     </div>
   );
@@ -25,20 +59,66 @@ export function Centered({ title, sub, children }: { title: string; sub?: string
 
 export const Problem = ({ children }: { children: ReactNode }) =>
   children ? (
-    <div role="alert" style={{ fontSize: 12.5, color: '#B42318', lineHeight: 1.5 }}>
-      {children}
+    <div role="alert" className="au-prob">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </svg>
+      <span>{children}</span>
     </div>
   ) : null;
 
-const linkButton: CSSProperties = { background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--brand)', fontSize: 13, fontWeight: 500 };
+/** A password input with the show/hide eye inside it (CD-595). */
+function PasswordInput({
+  value,
+  onChange,
+  autoComplete,
+  bad,
+  testId,
+  ...rest
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: 'current-password' | 'new-password';
+  bad?: boolean;
+  testId: string;
+  id?: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+  'aria-label'?: string;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="au-pw">
+      <input
+        {...rest}
+        className={bad ? 'form-input bad' : 'form-input'}
+        aria-invalid={bad || undefined}
+        type={shown ? 'text' : 'password'}
+        required
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        data-testid={testId}
+      />
+      <button type="button" className="au-eye" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onClick={() => setShown(!shown)} data-testid="password-toggle">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {shown && <path d="M4 4l16 16" />}
+        </svg>
+      </button>
+    </span>
+  );
+}
 
-/** "New to Pultly? Create account" and back: the way between signing in and creating an account. */
+/** "New to Pultly? Create account" and back: the way between the pages before the app. */
 function SwitchTo({ question, label, to }: { question: string; label: string; to: string }) {
   const navigate = useNavigate();
   return (
-    <div style={{ fontSize: 13, color: 'var(--text-2)', textAlign: 'center' }}>
+    <div className="au-sw">
       {question}{' '}
-      <button type="button" style={linkButton} onClick={() => navigate(to)}>
+      <button type="button" className="au-lk" onClick={() => navigate(to)}>
         {label}
       </button>
     </div>
@@ -47,18 +127,18 @@ function SwitchTo({ question, label, to }: { question: string; label: string; to
 
 function Or() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, color: 'var(--muted-2)' }}>
-      <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+    <div className="au-or" aria-hidden="true">
+      <span />
       or
-      <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+      <span />
     </div>
   );
 }
 
-function GoogleButton() {
+function GoogleButton({ testId }: { testId?: string }) {
   return (
-    <button type="button" className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }} onClick={googleSignIn}>
-      <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden="true">
+    <button type="button" className="btn btn-secondary" onClick={googleSignIn} data-testid={testId}>
+      <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true">
         <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z" />
         <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
         <path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z" />
@@ -98,6 +178,8 @@ export function SignIn({ onDone, invited }: { onDone: () => void; invited: boole
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  // "Wrong email or password." is about the password field: it gets the red ring until it is edited.
+  const [badPassword, setBadPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const toSignup = <SwitchTo question="New to Pultly?" label="Create account" to="/signup" />;
 
@@ -105,11 +187,13 @@ export function SignIn({ onDone, invited }: { onDone: () => void; invited: boole
     e.preventDefault();
     setBusy(true);
     setError('');
+    setBadPassword(false);
     try {
       await signIn();
       onDone();
     } catch (err) {
       setError(errorText(err));
+      setBadPassword(err instanceof SignInError && err.code === 'credentials');
       setBusy(false);
     }
   };
@@ -117,33 +201,54 @@ export function SignIn({ onDone, invited }: { onDone: () => void; invited: boole
   if (authMode === 'oidc')
     return (
       <Centered title="Sign in to Pultly" sub={invited ? 'Sign in to accept your invitation.' : 'Welcome back. Sign in with your email and password, or with Google.'}>
-        {notice && <div style={{ fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.5 }}>{notice}</div>}
+        {notice && <p className="au-note">{notice}</p>}
         <Problem>{problem}</Problem>
         {options.google && (
           <>
-            <GoogleButton />
+            <GoogleButton testId="signin-google" />
             <Or />
           </>
         )}
-        <form onSubmit={(e) => void run(e, () => passwordSignIn(email.trim().toLowerCase(), password))} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form className="au-form" onSubmit={(e) => void run(e, () => passwordSignIn(email.trim().toLowerCase(), password))}>
           <label className="form-label">
             Email
-            <input className="form-input" type="email" required autoFocus={!email} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+            <input
+              className="form-input"
+              type="email"
+              required
+              autoFocus={!email}
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              data-testid="signin-email"
+            />
           </label>
-          <label className="form-label">
-            <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              Password
+          <div className="form-label">
+            <div className="au-label-row">
+              <label htmlFor="signin-password">Password</label>
               {/* Only when this server can send the reset email (Sentry CRM-BACKEND-3: a 503 otherwise). */}
               {options.email && (
-                <button type="button" style={{ ...linkButton, fontSize: 12, textTransform: 'none', letterSpacing: 0 }} onClick={() => navigate('/forgot-password', { state: { email: email.trim() } })}>
+                <button type="button" className="au-lk" style={{ fontSize: 12.5 }} onClick={() => navigate('/forgot-password', { state: { email: email.trim() } })}>
                   Forgot password?
                 </button>
               )}
-            </span>
-            <input className="form-input" type="password" required autoFocus={!!email} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
+            </div>
+            <PasswordInput
+              id="signin-password"
+              autoFocus={!!email}
+              autoComplete="current-password"
+              value={password}
+              onChange={(value) => {
+                setPassword(value);
+                setBadPassword(false);
+              }}
+              bad={badPassword}
+              testId="signin-password"
+            />
+          </div>
           <Problem>{error}</Problem>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary" disabled={busy} data-testid="signin-submit">
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
@@ -154,17 +259,17 @@ export function SignIn({ onDone, invited }: { onDone: () => void; invited: boole
   return (
     <Centered title="Sign in to Pultly" sub={invited ? 'Sign in with the email address the invitation was sent to.' : 'Development sign-in: no password. Any email creates a user.'}>
       <Problem>{problem}</Problem>
-      <form onSubmit={(e) => void run(e, () => devLogin(email.trim(), name.trim() || email.trim()))} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form className="au-form" onSubmit={(e) => void run(e, () => devLogin(email.trim(), name.trim() || email.trim()))}>
         <label className="form-label">
           Email
-          <input className="form-input" type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+          <input className="form-input" type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" data-testid="signin-email" />
         </label>
         <label className="form-label">
           Name
           <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
         </label>
         <Problem>{error}</Problem>
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy} data-testid="signin-submit">
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
@@ -174,6 +279,9 @@ export function SignIn({ onDone, invited }: { onDone: () => void; invited: boole
 }
 
 const RESEND_SECONDS = 60;
+
+/** The question and link at the bottom of a page before the app, e.g. "Remembered it? Back to sign in". */
+type Switch = { question: string; label: string };
 
 /**
  * Asks for an email link (creating an account, or a new password), then "Check your email" with
@@ -186,13 +294,20 @@ function EmailLinkRequest({
   sent,
   send: request,
   before,
+  back,
+  testId,
 }: {
   title: string;
   sub: string;
   button: string;
-  sent: (to: string) => { sub: string; hint: string };
+  /** The line under "Check your email" (the address in semibold) and the hint under it. */
+  sent: (to: string) => { sub: ReactNode; hint: string };
   send: (email: string) => Promise<unknown>;
   before?: ReactNode;
+  /** The way back to signing in, on both steps. Without it: today's lines (Create account, CD-596). */
+  back?: Switch;
+  /** Prefix of the test ids: `<testId>-email`, `-submit`, `-resend`, `-other-email`. */
+  testId?: string;
 }) {
   const location = useLocation();
   const [email, setEmail] = useState(() => (location.state as SignInState)?.email ?? '');
@@ -200,6 +315,7 @@ function EmailLinkRequest({
   const [wait, setWait] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const id = (part: string) => (testId ? `${testId}-${part}` : undefined);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -223,48 +339,61 @@ function EmailLinkRequest({
 
   if (sentTo) {
     const text = sent(sentTo);
+    const again = back ?? { question: 'Remembered how to sign in?', label: 'Sign in' };
     return (
-      <Centered title="Check your email" sub={text.sub}>
-        <div style={{ fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.5 }}>{text.hint}</div>
+      <Centered title="Check your email" sub={text.sub} badge="mail">
+        <p className="au-note">{text.hint}</p>
         <Problem>{error}</Problem>
-        <button type="button" className="btn btn-secondary" disabled={busy || wait > 0} onClick={() => void send(sentTo)}>
-          {busy ? 'Sending…' : wait > 0 ? `Resend email (${wait}s)` : 'Resend email'}
+        <button type="button" className="btn btn-secondary" disabled={busy || wait > 0} onClick={() => void send(sentTo)} data-testid={id('resend')}>
+          {busy ? 'Sending…' : wait > 0 ? `Resend email in ${wait} s` : 'Resend email'}
         </button>
         <button
           type="button"
-          style={{ ...linkButton, alignSelf: 'center' }}
+          className="au-lk center"
           onClick={() => {
             setSentTo('');
             setError('');
           }}
+          data-testid={id('other-email')}
         >
           Use a different email
         </button>
-        <SwitchTo question="Remembered how to sign in?" label="Sign in" to="/login" />
+        <SwitchTo question={again.question} label={again.label} to="/login" />
       </Centered>
     );
   }
 
+  const toSignIn = back ?? { question: 'Already have an account?', label: 'Sign in' };
   return (
     <Centered title={title} sub={sub}>
       {before}
       <form
+        className="au-form"
         onSubmit={(e) => {
           e.preventDefault();
           void send(email.trim().toLowerCase());
         }}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
       >
         <label className="form-label">
           Email
-          <input className="form-input" type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
+          <input
+            className="form-input"
+            type="email"
+            required
+            autoFocus
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@company.com"
+            data-testid={id('email')}
+          />
         </label>
         <Problem>{error}</Problem>
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy} data-testid={id('submit')}>
           {busy ? 'Sending…' : button}
         </button>
       </form>
-      <SwitchTo question="Already have an account?" label="Sign in" to="/login" />
+      <SwitchTo question={toSignIn.question} label={toSignIn.label} to="/login" />
     </Centered>
   );
 }
@@ -297,7 +426,11 @@ export function SignUp() {
       before={google}
       send={(email) => signupApi.start(email)}
       sent={(to) => ({
-        sub: `We sent a link to ${to}. Open it to choose your password and finish creating your account. The link works for 24 hours.`,
+        sub: (
+          <>
+            We sent a link to <b>{to}</b>. Open it to choose your password and finish creating your account. The link works for 24 hours.
+          </>
+        ),
         hint: 'Nothing there? Check your spam folder, or send it again. If this address already has an account, the email tells you how to sign in instead.',
       })}
     />
@@ -313,9 +446,15 @@ export function ForgotPassword() {
       button="Send reset link"
       send={(email) => passwordApi.forgot(email)}
       sent={(to) => ({
-        sub: `If ${to} has a Pultly account, we sent it a link to choose a new password. The link works for one hour.`,
+        sub: (
+          <>
+            If <b>{to}</b> has a Pultly account, we sent it a link to choose a new password. The link works for one hour.
+          </>
+        ),
         hint: 'Nothing there? Check your spam folder, or send it again. If the account signs in with Google, the email says so instead.',
       })}
+      back={{ question: 'Remembered it?', label: 'Back to sign in' }}
+      testId="forgot"
     />
   );
 }
@@ -349,22 +488,28 @@ function ChoosePassword({
   complete,
   title,
   sub,
+  passwordLabel,
   button,
   busyText,
   again,
   signInNotice,
   onSignedIn,
+  testId,
 }: {
   check: (token: string) => Promise<{ email: string }>;
   complete: (token: string, password: string) => Promise<LinkDone>;
   title: string;
-  sub: (email: string) => string;
+  /** The line under the title, the email in semibold. */
+  sub: (email: ReactNode) => ReactNode;
+  passwordLabel: string;
   button: string;
   busyText: string;
   /** Where "Send a new email" goes. */
   again: string;
   signInNotice: string;
   onSignedIn: () => void;
+  /** Prefix of the test ids: `<testId>-password`, `-confirm`, `-submit`. */
+  testId?: string;
 }) {
   const navigate = useNavigate();
   const [token] = useState(() => window.location.hash.slice(1));
@@ -372,7 +517,10 @@ function ChoosePassword({
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  // The field the problem is about gets the red ring until it is edited.
+  const [bad, setBad] = useState<'password' | 'confirm' | null>(null);
   const [busy, setBusy] = useState(false);
+  const id = (part: string) => (testId ? `${testId}-${part}` : `choose-${part}`);
 
   useEffect(() => {
     if (!token) return setState({ kind: 'problem', problem: { code: 'invalid', message: 'The link is incomplete. Open it from the email again, or ask for a new one.' } });
@@ -384,10 +532,17 @@ function ChoosePassword({
 
   const submit = async (e: FormEvent, email: string) => {
     e.preventDefault();
-    if (password.length < 8) return setError('Use at least 8 characters.');
-    if (password !== confirm) return setError("The two passwords don't match.");
+    if (password.length < 8) {
+      setBad('password');
+      return setError('Use at least 8 characters.');
+    }
+    if (password !== confirm) {
+      setBad('confirm');
+      return setError("The two passwords don't match.");
+    }
     setBusy(true);
     setError('');
+    setBad(null);
     try {
       const done = await complete(token, password);
       if (done.accessToken) {
@@ -408,7 +563,7 @@ function ChoosePassword({
     const { code, message, email } = state.problem;
     const newEmail = code === 'invalid' || code === 'expired';
     return (
-      <Centered title={PROBLEM_TITLES[code]} sub={message}>
+      <Centered title={PROBLEM_TITLES[code]} sub={message} badge="clock">
         {newEmail && (
           <button type="button" className="btn btn-primary" onClick={() => navigate(again, { replace: true, state: { email: email ?? '' } })}>
             Send a new email
@@ -422,20 +577,43 @@ function ChoosePassword({
   }
   const { email } = state;
   return (
-    <Centered title={title} sub={sub(email)}>
-      <form onSubmit={(e) => void submit(e, email)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <Centered title={title} sub={sub(<b>{email}</b>)}>
+      <form className="au-form" onSubmit={(e) => void submit(e, email)}>
         {/* For password managers: the account the new password belongs to. */}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
-        <label className="form-label">
-          Password
-          <input className="form-input" type="password" required autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
-        </label>
-        <label className="form-label">
-          Confirm password
-          <input className="form-input" type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Type it again" />
-        </label>
+        <div className="form-label">
+          <label htmlFor={id('password')}>{passwordLabel}</label>
+          <PasswordInput
+            id={id('password')}
+            autoFocus
+            autoComplete="new-password"
+            value={password}
+            onChange={(value) => {
+              setPassword(value);
+              if (bad === 'password') setBad(null);
+            }}
+            placeholder="At least 8 characters"
+            bad={bad === 'password'}
+            testId={id('password')}
+          />
+        </div>
+        <div className="form-label">
+          <label htmlFor={id('confirm')}>Confirm password</label>
+          <PasswordInput
+            id={id('confirm')}
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(value) => {
+              setConfirm(value);
+              if (bad === 'confirm') setBad(null);
+            }}
+            placeholder="Type it again"
+            bad={bad === 'confirm'}
+            testId={id('confirm')}
+          />
+        </div>
         <Problem>{error}</Problem>
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy} data-testid={id('submit')}>
           {busy ? busyText : button}
         </button>
       </form>
@@ -450,7 +628,8 @@ export function VerifySignup({ onSignedIn }: { onSignedIn: () => void }) {
       check={signupApi.check}
       complete={signupApi.complete}
       title="Choose your password"
-      sub={(email) => `Email confirmed: ${email}. Choose a password to finish creating your account.`}
+      sub={(email) => <>Email confirmed: {email}. Choose a password to finish creating your account.</>}
+      passwordLabel="Password"
       button="Create account"
       busyText="Creating your account…"
       again="/signup"
@@ -467,12 +646,14 @@ export function ResetPassword({ onSignedIn }: { onSignedIn: () => void }) {
       check={passwordApi.check}
       complete={passwordApi.reset}
       title="Choose a new password"
-      sub={(email) => `For ${email}. Once it's saved, you're signed in with it.`}
+      sub={(email) => <>For {email}. Once it's saved, you're signed in with it.</>}
+      passwordLabel="New password"
       button="Save password"
       busyText="Saving…"
       again="/forgot-password"
       signInNotice="Your new password is saved. Sign in with it."
       onSignedIn={onSignedIn}
+      testId="reset"
     />
   );
 }

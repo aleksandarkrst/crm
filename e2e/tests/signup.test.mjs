@@ -84,19 +84,34 @@ describe('create account with email', () => {
     const forgetful = await browser.person('forgetful');
     await forgetful.goto(BASE_URL + '/forgot-password', { waitUntil: 'networkidle0' });
     await forgetful.waitForFunction(() => document.body.innerText.includes('Reset your password'));
-    await forgetful.type('input[type=email]', address);
-    await clickButton(forgetful, 'Send reset link');
+    assert.match(await text(forgetful), /Remembered it\?\s*Back to sign in/);
+    await forgetful.type('[data-testid=forgot-email]', address);
+    await click(forgetful, '[data-testid=forgot-submit]');
     await forgetful.waitForFunction(() => document.body.innerText.includes('Check your email'));
+    // The address in semibold, and Resend counting down (CD-595).
+    assert.equal(await forgetful.$eval('.au-sub b', (b) => b.textContent), address);
+    const resend = await forgetful.waitForSelector('[data-testid=forgot-resend]');
+    assert.equal(await resend.evaluate((b) => b.disabled), true);
+    assert.match(await resend.evaluate((b) => b.textContent), /^Resend email in \d+ s$/);
     const mail = await eventually(async () => (await api(reader, `/dev/mail?to=${encodeURIComponent(address)}`)).find((m) => m.subject === 'Reset your Pultly password'), { timeout: 20_000 });
     assert.ok(mail, 'reset email');
     const reset = /(https?:\/\/\S+\/reset-password#[A-Za-z0-9_-]+)/.exec(mail.text)?.[1];
     assert.ok(reset, mail.text);
     await forgetful.goto(BASE_URL + '/reset-password' + reset.slice(reset.indexOf('#')), { waitUntil: 'networkidle0' });
     await forgetful.waitForFunction(() => document.body.innerText.includes('Choose a new password'));
-    const [password, confirm] = await forgetful.$$('input[type=password]');
+    const password = await forgetful.$('[data-testid=reset-password]');
+    const confirm = await forgetful.$('[data-testid=reset-confirm]');
     await password.type('another long password');
+    // The eye shows the password and hides it again (CD-595).
+    const eye = await forgetful.$('[data-testid=reset-password] + [data-testid=password-toggle]');
+    assert.equal(await eye.evaluate((b) => b.getAttribute('aria-label')), 'Show password');
+    await eye.click();
+    assert.equal(await password.evaluate((i) => i.type), 'text');
+    assert.equal(await eye.evaluate((b) => b.getAttribute('aria-label')), 'Hide password');
+    await eye.click();
+    assert.equal(await password.evaluate((i) => i.type), 'password');
     await confirm.type('another long password');
-    await click(forgetful, 'button[type=submit]');
+    await click(forgetful, '[data-testid=reset-submit]');
     await forgetful.waitForFunction(() => document.body.innerText.includes('Create your workspace'), { timeout: 20_000 });
     assert.match(await text(forgetful), new RegExp(`Signed in as ${address.replace(/[.]/g, '\\.')}`));
   });
