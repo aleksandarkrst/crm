@@ -9,6 +9,8 @@
   position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; box-sizing: border-box; padding: 48px 16px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
   background: var(--gs-bg); color: var(--gs-ink); font-family: var(--gs-font); -webkit-font-smoothing: antialiased;
+  /* Onboarding's inline hints use the app's greys: the glass ones on the card. */
+  --text-2: var(--gs-text-2); --muted: var(--gs-muted);
 }
 .au > * { position: relative; z-index: 1; }
 .au > .au-blobs { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
