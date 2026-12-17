@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Avatar, ChoicePill } from '../components/ds';
+import { Glyph } from '../components/glyphs';
 import { Newsletter } from '../components/Newsletter';
 import { PostCard, PostCover } from '../components/PostCard';
 import { postsFor } from '../content/blog';
@@ -18,32 +18,35 @@ export function Blog() {
   const posts = postsFor(lang, t).filter((p) => cat === 'all' || p.cat === cat);
   const [featured, ...rest] = posts;
   return (
-    <>
-    <main className="blog-page">
-      <div className="intro">
-        <h1>{t.blogTitle}</h1>
-        <p>{t.blogSub}</p>
-      </div>
-      <div className="cats">
-        {CATS.map((c) => <ChoicePill key={c} on={cat === c} onClick={() => setCat(c)}>{t.cats[c]}</ChoicePill>)}
-      </div>
-      {featured && (
-        <Link key={featured.id} to={featured.href} className="featured" data-reveal>
-          <PostCover post={featured} big />
-          <div className="featured-text">
-            <div className="post-meta">{featured.meta}</div>
-            <div className="featured-title">{featured.title}</div>
-            <div className="post-excerpt">{featured.excerpt}</div>
-            <span className="read-more">{t.read} →</span>
-          </div>
-        </Link>
-      )}
-      <div className="blog-grid">
-        {rest.map((post) => <PostCard key={post.id} post={post} excerpt />)}
-      </div>
+    <main>
+      <section className="in page-top">
+        <div className="head">
+          <span className="caps">{t.blogCaps}</span>
+          <h1 className="h1 h1-page">{t.blogTitle}</h1>
+          <p className="sub">{t.blogSub}</p>
+        </div>
+        <div className="chips" role="group" aria-label={t.blogTitle}>
+          {CATS.map((c) => (
+            <button key={c} type="button" className={cat === c ? 'chip on' : 'chip'} aria-pressed={cat === c} onClick={() => setCat(c)}>{t.cats[c]}</button>
+          ))}
+        </div>
+        {featured && (
+          <Link key={featured.id} to={featured.href} className="glass featured" data-reveal>
+            <PostCover post={featured} big />
+            <div className="featured-text">
+              <span className="meta">{featured.meta}</span>
+              <h2 className="h2 h2-sm">{featured.title}</h2>
+              <p className="p">{featured.excerpt}</p>
+              <span className="more">{t.read} <Glyph name="arrow" /></span>
+            </div>
+          </Link>
+        )}
+        <div className="blog blog-list">
+          {rest.map((post) => <PostCard key={post.id} post={post} excerpt />)}
+        </div>
+      </section>
+      <Newsletter />
     </main>
-    <Newsletter />
-    </>
   );
 }
 
@@ -57,35 +60,24 @@ export function Article() {
   if (!post) return <NotFound />;
   const related = posts.filter((p) => p.id !== post.id).slice(0, 3);
   return (
-    <>
-    <main className="article-page">
-      <article className="article">
-        <Link to={loc('/blog')} className="article-back">← {t.navBlog}</Link>
-        <div className="caps eyebrow">{post.catLabel}</div>
-        <h1>{post.title}</h1>
-        <p className="article-excerpt">{post.excerpt}</p>
-        <div className="byline">
-          <Avatar initials="P" size={32} />
-          <span>{t.by} · {post.meta}</span>
-        </div>
-        <div className="article-body">
-          {post.body.map((b) => (b.startsWith('## ') ? <h2 key={b}>{b.slice(3)}</h2> : <p key={b}>{b}</p>))}
-        </div>
-      </article>
-      <div className="related">
-        <div className="related-title">{t.moreArticles}</div>
-        <div className="post-grid">
-          {related.map((p) => (
-            <Link key={p.id} to={p.href} className="related-card">
-              <span className="caps" style={{ color: 'var(--green-500)' }}>{p.catLabel}</span>
-              <div className="post-title">{p.title}</div>
-              <div className="post-meta">{p.meta}</div>
-            </Link>
-          ))}
-        </div>
-      </div>
+    <main>
+      <section className="in page-top">
+        <article className="glass article">
+          <Link to={loc('/blog')} className="article-back">← {t.navBlog}</Link>
+          <span className="caps">{post.catLabel}</span>
+          <h1 className="h1 h1-article">{post.title}</h1>
+          <p className="sub">{post.excerpt}</p>
+          <span className="meta">{t.by}, {post.meta}</span>
+          <div className="article-body">
+            {post.body.map((b) => (b.startsWith('## ') ? <h2 key={b}>{b.slice(3)}</h2> : <p key={b}>{b}</p>))}
+          </div>
+        </article>
+      </section>
+      <section className="in section related">
+        <div className="head"><h2 className="h2 h2-sm">{t.moreArticles}</h2></div>
+        <div className="blog">{related.map((p) => <PostCard key={p.id} post={p} />)}</div>
+      </section>
+      <Newsletter />
     </main>
-    <Newsletter />
-    </>
   );
 }

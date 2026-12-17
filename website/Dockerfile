@@ -4,12 +4,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# Where Sign in and Create account point; Vite inlines it at build time.
+# Where Sign in points; Vite inlines it at build time.
 ARG VITE_APP_URL=https://app.pultly.com
 # The MailerLite embedded form for newsletter signups (public IDs); empty = signups aren't stored.
 ARG VITE_MAILERLITE_ACCOUNT_ID=
 ARG VITE_MAILERLITE_FORM_ID=
-ENV VITE_APP_URL=$VITE_APP_URL VITE_MAILERLITE_ACCOUNT_ID=$VITE_MAILERLITE_ACCOUNT_ID VITE_MAILERLITE_FORM_ID=$VITE_MAILERLITE_FORM_ID
+# Where "Book a demo" points (the cal.com booking page); empty = an email to hello@pultly.com.
+ARG VITE_DEMO_URL=
+ENV VITE_APP_URL=$VITE_APP_URL VITE_MAILERLITE_ACCOUNT_ID=$VITE_MAILERLITE_ACCOUNT_ID VITE_MAILERLITE_FORM_ID=$VITE_MAILERLITE_FORM_ID VITE_DEMO_URL=$VITE_DEMO_URL
 RUN npm run build
 
 FROM nginx:1.29-alpine

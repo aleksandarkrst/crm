@@ -1,324 +1,228 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { SIGN_UP_URL } from '../appLinks';
-import { Avatar, Badge, ButtonLink, FitScore, Icon, Logo, StageBar, TaskCheck } from '../components/ds';
-import type { IconName } from '../components/icons';
+import { DemoLink } from '../components/DemoLink';
+import { Glyph, type GlyphName } from '../components/glyphs';
 import { Newsletter } from '../components/Newsletter';
 import { PostCard } from '../components/PostCard';
 import { postsFor } from '../content/blog';
+import { HOME_CROP, SHOT_SIZE, STEP_CROPS, shotSrc, type Crop, type ShotName } from '../content/shots';
 import { useLang } from '../lang';
-import { useCountUp, useReducedMotion, useReveal, useWindowWidth } from '../hooks';
+import { useReveal } from '../hooks';
 
-const RAIL_ICONS: IconName[] = ['overview', 'pipeline', 'today', 'company', 'contacts', 'settings'];
-const MODULE_ICONS: IconName[] = ['pipeline', 'calendar', 'document', 'team', 'overview'];
-const STAT_DOTS = ['#2F7A5E', '#C6F16A', '#B4531B', '#93A39B'];
-const STAT_NOTE_COLORS = ['#475750', '#14503C', '#B4531B', '#475750'];
-const FUNNEL_BG = ['#CBE3DA', '#A3D2BF', '#5FA587', '#2F7A5E'];
+/** Module colours and icons, as on the app's home screen. */
+const MODULES: { glyph: GlyphName; bg: string; dot: string }[] = [
+  { glyph: 'kanban', bg: 'linear-gradient(160deg,#2B6B52,#0D241C)', dot: '#14503C' },
+  { glyph: 'folder', bg: 'linear-gradient(160deg,#4C8DF0,#1550B8)', dot: '#1550B8' },
+  { glyph: 'people', bg: 'linear-gradient(160deg,#EC7AA8,#B8336A)', dot: '#C2457A' },
+  { glyph: 'clock', bg: 'linear-gradient(160deg,#F6A63A,#D9700C)', dot: '#E08A12' },
+  { glyph: 'calendarCheck', bg: 'linear-gradient(160deg,#3CC4AE,#0E8C7A)', dot: '#14A08E' },
+];
+const COMING: GlyphName[] = ['shield', 'target'];
+/** The four "From signed deal to logged hours" steps: CRM, Projects, Timesheet, Employees + Time off. */
+const CHAIN_MODULE = [0, 1, 3, 2];
+/** Which module each "Who it's for" swap lands in, for its colour dot. */
+const SWAP_MODULE = [0, 0, 0, 3, 4, 2];
+const PAIN_GLYPHS: GlyphName[] = ['kanban', 'layers', 'clock'];
 
-/** Funnel rows narrowing by `step`% each; green steps light → dark, the last (won) row lime. */
-function Funnel({ rows, step }: { rows: { name: string; meta: string }[]; step: number }) {
+/**
+ * Part of a screenshot: the image drawn `w` px wide and shifted, inside a box that crops it.
+ * The crop goes to CSS as variables, so a smaller screen can scale it (--k in site.css).
+ */
+function Shot({ name, crop, alt, className = 'shot' }: { name: ShotName; crop: Crop; alt: string; className?: string }) {
+  const { width, height } = SHOT_SIZE[name];
   return (
-    <div className="funnel">
-      {rows.map((r, i) => {
-        const last = i === rows.length - 1;
-        const dark = !last && i >= 3;
-        return (
-          <div key={r.name} className="funnel-row" style={{ width: `${100 - i * step}%`, background: last ? '#C6F16A' : FUNNEL_BG[i] }}>
-            <span className="funnel-name" style={{ color: dark ? '#FFFFFF' : '#0F1B16' }}>{r.name}</span>
-            <span className="funnel-meta" style={{ color: dark ? '#CBE3DA' : last ? '#14503C' : '#475750' }}>{r.meta}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The control-desk mark with its bars rising, and three cards floating around it. */
-function DeskMeter() {
-  const { t } = useLang();
-  const bar = (d: string, fill: string, i: number) => (
-    <path key={i} d={d} fill={fill} className="desk-bar"
-      style={{ animation: `plRise .9s cubic-bezier(.2,.8,.2,1) ${0.25 + i * 0.18}s both, plMeter ${3 + i * 0.7}s ease-in-out ${1.4 + i * 0.3}s infinite` }} />
-  );
-  const float = (delay: number) => ({ animation: `plFade .6s ease-out ${delay}s both, plFloat 6s ease-in-out ${delay + 0.6}s infinite` });
-  return (
-    <div className="desk-meter">
-      <svg viewBox="0 0 64 48" className="desk-svg" aria-hidden="true">
-        <path d="M14 4h48L52 34H4z" fill="#0D241C" />
-        {bar('M20 28h5l2.7-8h-5z', '#FFFFFF', 0)}
-        {bar('M28 28h5l4-12h-5z', '#FFFFFF', 1)}
-        {bar('M36 28h5l5.3-16h-5z', '#C6F16A', 2)}
-        <rect x={4} y={39} width={36} height={5} rx={2.5} fill="#0D241C" />
-      </svg>
-      <div className="desk-chip" style={{ top: 6, left: 0, ...float(1.2) }}>
-        <div className="chip-title">{t.tasks[0].title}</div>
-        <div className="chip-meta">{t.tasks[0].meta}</div>
-      </div>
-      <div className="desk-chip lime" style={{ bottom: 26, right: 0, ...float(1.6) }}>
-        <div className="caps" style={{ color: '#0D241C' }}>{t.funnel[4].name}</div>
-        <div className="chip-figure" style={{ fontSize: 22, color: '#0D241C' }}>€86k</div>
-      </div>
-      <div className="desk-chip" style={{ bottom: 0, left: '12%', ...float(2.0) }}>
-        <div className="chip-meta" style={{ marginTop: 0 }}>{t.stats[0]}</div>
-        <div className="chip-figure" style={{ fontSize: 18, color: '#0F1B16' }}>€412k</div>
-      </div>
+    <div className={className}>
+      <img src={shotSrc(name)} alt={alt} width={width} height={height} loading="lazy" decoding="async"
+        style={{ '--w': `${crop.w}px`, '--x': `${crop.x}px`, '--y': `${crop.y}px` } as CSSProperties} />
     </div>
   );
 }
 
 function Hero() {
   const { t } = useLang();
-  const reduced = useReducedMotion();
-  const [wi, setWi] = useState(0);
-  useEffect(() => {
-    if (reduced) return;
-    const timer = setInterval(() => setWi((i) => (i + 1) % t.words.length), 2400);
-    return () => clearInterval(timer);
-  }, [reduced, t.words.length]);
+  const { width, height } = SHOT_SIZE.overview;
   return (
-    <section className="hero wrap">
-      <div className="hero-copy">
-        <div className="caps eyebrow">{t.eyebrow}</div>
-        <h1>{t.h1}<br /><span key={wi} className="hero-word">{t.words[wi]}</span></h1>
-        <p className="hero-sub">{t.heroSub}</p>
-        <div className="hero-cta">
-          <ButtonLink className="btn-lg" href={SIGN_UP_URL}>{t.tryCta}</ButtonLink>
-        </div>
-      </div>
-      <div className="hero-art"><DeskMeter /></div>
-    </section>
-  );
-}
-
-/**
- * The Overview screen at 1120×690, scaled down to fit narrow screens. It starts tilted back and
- * straightens as it scrolls into view; its figures count up.
- */
-function ProductMock() {
-  const { t } = useLang();
-  const reduced = useReducedMotion();
-  const width = useWindowWidth();
-  const p = useCountUp(!reduced);
-  const ref = useRef<HTMLDivElement>(null);
-  const scale = Math.min(1, (width - 32) / 1140);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const apply = () => {
-      let k = 1;
-      if (!reduced && el.parentElement) {
-        const r = el.parentElement.getBoundingClientRect();
-        k = Math.max(0, Math.min(1, (window.innerHeight - r.top) / (window.innerHeight * 0.75)));
-      }
-      el.style.transform = `translateX(-50%) perspective(2200px) rotateX(${(1 - k) * 20}deg) scale(${scale * (0.9 + 0.1 * k)})`;
-    };
-    apply();
-    window.addEventListener('scroll', apply, { passive: true });
-    return () => window.removeEventListener('scroll', apply);
-  }, [reduced, scale]);
-
-  const values = [`€${Math.round(412 * p)}k`, `€${Math.round(86 * p)}k`, `${Math.round(9 * p)}`, `${Math.round(4 * p)}`];
-
-  return (
-    <section className="mock-section" aria-hidden="true">
-      <div className="mock-section-bg" />
-      <div className="mock-box" style={{ height: Math.round(690 * scale + 60) }}>
-        <div ref={ref} className="mock">
-          <aside className="mock-rail">
-            <Logo height={22} onDark wordmark={false} />
-            <div className="mock-rail-items">
-              {t.mockNav.map((label, i) => (
-                <div key={label} className={i === 0 ? 'mock-rail-item on' : 'mock-rail-item'}>
-                  <Icon name={RAIL_ICONS[i]} size={19} />
-                  <span>{label}</span>
-                </div>
-              ))}
-            </div>
-          </aside>
-          <div className="mock-main">
-            <div className="mock-top">
-              <span className="mock-title">{t.mockTitle}</span>
-              <div style={{ flex: 1 }} />
-              <div className="mock-search"><Icon name="search" size={15} /><span>{t.mockSearch}</span></div>
-              <div style={{ flex: 1 }} />
-              <Avatar initials="AP" size={32} />
-            </div>
-            <div className="mock-body">
-              <div className="mock-stats">
-                {t.stats.map((label, i) => (
-                  <div key={label} className="mock-stat">
-                    <div className="mock-stat-label"><i style={{ background: STAT_DOTS[i] }} />{label}</div>
-                    <div className="mock-stat-value">{values[i]}</div>
-                    <div className="mock-stat-note" style={{ color: STAT_NOTE_COLORS[i] }}>{t.statNotes[i]}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="mock-panels">
-                <div className="mock-panel">
-                  <div className="mock-panel-title">{t.mockFunnel}</div>
-                  <div className="mock-panel-sub">{t.mockFunnelSub}</div>
-                  <Funnel rows={t.funnel} step={11} />
-                </div>
-                <div className="mock-panel">
-                  <div className="mock-panel-title">{t.mockStalled}</div>
-                  <div className="mock-panel-sub" style={{ marginBottom: 10 }}>{t.mockStalledSub}</div>
-                  {t.stalled.map((d) => (
-                    <div key={d.ini} className="mock-deal">
-                      <Avatar initials={d.ini} square size={30} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="mock-deal-name">{d.name}</div>
-                        <div className="mock-deal-meta">{d.meta}</div>
-                      </div>
-                      <Badge tone="warn">{d.days}</Badge>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+    <section className="in hero" id="product">
+      <span className="caps">{t.eyebrow}</span>
+      <h1 className="h1">{t.h1} <span className="hl">{t.h1Word}</span></h1>
+      <p className="sub">{t.heroSub}</p>
+      <div className="cta"><DemoLink icon /></div>
+      <div className="hero-art">
+        <div className="frame">
+          <div className="bar" aria-hidden="true"><i /><i /><i /><span>app.pultly.com/overview</span></div>
+          <div className="heroimg">
+            <img src={shotSrc('overview')} alt={t.heroAlt} width={width} height={height} fetchPriority="high" />
           </div>
         </div>
+        <div className="glass float float-late" aria-hidden="true">
+          <small>{t.lateLabel}</small>
+          <div className="task"><span className="ck" /><div><span className="tt">{t.lateTask}</span><em>{t.lateMeta}</em></div></div>
+        </div>
+        <div className="float float-won" aria-hidden="true"><small>{t.wonLabel}</small><b>{t.wonValue}</b></div>
+        <div className="glass float float-open" aria-hidden="true"><small>{t.openLabel}</small><b>{t.openValue}</b><span>{t.openNote}</span></div>
       </div>
     </section>
   );
 }
 
-function HowItWorks() {
+function SalesSteps() {
   const { t } = useLang();
-  const [done, setDone] = useState([false, false, false]);
-  const delay = (s: number) => ({ transitionDelay: `${s}s` });
   return (
-    <section id="product" className="section soft">
-      <div className="wrap">
-        <div className="intro" data-reveal>
-          <div className="caps eyebrow">{t.howCaps}</div>
-          <h2 className="h2">{t.howTitle}</h2>
-        </div>
-        <div className="steps">
-          <div className="step" data-reveal>
-            <div className="step-num">01</div>
-            <div className="step-title">{t.s1t}</div>
-            <div className="step-desc">{t.s1d}</div>
-            <div className="step-demo">
-              <StageBar stages={t.stages} current={2} />
-              <div className="deal-card">
-                <div className="deal-card-head">
-                  <span className="deal-card-name">{t.dealName}</span>
-                  <FitScore score={4} />
-                </div>
-                <div className="task-meta">{t.dealMeta}</div>
+    <section className="in section">
+      <div className="head" data-reveal><span className="caps">{t.howCaps}</span><h2 className="h2">{t.salesTitle}</h2></div>
+      <div className="steps">
+        {t.salesSteps.map((s, i) => (
+          <div key={s.t} className="glass step" data-reveal>
+            <span className="n">0{i + 1}</span>
+            <h3 className="h3">{s.t}</h3>
+            <p className="p">{s.d}</p>
+            <Shot name={STEP_CROPS[i].shot} crop={STEP_CROPS[i].crop} alt={s.alt} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Chain() {
+  const { t } = useLang();
+  return (
+    <section className="in section" id="how">
+      <div className="head" data-reveal>
+        <span className="caps">{t.howCaps}</span><h2 className="h2">{t.chainTitle}</h2><p className="sub">{t.chainSub}</p>
+      </div>
+      <div className="chain">
+        {t.chain.map((c, i) => {
+          const m = MODULES[CHAIN_MODULE[i]];
+          return (
+            <div key={c.t} className="glass card" data-reveal>
+              <span className="ic" style={{ background: m.bg }}><Glyph name={m.glyph} size={22} /></span>
+              <span className="n">{t.stepWord} {i + 1}</span>
+              <h3 className="h3">{c.t}</h3>
+              <p className="p p-sm">{c.d}</p>
+              <div className="mods2">{c.mods.map((name) => <span key={name}>{name}</span>)}</div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Modules() {
+  const { t } = useLang();
+  return (
+    <section className="in section" id="modules">
+      <div className="mod-intro">
+        <div className="head" data-reveal><span className="caps">{t.modCaps}</span><h2 className="h2">{t.modTitle}</h2><p className="sub">{t.modSub}</p></div>
+        <div className="frame frame-sm" data-reveal><Shot name="home" crop={HOME_CROP} alt={t.homeAlt} className="heroimg home-shot" /></div>
+      </div>
+      <div className="mods">
+        {t.mods.map((m, i) => {
+          const live = i < MODULES.length;
+          return (
+            <div key={m.name} className={live ? 'glass mod' : 'mod dev'} data-reveal>
+              <div className="top">
+                <span className="ic" style={live ? { background: MODULES[i].bg } : undefined}>
+                  <Glyph name={live ? MODULES[i].glyph : COMING[i - MODULES.length]} size={22} />
+                </span>
+                <span className={live ? 'mbadge live' : 'mbadge dev'}>{live ? t.available : t.comingNext}</span>
               </div>
+              <h3 className="h3">{m.name}</h3>
+              <p className="p p-sm">{m.d}</p>
             </div>
+          );
+        })}
+        <DemoLink className="mod ask">
+          <span className="ask-text"><span className="h3">{t.askTitle}</span><span className="p p-sm">{t.askBody}</span></span>
+          <b>{t.demoCta} <Glyph name="arrow" /></b>
+        </DemoLink>
+      </div>
+    </section>
+  );
+}
+
+function WhoFor() {
+  const { t } = useLang();
+  return (
+    <>
+      <section className="in section">
+        <div className="blob" style={{ width: 700, height: 600, left: 260, top: -80, background: 'rgba(120,170,230,.16)' }} />
+        <div className="tabs">
+          <div className="head" data-reveal><span className="caps">{t.forCaps}</span><h2 className="h2">{t.forTitle}</h2><p className="sub">{t.forSub}</p></div>
+          <div className="swap">
+            {t.swaps.map((s, i) => (
+              <div key={s.from} className="glass" data-reveal>
+                <s>{s.from}</s>
+                <span className="swap-arrow"><Glyph name="arrow" /></span>
+                <span className="to"><i style={{ background: MODULES[SWAP_MODULE[i]].dot }} />{s.to}</span>
+              </div>
+            ))}
           </div>
-          <div className="step" data-reveal style={delay(0.12)}>
-            <div className="step-num">02</div>
-            <div className="step-title">{t.s2t}</div>
-            <div className="step-desc">{t.s2d}</div>
-            <div className="step-demo tasks">
-              {t.tasks.map((k, i) => (
-                <div key={k.title} className="task-row">
-                  <TaskCheck done={done[i]} onClick={() => setDone((d) => d.map((v, j) => (j === i ? !v : v)))} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="task-title" style={{ color: done[i] ? '#93A39B' : '#0F1B16' }}>{k.title}</div>
-                    <div className="task-meta">{k.meta}</div>
-                  </div>
-                </div>
-              ))}
+        </div>
+      </section>
+      <section className="in pains">
+        <div className="who">
+          {t.pains.map((p, i) => (
+            <div key={p.t} className="glass card" data-reveal>
+              <span className="ico"><Glyph name={PAIN_GLYPHS[i]} size={22} /></span>
+              <h3 className="h3">{p.t}</h3>
+              <p className="p">{p.d}</p>
             </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function DemoBand() {
+  const { t } = useLang();
+  return (
+    <section className="in section">
+      <div className="band" data-reveal>
+        <div className="blob" style={{ width: 520, height: 460, right: -160, top: -200, background: 'rgba(198,241,106,.3)', zIndex: 0 }} />
+        <div className="band-grid">
+          <div className="head">
+            <span className="caps">{t.bandCaps}</span><h2 className="h2">{t.bandTitle}</h2><p className="sub">{t.bandSub}</p>
+            <div className="cta"><DemoLink className="btn lime" icon /></div>
           </div>
-          <div className="step" data-reveal style={delay(0.24)}>
-            <div className="step-num">03</div>
-            <div className="step-title">{t.s3t}</div>
-            <div className="step-desc">{t.s3d}</div>
-            <div className="step-demo"><Funnel rows={t.funnelShort} step={9} /></div>
-          </div>
+          <ul className="checks">
+            {t.bandChecks.map((c) => <li key={c}><span><Glyph name="check" size={14} /></span>{c}</li>)}
+          </ul>
         </div>
       </div>
+    </section>
+  );
+}
+
+function BlogTeaser() {
+  const { lang, t, loc } = useLang();
+  const posts = postsFor(lang, t).slice(0, 3);
+  return (
+    <section className="in section" id="blog">
+      <div className="blob" style={{ width: 600, height: 500, right: -100, top: 0, background: 'rgba(198,241,106,.22)' }} />
+      <div className="blog-head" data-reveal>
+        <div className="head"><span className="caps">{t.blogCaps}</span><h2 className="h2">{t.blogTeaser}</h2></div>
+        <Link to={loc('/blog')} className="more">{t.allArticles} <Glyph name="arrow" /></Link>
+      </div>
+      <div className="blog">{posts.map((post) => <PostCard key={post.id} post={post} />)}</div>
     </section>
   );
 }
 
 export function Home() {
-  const { lang, t, loc } = useLang();
+  const { lang } = useLang();
   useReveal(lang);
-  const latest = postsFor(lang, t).slice(0, 3);
   return (
     <main>
       <Hero />
-      <ProductMock />
-      <HowItWorks />
-
-      <section className="section">
-        <div className="wrap tools">
-          <div data-reveal>
-            <div className="caps eyebrow">{t.toolsCaps}</div>
-            <h2 className="h2">{t.toolsTitle}</h2>
-            <p className="lead">{t.toolsBody}</p>
-          </div>
-          <div className="tool-list" data-reveal style={{ transitionDelay: '.1s' }}>
-            {t.tools.map((tool) => (
-              <div key={tool.a} className="tool-row">
-                <span className="tool-old">{tool.a}</span>
-                <span>→</span>
-                <span className="tool-new">{tool.b}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="modules" className="section soft">
-        <div className="wrap">
-          <div className="intro" data-reveal>
-            <div className="caps eyebrow">{t.modCaps}</div>
-            <h2 className="h2">{t.modTitle}</h2>
-            <p className="lead">{t.modBody}</p>
-          </div>
-          <div className="modules">
-            {t.mods.map(([name, desc], i) => (
-              <div key={name} className={i === 0 ? 'module live' : 'module'} data-reveal>
-                <div className="module-head">
-                  <Icon name={MODULE_ICONS[i]} size={22} />
-                  <span className="caps module-status">{i === 0 ? t.live : t.soon}</span>
-                </div>
-                <div className="module-name">{name}</div>
-                <div className="module-desc">{desc}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="wrap">
-          <div className="intro" data-reveal style={{ marginBottom: 40 }}>
-            <div className="caps eyebrow">{t.forCaps}</div>
-            <h2 className="h2">{t.forTitle}</h2>
-          </div>
-          <div className="audiences">
-            {t.audiences.map((a) => (
-              <div key={a.t} className="audience" data-reveal>
-                <Icon name={a.icon as IconName} size={22} color="#2F7A5E" />
-                <div className="audience-title">{a.t}</div>
-                <div className="audience-desc">{a.d}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section" style={{ paddingTop: 24 }}>
-        <div className="wrap">
-          <div className="teaser-head">
-            <h2>{t.blogTeaser}</h2>
-            <Link to={loc('/blog')}>{t.allArticles} →</Link>
-          </div>
-          <div className="post-grid">
-            {latest.map((post) => <PostCard key={post.id} post={post} />)}
-          </div>
-        </div>
-      </section>
-
+      <SalesSteps />
+      <Chain />
+      <Modules />
+      <WhoFor />
+      <DemoBand />
+      <BlogTeaser />
       <Newsletter />
     </main>
   );

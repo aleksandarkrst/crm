@@ -1,10 +1,11 @@
 # pultly.com
 
 The public website at pultly.com: home page and blog, in English and Serbian (Latin script).
-Sign in and Try Pultly / Create account link to the app: https://app.pultly.com/login and
-https://app.pultly.com/signup (`VITE_APP_URL` at build time points them at another app, e.g. staging).
-A React + Vite port of the Claude Design handoff "Pultly Website" (desktop and mobile), using the
-Pultly design tokens (Forest Signal colours, Unbounded + Onest).
+Sign in links to the app at https://app.pultly.com/login (`VITE_APP_URL` at build time points it at
+another app, e.g. staging). Every call to action is "Book a demo": it opens `VITE_DEMO_URL` (the
+cal.com booking page) in a new tab, or an email to hello@pultly.com while that is not set
+(`src/appLinks.ts`). A React + Vite port of the approved canvas design "pultly.com, redesigned"
+(section 19b: desktop, phone below 760 px), with its own tokens in `src/styles/tokens.css`.
 
 ```bash
 npm install
@@ -30,14 +31,16 @@ npm run lint && npm run build
   `<path>/index.html` and the language's `404.html` with HTTP 404 for anything else; the
   Dockerfile's nginx also redirects `/sr/`, `/SR`, `/sr-RS`, `/sr-Latn` and `/?lang=sr` to the
   canonical address. `npm run dev` is a plain single-page app (no prerendering, no 404 status).
-- Animations (rotating hero word, rising bars, count-up, the tilting product screen, scroll reveal)
-  are off for visitors with "reduce motion" turned on.
+- App screenshots are in `public/img/` (1440 px wide). Each place that shows one draws it at a set
+  width and offset inside a box that crops it; those crops live in `src/content/shots.ts`, so a new
+  screenshot only needs its crop adjusted there.
+- The scroll reveal is off for visitors with "reduce motion" turned on.
 
 Deployment: CI builds the `website` image on every merge to main and `scripts/deploy.sh` rolls it out
 with the app (service `website` in `docker-compose.yml`). The Cloudflare Tunnel routes pultly.com and
 www.pultly.com to `website:80`; nginx redirects www to pultly.com. See docs/DEPLOYMENT.md, section 3.
 
-- The home page, the blog and every article end with a newsletter signup (name + email,
+- The home page, the blog and every article end with a newsletter signup (email only,
   `src/components/Newsletter.tsx`). It posts to a MailerLite **embedded form**, which adds people to
   its group and sends the confirmation email. The form is chosen at build time with
   `VITE_MAILERLITE_ACCOUNT_ID` and `VITE_MAILERLITE_FORM_ID` (both in the form's embed code:
