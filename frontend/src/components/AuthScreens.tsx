@@ -304,8 +304,8 @@ function EmailLinkRequest({
   sent: (to: string) => { sub: ReactNode; hint: string };
   send: (email: string) => Promise<unknown>;
   before?: ReactNode;
-  /** The way back to signing in, on both steps. Without it: today's lines (Create account, CD-596). */
-  back?: Switch;
+  /** The way back to signing in, on both steps. */
+  back: Switch;
   /** Prefix of the test ids: `<testId>-email`, `-submit`, `-resend`, `-other-email`. */
   testId?: string;
 }) {
@@ -339,7 +339,6 @@ function EmailLinkRequest({
 
   if (sentTo) {
     const text = sent(sentTo);
-    const again = back ?? { question: 'Remembered how to sign in?', label: 'Sign in' };
     return (
       <Centered title="Check your email" sub={text.sub} badge="mail">
         <p className="au-note">{text.hint}</p>
@@ -358,12 +357,11 @@ function EmailLinkRequest({
         >
           Use a different email
         </button>
-        <SwitchTo question={again.question} label={again.label} to="/login" />
+        <SwitchTo question={back.question} label={back.label} to="/login" />
       </Centered>
     );
   }
 
-  const toSignIn = back ?? { question: 'Already have an account?', label: 'Sign in' };
   return (
     <Centered title={title} sub={sub}>
       {before}
@@ -393,10 +391,13 @@ function EmailLinkRequest({
           {busy ? 'Sending…' : button}
         </button>
       </form>
-      <SwitchTo question={toSignIn.question} label={toSignIn.label} to="/login" />
+      <SwitchTo question={back.question} label={back.label} to="/login" />
     </Centered>
   );
 }
+
+/** Create account's way back to signing in (CD-596: also on "Check your email", where it read "Remembered how to sign in?"). */
+const HAVE_ACCOUNT: Switch = { question: 'Already have an account?', label: 'Sign in' };
 
 /**
  * /signup: create an account with Google, or with email: the address first, then a confirmation
@@ -406,16 +407,16 @@ export function SignUp() {
   const options = useSignupOptions();
   const google = options.google && (
     <>
-      <GoogleButton />
+      <GoogleButton testId="signup-google" />
       <Or />
     </>
   );
   if (!options.email)
     return (
       <Centered title="Create your Pultly account" sub="Choose how you'll sign in. You can create or join a workspace next.">
-        {options.google && <GoogleButton />}
+        {options.google && <GoogleButton testId="signup-google" />}
         <Problem>Creating an account with email isn't available yet{options.google ? '. Continue with Google instead.' : '.'}</Problem>
-        <SwitchTo question="Already have an account?" label="Sign in" to="/login" />
+        <SwitchTo question={HAVE_ACCOUNT.question} label={HAVE_ACCOUNT.label} to="/login" />
       </Centered>
     );
   return (
@@ -433,6 +434,8 @@ export function SignUp() {
         ),
         hint: 'Nothing there? Check your spam folder, or send it again. If this address already has an account, the email tells you how to sign in instead.',
       })}
+      back={HAVE_ACCOUNT}
+      testId="signup"
     />
   );
 }
@@ -564,14 +567,17 @@ function ChoosePassword({
     const newEmail = code === 'invalid' || code === 'expired';
     return (
       <Centered title={PROBLEM_TITLES[code]} sub={message} badge="clock">
-        {newEmail && (
-          <button type="button" className="btn btn-primary" onClick={() => navigate(again, { replace: true, state: { email: email ?? '' } })}>
-            Send a new email
+        {/* Which problem this is, for tests (CD-596); display: contents keeps the card's gap between the buttons. */}
+        <div data-testid="link-problem" data-code={code} style={{ display: 'contents' }}>
+          {newEmail && (
+            <button type="button" className="btn btn-primary" onClick={() => navigate(again, { replace: true, state: { email: email ?? '' } })}>
+              Send a new email
+            </button>
+          )}
+          <button type="button" className={newEmail ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => navigate('/login', { replace: true, state: { email: email ?? '' } })}>
+            Sign in
           </button>
-        )}
-        <button type="button" className={newEmail ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => navigate('/login', { replace: true, state: { email: email ?? '' } })}>
-          Sign in
-        </button>
+        </div>
       </Centered>
     );
   }
@@ -635,6 +641,7 @@ export function VerifySignup({ onSignedIn }: { onSignedIn: () => void }) {
       again="/signup"
       signInNotice="Your account is ready. Sign in with the password you just chose."
       onSignedIn={onSignedIn}
+      testId="verify"
     />
   );
 }
