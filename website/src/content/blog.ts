@@ -1,3 +1,4 @@
+import { localize } from '../routes';
 import type { Copy, Lang } from './copy';
 import { MONTHS, POSTS, TONES, type Category } from './posts';
 
@@ -27,7 +28,7 @@ export function postsFor(lang: Lang, t: Copy): PostView[] {
       id: po.id,
       cat: po.cat,
       catLabel: t.cats[po.cat],
-      href: `/blog/${po.id}`,
+      href: localize(`/blog/${po.id}`, lang),
       meta: `${date} · ${po.min} ${t.minRead}`,
     };
   });

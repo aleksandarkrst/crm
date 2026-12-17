@@ -239,7 +239,7 @@ function HowItWorks() {
 }
 
 export function Home() {
-  const { lang, t } = useLang();
+  const { lang, t, loc } = useLang();
   useReveal(lang);
   const latest = postsFor(lang, t).slice(0, 3);
   return (
@@ -311,7 +311,7 @@ export function Home() {
         <div className="wrap">
           <div className="teaser-head">
             <h2>{t.blogTeaser}</h2>
-            <Link to="/blog">{t.allArticles} →</Link>
+            <Link to={loc('/blog')}>{t.allArticles} →</Link>
           </div>
           <div className="post-grid">
             {latest.map((post) => <PostCard key={post.id} post={post} />)}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Avatar, ChoicePill } from '../components/ds';
 import { Newsletter } from '../components/Newsletter';
 import { PostCard, PostCover } from '../components/PostCard';
@@ -7,6 +7,7 @@ import { postsFor } from '../content/blog';
 import type { Category } from '../content/posts';
 import { useLang } from '../lang';
 import { useReveal } from '../hooks';
+import { NotFound } from './NotFound';
 
 const CATS: ('all' | Category)[] = ['all', 'guides', 'sales', 'product'];
 
@@ -48,18 +49,18 @@ export function Blog() {
 
 export function Article() {
   const { id } = useParams();
-  const { lang, t } = useLang();
+  const { lang, t, loc } = useLang();
   const posts = postsFor(lang, t);
   const post = posts.find((p) => p.id === id);
   // Without this the newsletter panel (data-reveal) never fades in and stays invisible.
   useReveal(lang, id);
-  if (!post) return <Navigate to="/blog" replace />;
+  if (!post) return <NotFound />;
   const related = posts.filter((p) => p.id !== post.id).slice(0, 3);
   return (
     <>
     <main className="article-page">
       <article className="article">
-        <Link to="/blog" className="article-back">← {t.navBlog}</Link>
+        <Link to={loc('/blog')} className="article-back">← {t.navBlog}</Link>
         <div className="caps eyebrow">{post.catLabel}</div>
         <h1>{post.title}</h1>
         <p className="article-excerpt">{post.excerpt}</p>

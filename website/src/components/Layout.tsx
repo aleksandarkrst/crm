@@ -1,33 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { SIGN_IN_URL, SIGN_UP_URL } from '../appLinks';
+import type { Lang } from '../content/copy';
+import { useDocumentHead } from '../head';
 import { useLang } from '../lang';
-import { ButtonLink, ChoicePill, Logo } from './ds';
+import { HTML_LANG, localize } from '../routes';
+import { ButtonLink, Logo } from './ds';
 
+/** Links to this same page in the other language (the URL carries the language). */
 function LangSwitch() {
-  const { lang, setLang } = useLang();
+  const { lang } = useLang();
+  const { pathname } = useLocation();
+  const pill = (to: Lang, label: string) => (
+    <Link to={localize(pathname, to)} hrefLang={HTML_LANG[to]} className={lang === to ? 'choice-pill on' : 'choice-pill'} aria-current={lang === to ? 'true' : undefined}>{label}</Link>
+  );
   return (
     <div className="lang-switch">
-      <ChoicePill on={lang === 'en'} onClick={() => setLang('en')}>EN</ChoicePill>
-      <ChoicePill on={lang === 'sr'} onClick={() => setLang('sr')}>SR</ChoicePill>
+      {pill('en', 'EN')}
+      {pill('sr', 'SR')}
     </div>
   );
 }
 
 /** Product and Modules are sections of the home page: /#product, /#modules (see ScrollManager). */
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   return (
     <>
-      <Link to="/#product" onClick={onNavigate}>{t.navProduct}</Link>
-      <Link to="/#modules" onClick={onNavigate}>{t.navModules}</Link>
-      <Link to="/blog" onClick={onNavigate}>{t.navBlog}</Link>
+      <Link to={loc('/#product')} onClick={onNavigate}>{t.navProduct}</Link>
+      <Link to={loc('/#modules')} onClick={onNavigate}>{t.navModules}</Link>
+      <Link to={loc('/blog')} onClick={onNavigate}>{t.navBlog}</Link>
     </>
   );
 }
 
 function Header() {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [pathname]);
@@ -35,7 +43,7 @@ function Header() {
   return (
     <header className="site-header">
       <div className="header-inner">
-        <Link to="/" className="header-logo"><Logo height={30} /></Link>
+        <Link to={loc('/')} className="header-logo"><Logo height={30} /></Link>
         <nav className="main-nav wide-only"><NavLinks /></nav>
         <div style={{ flex: 1 }} />
         <div className="wide-only"><LangSwitch /></div>
@@ -60,7 +68,7 @@ function Header() {
 }
 
 function Footer() {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   return (
     <footer className="site-footer">
       <div className="wrap footer-grid">
@@ -70,9 +78,9 @@ function Footer() {
         </div>
         <div className="footer-col">
           <div className="caps">{t.footProduct}</div>
-          <Link to="/#product">{t.navProduct}</Link>
-          <Link to="/#modules">{t.navModules}</Link>
-          <Link to="/blog">{t.navBlog}</Link>
+          <Link to={loc('/#product')}>{t.navProduct}</Link>
+          <Link to={loc('/#modules')}>{t.navModules}</Link>
+          <Link to={loc('/blog')}>{t.navBlog}</Link>
         </div>
         <div className="footer-col">
           <div className="caps">{t.footAccount}</div>
@@ -87,6 +95,7 @@ function Footer() {
 
 /** Every page: header and footer around it. */
 export function SiteLayout() {
+  useDocumentHead();
   return (
     <>
       <Header />

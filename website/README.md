@@ -13,12 +13,23 @@ npm run lint && npm run build
 ```
 
 - Copy lives in `src/content/copy.ts` (English and Serbian, same keys; TypeScript checks it).
-  The visitor's language is remembered in localStorage (`pultly.site.lang`); English is the default.
+- The language is in the URL: every page is English at its plain path and Serbian under `/sr` with
+  the same slug (`/blog/<id>`, `/sr/blog/<id>`). The EN/SR switch links to the same page in the
+  other language. Page paths, titles, descriptions, canonical and hreflang links live in
+  `src/routes.ts`; a new page goes in `pagePaths()` and `headFor()` there.
+- `npm run build` prerenders every page in both languages to static HTML
+  (`dist/<path>/index.html`, `scripts/prerender.mjs` through `src/entry-server.tsx`), plus
+  `404.html`, `sr/404.html`, `sitemap.xml` and `robots.txt`; the browser then hydrates the page.
+  Search engines and visitors without JavaScript get the full text. Code that reads `window` while
+  rendering needs a server value (see `src/hooks.ts`). `VITE_SITE_URL` overrides the
+  `https://pultly.com` used in canonical links and the sitemap.
 - Blog posts live in `src/content/posts.ts`. The five posts there are sample content from the design:
   replace them before launch.
-- Routes are clean paths with no `.html`: `/`, `/blog`, `/blog/<post-id>`, plus `/#product` and
-  `/#modules`. The host must serve `index.html` for any path it has no file for (the Dockerfile's
-  nginx does; so does Cloudflare Pages).
+- Routes are clean paths with no `.html` and no trailing slash: `/`, `/blog`, `/blog/<post-id>`,
+  plus `/#product` and `/#modules`, and the same under `/sr`. The host serves
+  `<path>/index.html` and the language's `404.html` with HTTP 404 for anything else; the
+  Dockerfile's nginx also redirects `/sr/`, `/SR`, `/sr-RS`, `/sr-Latn` and `/?lang=sr` to the
+  canonical address. `npm run dev` is a plain single-page app (no prerendering, no 404 status).
 - Animations (rotating hero word, rising bars, count-up, the tilting product screen, scroll reveal)
   are off for visitors with "reduce motion" turned on.
 

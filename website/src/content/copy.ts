@@ -34,7 +34,9 @@ const en = {
   blogTitle: 'Blog', blogSub: 'Guides on sales, planning and running a small business, plus news from Pultly.',
   cats: { all: 'All', guides: 'Guides', sales: 'Sales', product: 'Product' }, minRead: 'min read', by: 'Pultly team',
   moreArticles: 'More articles',
-  footTag: 'One workspace for planning, CRM, projects, workforce and reporting.', footProduct: 'Product', footAccount: 'Account'
+  footTag: 'One workspace for planning, CRM, projects, workforce and reporting.', footProduct: 'Product', footAccount: 'Account',
+  metaTitle: 'Pultly: one pult for the whole business', metaDescription: 'Pultly is one workspace for small and mid-sized businesses. It starts with CRM: your funnel, your day and the whole picture on one screen.',
+  notFoundTitle: 'Page not found · Pultly', notFoundHeading: 'This page does not exist.', notFoundBody: 'The link may be old or mistyped. Start again from the home page.', notFoundCta: 'Go to the home page'
 };
 
 export type Copy = typeof en;
@@ -72,7 +74,9 @@ const sr: Copy = {
   blogTitle: 'Blog', blogSub: 'Vodiči za prodaju, planiranje i vođenje male firme, i novosti iz Pultlyja.',
   cats: { all: 'Sve', guides: 'Vodiči', sales: 'Prodaja', product: 'Proizvod' }, minRead: 'min čitanja', by: 'Tim Pultly',
   moreArticles: 'Još članaka',
-  footTag: 'Jedan radni prostor za planiranje, CRM, projekte, tim i izveštaje.', footProduct: 'Proizvod', footAccount: 'Nalog'
+  footTag: 'Jedan radni prostor za planiranje, CRM, projekte, tim i izveštaje.', footProduct: 'Proizvod', footAccount: 'Nalog',
+  metaTitle: 'Pultly: jedan pult za ceo biznis', metaDescription: 'Pultly je jedan radni prostor za male i srednje firme. Počinje od CRM-a: vaš levak, vaš dan i cela slika na jednom ekranu.',
+  notFoundTitle: 'Stranica nije pronađena · Pultly', notFoundHeading: 'Ova stranica ne postoji.', notFoundBody: 'Link je možda star ili pogrešno upisan. Krenite ponovo sa početne strane.', notFoundCta: 'Na početnu stranu'
 };
 
 export type Lang = 'en' | 'sr';

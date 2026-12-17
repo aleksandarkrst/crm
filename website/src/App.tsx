@@ -1,23 +1,39 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ScrollManager, SiteLayout } from './components/Layout';
 import { LangProvider } from './lang';
 import { Article, Blog } from './pages/Blog';
 import { Home } from './pages/Home';
+import { NotFound } from './pages/NotFound';
+
+/** The pages of one language; mounted at / for English and at /sr for Serbian. */
+function pages() {
+  return [
+    <Route key="home" index element={<Home />} />,
+    <Route key="blog" path="blog" element={<Blog />} />,
+    <Route key="article" path="blog/:id" element={<Article />} />,
+    <Route key="404" path="*" element={<NotFound />} />,
+  ];
+}
+
+/** The site without its router: the browser wraps it in BrowserRouter, the prerender in StaticRouter. */
+export function SiteRoutes() {
+  return (
+    <LangProvider>
+      <ScrollManager />
+      <Routes>
+        <Route element={<SiteLayout />}>
+          <Route path="sr">{pages()}</Route>
+          {pages()}
+        </Route>
+      </Routes>
+    </LangProvider>
+  );
+}
 
 export function App() {
   return (
-    <LangProvider>
-      <BrowserRouter>
-        <ScrollManager />
-        <Routes>
-          <Route element={<SiteLayout />}>
-            <Route index element={<Home />} />
-            <Route path="blog" element={<Blog />} />
-            <Route path="blog/:id" element={<Article />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </LangProvider>
+    <BrowserRouter>
+      <SiteRoutes />
+    </BrowserRouter>
   );
 }

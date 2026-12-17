@@ -6,4 +6,6 @@ interface ImportMetaEnv {
   /** The MailerLite account and embedded form newsletter signups go to; unset = not stored. */
   readonly VITE_MAILERLITE_ACCOUNT_ID?: string;
   readonly VITE_MAILERLITE_FORM_ID?: string;
+  /** The site's own address in canonical and hreflang links and the sitemap. Defaults to https://pultly.com. */
+  readonly VITE_SITE_URL?: string;
 }

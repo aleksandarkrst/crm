@@ -11,6 +11,8 @@ export function useReducedMotion(): boolean {
       return () => mq.removeEventListener('change', onChange);
     },
     () => window.matchMedia(reducedQuery).matches,
+    // Prerendered pages are built with motion on; the browser corrects it right after hydration.
+    () => false,
   );
 }
 
@@ -21,6 +23,7 @@ export function useWindowWidth(): number {
       return () => window.removeEventListener('resize', onChange);
     },
     () => window.innerWidth,
+    () => 1280,
   );
 }
 
