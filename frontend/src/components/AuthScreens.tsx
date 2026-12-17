@@ -229,7 +229,7 @@ export function SignIn({ onDone, invited }: { onDone: () => void; invited: boole
               <label htmlFor="signin-password">Password</label>
               {/* Only when this server can send the reset email (Sentry CRM-BACKEND-3: a 503 otherwise). */}
               {options.email && (
-                <button type="button" className="au-lk" style={{ fontSize: 12.5 }} onClick={() => navigate('/forgot-password', { state: { email: email.trim() } })}>
+                <button type="button" className="au-lk small" onClick={() => navigate('/forgot-password', { state: { email: email.trim() } })}>
                   Forgot password?
                 </button>
               )}
