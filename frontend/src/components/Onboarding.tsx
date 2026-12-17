@@ -58,7 +58,7 @@ function Progress({ steps, current }: { steps: { key: ApiUserOnboardingStep }[];
   return (
     <div className="onboarding-progress" data-testid="onboarding-progress">
       <span>
-        Step {at + 1} of {steps.length} · {STEP_LABELS[current]}
+        Step {at + 1} of {steps.length}, {STEP_LABELS[current]}
       </span>
       <ol aria-hidden="true">
         {steps.map((s, i) => (
