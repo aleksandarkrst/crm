@@ -657,7 +657,9 @@ The access token lasts 2 hours, so:
   your email" with the envelope badge, "Resend email in N s", **Use a different email** back to the
   form with the address filled in), each with its own way back ("Already have an account? Sign in",
   "Remembered it? Back to sign in"). Both link pages share `ChoosePassword`; a bad, expired or used
-  link shows the clock badge and `data-testid="link-problem"` with `data-code`.
+  link shows the clock badge and `data-testid="link-problem"` with `data-code`. A password the server
+  refuses (400 `code: password`: too weak, too common) rings the password field like the 8-character
+  check (CD-599).
 - **Google**: "Continue with Google" (shown when `GET /api/auth/signup/options` says so) goes through
   `/api/auth/google`, for signing in and creating an account alike. A cancelled or refused sign-in
   comes back to `/auth/callback` with a result, which the sign-in page explains.

@@ -171,6 +171,27 @@ describe('create account with email', () => {
     await eye.click();
     assert.equal(await password.evaluate((i) => i.type), 'password');
     await confirm.type('another long password');
+    // A password the server refuses marks the password field, as the 8-character check does (CD-599). The dev
+    // server takes any password, so this answer is what the API sends when Auth0 refuses one.
+    const refuse = (r) => {
+      if (r.isInterceptResolutionHandled()) return;
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/auth/password/reset')
+        return r.respond({ status: 400, contentType: 'application/json', body: JSON.stringify({ statusCode: 400, code: 'password', message: 'That password is too weak. Use at least 8 characters, mixing letters, numbers and symbols.' }) });
+      return r.continue();
+    };
+    await forgetful.setRequestInterception(true);
+    forgetful.on('request', refuse);
+    await click(forgetful, '[data-testid=reset-submit]');
+    await forgetful.waitForFunction(() => document.body.innerText.includes('That password is too weak'));
+    const marked = () => forgetful.$$eval('[data-testid=reset-password], [data-testid=reset-confirm]', (fields) => fields.map((f) => f.getAttribute('aria-invalid') === 'true' && f.classList.contains('bad')));
+    assert.deepEqual(await marked(), [true, false]);
+    forgetful.off('request', refuse);
+    await forgetful.setRequestInterception(false);
+    // Editing the password takes the mark away.
+    await password.press('End');
+    await password.press('Backspace');
+    await password.type('d');
+    assert.deepEqual(await marked(), [false, false]);
     await click(forgetful, '[data-testid=reset-submit]');
     await forgetful.waitForFunction(() => document.body.innerText.includes('Create your workspace'), { timeout: 20_000 });
     assert.match(await text(forgetful), new RegExp(`Signed in as ${address.replace(/[.]/g, '\\.')}`));

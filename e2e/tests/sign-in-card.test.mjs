@@ -4,7 +4,31 @@
 // tables into one block per row on a phone.
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { BASE_URL, sidewaysOverflow, steps, text, useBrowser } from '../lib/harness.mjs';
+import { BASE_URL, steps, text, useBrowser } from '../lib/harness.mjs';
+
+/**
+ * What sticks out sideways on the card page: the card wider than its content box allows (scrollWidth),
+ * anything on the card past its edges, and anything on the page past the window's. The shell's blobs
+ * are aria-hidden decoration and may bleed on purpose.
+ */
+const sticksOut = (page) =>
+  page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const card = document.querySelector('.au-card');
+    const box = card.getBoundingClientRect();
+    const label = (el, px) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} (${Math.round(px)}px)`;
+    const out = [];
+    if (card.scrollWidth > card.clientWidth) out.push(`card content ${card.scrollWidth}px in ${card.clientWidth}px`);
+    for (const el of document.querySelectorAll('.au *')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || el.closest('[aria-hidden="true"]')) continue;
+      const [left, right] = el !== card && card.contains(el) ? [box.left, box.right] : [0, vw];
+      const past = Math.max(left - r.left, r.right - right);
+      if (past > 1) out.push(label(el, past));
+      if (out.length === 5) break;
+    }
+    return out;
+  });
 
 describe('sign-in card and privacy policy', () => {
   const browser = useBrowser();
@@ -32,8 +56,9 @@ describe('sign-in card and privacy policy', () => {
     await page.goto(BASE_URL + '/forgot-password', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-testid=forgot-email]');
     assert.equal(await page.$eval('.au-card', (c) => Math.round(c.getBoundingClientRect().width)), 375 - 32);
-    assert.deepEqual(await sidewaysOverflow(page), []);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+    // The page's wrapper hides whatever is too wide (overflow: hidden), so the page itself never scrolls
+    // sideways and can't tell; the card and what is on it are measured instead (CD-599).
+    assert.deepEqual(await sticksOut(page), []);
   });
 
   step('the privacy policy is a static page that loads nothing from other sites', async () => {
@@ -60,8 +85,8 @@ describe('sign-in card and privacy policy', () => {
     await page.waitForFunction(() => window.scrollY > 1000);
     const top = await page.$eval('nav[aria-label="On this page"]', (n) => n.getBoundingClientRect().top);
     assert.ok(top >= 0 && top <= 30, `contents list top ${top}`);
-    // No visible scroll bar: the page is as wide as the window.
-    assert.equal(await page.evaluate(() => window.innerWidth - document.documentElement.clientWidth), 0);
+    // No scroll bar. Headless Chrome draws none anyway, so measuring the window can't fail: the page must hide its own (CD-599).
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), 'none');
   });
 
   step('at 375 px: no contents list, a table row is one block, nothing scrolls sideways', async () => {
