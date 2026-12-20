@@ -72,7 +72,7 @@ describe('sign-in card and privacy policy', () => {
     assert.deepEqual(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:')), []);
     assert.equal(await page.$$eval('script', (s) => s.length), 0);
     const body = await text(page);
-    assert.match(body, /Last updated 17 December 2026/);
+    assert.match(body, /Last updated 20 December 2026/);
     assert.doesNotMatch(body, /·|alex@simplicity-labs\.com/);
     // The text brought up to date (CD-597): email through SMTP2GO, employee data.
     assert.match(body, /is a business management app at app\.pultly\.com, for customers and sales/);
