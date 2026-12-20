@@ -47,8 +47,15 @@ describe('sign-in card and privacy policy', () => {
     assert.deepEqual(requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:')), []);
     assert.equal(await page.$$eval('script', (s) => s.length), 0);
     const body = await text(page);
-    assert.match(body, /Last updated 27 September 2026/);
+    assert.match(body, /Last updated 17 December 2026/);
     assert.doesNotMatch(body, /·|alex@simplicity-labs\.com/);
+    // The text brought up to date (CD-597): email through SMTP2GO, employee data.
+    assert.match(body, /is a business management app at app\.pultly\.com, for customers and sales/);
+    assert.match(body, /People listed as contacts or employees in a workspace/);
+    assert.match(body, /Sand Dune Mail Limited \(SMTP2GO\)\s+Sending Pultly's emails\s+European Union/);
+    assert.match(body, /Emails: the email provider keeps sent emails and their delivery logs for 5 days/);
+    assert.match(body, /Employees' bank account numbers are also encrypted in the database\./);
+    assert.doesNotMatch(body, /does not send email yet/);
     assert.match(body, /Questions about your data\? Email hello@pultly\.com\. We answer within one month\./);
   });
 
@@ -70,6 +77,11 @@ describe('sign-in card and privacy policy', () => {
     assert.equal(await page.$eval('nav[aria-label="On this page"]', (n) => getComputedStyle(n).display), 'none');
     assert.equal(await page.$eval('.t-collect thead', (t) => getComputedStyle(t).display), 'none');
     assert.equal(await page.$eval('.t-collect tbody tr', (r) => getComputedStyle(r).display), 'block');
+    // The rows CD-597 added (Emails, the email provider) are one block like the others.
+    const added = await page.$$eval('tbody tr', (rows) =>
+      rows.filter((r) => /^(Emails|Sand Dune Mail Limited)/.test(r.cells[0].textContent)).map((r) => getComputedStyle(r).display),
+    );
+    assert.deepEqual(added, ['block', 'block']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
   });
 });
