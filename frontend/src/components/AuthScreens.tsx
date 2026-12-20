@@ -477,6 +477,9 @@ const asProblem = (err: unknown): SignupProblem | null => {
   return body?.code ? { code: body.code, message: body.message ?? err.message, email: body.email } : null;
 };
 
+/** The server refused the password itself (400 `{ code: 'password' }`: too weak, too common, used before). */
+const refusedPassword = (err: unknown) => err instanceof ApiError && err.status === 400 && (err.body as { code?: unknown } | null)?.code === 'password';
+
 const problemOr = (err: unknown): LinkState => {
   const problem = asProblem(err);
   return { kind: 'problem', problem: problem ?? { code: 'invalid', message: `${errorText(err)}. Try the link again in a moment.` } };
@@ -557,6 +560,8 @@ function ChoosePassword({
     } catch (err) {
       setBusy(false);
       if (asProblem(err)) return setState(problemOr(err));
+      // A password the server refuses (too weak, too common, CD-599) is about the password field, like our own 8-character check.
+      if (refusedPassword(err)) setBad('password');
       setError(tooMany(err));
     }
   };
