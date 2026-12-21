@@ -11,7 +11,7 @@
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/*.test.mjs\""
   },
   "devDependencies": {
-    "puppeteer": "^26.1.0"
+    "puppeteer": "^26.3.0"
   },
   "allowScripts": {
     "puppeteer@25.12.0": true
