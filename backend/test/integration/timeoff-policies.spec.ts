@@ -7,7 +7,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, createTenant, ok, type Session, signIn } from './helpers';
-import { joinAsEmployee, START } from './people-helpers';
+import { joinAsEmployee } from './people-helpers';
 
 let owner: Session;
 let mgr: Session;
@@ -19,6 +19,11 @@ let otherTenant: string;
 const id = {} as Record<'owner' | 'mgr' | 'emp' | 'peer', string>;
 const as = (s: Session) => ({ token: s.token, tenant });
 const YEAR = new Date().getUTCFullYear();
+/**
+ * Everyone started on 1 March two years ago: a full year in this year and 22 months of service on 1 January, when
+ * experience is evaluated, whatever the year (CD-600; the shared START of 2024 reaches the 5-year row in 2030).
+ */
+const START = `${YEAR - 2}-03-01`;
 
 let standard: { id: string };
 let technicians: { id: string };
@@ -29,7 +34,7 @@ beforeAll(async () => {
   otherTenant = await createTenant(otherOwner, 'Time off elsewhere');
   id.owner = (await ok('GET', '/people/access', as(owner))).employeeId;
   for (const [key, s] of [['mgr', mgr], ['emp', emp], ['peer', peer]] as const) id[key] = await joinAsEmployee(owner, tenant, s);
-  // emp reports to mgr; everyone started on 1 March 2024 (a full year in every later year).
+  // emp reports to mgr; everyone started on START.
   await ok('PATCH', `/people/employees/${id.emp}`, { ...as(owner), body: { managerId: id.mgr, employmentStartDate: START } }, 200);
   await ok('PATCH', `/people/employees/${id.mgr}`, { ...as(owner), body: { employmentStartDate: START } }, 200);
   await ok('PATCH', `/people/employees/${id.peer}`, { ...as(owner), body: { employmentStartDate: START } }, 200);
@@ -128,7 +133,7 @@ describe('the time off profile and entitlement (spec 5.3, 5.4, 15.1)', () => {
     expect(list.find((x: { id: string }) => x.id === technicians.id).employees).toBe(1);
     expect(list.find((x: { id: string }) => x.id === standard.id).employees).toBe(3);
 
-    // Recalculate: preview, then save. 25 base days, 1 year of experience (started 1 March 2024): no extra.
+    // Recalculate: preview, then save. 25 base days, 1 year of experience (22 months): no extra.
     const preview = await ok('POST', `/timeoff/employees/${id.emp}/entitlements/${YEAR}/recalculate`, { ...as(owner), body: { preview: true } }, 200);
     expect(preview.before).toMatchObject({ totalDays: 20 });
     expect(preview.after).toMatchObject({ baseDays: 25, experienceDays: 0, annualDays: 25, totalDays: 25 });
@@ -140,7 +145,7 @@ describe('the time off profile and entitlement (spec 5.3, 5.4, 15.1)', () => {
   });
 
   it('prior work experience reaches the experience rows at their thresholds', async () => {
-    // 4 years prior + ~1.8 years here = 5 → +2 days; the row isn't frozen, so it follows at once.
+    // 4 years prior + 22 months here = 5 → +2 days; the row isn't frozen, so it follows at once.
     let p = await ok('PATCH', `/timeoff/employees/${id.emp}/profile`, { ...as(owner), body: { priorExperienceMonths: 48 } }, 200);
     expect(p.priorExperienceLabel).toBe('4 years');
     let year = p.entitlements.find((e: { year: number }) => e.year === YEAR);
