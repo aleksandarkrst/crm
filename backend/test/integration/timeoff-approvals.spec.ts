@@ -24,6 +24,23 @@ const NEXT = YEAR + 1;
 const d = (md: string, year = NEXT) => `${year}-${md}`;
 const today = () => new Date().toISOString().slice(0, 10);
 const plus = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+/**
+ * Day `i` (0 = Monday) counted from the first Monday on or after `md` next year: a date's weekday
+ * changes from year to year, so the tests anchor their dates on a Monday (CD-600). No holidays here.
+ */
+const week = (md: string) => {
+  let monday = d(md);
+  while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = addDays(monday, 1);
+  return (i: number) => addDays(monday, i);
+};
+const mar = week('03-01');
+const apr = week('04-05');
+const jun = week('06-07');
+const sep = week('09-06');
+const oct = week('10-04');
+const nov = week('11-01');
+const dec = week('12-13');
 /** The first Monday to Friday on or after `days` from now (a reminder test needs a working day). */
 const weekdayAfter = (days: number) => {
   for (let n = days; ; n++) {
@@ -48,7 +65,7 @@ beforeAll(async () => {
 
 describe('who decides (spec 9.1, AC 9.6.1)', () => {
   it('the manager and, since 8 Dec, any Admin (CD-584); nobody their own; the list and the count follow', async () => {
-    const r = await submit(emp, { startDate: d('06-07'), endDate: d('06-11') });
+    const r = await submit(emp, { startDate: jun(0), endDate: jun(4) });
     expect(r.approver).toMatchObject({ kind: 'manager', approvers: [{ employeeId: id.mgr }] });
     expect((await call('POST', `/timeoff/requests/${r.id}/approve`, { ...as(emp), body: {} })).status).toBe(403);
     expect((await call('POST', `/timeoff/requests/${r.id}/approve`, { ...as(peer), body: {} })).status).toBe(404);
@@ -64,10 +81,10 @@ describe('who decides (spec 9.1, AC 9.6.1)', () => {
   });
 
   it('shows who else is away on those days', async () => {
-    const p = await submit(peer, { type: 'unpaid_leave', startDate: d('06-09'), endDate: d('06-10') });
+    const p = await submit(peer, { type: 'unpaid_leave', startDate: jun(2), endDate: jun(3) });
     const list = await ok('GET', '/timeoff/approvals', as(mgr));
     const row = list.find((x: { employee: { id: string } }) => x.employee.id === id.emp);
-    expect(row.alsoAway).toEqual([{ employeeId: id.peer, fullName: expect.any(String), what: 'unpaid leave', startDate: d('06-09'), endDate: d('06-10'), status: 'pending' }]);
+    expect(row.alsoAway).toEqual([{ employeeId: id.peer, fullName: expect.any(String), what: 'unpaid leave', startDate: jun(2), endDate: jun(3), status: 'pending' }]);
     // Reject peer's with a comment: the days are released and the employee is emailed.
     expect((await call('POST', `/timeoff/requests/${p.id}/reject`, { ...as(mgr), body: {} })).status).toBe(400);
     const rejected = await ok('POST', `/timeoff/requests/${p.id}/reject`, { ...as(mgr), body: { comment: 'Too many away that week' } }, 200);
@@ -81,9 +98,9 @@ describe('who decides (spec 9.1, AC 9.6.1)', () => {
   it('leaves out unit colleagues who are not the manager\'s reports (CD-494)', async () => {
     const unit = await createDepartment(tenant, 'Also away unit');
     await asTenantSql(tenant, `update employees set unit_id = $1 where id = any($2)`, [unit, [id.emp, id.peer, id.other]]);
-    const r = await submit(emp, { type: 'unpaid_leave', startDate: d('03-01'), endDate: d('03-02') });
-    const p = await submit(peer, { type: 'unpaid_leave', startDate: d('03-01'), endDate: d('03-01') });
-    const o = await submit(other, { type: 'unpaid_leave', startDate: d('03-02'), endDate: d('03-02') });
+    const r = await submit(emp, { type: 'unpaid_leave', startDate: mar(0), endDate: mar(1) });
+    const p = await submit(peer, { type: 'unpaid_leave', startDate: mar(0), endDate: mar(0) });
+    const o = await submit(other, { type: 'unpaid_leave', startDate: mar(1), endDate: mar(1) });
     const row = (await ok('GET', '/timeoff/approvals', as(mgr))).find((x: { id: string }) => x.id === r.id);
     expect(row.alsoAway.map((a: { employeeId: string }) => a.employeeId)).toEqual([id.peer]);
     for (const [s, req] of [[emp, r], [peer, p], [other, o]] as const) await ok('POST', `/timeoff/requests/${req.id}/withdraw`, as(s), 200);
@@ -95,7 +112,7 @@ describe('the Approvals count with sick leave (Aleksandar, 8 Dec, CD-584)', () =
   it("an Admin counts every pending request and every reported sick leave; a manager only their people's requests", async () => {
     const base = { owner: (await ok('GET', '/timeoff/approvals/count', as(owner))).pending, mgr: (await ok('GET', '/timeoff/approvals/count', as(mgr))).pending };
     // A request from the manager's report (the rule names the manager, not the Admin) and a reported sick leave.
-    const o = await submit(peer, { type: 'unpaid_leave', startDate: d('04-05'), endDate: d('04-05') });
+    const o = await submit(peer, { type: 'unpaid_leave', startDate: apr(0), endDate: apr(0) });
     const sick = await ok<{ id: string; status: string }>('POST', '/timeoff/sick-leave', { ...as(emp), body: { startDate: plus(-1), endDate: plus(-1) } });
     expect(sick.status).toBe('reported');
     expect((await ok('GET', '/timeoff/approvals/count', as(owner))).pending).toBe(base.owner + 2);
@@ -105,7 +122,7 @@ describe('the Approvals count with sick leave (Aleksandar, 8 Dec, CD-584)', () =
     // The Admin approves and rejects the manager's people's requests: an override, recorded (audit and decidedBy).
     const approved = await ok('POST', `/timeoff/requests/${o.id}/approve`, { ...as(owner), body: {} }, 200);
     expect(approved).toMatchObject({ status: 'approved', decidedBy: { userId: owner.userId, override: true } });
-    const x = await submit(emp, { type: 'unpaid_leave', startDate: d('04-12'), endDate: d('04-12') });
+    const x = await submit(emp, { type: 'unpaid_leave', startDate: apr(7), endDate: apr(7) });
     const rejected = await ok('POST', `/timeoff/requests/${x.id}/reject`, { ...as(owner), body: { comment: 'Busy week' } }, 200);
     expect(rejected).toMatchObject({ status: 'rejected', decidedBy: { userId: owner.userId, override: true } });
     expect((await ok('GET', `/timeoff/requests/${x.id}`, as(emp))).decidedBy.override).toBe(true);
@@ -158,7 +175,7 @@ describe('approve (spec 9.3, AC 9.6.2)', () => {
 
   it('refuses when the days no longer fit (an adjustment meanwhile)', async () => {
     // 15 more days: pending fits (20 − 5 = 15 left). An adjustment of −10 then leaves 5: approval must refuse.
-    const big = await submit(emp, { startDate: d('09-06'), endDate: d('09-24') });
+    const big = await submit(emp, { startDate: sep(0), endDate: sep(18) });
     expect(big.workingDays).toBe(15);
     await ok('POST', `/timeoff/employees/${id.emp}/adjustments`, { ...as(owner), body: { poolYear: NEXT, days: -10, kind: 'correction', reason: 'Correction' } });
     const refused = await call('POST', `/timeoff/requests/${big.id}/approve`, { ...as(mgr), body: {} });
@@ -169,8 +186,8 @@ describe('approve (spec 9.3, AC 9.6.2)', () => {
   });
 
   it('"Approve selected" names the ones that failed', async () => {
-    const a = await submit(emp, { type: 'unpaid_leave', startDate: d('10-04'), endDate: d('10-05') });
-    const b = await submit(peer, { type: 'unpaid_leave', startDate: d('10-11'), endDate: d('10-12') });
+    const a = await submit(emp, { type: 'unpaid_leave', startDate: oct(0), endDate: oct(1) });
+    const b = await submit(peer, { type: 'unpaid_leave', startDate: oct(7), endDate: oct(8) });
     const res = await ok('POST', '/timeoff/approvals/approve', { ...as(mgr), body: { ids: [a.id, b.id, '00000000-0000-0000-0000-000000000000'] } }, 200);
     expect(res.approved.sort()).toEqual([a.id, b.id].sort());
     expect(res.failed).toHaveLength(1);
@@ -237,9 +254,9 @@ describe('an absent manager and the reminders (spec 9.1, 15.2)', () => {
   it('while the manager is away the request goes to the Admins, who get the daily notice once', async () => {
     const { date: day } = weekdayAfter(20); // a one-day vacation needs a working day (20 days from a Sunday is a Saturday)
     await ok('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.mgr, type: 'vacation', startDate: day, endDate: day, record: { reason: 'Away' } } });
-    const r = await submit(other, { type: 'unpaid_leave', startDate: d('11-01'), endDate: d('11-02') });
+    const r = await submit(other, { type: 'unpaid_leave', startDate: nov(0), endDate: nov(1) });
     expect(r.approver.kind).toBe('admins');
-    const p = await submit(peer, { type: 'unpaid_leave', startDate: d('11-08'), endDate: d('11-09') });
+    const p = await submit(peer, { type: 'unpaid_leave', startDate: nov(7), endDate: nov(8) });
     expect(p.approver.kind).toBe('manager');
     const run = await ok('POST', '/dev/timeoff/daily', { ...as(owner), body: { now: `${day}T06:00:00Z` } }, 200);
     expect(run.absent).toBeGreaterThanOrEqual(1);
@@ -264,7 +281,7 @@ describe('an absent manager and the reminders (spec 9.1, 15.2)', () => {
     expect((await ok('GET', '/profile', as(mgr))).notifyTimeoffApprovals).toBe(false);
     expect((await ok('POST', '/dev/timeoff/daily', { ...as(owner), body: { now: `${plus(n - 1)}T06:00:00Z` } }, 200)).approvals).toBeGreaterThanOrEqual(1);
     // The toggle is read when the email is sent: wait for a later email on the same queue before turning it on.
-    const marker = await submit(peer, { type: 'unpaid_leave', startDate: d('10-05'), endDate: d('10-05') });
+    const marker = await submit(peer, { type: 'unpaid_leave', startDate: oct(14), endDate: oct(14) });
     await ok('POST', `/timeoff/requests/${marker.id}/reject`, { ...as(mgr), body: { comment: 'Queue marker' } }, 200);
     await eventually(async () => (await mailsAbout(peer.email, 'Time off rejected')).find((m) => m.text.includes('Queue marker')) ?? null, 'the marker email');
     await ok('PATCH', '/profile', { ...as(mgr), body: { notifyTimeoffApprovals: true } }, 200);
@@ -277,10 +294,10 @@ describe('an absent manager and the reminders (spec 9.1, 15.2)', () => {
 
 describe('tenant isolation', () => {
   it('another workspace sees none of it', async () => {
-    const r = await submit(emp, { startDate: d('12-13'), endDate: d('12-14') });
+    const r = await submit(emp, { startDate: dec(0), endDate: dec(1) });
     const elsewhere = { token: other.token, tenant: otherTenant };
     for (const action of ['approve', 'reject', 'cancel'] as const) expect((await call('POST', `/timeoff/requests/${r.id}/${action}`, { ...elsewhere, body: { comment: 'No' } })).status).toBe(404);
-    expect((await call('POST', `/timeoff/requests/${r.id}/shorten`, { ...elsewhere, body: { endDate: d('12-13'), comment: 'No' } })).status).toBe(404);
+    expect((await call('POST', `/timeoff/requests/${r.id}/shorten`, { ...elsewhere, body: { endDate: dec(0), comment: 'No' } })).status).toBe(404);
     expect((await ok('POST', '/timeoff/approvals/approve', { ...elsewhere, body: { ids: [r.id] } }, 200)).failed).toHaveLength(1);
     expect(await ok('GET', '/timeoff/approvals', elsewhere)).toEqual([]);
     expect((await ok('GET', '/timeoff/approvals/count', elsewhere)).pending).toBe(0);

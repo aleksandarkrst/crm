@@ -146,8 +146,10 @@ describe('time off interrupted (spec 13.4, A9)', () => {
     const sick = await report(owner, { employeeId: id.emp, startDate: d('03-09'), endDate: d('03-12'), typeId: types[0]!.id, confirm: true });
     expect(sick.status).toBe('confirmed');
     const after = await request(v.id);
-    expect(after.workingDays).toBe(before - 4);
-    expect(after.days.filter((x) => x.state === 'interrupted').map((x) => x.date)).toEqual([d('03-09'), d('03-10'), d('03-11'), d('03-12')].filter(weekday));
+    // 9 to 12 March: the ones on Monday to Friday that year (all four only in some years, CD-600).
+    const interrupted = [d('03-09'), d('03-10'), d('03-11'), d('03-12')].filter(weekday);
+    expect(after.workingDays).toBe(before - interrupted.length);
+    expect(after.days.filter((x) => x.state === 'interrupted').map((x) => x.date)).toEqual(interrupted);
     expect((await ok<Sick>('GET', `/timeoff/sick-leave/${sick.id}`, as(owner))).interruptedDays).toBe(after.days.filter((x) => x.state === 'interrupted').length);
     for (const to of [emp.email, mgr.email, owner.email]) await eventually(async () => (await mailsAbout(to, 'Time off interrupted by sick leave'))[0] ?? null, `the interrupted email to ${to}`);
     expect((await call('POST', `/timeoff/sick-leave/${sick.id}/cancel`, { ...as(mgr), body: { reason: 'Wrong person' } })).status).toBe(403);
@@ -196,7 +198,7 @@ describe('the team calendar, the absent manager, the weekly check', () => {
     expect(cal.cells.filter((c) => c.employeeId === id.emp && c.type === 'sick_leave').map((c) => c.date)).toEqual([d('02-02'), d('02-03'), d('02-04')]);
     // Yesterday to tomorrow: the workspace's today (Belgrade) is inside whatever the UTC hour.
     const away = await report(mgr, { startDate: plus(-1), endDate: plus(1) });
-    const r = await ok<{ id: string; approver: { kind: string } }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: d('09-01'), endDate: d('09-01') } });
+    const r = await ok<{ id: string; approver: { kind: string } }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: weekdayFrom(d('09-01')), endDate: weekdayFrom(d('09-01')) } });
     expect(r.approver.kind).toBe('admins');
     await ok('POST', `/timeoff/requests/${r.id}/withdraw`, as(emp), 200);
     await ok('POST', `/timeoff/sick-leave/${away.id}/cancel`, { ...as(owner), body: { reason: 'Test' } }, 200);
