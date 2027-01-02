@@ -29,8 +29,11 @@ npm run lint && npm run build
   code that needs the browser (reduced motion, timers, observers) runs in an effect, and the first
   render must match the prerendered HTML. `VITE_SITE_URL` overrides the
   `https://pultly.com` used in canonical links and the sitemap.
-- Blog posts live in `src/content/posts.ts`. The five posts there are sample content from the design:
-  replace them before launch.
+- **The blog is hidden for now (CD-601).** Its routes (`src/App.tsx`, `src/routes.ts`), the Blog
+  links (`src/components/Layout.tsx`) and the home page's teaser (`src/pages/Home.tsx`) are commented
+  out, so `/blog` and its posts answer 404 and are not in the sitemap. Uncomment those to bring it
+  back. Blog posts live in `src/content/posts.ts`. The five posts there are sample content from the
+  design: replace them before launch.
 - Routes are clean paths with no `.html` and no trailing slash: `/`, `/blog`, `/blog/<post-id>`,
   plus `/#product` and `/#modules`, and the same under `/sr`. The host serves `<path>.html` at
   `<path>` with no redirect (flat files, because Cloudflare Pages redirects `/x` to `/x/` when the
