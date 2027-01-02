@@ -89,7 +89,7 @@ function Footer() {
         </div>
       </div>
       <div className="legal">
-        <span>© 2026 Simplicity Labs</span>
+        <span>© {__BUILD_YEAR__} Simplicity Labs</span>
         <span className="grow"><LangSwitch /></span>
       </div>
     </footer>

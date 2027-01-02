@@ -13,8 +13,18 @@ const SUBSCRIBE_URL = ACCOUNT_ID && FORM_ID
 
 type Status = 'idle' | 'sending' | 'done' | 'error';
 
+/**
+ * The newsletter is hidden for now (Aleksandar, CD-341 local check): set this to true to show the
+ * panel again on the home page, the blog and each article, in both languages.
+ */
+const NEWSLETTER_ON = false;
+
 /** The dark newsletter panel at the bottom of the home page, the blog and each article. Email only. */
 export function Newsletter() {
+  return NEWSLETTER_ON ? <NewsletterPanel /> : null;
+}
+
+function NewsletterPanel() {
   const { t } = useLang();
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<Status>('idle');

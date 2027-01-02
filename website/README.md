@@ -2,8 +2,8 @@
 
 The public website at pultly.com: home page and blog, in English and Serbian (Latin script).
 There is no sign-in or sign-up on the site: people get an account after a demo call. Every call to
-action is "Book a demo", which opens `VITE_DEMO_URL` (the cal.com booking page) in a new tab
-(`src/appLinks.ts`). It has no fallback, so a build without it has buttons that link nowhere.
+action is "Book a demo", which opens the booking page https://cal.com/pultly/demo in a new tab
+(`src/appLinks.ts`; `VITE_DEMO_URL` overrides it).
 The privacy link goes to the app (`VITE_APP_URL` points it at another app, e.g. staging). A React + Vite port of the approved canvas design "pultly.com, redesigned"
 (section 19b: desktop, phone below 760 px), with its own tokens in `src/styles/tokens.css`.
 
@@ -40,7 +40,8 @@ Deployment: CI builds the `website` image on every merge to main and `scripts/de
 with the app (service `website` in `docker-compose.yml`). The Cloudflare Tunnel routes pultly.com and
 www.pultly.com to `website:80`; nginx redirects www to pultly.com. See docs/DEPLOYMENT.md, section 3.
 
-- The home page, the blog and every article end with a newsletter signup (email only,
+- The newsletter signup is **hidden for now** (`NEWSLETTER_ON` in `src/components/Newsletter.tsx`).
+  Turned on, the home page, the blog and every article end with it (email only,
   `src/components/Newsletter.tsx`). It posts to a MailerLite **embedded form**, which adds people to
   its group and sends the confirmation email. The form is chosen at build time with
   `VITE_MAILERLITE_ACCOUNT_ID` and `VITE_MAILERLITE_FORM_ID` (both in the form's embed code:

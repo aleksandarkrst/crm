@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { DemoLink } from '../components/DemoLink';
 import { Glyph, type GlyphName } from '../components/glyphs';
@@ -38,13 +38,40 @@ function Shot({ name, crop, alt, className = 'shot' }: { name: ShotName; crop: C
   );
 }
 
-function Hero() {
+/**
+ * The hero heading: "One pult for" and a word that changes every 2.4 s, fading up as on the earlier
+ * pultly.com. Screen readers get the heading once, with the first word, not every change. Visitors
+ * who ask for less motion see only the first word.
+ */
+function HeroHeading() {
   const { t } = useLang();
+  // How many times the word has changed; the word shown is this modulo the number of words.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 2400);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <h1 className="h1">
+      <span className="sr-only">{t.h1} {t.h1Words[0]}</span>
+      <span aria-hidden="true">
+        {t.h1}<br />
+        {/* A new key per word restarts the fade-up; the first word (the prerendered one) does not fade. */}
+        <span key={tick} className={tick ? 'hl rot enter' : 'hl rot'}>{t.h1Words[tick % t.h1Words.length]}</span>
+      </span>
+    </h1>
+  );
+}
+
+function Hero() {
+  const { lang, t } = useLang();
   const { width, height } = SHOT_SIZE.overview;
   return (
     <section className="in hero" id="product">
       <span className="caps">{t.eyebrow}</span>
-      <h1 className="h1">{t.h1} <span className="hl">{t.h1Word}</span></h1>
+      {/* Keyed by language, so switching starts again from the first word. */}
+      <HeroHeading key={lang} />
       <p className="sub">{t.heroSub}</p>
       <div className="cta"><DemoLink icon /></div>
       <div className="hero-art">

@@ -6,6 +6,6 @@ export const PRIVACY_URL = `${APP_URL}/privacy.html`;
 
 export const CONTACT_EMAIL = 'hello@pultly.com';
 
-// "Book a demo", the site's one call to action, opens Aleksandar's booking page (cal.com), set at
-// build time with VITE_DEMO_URL. There is no fallback: without it the buttons link nowhere.
-export const DEMO_URL = import.meta.env.VITE_DEMO_URL || '';
+// "Book a demo", the site's one call to action, opens the booking page on cal.com in a new tab.
+// VITE_DEMO_URL overrides it at build time.
+export const DEMO_URL = import.meta.env.VITE_DEMO_URL || 'https://cal.com/pultly/demo';

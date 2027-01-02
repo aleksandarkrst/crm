@@ -83,6 +83,11 @@ input, button { font-family: inherit; font-size: inherit; color: inherit; }
 /* ---------- hero ---------- */
 .hero { padding-top: 88px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px; }
 .hero .h1 { max-width: 1000px; }
+/* The rotating word has a line of its own, so a longer word never adds a line or moves the page. */
+.hero .h1 .rot { display: inline-block; white-space: nowrap; }
+.hero .h1 .rot.enter { animation: plWord .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes plWord { from { opacity: 0; transform: translateY(.35em); } to { opacity: 1; transform: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hero .sub { max-width: 740px; }
 .hero .cta { justify-content: center; margin-top: 6px; }
 .hero-art { position: relative; width: 100%; max-width: 1120px; margin-top: 40px; text-align: left; }

@@ -7,7 +7,9 @@ const en = {
   navProduct: 'Product', navHow: 'How it works', navModules: 'Modules', navTeam: 'Team', navBlog: 'Blog',
   demoCta: 'Book a demo', demoHint: 'Opens the booking page',
 
-  eyebrow: 'One pult for the whole business', h1: 'One pult for', h1Word: 'sales.',
+  eyebrow: 'One pult for the whole business', h1: 'One pult for',
+  // The hero's last word, changing every 2.4 s in this order (as on the earlier pultly.com).
+  h1Words: ['sales.', 'planning.', 'projects.', 'people.', 'reporting.'],
   heroSub: 'Pultly is one workspace for small and mid-sized businesses. CRM, projects, timesheets, time off and your team already share one screen. Organizational assessment and business planning follow.',
   heroAlt: 'The CRM Overview in Pultly: open pipeline, weighted pipeline, won and stalled opportunities, and the pipeline funnel',
   lateLabel: 'Late', lateTask: 'Send pricing for three depots', lateMeta: 'Kestrel Logistics, 1 day late',
@@ -86,7 +88,8 @@ const sr: Copy = {
   navProduct: 'Proizvod', navHow: 'Kako radi', navModules: 'Moduli', navTeam: 'Tim', navBlog: 'Blog',
   demoCta: 'Zakažite demo', demoHint: 'Otvara stranicu za zakazivanje',
 
-  eyebrow: 'Jedan pult za ceo biznis', h1: 'Jedan pult za', h1Word: 'prodaju.',
+  eyebrow: 'Jedan pult za ceo biznis', h1: 'Jedan pult za',
+  h1Words: ['prodaju.', 'planiranje.', 'projekte.', 'ljude.', 'izveštaje.'],
   heroSub: 'Pultly je jedan radni prostor za male i srednje firme. CRM, projekti, timesheet, odsustva i vaš tim već dele jedan ekran. Slede organizaciona procena i poslovno planiranje.',
   heroAlt: 'Pregled CRM-a u Pultlyju: otvoreni levak, ponderisani levak, dobijene i zastale prilike i levak po fazama',
   lateLabel: 'Kasni', lateTask: 'Poslati cene za tri skladišta', lateMeta: 'Kestrel Logistics, kasni 1 dan',
