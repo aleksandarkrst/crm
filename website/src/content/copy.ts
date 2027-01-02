@@ -8,7 +8,7 @@ const en = {
   demoCta: 'Book a demo',
   // /demo, where every Book a demo button leads: cal.com's booking calendar.
   callTitle: 'Book a call', callMetaTitle: 'Book a call · Pultly',
-  callMetaDescription: 'Pick a time for a 15-minute video call with the founders of Pultly. We show you what works today and talk through whether it fits your team.',
+  callMetaDescription: 'Pick a time for a 30-minute video call with the founders of Pultly. We show you what works today and talk through whether it fits your team.',
   callLoading: 'Loading the calendar…', callSlow: 'Calendar not showing? Book on', callFailed: 'The calendar could not load here. Book on',
 
   eyebrow: 'One pult for the whole business', h1: 'One pult for',
@@ -50,7 +50,7 @@ const en = {
     { name: 'Organizational assessment', d: 'Where your firm stands today: processes, roles and responsibilities.' },
     { name: 'Business planning', d: 'The year’s plan for revenue, costs and initiatives, in one place.' },
   ],
-  askTitle: 'See it on your own firm', askBody: '15 minutes with the founders, on a video call.',
+  askTitle: 'See it on your own firm', askBody: '30 minutes with the founders, on a video call.',
 
   forCaps: 'Who it’s for', forTitle: 'For firms of 30 to 50 people.',
   forSub: 'Big enough that one spreadsheet no longer holds the firm. Small enough to have no IT department. Sales in one sheet, hours in another, time off in emails: in Pultly they are the same companies, the same people, the same data.',
@@ -64,7 +64,7 @@ const en = {
     { t: 'Hours and time off go by email', d: 'Timesheets and vacation requests go back and forth. In Pultly the team enters them and managers approve them in one place.' },
   ],
 
-  bandCaps: '15 minutes', bandTitle: 'See Pultly on your own firm.',
+  bandCaps: '30 minutes', bandTitle: 'See Pultly on your own firm.',
   bandSub: 'A short video call with the founders. We show you what works today and talk through whether it fits how your team works.',
   bandChecks: ['The CRM, projects, timesheets and time off, live', 'Your questions, answered by the people who build it', 'Free, with no commitment'],
 
@@ -92,7 +92,7 @@ const sr: Copy = {
   navProduct: 'Proizvod', navHow: 'Kako radi', navModules: 'Moduli', navTeam: 'Tim', navBlog: 'Blog',
   demoCta: 'Zakažite demo',
   callTitle: 'Zakažite poziv', callMetaTitle: 'Zakažite poziv · Pultly',
-  callMetaDescription: 'Izaberite termin za 15-minutni video poziv sa osnivačima Pultlyja. Pokažemo šta radi danas i razgovaramo da li odgovara vašem timu.',
+  callMetaDescription: 'Izaberite termin za 30-minutni video poziv sa osnivačima Pultlyja. Pokažemo šta radi danas i razgovaramo da li odgovara vašem timu.',
   callLoading: 'Učitavamo kalendar…', callSlow: 'Kalendar se ne prikazuje? Zakažite na', callFailed: 'Kalendar ne može da se učita ovde. Zakažite na',
 
   eyebrow: 'Jedan pult za ceo biznis', h1: 'Jedan pult za',
@@ -133,7 +133,7 @@ const sr: Copy = {
     { name: 'Organizaciona procena', d: 'Gde je vaša firma danas: procesi, uloge i odgovornosti.' },
     { name: 'Poslovno planiranje', d: 'Godišnji plan prihoda, troškova i inicijativa, na jednom mestu.' },
   ],
-  askTitle: 'Pogledajte ga na svojoj firmi', askBody: '15 minuta sa osnivačima, video pozivom.',
+  askTitle: 'Pogledajte ga na svojoj firmi', askBody: '30 minuta sa osnivačima, video pozivom.',
 
   forCaps: 'Za koga je', forTitle: 'Za firme od 30 do 50 ljudi.',
   forSub: 'Dovoljno velike da jedna tabela više ne drži celu firmu. Dovoljno male da nemaju IT sektor. Prodaja u jednoj tabeli, sati u drugoj, odsustva u mejlovima: u Pultlyju su to iste firme, isti ljudi i isti podaci.',
@@ -147,7 +147,7 @@ const sr: Copy = {
     { t: 'Sati i odsustva idu mejlom', d: 'Sati i zahtevi za odmor idu tamo-amo. U Pultlyju ih tim unosi, a rukovodioci odobravaju na jednom mestu.' },
   ],
 
-  bandCaps: '15 minuta', bandTitle: 'Pogledajte Pultly na svojoj firmi.',
+  bandCaps: '30 minuta', bandTitle: 'Pogledajte Pultly na svojoj firmi.',
   bandSub: 'Kratak video poziv sa osnivačima. Pokažemo šta radi danas i razgovaramo da li odgovara načinu na koji vaš tim radi.',
   bandChecks: ['CRM, projekti, timesheet i odsustva, uživo', 'Na pitanja odgovaraju ljudi koji ga grade', 'Besplatno i bez obaveza'],
 
