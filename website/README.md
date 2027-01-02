@@ -1,6 +1,7 @@
 # pultly.com
 
-The public website at pultly.com: home page and blog, in English and Serbian (Latin script).
+The public website at pultly.com: home page, /demo and blog (hidden, CD-601), in English and Serbian
+(Latin script).
 There is no sign-in or sign-up on the site: people get an account after a demo call. Every call to
 action is "Book a demo", which leads to /demo (/sr/demo): "Book a call" with the cal.com booking
 calendar (event pultly/demo) inline, from cal.com's embed script (`src/cal.ts`, `src/pages/Demo.tsx`).
@@ -34,8 +35,8 @@ npm run lint && npm run build
   out, so `/blog` and its posts answer 404 and are not in the sitemap. Uncomment those to bring it
   back. Blog posts live in `src/content/posts.ts`. The five posts there are sample content from the
   design: replace them before launch.
-- Routes are clean paths with no `.html` and no trailing slash: `/`, `/blog`, `/blog/<post-id>`,
-  plus `/#product` and `/#modules`, and the same under `/sr`. The host serves `<path>.html` at
+- Routes are clean paths with no `.html` and no trailing slash: `/`, `/demo`, `/blog` and
+  `/blog/<post-id>` (hidden, CD-601), plus `/#product` and `/#modules`, and the same under `/sr`. The host serves `<path>.html` at
   `<path>` with no redirect (flat files, because Cloudflare Pages redirects `/x` to `/x/` when the
   file is `x/index.html`) and the language's `404.html` with HTTP 404 for anything else. Both hosts
   redirect `/sr/`, `/SR`, `/sr-RS` and `/sr-Latn` to the canonical address (nginx also
