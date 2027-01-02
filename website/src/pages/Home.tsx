@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
+// The blog is hidden for now (CD-601): its teaser below is commented out, not deleted.
+// import { Link } from 'react-router-dom';
 import { DemoLink } from '../components/DemoLink';
 import { Glyph, type GlyphName } from '../components/glyphs';
 import { Newsletter } from '../components/Newsletter';
-import { PostCard } from '../components/PostCard';
-import { postsFor } from '../content/blog';
+// import { PostCard } from '../components/PostCard';
+// import { postsFor } from '../content/blog';
 import { HOME_CROP, SHOT_SIZE, STEP_CROPS, shotSrc, type Crop, type ShotName } from '../content/shots';
 import { useLang } from '../lang';
 import { useReveal } from '../hooks';
@@ -223,20 +224,22 @@ function DemoBand() {
   );
 }
 
-function BlogTeaser() {
-  const { lang, t, loc } = useLang();
-  const posts = postsFor(lang, t).slice(0, 3);
-  return (
-    <section className="in section" id="blog">
-      <div className="blob" style={{ width: 600, height: 500, right: -100, top: 0, background: 'rgba(198,241,106,.22)' }} />
-      <div className="blog-head" data-reveal>
-        <div className="head"><span className="caps">{t.blogCaps}</span><h2 className="h2">{t.blogTeaser}</h2></div>
-        <Link to={loc('/blog')} className="more">{t.allArticles} <Glyph name="arrow" /></Link>
-      </div>
-      <div className="blog">{posts.map((post) => <PostCard key={post.id} post={post} />)}</div>
-    </section>
-  );
-}
+// The blog is hidden for now (CD-601). To bring it back, uncomment this, its use in Home() and the
+// imports above, the routes in App.tsx and routes.ts, and the Blog links in Layout.tsx.
+// function BlogTeaser() {
+//   const { lang, t, loc } = useLang();
+//   const posts = postsFor(lang, t).slice(0, 3);
+//   return (
+//     <section className="in section" id="blog">
+//       <div className="blob" style={{ width: 600, height: 500, right: -100, top: 0, background: 'rgba(198,241,106,.22)' }} />
+//       <div className="blog-head" data-reveal>
+//         <div className="head"><span className="caps">{t.blogCaps}</span><h2 className="h2">{t.blogTeaser}</h2></div>
+//         <Link to={loc('/blog')} className="more">{t.allArticles} <Glyph name="arrow" /></Link>
+//       </div>
+//       <div className="blog">{posts.map((post) => <PostCard key={post.id} post={post} />)}</div>
+//     </section>
+//   );
+// }
 
 export function Home() {
   const { lang } = useLang();
@@ -249,7 +252,7 @@ export function Home() {
       <Modules />
       <WhoFor />
       <DemoBand />
-      <BlogTeaser />
+      {/* <BlogTeaser /> hidden for now (CD-601) */}
       <Newsletter />
     </main>
   );

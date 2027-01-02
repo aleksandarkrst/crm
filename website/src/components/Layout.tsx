@@ -30,7 +30,8 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
       <Link to={loc('/#product')} onClick={onNavigate}>{t.navProduct}</Link>
       <Link to={loc('/#how')} onClick={onNavigate}>{t.navHow}</Link>
       <Link to={loc('/#modules')} onClick={onNavigate}>{t.navModules}</Link>
-      <Link to={loc('/blog')} onClick={onNavigate}>{t.navBlog}</Link>
+      {/* The blog is hidden for now (CD-601).
+      <Link to={loc('/blog')} onClick={onNavigate}>{t.navBlog}</Link> */}
     </>
   );
 }
@@ -79,7 +80,8 @@ function Footer() {
           <h4>{t.footProduct}</h4>
           <Link to={loc('/#how')}>{t.navHow}</Link>
           <Link to={loc('/#modules')}>{t.navModules}</Link>
-          <Link to={loc('/blog')}>{t.navBlog}</Link>
+          {/* The blog is hidden for now (CD-601).
+          <Link to={loc('/blog')}>{t.navBlog}</Link> */}
         </div>
         <div>
           <h4>{t.footCompany}</h4>
