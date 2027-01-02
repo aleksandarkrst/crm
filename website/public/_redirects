@@ -1,0 +1,22 @@
+# Cloudflare Pages: the redirects nginx.conf makes, so each page has one address. Pages itself
+# sends /x/ to /x and x.html to /x. The Serbian prefix in lower case: /SR/blog, /sr-RS/blog and
+# /sr-Latn/blog go to /sr/blog. (?lang=sr on the home page can't be matched here: Pages rules see
+# only the path. That URL serves the English home page with its canonical, as before.)
+/SR              /sr          301
+/SR/*            /sr/:splat   301
+/Sr              /sr          301
+/Sr/*            /sr/:splat   301
+/sR              /sr          301
+/sR/*            /sr/:splat   301
+/sr-RS           /sr          301
+/sr-RS/*         /sr/:splat   301
+/sr-rs           /sr          301
+/sr-rs/*         /sr/:splat   301
+/sr-Latn         /sr          301
+/sr-Latn/*       /sr/:splat   301
+/sr-latn         /sr          301
+/sr-latn/*       /sr/:splat   301
+/sr-Latn-RS      /sr          301
+/sr-Latn-RS/*    /sr/:splat   301
+/sr-latn-rs      /sr          301
+/sr-latn-rs/*    /sr/:splat   301

@@ -4,8 +4,9 @@ The public website at pultly.com: home page and blog, in English and Serbian (La
 There is no sign-in or sign-up on the site: people get an account after a demo call. Every call to
 action is "Book a demo", which leads to /demo (/sr/demo): "Book a call" with the cal.com booking
 calendar (event pultly/demo) inline, from cal.com's embed script (`src/cal.ts`, `src/pages/Demo.tsx`).
-If the script is blocked the page shows a link to https://cal.com/pultly/demo. nginx.conf's
-Content-Security-Policy allows app.cal.com for the script, the frame and its requests.
+If the script is blocked the page shows a link to https://cal.com/pultly/demo. The
+Content-Security-Policy (`public/_headers` and `nginx.conf`) allows app.cal.com for the script, the
+frame and its requests.
 The privacy link goes to the app (`VITE_APP_URL` points it at another app, e.g. staging). A React + Vite port of the approved canvas design "pultly.com, redesigned"
 (section 19b: desktop, phone below 760 px), with its own tokens in `src/styles/tokens.css`.
 
@@ -21,7 +22,8 @@ npm run lint && npm run build
   other language. Page paths, titles, descriptions, canonical and hreflang links live in
   `src/routes.ts`; a new page goes in `pagePaths()` and `headFor()` there.
 - `npm run build` prerenders every page in both languages to static HTML
-  (`dist/<path>/index.html`, `scripts/prerender.mjs` through `src/entry-server.tsx`), plus
+  (one flat file per page, `/sr/blog` → `dist/sr/blog.html`; `scripts/prerender.mjs` through
+  `src/entry-server.tsx`), plus
   `404.html`, `sr/404.html`, `sitemap.xml` and `robots.txt`; the browser then hydrates the page.
   Search engines and visitors without JavaScript get the full text. Code that reads `window` while
   rendering needs a server value (see `src/hooks.ts`). `VITE_SITE_URL` overrides the
@@ -29,18 +31,23 @@ npm run lint && npm run build
 - Blog posts live in `src/content/posts.ts`. The five posts there are sample content from the design:
   replace them before launch.
 - Routes are clean paths with no `.html` and no trailing slash: `/`, `/blog`, `/blog/<post-id>`,
-  plus `/#product` and `/#modules`, and the same under `/sr`. The host serves
-  `<path>/index.html` and the language's `404.html` with HTTP 404 for anything else; the
-  Dockerfile's nginx also redirects `/sr/`, `/SR`, `/sr-RS`, `/sr-Latn` and `/?lang=sr` to the
-  canonical address. `npm run dev` is a plain single-page app (no prerendering, no 404 status).
+  plus `/#product` and `/#modules`, and the same under `/sr`. The host serves `<path>.html` at
+  `<path>` with no redirect (flat files, because Cloudflare Pages redirects `/x` to `/x/` when the
+  file is `x/index.html`) and the language's `404.html` with HTTP 404 for anything else. Both hosts
+  redirect `/sr/`, `/SR`, `/sr-RS` and `/sr-Latn` to the canonical address (nginx also
+  `/?lang=sr`). `npm run dev` is a plain single-page app (no prerendering, no 404 status).
 - App screenshots are in `public/img/` (1440 px wide). Each place that shows one draws it at a set
   width and offset inside a box that crops it; those crops live in `src/content/shots.ts`, so a new
   screenshot only needs its crop adjusted there.
 - The scroll reveal is off for visitors with "reduce motion" turned on.
 
-Deployment: CI builds the `website` image on every merge to main and `scripts/deploy.sh` rolls it out
-with the app (service `website` in `docker-compose.yml`). The Cloudflare Tunnel routes pultly.com and
-www.pultly.com to `website:80`; nginx redirects www to pultly.com. See docs/DEPLOYMENT.md, section 3.
+Deployment: pultly.com is served by Cloudflare Pages (Git integration). It builds this folder (the
+"Cloudflare Pages" check on a pull request links a preview), sends the headers in `public/_headers`
+and makes the redirects in `public/_redirects`. CI also builds the `website` image on every merge to
+main, and `scripts/deploy.sh` rolls it out with the app (service `website` in `docker-compose.yml`,
+reached through the Cloudflare Tunnel at `website:80`); there `nginx.conf` sends the same headers and
+redirects, and the build fails when the two Content-Security-Policy values differ. See
+docs/DEPLOYMENT.md, section 3.
 
 - The newsletter signup is **hidden for now** (`NEWSLETTER_ON` in `src/components/Newsletter.tsx`).
   Turned on, the home page, the blog and every article end with it (email only,
