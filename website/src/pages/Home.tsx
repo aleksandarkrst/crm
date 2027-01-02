@@ -5,7 +5,7 @@ import { Glyph, type GlyphName } from '../components/glyphs';
 import { Newsletter } from '../components/Newsletter';
 import { PostCard } from '../components/PostCard';
 import { postsFor } from '../content/blog';
-import { HOME_CROP, SHOT_SIZE, STEP_CROPS, shotSrc, type Crop, type ShotName } from '../content/shots';
+import { HOME_CROP, IMPORT_CROP, SHOT_SIZE, STEP_CROPS, shotSrc, type Crop, type ShotName } from '../content/shots';
 import { useLang } from '../lang';
 import { useReveal } from '../hooks';
 
@@ -23,6 +23,17 @@ const CHAIN_MODULE = [0, 1, 3, 2];
 /** Which module each "Who it's for" swap lands in, for its colour dot. */
 const SWAP_MODULE = [0, 0, 0, 3, 4, 2];
 const PAIN_GLYPHS: GlyphName[] = ['kanban', 'layers', 'clock'];
+/**
+ * The sample CSV in "Import from Excel": made-up firms, and tax IDs that fail the PIB check digit,
+ * so none of them can be a real company's.
+ */
+const IMPORT_ROWS: [string, string, string][] = [
+  ['Vetrenjača', '107123450', 'Ivana M.'],
+  ['Plavi Tramvaj', '110364823', 'Petar S.'],
+  ['Kestrel Logistics', '109582178', 'Milan K.'],
+  ['Sova Servis', '112409630', 'Ana R.'],
+  ['Mesečev Most', '104837503', 'Jovan P.'],
+];
 
 /**
  * Part of a screenshot: the image drawn `w` px wide and shifted, inside a box that crops it.
@@ -169,6 +180,42 @@ function Modules() {
   );
 }
 
+/**
+ * Import from Excel (CD-346): save the sheet as CSV, import companies, contacts and opportunities.
+ * A sample CSV, an arrow and the Companies list it lands in; the sheet is decoration, the words
+ * above say the same.
+ */
+function ImportExcel() {
+  const { t } = useLang();
+  return (
+    <section className="in section">
+      <div className="glass xl" data-reveal>
+        <div className="head"><span className="caps">{t.importCaps}</span><h2 className="h2">{t.importTitle}</h2></div>
+        <div className="head">
+          <p className="sub sub-sm">{t.importSub}</p>
+          <ul className="checks">
+            {t.importChecks.map((c) => <li key={c}><span><Glyph name="check" size={14} /></span>{c}</li>)}
+          </ul>
+          <p className="import-help">
+            {t.importHelp} <DemoLink className="more">{t.demoCta} <Glyph name="arrow" /></DemoLink>
+          </p>
+        </div>
+        <div className="flowx">
+          <div className="sheet" aria-hidden="true">
+            <div className="cap"><Glyph name="sheet" size={16} /> {t.importFile}</div>
+            <div className="r h"><span />{t.importCols.map((c) => <span key={c}>{c}</span>)}</div>
+            {IMPORT_ROWS.map((row, i) => (
+              <div key={row[1]} className="r"><span>{i + 2}</span>{row.map((cell) => <span key={cell}>{cell}</span>)}</div>
+            ))}
+          </div>
+          <span className="arrow" aria-hidden="true"><Glyph name="arrow" /></span>
+          <Shot name="companies" crop={IMPORT_CROP} alt={t.importAlt} className="ishot" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function WhoFor() {
   const { t } = useLang();
   return (
@@ -247,6 +294,7 @@ export function Home() {
       <SalesSteps />
       <Chain />
       <Modules />
+      <ImportExcel />
       <WhoFor />
       <DemoBand />
       <BlogTeaser />

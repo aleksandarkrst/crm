@@ -52,6 +52,19 @@ const en = {
   ],
   askTitle: 'See it on your own firm', askBody: '30 minutes with the founders, on a video call.',
 
+  // Import from Excel: only what the CRM import does today (CSV; companies, contacts, opportunities;
+  // up to 5,000 rows and 2 MB per file; columns matched before anything is saved).
+  importCaps: 'Import from Excel', importTitle: 'Your spreadsheet becomes a CRM in one afternoon.',
+  importSub: 'Save the sheet from Excel as CSV and import companies, contacts and opportunities. Pultly shows you which columns match which fields before it writes anything.',
+  importChecks: [
+    'Companies, contacts and opportunities, from a CSV file',
+    'You check the column matches before anything is saved',
+    'Up to 5,000 rows and 2 MB per file',
+  ],
+  importHelp: 'Moving over from Excel? The founders help you bring your data across.',
+  importFile: 'customers-2026.csv', importCols: ['Company', 'Tax ID', 'Contact'],
+  importAlt: 'Companies in Pultly after the import',
+
   forCaps: 'Who it’s for', forTitle: 'For firms of 30 to 50 people.',
   forSub: 'Big enough that one spreadsheet no longer holds the firm. Small enough to have no IT department. Sales in one sheet, hours in another, time off in emails: in Pultly they are the same companies, the same people, the same data.',
   swaps: [
@@ -134,6 +147,17 @@ const sr: Copy = {
     { name: 'Poslovno planiranje', d: 'Godišnji plan prihoda, troškova i inicijativa, na jednom mestu.' },
   ],
   askTitle: 'Pogledajte ga na svojoj firmi', askBody: '30 minuta sa osnivačima, video pozivom.',
+
+  importCaps: 'Uvoz iz Excela', importTitle: 'Vaša tabela postaje CRM za jedno popodne.',
+  importSub: 'Sačuvajte tabelu iz Excela kao CSV i uvezite firme, kontakte i prilike. Pultly vam pokaže koja kolona odgovara kom polju pre nego što išta upiše.',
+  importChecks: [
+    'Firme, kontakti i prilike, iz CSV fajla',
+    'Uparene kolone proverite pre nego što se išta sačuva',
+    'Do 5.000 redova i 2 MB po fajlu',
+  ],
+  importHelp: 'Prelazite sa Excela? Osnivači vam pomažu pri prebacivanju podataka.',
+  importFile: 'kupci-2026.csv', importCols: ['Firma', 'PIB', 'Kontakt'],
+  importAlt: 'Firme u Pultlyju posle uvoza',
 
   forCaps: 'Za koga je', forTitle: 'Za firme od 30 do 50 ljudi.',
   forSub: 'Dovoljno velike da jedna tabela više ne drži celu firmu. Dovoljno male da nemaju IT sektor. Prodaja u jednoj tabeli, sati u drugoj, odsustva u mejlovima: u Pultlyju su to iste firme, isti ljudi i isti podaci.',

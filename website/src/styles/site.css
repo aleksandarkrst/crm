@@ -119,7 +119,7 @@ input, button { font-family: inherit; font-size: inherit; color: inherit; }
 
 /* ---------- screenshots cropped in a box (see Shot in Home.tsx) ---------- */
 .shot { margin-top: 14px; height: 250px; border-radius: 16px 16px 0 0; overflow: hidden; border: 1px solid rgba(14, 26, 20, .08); border-bottom: 0; box-shadow: 0 10px 30px rgba(13, 36, 28, .1); }
-.shot img, .home-shot img { display: block; max-width: none; height: auto; width: calc(var(--w) * var(--k, 1)); margin-left: calc(var(--x) * var(--k, 1)); margin-top: calc(var(--y) * var(--k, 1)); }
+.shot img, .home-shot img, .ishot img { display: block; max-width: none; height: auto; width: calc(var(--w) * var(--k, 1)); margin-left: calc(var(--x) * var(--k, 1)); margin-top: calc(var(--y) * var(--k, 1)); }
 .home-shot { height: 300px; }
 
 /* ---------- how it works ---------- */
@@ -177,6 +177,20 @@ input, button { font-family: inherit; font-size: inherit; color: inherit; }
 .checks li span { flex: none; width: 22px; height: 22px; border-radius: 99px; background: var(--green-soft); color: var(--green); display: flex; align-items: center; justify-content: center; margin-top: 1px; }
 .band .checks li { color: rgba(255, 255, 255, .85); }
 .band .checks li span { background: rgba(198, 241, 106, .16); color: var(--lime); }
+
+/* ---------- import from Excel: a sample CSV → the Companies list ---------- */
+.xl { border-radius: 32px; padding: 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 56px; align-items: end; }
+.sub-sm { font-size: 17px; line-height: 27px; }
+.import-help { margin: 6px 0 0; font-size: 15.5px; line-height: 23px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.flowx { grid-column: 1 / -1; margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1.35fr); gap: 12px; align-items: center; }
+.flowx .arrow { width: 34px; height: 34px; border-radius: 99px; background: var(--lime); color: var(--deep); display: flex; align-items: center; justify-content: center; }
+.sheet { border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 14px 34px rgba(13, 36, 28, .12); font-size: 12.5px; border: 1px solid rgba(14, 26, 20, .08); }
+.sheet .cap { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #1E6E45; color: #fff; font-weight: 600; }
+.sheet .r { display: grid; grid-template-columns: 28px 1.3fr 1fr 1fr; }
+.sheet .r span { padding: 8px 10px; border-right: 1px solid rgba(14, 26, 20, .07); border-bottom: 1px solid rgba(14, 26, 20, .07); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.sheet .r.h span { background: #EAF4EE; font-weight: 650; color: var(--green); }
+.sheet .r span:first-child { background: #F3F5F4; color: var(--muted); text-align: center; }
+.ishot { height: 250px; border-radius: 16px; overflow: hidden; box-shadow: 0 14px 34px rgba(13, 36, 28, .14); border: 1px solid rgba(255, 255, 255, .9); }
 
 /* ---------- blog ---------- */
 .blog-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 32px; }
@@ -261,6 +275,7 @@ input, button { font-family: inherit; font-size: inherit; color: inherit; }
   .h2 { font-size: 38px; line-height: 44px; }
   .steps, .who { grid-template-columns: minmax(0, 1fr); }
   .tabs, .mod-intro, .band-grid, .featured { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .xl { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .featured-text { padding: 4px 8px 12px; }
   .cover.big { min-height: 260px; }
   .nl { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 48px; }
@@ -296,6 +311,12 @@ input, button { font-family: inherit; font-size: inherit; color: inherit; }
   .mbadge { font-size: 9.5px; padding: 4px 7px; letter-spacing: .06em; }
   .home-shot { height: 170px; --k: .62; }
   .mod-intro { gap: 28px; margin-bottom: 28px; }
+  .xl { padding: 22px; gap: 24px; border-radius: 26px; }
+  .flowx { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+  .flowx .arrow { transform: rotate(90deg); justify-self: center; }
+  .ishot { height: 130px; --k: .677; }
+  .sheet .r { grid-template-columns: 24px 1.3fr 1fr .9fr; }
+  .sheet .r span { padding: 8px 7px; }
   .swap > div { padding: 13px 14px; grid-template-columns: 1fr 22px auto; }
   .swap s { font-size: 14px; }
   .band { padding: 34px 22px; border-radius: 26px; }

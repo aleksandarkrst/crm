@@ -25,3 +25,6 @@ export const STEP_CROPS: { shot: ShotName; crop: Crop }[] = [
 
 /** The home screen's module grid, next to the Modules heading. */
 export const HOME_CROP: Crop = { w: 835, x: -139, y: -46 };
+
+/** Import from Excel: the Companies list the CSV rows end up in. */
+export const IMPORT_CROP: Crop = { w: 893, x: -186, y: -84 };
