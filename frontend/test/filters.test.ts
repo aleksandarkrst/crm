@@ -159,9 +159,9 @@ describe('date presets', () => {
     assert.equal(matchField(fd('close'), { preset: 'custom', from: '2026-10-01' }, '2026-12-01', ctx), true);
     assert.equal(matchField(fd('close'), { preset: 'custom', to: '2026-10-01' }, '2026-12-01', ctx), false);
     assert.equal(matchField(fd('close'), { preset: 'custom' }, '', ctx), true); // no dates yet: not active
-    assert.equal(valueText(fd('close'), { preset: 'custom', from: '2026-10-01' }), 'From 1 Oct');
-    assert.equal(valueText(fd('close'), { preset: 'custom', to: '2026-10-01' }), 'Until 1 Oct');
-    assert.equal(valueText(fd('close'), { preset: 'custom', from: '2026-10-01', to: '2026-12-31' }), '1 Oct – 31 Dec');
+    assert.equal(valueText(fd('close'), { preset: 'custom', from: '2026-10-01' }, ctx), 'From 1 Oct');
+    assert.equal(valueText(fd('close'), { preset: 'custom', to: '2026-10-01' }, ctx), 'Until 1 Oct');
+    assert.equal(valueText(fd('close'), { preset: 'custom', from: '2026-10-01', to: '2026-12-31' }, ctx), '1 Oct – 31 Dec');
   });
 });
 

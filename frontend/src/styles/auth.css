@@ -1,0 +1,90 @@
+/*
+ * The card every screen before the app uses (CD-595, boards LG-SignIn … LG-Reset): the Home blobs,
+ * the logo above a 400 px glass card, Privacy policy under it. Sign in, Forgot password, Choose a
+ * password, Create account, onboarding and the session screens all sit on it (`Centered` in
+ * components/AuthScreens.tsx); the form classes they share (.form-label, .form-input, .btn) take
+ * the glass look inside it, so onboarding needs no design of its own.
+ */
+.au {
+  position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; box-sizing: border-box; padding: 48px 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+  background: var(--gs-bg); color: var(--gs-ink); font-family: var(--gs-font); -webkit-font-smoothing: antialiased;
+  /* Onboarding's inline hints use the app's greys: the glass ones on the card. */
+  --text-2: var(--gs-text-2); --muted: var(--gs-muted);
+}
+.au > * { position: relative; z-index: 1; }
+.au > .au-blobs { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.au-blob { position: absolute; border-radius: 999px; filter: blur(70px); }
+.au-blob-1 { width: 520px; height: 520px; left: -120px; top: -160px; background: var(--gs-blob-2); }
+.au-blob-2 { width: 460px; height: 460px; right: -100px; top: 80px; background: var(--lime); opacity: 0.35; }
+.au-blob-3 { width: 560px; height: 420px; left: 30%; bottom: -200px; background: var(--gs-blob-3); opacity: 0.45; }
+.au a { color: var(--gs-green); text-decoration: none; }
+.au a:hover { color: var(--gs-green-dark); }
+.au :focus-visible { outline: 2px solid var(--gs-green); outline-offset: 2px; }
+
+.au-card { width: 400px; max-width: 100%; box-sizing: border-box; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+.au-h { margin: 0; font-family: var(--gs-font-display); font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.au-sub { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--gs-text-2); overflow-wrap: anywhere; }
+.au-sub b { color: var(--gs-ink); font-weight: 600; }
+.au-note { margin: 0; font-size: 13px; line-height: 18px; color: var(--gs-text-2); }
+.au-form { display: flex; flex-direction: column; gap: 14px; }
+.au-foot { display: flex; gap: 16px; font-size: 12.5px; }
+.au .au-foot a { color: var(--gs-text-2); }
+.au .au-foot a:hover { color: var(--gs-ink); }
+
+/* Badge on the state pages: an envelope for "Check your email", a clock for a link that doesn't work. */
+.au-badge { width: 48px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
+.au-badge.mail { background: var(--gs-green-soft); color: var(--gs-green); }
+.au-badge.clock { background: var(--gs-amber-bg); color: var(--gs-amber); }
+
+/* Fields: label over the input; the password field has the show/hide eye inside it. */
+.au .form-label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--gs-text-2); }
+.au-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.au .form-input { font: inherit; font-size: 15px; color: var(--gs-ink); border: 0; border-radius: 12px; background: var(--gs-field); box-shadow: inset 0 0 0 1px var(--gs-outline); height: 44px; padding: 0 14px; width: 100%; box-sizing: border-box; }
+.au .form-input::placeholder { color: var(--gs-muted); }
+.au .form-input:focus { outline: 2px solid var(--gs-green); outline-offset: 0; box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.au .form-input.bad, .au .form-input[aria-invalid='true'] { box-shadow: inset 0 0 0 1.5px var(--gs-danger); }
+.au-pw { position: relative; display: block; }
+.au .au-pw .form-input { padding-right: 46px; }
+.au-eye { position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; border: 0; border-radius: 999px; padding: 0; background: transparent; color: var(--gs-text-2); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.au-eye:hover { background: var(--gs-chip); color: var(--gs-ink); }
+
+/* Buttons: 44 px pills. */
+.au .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border: 0; border-radius: 999px; box-sizing: border-box; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: transform 0.1s ease-out, background 0.15s ease; }
+.au .btn:active:not(:disabled) { transform: scale(0.97); }
+.au .btn-primary { background: var(--gs-green); color: var(--white); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--gs-green-shadow); }
+.au .btn-primary:hover { background: var(--gs-green-dark); color: var(--white); }
+.au .btn-secondary { background: var(--ov-fill); color: var(--gs-ink); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.au .btn-secondary:hover { background: var(--white); color: var(--gs-ink); }
+.au .btn:disabled, .au .btn:disabled:hover { opacity: 0.5; cursor: default; }
+.au .btn-primary:disabled, .au .btn-primary:disabled:hover { background: var(--gs-green); color: var(--white); }
+.au .btn-secondary:disabled, .au .btn-secondary:disabled:hover { background: var(--ov-fill); color: var(--gs-ink); }
+.au-lk { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--gs-green); cursor: pointer; }
+.au-lk:hover { color: var(--gs-green-dark); }
+.au-lk.center { align-self: center; }
+.au-lk.small { font-size: 12.5px; }
+
+.au-or { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--gs-text-2); }
+.au-or span { flex: 1; height: 1px; background: var(--gs-border); }
+.au-sw { font-size: 13.5px; color: var(--gs-text-2); text-align: center; }
+.au-sw .au-lk { font-size: 13.5px; }
+
+/* A problem: red text after a round alert icon. */
+.au-prob { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 18px; color: var(--gs-danger-dark); }
+.au-prob svg { flex: none; margin-top: 1px; }
+
+/* Onboarding's parts on the card (Join your team, Invite your team). */
+.au .onboarding-progress { color: var(--gs-text-2); }
+.au .onboarding-progress li { background: var(--gs-chip); }
+.au .onboarding-progress li.done, .au .onboarding-progress li.current { background: var(--gs-green); }
+.au .onboarding-invites li { border: 0; border-radius: 14px; background: var(--ov-fill); box-shadow: inset 0 0 0 1px var(--gs-outline); }
+.au .onboarding-invites li div span { color: var(--gs-text-2); }
+.au .onboarding-add { color: var(--gs-green); font-weight: 600; }
+
+@media (max-width: 600px) {
+  .au { justify-content: flex-start; gap: 24px; padding: 48px 16px 24px; }
+  .au-card { border-radius: 22px; padding: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .au .btn { transition: none; }
+}

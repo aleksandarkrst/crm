@@ -5,7 +5,7 @@ import { getAccessToken, onSessionEnded, signOut } from '../lib/auth';
 import { pathAfterSignIn } from '../lib/pathAfterSignIn';
 import { loadWorkspace, type WorkspaceData } from '../store/remote';
 import { type Session, StoreProvider } from '../store/store';
-import { Centered, ForgotPassword, ResetPassword, SignIn, SignUp, VerifySignup } from './AuthScreens';
+import { Centered, ForgotPassword, Problem, ResetPassword, SignIn, SignUp, VerifySignup } from './AuthScreens';
 import { Onboarding } from './Onboarding';
 import { SessionEndedDialog } from './SessionEndedDialog';
 
@@ -200,11 +200,11 @@ function AcceptInvite({ phase, onDone }: { phase: Extract<Phase, { kind: 'invite
       sub={`${preview.invitedBy ?? 'A teammate'} invited ${preview.email} to join as ${preview.role === 'admin' ? 'an admin' : 'a member'}.`}
     >
       {wrongUser && (
-        <div style={{ fontSize: 12.5, color: '#B42318', lineHeight: 1.5 }}>
+        <Problem>
           You are signed in as {signedInAs}. Sign out and sign in as {preview.email} to accept.
-        </div>
+        </Problem>
       )}
-      {error && <div style={{ fontSize: 12.5, color: '#B42318' }}>{error}</div>}
+      <Problem>{error}</Problem>
       <button type="button" className="btn btn-primary" disabled={busy || wrongUser} onClick={() => void accept()}>
         {busy ? 'Joining…' : 'Accept and join'}
       </button>

@@ -23,6 +23,15 @@ const id = {} as Record<'owner' | 'mgr' | 'emp', string>;
 const as = (s: Session) => ({ token: s.token, tenant });
 const NEXT = new Date().getUTCFullYear() + 1;
 const d = (md: string) => `${NEXT}-${md}`;
+/**
+ * Day `i` (0 = Monday) counted from the first Monday on or after `md` next year, so a short request
+ * always has working days whatever the year's calendar (CD-600). Kept out of the Easter weeks and May.
+ */
+const week = (md: string) => {
+  let monday = d(md);
+  while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = new Date(Date.parse(`${monday}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return (i: number) => new Date(Date.parse(`${monday}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+};
 const COMPANY = { legalName: 'Zapadni Balkan Mašine d.o.o.', address: 'Bulevar oslobođenja 12, 21000 Novi Sad', pib: '104052135', mb: '20084693', place: 'Novi Sad', signatoryName: 'Petar Jovanović', signatoryTitle: 'Direktor' };
 
 interface Decision {
@@ -132,8 +141,8 @@ describe('generation, delivery and receipt (spec 11)', () => {
 
   it('the recipients get a copy; two approvals at once get consecutive numbers; cancelling marks it cancelled', async () => {
     await ok('PATCH', '/timeoff/settings', { ...as(owner), body: { decisionCopyAdmins: true, decisionCopyEmails: [`HR.${emp.email}`] } });
-    const a = await submit(emp, { startDate: d('04-06'), endDate: d('04-07') });
-    const b = await submit(emp, { startDate: d('05-04'), endDate: d('05-05') });
+    const a = await submit(emp, { startDate: week('06-15')(0), endDate: week('06-15')(1) });
+    const b = await submit(emp, { startDate: week('06-22')(0), endDate: week('06-22')(1) });
     await Promise.all([approve(a.id), approve(b.id)]);
     const [da, db] = [await decisionOf(a.id), await decisionOf(b.id)];
     expect([da.number, db.number].sort()).toEqual([`GO-${NEXT}-0002`, `GO-${NEXT}-0003`]);
@@ -147,9 +156,9 @@ describe('generation, delivery and receipt (spec 11)', () => {
   });
 
   it('recorded vacation gets one too, unless "Generate decision" is off', async () => {
-    const yes = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: d('07-06'), endDate: d('07-06'), record: { reason: 'Agreed on paper' } } });
+    const yes = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: week('07-06')(0), endDate: week('07-06')(0), record: { reason: 'Agreed on paper' } } });
     expect((await decisionOf(yes.id)).status).toBe('ready');
-    const no = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: d('07-13'), endDate: d('07-13'), record: { reason: 'Agreed on paper', decision: false } } });
+    const no = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: week('07-13')(0), endDate: week('07-13')(0), record: { reason: 'Agreed on paper', decision: false } } });
     expect((await ok<{ decision: Decision | null }>('GET', `/timeoff/requests/${no.id}`, as(emp))).decision).toBeNull();
   });
 
@@ -267,10 +276,10 @@ describe('generation, delivery and receipt (spec 11)', () => {
   });
 
   it('no decision outside Serbia, and none for other time off', async () => {
-    const paid = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: d('06-01'), endDate: d('06-01') } });
+    const paid = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: week('06-01')(0), endDate: week('06-01')(0) } });
     await approve(paid.id);
     await ok('PATCH', '/workspace', { ...as(owner), body: { country: null } });
-    const r = await submit(emp, { startDate: d('06-08'), endDate: d('06-08') });
+    const r = await submit(emp, { startDate: week('06-08')(0), endDate: week('06-08')(0) });
     await approve(r.id);
     expect((await ok<{ decision: Decision | null }>('GET', `/timeoff/requests/${r.id}`, as(emp))).decision).toBeNull();
     expect((await ok<{ decision: Decision | null }>('GET', `/timeoff/requests/${paid.id}`, as(emp))).decision).toBeNull();

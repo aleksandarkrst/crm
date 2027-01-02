@@ -5,7 +5,7 @@
 // submission, removing a row with hours, one day at a time at 375 px, and the hours on the task page (AC 2).
 import assert from 'node:assert/strict';
 import { describe } from 'node:test';
-import { api, BASE_URL, click, confirmGlass, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
+import { api, BASE_URL, clearPreloadedHolidays, click, confirmGlass, eventually, newUserWithWorkspace, steps, useBrowser, waitForToastToClear, testPib } from '../lib/harness.mjs';
 
 const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -28,6 +28,9 @@ describe('timesheet', () => {
   step('sets up a task and a work order to log time on', async () => {
     page = await browser.person('tess');
     await newUserWithWorkspace(page, { label: 'timesheet', name: 'Tess Hours', workspace: 'Hours Co' });
+    // The real current week: without the preloaded holidays every weekday takes hours and the deadline is Friday, whatever
+    // the date (CD-600: on the week of 1 January 2027 a holiday row added 8 h and the deadline moved to Monday).
+    await clearPreloadedHolidays(page);
     const access = await api(page, '/people/access');
     me = access.employeeId;
     await api(page, '/people/employees/' + me, { method: 'PATCH', body: JSON.stringify({ workType: 'both' }) });

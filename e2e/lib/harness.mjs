@@ -331,10 +331,10 @@ export async function eventually(fn, { timeout = 8_000, interval = 200 } = {}) {
 export async function signIn(page, address, name) {
   // The first screen after a page load or an invite link: twice the usual wait, since a loaded machine
   // took over 10 s here in the full run (CD-575: module-switcher and onboarding failed on it, passed alone).
-  await page.waitForSelector('input[type=email]', { timeout: TIMEOUT * 2 });
-  await page.type('input[type=email]', address);
+  await page.waitForSelector('[data-testid=signin-email]', { timeout: TIMEOUT * 2 });
+  await page.type('[data-testid=signin-email]', address);
   if (name) await page.type('input[placeholder="Your name"]', name);
-  await click(page, 'button[type=submit]');
+  await click(page, '[data-testid=signin-submit]');
 }
 
 /**
