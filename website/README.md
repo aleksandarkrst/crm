@@ -13,7 +13,8 @@ The privacy link goes to the app (`VITE_APP_URL` points it at another app, e.g. 
 ```bash
 npm install
 npm run dev      # http://localhost:5174
-npm run lint && npm run build
+npm run lint && npm run build   # lint also runs `npm test` (the language rules)
+npx wrangler pages dev dist --port 5339   # the built site with the Pages Function, as on pultly.com
 ```
 
 - Copy lives in `src/content/copy.ts` (English and Serbian, same keys; TypeScript checks it).
@@ -21,6 +22,16 @@ npm run lint && npm run build
   the same slug (`/blog/<id>`, `/sr/blog/<id>`). The EN/SR switch links to the same page in the
   other language. Page paths, titles, descriptions, canonical and hreflang links live in
   `src/routes.ts`; a new page goes in `pagePaths()` and `headFor()` there.
+- Serbian visitors get Serbian by default (CD-339). On Cloudflare Pages, `functions/_middleware.ts`
+  runs before an English page is served (`public/_routes.json` keeps it off `/sr`, assets and images)
+  and answers with a 302 to the same page under `/sr` (query string kept, `no-store`,
+  `Vary: Accept-Language, Cookie`). The rules are in `src/langDetect.ts`, tested by
+  `scripts/langDetect.test.mjs`: the switch's `pultly_lang` cookie wins; bots and requests without a
+  language get English; a browser whose first language is sr, hr, bs, me or cnr gets Serbian, and so
+  does a visitor from RS, BA, ME or HR (Cloudflare's country). `/sr` is never redirected. Pages does
+  not add `_headers` to pages the Function passes through, so it sends them itself; the build fails
+  when its `SECURITY_HEADERS` and `_headers` differ. The Docker image (nginx) has no detection.
+  Locally, wrangler takes the country from your own connection.
 - `npm run build` prerenders every page in both languages to static HTML
   (one flat file per page, `/sr/blog` → `dist/sr/blog.html`; `scripts/prerender.mjs` through
   `src/entry-server.tsx`), plus

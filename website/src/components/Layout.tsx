@@ -4,6 +4,7 @@ import { CONTACT_EMAIL, PRIVACY_URL } from '../appLinks';
 import type { Lang } from '../content/copy';
 import { useDocumentHead } from '../head';
 import { useLang } from '../lang';
+import { LANG_COOKIE, LANG_COOKIE_MAX_AGE } from '../langDetect';
 import { HTML_LANG, localize } from '../routes';
 import { DemoLink } from './DemoLink';
 import { Glyph, Wordmark } from './glyphs';
@@ -11,13 +12,19 @@ import { Glyph, Wordmark } from './glyphs';
 /**
  * EN | SR: links to this same page in the other language (the URL carries the language). The
  * query string and the #section go along, so ?utm_* survives a switch on /demo before booking.
+ * A click also remembers the choice in a cookie, which the Pages Function (functions/_middleware.ts)
+ * puts before detecting the language, so a Serbian visitor who picks English stays in English.
  */
+function rememberLang(lang: Lang) {
+  document.cookie = `${LANG_COOKIE}=${lang}; Max-Age=${LANG_COOKIE_MAX_AGE}; Path=/; SameSite=Lax; Secure`;
+}
+
 function LangSwitch() {
   const { lang, t } = useLang();
   const { pathname, search, hash } = useLocation();
   const pill = (to: Lang, label: string) => (
     <Link to={localize(pathname, to) + search + hash} hrefLang={HTML_LANG[to]} className={lang === to ? 'on' : undefined}
-      aria-current={lang === to ? 'true' : undefined}>{label}</Link>
+      aria-current={lang === to ? 'true' : undefined} onClick={() => rememberLang(to)}>{label}</Link>
   );
   return <span className="lang" role="group" aria-label={t.langLabel}>{pill('en', 'EN')}{pill('sr', 'SR')}</span>;
 }

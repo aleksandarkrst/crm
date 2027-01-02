@@ -51,4 +51,14 @@ if (cspIn(join(dist, '_headers'), /^\s*Content-Security-Policy:(.+)$/m)
     !== cspIn(join(root, 'nginx.conf'), /default "([^"]+)";/)) {
   throw new Error('public/_headers and nginx.conf have different Content-Security-Policy values');
 }
+
+// The Pages Function adds the same headers to the English pages it passes through (Pages does not
+// add _headers to those): the /* block of _headers and its SECURITY_HEADERS must match exactly.
+const headersBlock = readFileSync(join(dist, '_headers'), 'utf8').split(/^\/\*\s*$/m)[1].split(/^\s*$/m)[0];
+const fromHeaders = Object.fromEntries([...headersBlock.matchAll(/^\s+([\w-]+):\s*(.+?)\s*$/gm)].map((m) => [m[1], m[2]]));
+const middleware = readFileSync(join(root, 'functions/_middleware.ts'), 'utf8');
+const fromFunction = Object.fromEntries([...middleware.matchAll(/^\s+'([\w-]+)': "([^"]+)",$/gm)].map((m) => [m[1], m[2]]));
+if (JSON.stringify(fromHeaders) !== JSON.stringify(fromFunction)) {
+  throw new Error('public/_headers (/*) and SECURITY_HEADERS in functions/_middleware.ts differ');
+}
 console.log(`prerendered ${pages} pages, 2 not-found pages, sitemap.xml and robots.txt`);

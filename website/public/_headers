@@ -1,6 +1,8 @@
 # Cloudflare Pages: response headers for pultly.com, the same as nginx.conf sends where the site
 # runs in Docker. The build (scripts/prerender.mjs) fails when the Content-Security-Policy here and
-# the one in nginx.conf differ; nginx.conf says what each source is for.
+# the one in nginx.conf differ; nginx.conf says what each source is for. Pages does not add these to
+# pages that pass through functions/_middleware.ts (the English ones), so it sends the /* headers
+# itself: the build also fails when its SECURITY_HEADERS and the /* block here differ.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://app.cal.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://assets.mailerlite.com https://cloudflareinsights.com https://app.cal.com; frame-src https://app.cal.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   Strict-Transport-Security: max-age=15552000

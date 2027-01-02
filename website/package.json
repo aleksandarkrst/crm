@@ -25,7 +25,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
     "preview": "vite preview",
-    "lint": "eslint src",
+    "lint": "eslint src functions && npm test",
+    "test": "node --test scripts/*.test.mjs",
     "typecheck": "tsc -b"
   }
 }
