@@ -1,103 +1,120 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { SIGN_IN_URL, SIGN_UP_URL } from '../appLinks';
+import { CONTACT_EMAIL, PRIVACY_URL } from '../appLinks';
+import type { Lang } from '../content/copy';
+import { useDocumentHead } from '../head';
 import { useLang } from '../lang';
-import { ButtonLink, ChoicePill, Logo } from './ds';
+import { HTML_LANG, localize } from '../routes';
+import { DemoLink } from './DemoLink';
+import { Glyph, Wordmark } from './glyphs';
 
+/**
+ * EN | SR: links to this same page in the other language (the URL carries the language). The
+ * query string and the #section go along, so ?utm_* survives a switch on /demo before booking.
+ */
 function LangSwitch() {
-  const { lang, setLang } = useLang();
-  return (
-    <div className="lang-switch">
-      <ChoicePill on={lang === 'en'} onClick={() => setLang('en')}>EN</ChoicePill>
-      <ChoicePill on={lang === 'sr'} onClick={() => setLang('sr')}>SR</ChoicePill>
-    </div>
+  const { lang, t } = useLang();
+  const { pathname, search, hash } = useLocation();
+  const pill = (to: Lang, label: string) => (
+    <Link to={localize(pathname, to) + search + hash} hrefLang={HTML_LANG[to]} className={lang === to ? 'on' : undefined}
+      aria-current={lang === to ? 'true' : undefined}>{label}</Link>
   );
+  return <span className="lang" role="group" aria-label={t.langLabel}>{pill('en', 'EN')}{pill('sr', 'SR')}</span>;
 }
 
-/** Product and Modules are sections of the home page: /#product, /#modules (see ScrollManager). */
+/** Product, How it works and Modules are sections of the home page (see ScrollManager). */
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   return (
     <>
-      <Link to="/#product" onClick={onNavigate}>{t.navProduct}</Link>
-      <Link to="/#modules" onClick={onNavigate}>{t.navModules}</Link>
-      <Link to="/blog" onClick={onNavigate}>{t.navBlog}</Link>
+      <Link to={loc('/#product')} onClick={onNavigate}>{t.navProduct}</Link>
+      <Link to={loc('/#how')} onClick={onNavigate}>{t.navHow}</Link>
+      <Link to={loc('/#modules')} onClick={onNavigate}>{t.navModules}</Link>
+      <Link to={loc('/blog')} onClick={onNavigate}>{t.navBlog}</Link>
     </>
   );
 }
 
 function Header() {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [pathname]);
   const close = () => setMenu(false);
   return (
-    <header className="site-header">
-      <div className="header-inner">
-        <Link to="/" className="header-logo"><Logo height={30} /></Link>
-        <nav className="main-nav wide-only"><NavLinks /></nav>
-        <div style={{ flex: 1 }} />
-        <div className="wide-only"><LangSwitch /></div>
-        <div className="header-actions">
-          <ButtonLink variant="secondary" href={SIGN_IN_URL}>{t.signIn}</ButtonLink>
-          <ButtonLink className="wide-only" href={SIGN_UP_URL}>{t.tryCta}</ButtonLink>
-          <button type="button" className="menu-btn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-            <span /><span /><span />
+    <div className="nav-wrap">
+      <header className="glass nav">
+        <Link to={loc('/')} className="nav-logo" aria-label="Pultly"><Wordmark /></Link>
+        <nav className="links wide-only" aria-label={t.mainNav}><NavLinks /></nav>
+        <div className="right">
+          <span className="wide-only"><LangSwitch /></span>
+          <DemoLink className="btn dark sm" />
+          <button type="button" className="btn ghost sm menu-btn" aria-label={t.menu} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+            <Glyph name={menu ? 'close' : 'menu'} size={22} />
           </button>
         </div>
-      </div>
-      <div className={menu ? 'mobile-menu open' : 'mobile-menu'}>
-        <NavLinks onNavigate={close} />
-        <div className="mobile-menu-lang">
-          <span className="caps">{t.langLabel}</span>
-          <LangSwitch />
+      </header>
+      {menu && (
+        <div className="glass mobile-menu">
+          <nav aria-label={t.mainNav}><NavLinks onNavigate={close} /></nav>
+          <div className="mobile-menu-row">
+            <LangSwitch />
+          </div>
         </div>
-        <ButtonLink className="btn-block" href={SIGN_UP_URL}>{t.tryCta}</ButtonLink>
-      </div>
-    </header>
+      )}
+    </div>
   );
 }
 
 function Footer() {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   return (
-    <footer className="site-footer">
-      <div className="wrap footer-grid">
-        <div className="footer-brand">
-          <Logo height={30} />
-          <div className="footer-tag">{t.footTag}</div>
+    <footer className="in footer">
+      <div className="foot">
+        <div className="foot-brand">
+          <Link to={loc('/')} aria-label="Pultly"><Wordmark height={28} /></Link>
+          <p className="p">{t.footTag}</p>
         </div>
-        <div className="footer-col">
-          <div className="caps">{t.footProduct}</div>
-          <Link to="/#product">{t.navProduct}</Link>
-          <Link to="/#modules">{t.navModules}</Link>
-          <Link to="/blog">{t.navBlog}</Link>
+        <div>
+          <h4>{t.footProduct}</h4>
+          <Link to={loc('/#how')}>{t.navHow}</Link>
+          <Link to={loc('/#modules')}>{t.navModules}</Link>
+          <Link to={loc('/blog')}>{t.navBlog}</Link>
         </div>
-        <div className="footer-col">
-          <div className="caps">{t.footAccount}</div>
-          <a href={SIGN_IN_URL}>{t.signIn}</a>
-          <a href={SIGN_UP_URL}>{t.createAccount}</a>
+        <div>
+          <h4>{t.footCompany}</h4>
+          <DemoLink className="" />
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+        </div>
+        <div>
+          <h4>{t.footLegal}</h4>
+          <a href={PRIVACY_URL}>{t.privacy}</a>
         </div>
       </div>
-      <div className="wrap footer-bottom">© 2026 Pultly</div>
+      <div className="legal">
+        <span>© {__BUILD_YEAR__} Simplicity Labs</span>
+        <span className="grow"><LangSwitch /></span>
+      </div>
     </footer>
   );
 }
 
-/** Every page: header and footer around it. */
+/** Every page: the soft colour blobs, the glass nav and the footer around it. */
 export function SiteLayout() {
+  useDocumentHead();
   return (
-    <>
+    <div className="page">
+      <div className="blob" style={{ width: 700, height: 520, left: -160, top: -120, background: 'rgba(198,241,106,.45)' }} />
+      <div className="blob" style={{ width: 640, height: 560, right: -200, top: 160, background: 'rgba(47,122,94,.25)' }} />
       <Header />
       <Outlet />
       <Footer />
-    </>
+    </div>
   );
 }
 
 /**
- * On every navigation: scroll to the #section the link names (under the 68px sticky header),
+ * On every navigation: scroll to the #section the link names (below the sticky nav),
  * otherwise to the top.
  */
 export function ScrollManager() {
@@ -106,7 +123,7 @@ export function ScrollManager() {
     if (!hash) { window.scrollTo(0, 0); return; }
     const timer = setTimeout(() => {
       const el = document.getElementById(hash.slice(1));
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 68, behavior: 'smooth' });
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 96, behavior: 'smooth' });
     }, 60);
     return () => clearTimeout(timer);
   }, [hash, key]);

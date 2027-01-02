@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# Where Sign in and Create account point; Vite inlines it at build time.
+# The app, for the privacy policy link; Vite inlines it at build time.
 ARG VITE_APP_URL=https://app.pultly.com
 # The MailerLite embedded form for newsletter signups (public IDs); empty = signups aren't stored.
 ARG VITE_MAILERLITE_ACCOUNT_ID=

@@ -20,12 +20,6 @@ export interface Post {
 }
 
 export const MONTHS: Record<Lang, string[]> = { en: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], sr: ['jan','feb','mar','apr','maj','jun','jul','avg','sep','okt','nov','dec'] };
-export const TONES: Record<Tone, { coverBg: string; coverFg: string; bar: string; barAccent: string }> = {
-  forest: { coverBg: '#0D241C', coverFg: '#F5F7F6', bar: '#FFFFFF', barAccent: '#C6F16A' },
-  green: { coverBg: '#2F7A5E', coverFg: '#FFFFFF', bar: '#CBE3DA', barAccent: '#C6F16A' },
-  soft: { coverBg: '#E7F2EE', coverFg: '#14503C', bar: '#5FA587', barAccent: '#0D241C' },
-  lime: { coverBg: '#C6F16A', coverFg: '#0D241C', bar: '#2F7A5E', barAccent: '#0D241C' }
-};
 export const POSTS: Post[] = [
   { id: 'overview-release', cat: 'product', tone: 'lime', d: 30, m: 8, min: 2,
     en: { title: 'New in Pultly: the Overview', excerpt: 'The first screen you see now shows open pipeline, two funnels and the deals that have gone quiet.', body: ['The Overview is the first screen you see when you open Pultly. It shows your open pipeline, two funnels and a list of stalled deals.', '## Two funnels', 'The first funnel shows deals and value by stage. The second shows product and service payments falling due in the next 30, 60 and 90 days, including VAT.', '## Stalled deals', 'Any open deal with no activity for seven days appears in the list, with its stage and owner. Open it and add a next step.', 'The Overview fills itself from the deals you already track. There is nothing to set up.'] },

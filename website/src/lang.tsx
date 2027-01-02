@@ -1,31 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { COPY, type Copy, type Lang } from './content/copy';
+import { langOf, localize } from './routes';
 
-const STORAGE_KEY = 'pultly.site.lang';
-
-function initialLang(): Lang {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'sr') return saved;
-  } catch {
-    // Storage blocked: fall back to the default.
-  }
-  return 'en';
+interface LangValue {
+  lang: Lang;
+  t: Copy;
+  /** An English path made into this language's path: loc('/blog') → '/sr/blog' on the Serbian site. */
+  loc: (path: string) => string;
 }
-
-interface LangValue { lang: Lang; t: Copy; setLang: (lang: Lang) => void }
 
 const LangContext = createContext<LangValue | null>(null);
 
-/** English by default; the choice is remembered in this browser. */
+/** The language comes from the URL: /sr/... is Serbian, everything else English. Inside the router. */
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initialLang);
-  const setLang = useCallback((next: Lang) => {
-    try { localStorage.setItem(STORAGE_KEY, next); } catch { /* not remembered, still switched */ }
-    setLangState(next);
-  }, []);
-  useEffect(() => { document.documentElement.lang = lang === 'sr' ? 'sr-Latn' : 'en'; }, [lang]);
-  const value = useMemo(() => ({ lang, t: COPY[lang], setLang }), [lang, setLang]);
+  const { pathname } = useLocation();
+  const lang = langOf(pathname);
+  const value = useMemo(() => ({ lang, t: COPY[lang], loc: (path: string) => localize(path, lang) }), [lang]);
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }
 
