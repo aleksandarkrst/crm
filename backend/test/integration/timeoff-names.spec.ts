@@ -26,6 +26,10 @@ const as = (s: Session) => ({ token: s.token, tenant });
 const NEXT = new Date().getUTCFullYear() + 1;
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+/** The first Monday on or after `date`: next year's 2 March can be a Saturday (CD-600). */
+const mondayFrom = (date: string) => (mondayOf(date) < date ? addDays(mondayOf(date), 7) : date);
+/** "2 Mar 2028", as the email subjects write a date. */
+const subjectDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const day = async (date: string) => (await ok<{ days: Day[] }>('GET', `/timesheet/week?week=${mondayOf(date)}`, as(emp))).days.find((d) => d.date === date)!;
 const settled = (date: string, check: (d: Day) => boolean, what: string) => eventually(async () => ((d) => (check(d) ? d : null))(await day(date)), what, 30_000);
 const statusLabel = async (date: string) => (await ok<{ rows: { id: string; label: string }[] }>('GET', `/timesheet/status?date=${date}`, as(mgr))).rows.find((r) => r.id === id.emp)?.label;
@@ -93,17 +97,19 @@ describe('refusals and emails use the names', () => {
   });
 
   it('the request, decision and unpaid leave emails name the types as the workspace does', async () => {
-    const r = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: `${NEXT}-03-02`, endDate: `${NEXT}-03-03` } });
+    const march = mondayFrom(`${NEXT}-03-02`);
+    const r = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: march, endDate: addDays(march, 1) } });
     // By the request's link, not the year: from mid-December the first test's requests fall in next year too.
     const requested = await eventually(async () => (await mailTo(owner, mgr.email)).find((m) => m.subject.startsWith('Time off requested') && m.text.includes(r.id)) ?? null, 'the requested email');
     expect(requested.text).toContain('requested godišnji odmor in Time off names');
     await ok('POST', `/timeoff/requests/${r.id}/approve`, { ...as(mgr), body: {} }, 200);
-    const decided = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith(`Time off approved: 2 Mar ${NEXT}`)) ?? null, 'the decided email');
+    const decided = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith(`Time off approved: ${subjectDay(march)}`)) ?? null, 'the decided email');
     expect(decided.text).toContain('approved your godišnji odmor');
     expect(decided.text).toMatch(/Godišnji odmor days left: \d+/);
-    const u = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: `${NEXT}-04-05`, endDate: `${NEXT}-04-05` } });
+    const april = mondayFrom(`${NEXT}-04-05`);
+    const u = await ok<{ id: string }>('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: april, endDate: april } });
     await ok('POST', `/timeoff/requests/${u.id}/reject`, { ...as(mgr), body: { comment: 'Busy week' } }, 200);
-    const rejected = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith(`Time off rejected: 5 Apr ${NEXT}`)) ?? null, 'the rejected email');
+    const rejected = await eventually(async () => (await mailTo(owner, emp.email)).find((m) => m.subject.startsWith(`Time off rejected: ${subjectDay(april)}`)) ?? null, 'the rejected email');
     expect(rejected.text).toContain('rejected your neplaćeno odsustvo');
   });
 });

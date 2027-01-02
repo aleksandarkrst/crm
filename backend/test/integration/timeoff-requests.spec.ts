@@ -23,11 +23,35 @@ const YEAR = new Date().getUTCFullYear();
 /** Next year, so the dates are always in the future (employees request up to the end of next year). */
 const NEXT = YEAR + 1;
 const d = (md: string, year = NEXT) => `${year}-${md}`;
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const mondayFrom = (date: string) => {
+  let x = date;
+  while (new Date(`${x}T00:00:00Z`).getUTCDay() !== 1) x = addDays(x, 1);
+  return x;
+};
+/**
+ * Day `i` (0 = Monday) counted from the first Monday on or after `md` next year: a date's weekday
+ * changes from year to year, so a test that counts working days anchors its dates on a Monday (CD-600).
+ */
+const week = (md: string) => {
+  const monday = mondayFrom(d(md));
+  return (i: number) => addDays(monday, i);
+};
+const jun = week('06-07');
+const jul = week('07-05');
+const aug = week('08-02');
+const sep = week('09-06');
+const oct = week('10-04');
+/** Monday to Friday of a week that is over, all in one year: leave recorded on it is used at once. */
+const pastWeek = () => {
+  let monday = mondayFrom(addDays(new Date().toISOString().slice(0, 10), -14));
+  if (addDays(monday, 4).slice(0, 4) !== monday.slice(0, 4)) monday = addDays(monday, -7);
+  return { startDate: monday, endDate: addDays(monday, 4), year: Number(monday.slice(0, 4)) };
+};
 
 let marriage: { id: string };
 let donation: { id: string };
 
-/** The first weekday on or after `date` that isn't a holiday, as a safe anchor. */
 beforeAll(async () => {
   [owner, mgr, emp, peer, otherOwner] = (await Promise.all(['rq-owner', 'rq-mgr', 'rq-emp', 'rq-peer', 'rq-other'].map((l) => signIn(l)))) as [Session, Session, Session, Session, Session];
   tenant = await createTenant(owner, 'Time off requests');
@@ -110,9 +134,11 @@ describe('submitting (spec 8.3, AC 8.8)', () => {
     expect(noDays.status).toBe(400);
     expect(noDays.body.message).toContain('no working days');
     expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: `${YEAR - 1}-06-01`, endDate: `${YEAR - 1}-06-02` } })).status).toBe(400);
-    // peer starts next month: vacation in the first month is refused for them, not for an Admin recording it.
-    await ok('PATCH', `/people/employees/${id.peer}`, { ...as(owner), body: { employmentStartDate: d('03-01') } }, 200);
-    const early = await call('POST', '/timeoff/requests', { ...as(peer), body: { type: 'vacation', startDate: d('03-15'), endDate: d('03-16') } });
+    // peer starts on 1 January next year (never more than a year ahead, whatever today is): vacation in the first
+    // month is refused for them, not for an Admin recording it.
+    await ok('PATCH', `/people/employees/${id.peer}`, { ...as(owner), body: { employmentStartDate: d('01-01') } }, 200);
+    const january = week('01-12');
+    const early = await call('POST', '/timeoff/requests', { ...as(peer), body: { type: 'vacation', startDate: january(0), endDate: january(1) } });
     expect(early.status).toBe(400);
     expect(early.body.message).toContain('one month');
     // 30 working days is more than the 20 of next year's pool.
@@ -123,9 +149,10 @@ describe('submitting (spec 8.3, AC 8.8)', () => {
 
   it('submits vacation: pending, days charged to the pool, the balance’s pending goes up, the approver is emailed', async () => {
     const before = (await mailTo(owner, mgr.email)).filter((m) => m.subject.startsWith('Time off requested')).length;
-    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: d('06-07'), endDate: d('06-11'), note: 'Seaside' } });
+    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: jun(0), endDate: jun(4), note: 'Seaside' } });
     expect(r).toMatchObject({ status: 'pending', type: 'vacation', employee: { id: id.emp }, note: 'Seaside', recorded: false, canWithdraw: true, approver: { kind: 'manager' } });
-    expect(r.workingDays).toBeGreaterThanOrEqual(4);
+    // Monday to Friday in June: no holiday in Serbia.
+    expect(r.workingDays).toBe(5);
     expect(r.days.every((x: { poolYear: number; state: string }) => x.poolYear === NEXT && x.state === 'counted')).toBe(true);
     const b = await ok('GET', `/timeoff/employees/${id.emp}/balance?year=${NEXT}`, as(emp));
     expect(b.figures.pending).toBe(r.workingDays);
@@ -139,7 +166,7 @@ describe('submitting (spec 8.3, AC 8.8)', () => {
   });
 
   it('a second request can’t overlap a pending one; the employee withdraws it and the days are released', async () => {
-    const overlap = await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: d('06-10'), endDate: d('06-12') } });
+    const overlap = await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: jun(3), endDate: jun(5) } });
     expect(overlap.status).toBe(409);
     const mine = await ok('GET', `/timeoff/requests?year=${NEXT}`, as(emp));
     const pending = mine.find((x: { status: string }) => x.status === 'pending');
@@ -155,56 +182,62 @@ describe('submitting (spec 8.3, AC 8.8)', () => {
   });
 
   it('paid leave needs a reason and warns over its limits; unpaid leave touches no balance', async () => {
-    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'paid_leave', startDate: d('07-05'), endDate: d('07-06') } })).status).toBe(400);
-    const p = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'paid_leave', reasonId: donation.id, startDate: d('07-05'), endDate: d('07-09') } }, 200);
+    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'paid_leave', startDate: jul(0), endDate: jul(1) } })).status).toBe(400);
+    const p = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'paid_leave', reasonId: donation.id, startDate: jul(0), endDate: jul(4) } }, 200);
     expect(p.warnings.some((w: string) => w.startsWith('Exceeds the limit of 2 days'))).toBe(true);
     expect(p.balance).toBeNull();
     expect(p.shortfall).toBeNull();
-    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'paid_leave', reasonId: marriage.id, startDate: d('08-02'), endDate: d('08-04') } });
+    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'paid_leave', reasonId: marriage.id, startDate: aug(0), endDate: aug(2) } });
     expect(r).toMatchObject({ type: 'paid_leave', reason: { name: 'Marriage' }, status: 'pending', warnings: [] });
-    const u = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: d('08-09'), endDate: d('08-10') } });
+    const u = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'unpaid_leave', startDate: aug(7), endDate: aug(8) } });
     expect(u.days.every((x: { poolYear: number | null }) => x.poolYear === null)).toBe(true);
     expect((await ok('GET', `/timeoff/employees/${id.emp}/balance?year=${NEXT}`, as(emp))).figures.pending).toBe(0);
     // The group limit across requests: 3 marriage days + 3 more of a counting reason = 6 > 5.
-    const more = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'paid_leave', reasonId: marriage.id, startDate: d('09-06'), endDate: d('09-08') } }, 200);
+    const more = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'paid_leave', reasonId: marriage.id, startDate: sep(0), endDate: sep(2) } }, 200);
     expect(more.warnings.some((w: string) => w.startsWith('Exceeds the yearly limit of 5'))).toBe(true);
     expect((await call('DELETE', `/timeoff/reasons/${marriage.id}`, as(owner))).status).toBe(409);
   });
 
   it('Admins request for anyone and record leave as approved at once', async () => {
-    expect((await call('POST', '/timeoff/requests', { ...as(mgr), body: { employeeId: id.emp, type: 'vacation', startDate: d('10-04'), endDate: d('10-05') } })).status).toBe(403);
+    expect((await call('POST', '/timeoff/requests', { ...as(mgr), body: { employeeId: id.emp, type: 'vacation', startDate: oct(0), endDate: oct(1) } })).status).toBe(403);
     // An unpaid (other absence) type needs its reason, from anyone (CD-584).
-    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', startDate: d('10-04'), endDate: d('10-05') } })).status).toBe(400);
-    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: d('10-04'), endDate: d('10-05'), record: { reason: 'Mine' } } })).status).toBe(403);
-    const recorded = await ok('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: `${YEAR}-02-02`, endDate: `${YEAR}-02-03`, record: { reason: 'Agreed on paper' } } });
+    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', startDate: oct(0), endDate: oct(1) } })).status).toBe(400);
+    expect((await call('POST', '/timeoff/requests', { ...as(emp), body: { type: 'vacation', startDate: oct(0), endDate: oct(1), record: { reason: 'Mine' } } })).status).toBe(403);
+    // Days already over are used at once (days still ahead would be "scheduled"), in the balance of their year.
+    const past = pastWeek();
+    const recorded = await ok('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: past.startDate, endDate: past.endDate, record: { reason: 'Agreed on paper' } } });
     expect(recorded).toMatchObject({ status: 'approved', recorded: true, recordReason: 'Agreed on paper', decidedBy: { userId: owner.userId }, approver: null, canWithdraw: false });
-    const b = await ok('GET', `/timeoff/employees/${id.emp}/balance`, as(emp));
-    expect(b.figures.used).toBe(recorded.workingDays);
-    expect((await call('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: d('10-04'), endDate: d('10-05'), record: { reason: '' } } })).status).toBe(400);
+    expect(recorded.workingDays).toBeGreaterThan(0);
+    const b = await ok('GET', `/timeoff/employees/${id.emp}/balance?year=${past.year}`, as(emp));
+    expect(b.figures).toMatchObject({ used: recorded.workingDays, scheduled: 0 });
+    expect((await call('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.emp, type: 'vacation', startDate: oct(0), endDate: oct(1), record: { reason: '' } } })).status).toBe(400);
   });
 
   it('every employee requests an unpaid type (an other absence reason) for themselves; it goes to their approver (CD-584, CD-576)', async () => {
     const maternity = (await ok<{ id: string; name: string }[]>('GET', '/timeoff/reasons?kind=other_absence', as(emp))).find((r) => r.name === 'Maternity leave')!;
-    const preview = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'other_absence', reasonId: maternity.id, startDate: d('10-11'), endDate: d('10-15') } }, 200);
+    const preview = await ok('POST', '/timeoff/requests/preview', { ...as(emp), body: { type: 'other_absence', reasonId: maternity.id, startDate: oct(7), endDate: oct(11) } }, 200);
     expect(preview.refusal).toBeNull();
-    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', reasonId: maternity.id, startDate: d('10-11'), endDate: d('10-15'), note: 'Due in October' } });
+    const r = await ok('POST', '/timeoff/requests', { ...as(emp), body: { type: 'other_absence', reasonId: maternity.id, startDate: oct(7), endDate: oct(11), note: 'Due in October' } });
     expect(r).toMatchObject({ status: 'pending', type: 'other_absence', approver: { kind: 'manager' } });
     expect((await ok('GET', '/timeoff/approvals', as(mgr))).some((a: { id: string }) => a.id === r.id)).toBe(true);
     // For someone else it's still the Admins'.
-    expect((await call('POST', '/timeoff/requests', { ...as(mgr), body: { employeeId: id.emp, type: 'other_absence', reasonId: maternity.id, startDate: d('10-18'), endDate: d('10-18') } })).status).toBe(403);
+    expect((await call('POST', '/timeoff/requests', { ...as(mgr), body: { employeeId: id.emp, type: 'other_absence', reasonId: maternity.id, startDate: oct(14), endDate: oct(14) } })).status).toBe(403);
     await ok('POST', `/timeoff/requests/${r.id}/withdraw`, as(emp), 200);
   });
 
   it('two requests at the same moment can’t both use the last days', async () => {
-    // peer: next year's pool is proportional (starts 1 March next year: 10 months = 17 days); take 16 first, then race for the last.
+    // peer (starts 1 January next year): take most of next year's pool, leave exactly one day with a correction
+    // (the count of working days in June changes with the year), then race three one-day requests for it.
     await ok('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.peer, type: 'vacation', startDate: d('06-01'), endDate: d('06-22'), record: { reason: 'Planned' } } });
     const left = (await ok('GET', `/timeoff/employees/${id.peer}/balance?year=${NEXT}`, as(owner))).figures.available;
     expect(left).toBeGreaterThanOrEqual(1);
-    const bodies = [{ startDate: d('11-02'), endDate: d('11-02') }, { startDate: d('11-16'), endDate: d('11-16') }, { startDate: d('11-23'), endDate: d('11-23') }];
+    if (left > 1) await ok('POST', `/timeoff/employees/${id.peer}/adjustments`, { ...as(owner), body: { poolYear: NEXT, days: 1 - left, kind: 'correction', reason: 'One day left' } });
+    expect((await ok('GET', `/timeoff/employees/${id.peer}/balance?year=${NEXT}`, as(owner))).figures.available).toBe(1);
+    // Mondays in November, away from 11 November (and the Monday it moves to).
+    const bodies = ['11-02', '11-16', '11-23'].map((md) => ({ startDate: week(md)(0), endDate: week(md)(0) }));
     const results = await Promise.all(bodies.map((b) => call('POST', '/timeoff/requests', { ...as(owner), body: { employeeId: id.peer, type: 'vacation', ...b, record: { reason: 'race' } } })));
-    const okCount = results.filter((r) => r.status === 201).length;
-    expect(okCount).toBe(Math.min(left, 3));
-    expect(results.filter((r) => r.status === 409)).toHaveLength(3 - okCount);
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(2);
   });
 
   it('who sees whose requests', async () => {

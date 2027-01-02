@@ -226,8 +226,11 @@ describe('time off: decisions', () => {
     await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ company: { signatoryName: null } }) });
     try {
       const me = (await api(page, '/people/access')).employeeId;
-      const april = `${year}-04-14`;
-      const failing = await api(page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ employeeId: me, type: 'vacation', startDate: april, endDate: april, record: { reason: 'Entered from the paper form', decision: true } }) });
+      // A Tuesday in June next year (CD-600): 14 April was Orthodox Good Friday in 2028, and no public holiday falls in June.
+      const june = new Date(Date.UTC(Number(year), 5, 9));
+      while (june.getUTCDay() !== 2) june.setUTCDate(june.getUTCDate() + 1);
+      const day = iso(june);
+      const failing = await api(page, '/timeoff/requests', { method: 'POST', body: JSON.stringify({ employeeId: me, type: 'vacation', startDate: day, endDate: day, record: { reason: 'Entered from the paper form', decision: true } }) });
       await eventually(async () => (await api(page, `/timeoff/requests/${failing.id}`)).decision?.status === 'failed', { timeout: 30_000, interval: 500 });
     } finally {
       await api(page, '/workspace', { method: 'PATCH', body: JSON.stringify({ company: { signatoryName: ws.company.signatoryName } }) });
