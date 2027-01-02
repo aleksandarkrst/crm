@@ -25,8 +25,9 @@ npm run lint && npm run build
   (one flat file per page, `/sr/blog` → `dist/sr/blog.html`; `scripts/prerender.mjs` through
   `src/entry-server.tsx`), plus
   `404.html`, `sr/404.html`, `sitemap.xml` and `robots.txt`; the browser then hydrates the page.
-  Search engines and visitors without JavaScript get the full text. Code that reads `window` while
-  rendering needs a server value (see `src/hooks.ts`). `VITE_SITE_URL` overrides the
+  Search engines and visitors without JavaScript get the full text. The prerender has no `window`:
+  code that needs the browser (reduced motion, timers, observers) runs in an effect, and the first
+  render must match the prerendered HTML. `VITE_SITE_URL` overrides the
   `https://pultly.com` used in canonical links and the sitemap.
 - Blog posts live in `src/content/posts.ts`. The five posts there are sample content from the design:
   replace them before launch.

@@ -8,12 +8,15 @@ import { HTML_LANG, localize } from '../routes';
 import { DemoLink } from './DemoLink';
 import { Glyph, Wordmark } from './glyphs';
 
-/** EN | SR: links to this same page in the other language (the URL carries the language). */
+/**
+ * EN | SR: links to this same page in the other language (the URL carries the language). The
+ * query string and the #section go along, so ?utm_* survives a switch on /demo before booking.
+ */
 function LangSwitch() {
   const { lang, t } = useLang();
-  const { pathname, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const pill = (to: Lang, label: string) => (
-    <Link to={localize(pathname, to) + hash} hrefLang={HTML_LANG[to]} className={lang === to ? 'on' : undefined}
+    <Link to={localize(pathname, to) + search + hash} hrefLang={HTML_LANG[to]} className={lang === to ? 'on' : undefined}
       aria-current={lang === to ? 'true' : undefined}>{label}</Link>
   );
   return <span className="lang" role="group" aria-label={t.langLabel}>{pill('en', 'EN')}{pill('sr', 'SR')}</span>;
