@@ -1,15 +1,14 @@
 import type { ReactNode } from 'react';
-import { DEMO_URL } from '../appLinks';
+import { Link } from 'react-router-dom';
 import { useLang } from '../lang';
 import { Glyph } from './glyphs';
 
-/** "Book a demo", the site's one call to action. It opens the booking page in a new tab. */
+/** "Book a demo", the site's one call to action. It leads to /demo, the booking calendar. */
 export function DemoLink({ className = 'btn dark', icon = false, children }: { className?: string; icon?: boolean; children?: ReactNode }) {
-  const { t } = useLang();
+  const { t, loc } = useLang();
   return (
-    <a className={className} title={t.demoHint} data-cta="book-demo"
-      {...(DEMO_URL ? { href: DEMO_URL, target: '_blank', rel: 'noopener' } : {})}>
+    <Link className={className} to={loc('/demo')} data-cta="book-demo">
       {children ?? <>{icon && <Glyph name="calendar" />}{t.demoCta}</>}
-    </a>
+    </Link>
   );
 }

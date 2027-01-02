@@ -2,8 +2,10 @@
 
 The public website at pultly.com: home page and blog, in English and Serbian (Latin script).
 There is no sign-in or sign-up on the site: people get an account after a demo call. Every call to
-action is "Book a demo", which opens the booking page https://cal.com/pultly/demo in a new tab
-(`src/appLinks.ts`; `VITE_DEMO_URL` overrides it).
+action is "Book a demo", which leads to /demo (/sr/demo): "Book a call" with the cal.com booking
+calendar (event pultly/demo) inline, from cal.com's embed script (`src/cal.ts`, `src/pages/Demo.tsx`).
+If the script is blocked the page shows a link to https://cal.com/pultly/demo. nginx.conf's
+Content-Security-Policy allows app.cal.com for the script, the frame and its requests.
 The privacy link goes to the app (`VITE_APP_URL` points it at another app, e.g. staging). A React + Vite port of the approved canvas design "pultly.com, redesigned"
 (section 19b: desktop, phone below 760 px), with its own tokens in `src/styles/tokens.css`.
 

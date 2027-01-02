@@ -5,7 +5,11 @@
 const en = {
   langLabel: 'Language', menu: 'Menu', mainNav: 'Main',
   navProduct: 'Product', navHow: 'How it works', navModules: 'Modules', navTeam: 'Team', navBlog: 'Blog',
-  demoCta: 'Book a demo', demoHint: 'Opens the booking page',
+  demoCta: 'Book a demo',
+  // /demo, where every Book a demo button leads: cal.com's booking calendar.
+  callTitle: 'Book a call', callMetaTitle: 'Book a call · Pultly',
+  callMetaDescription: 'Pick a time for a 15-minute video call with the founders of Pultly. We show you what works today and talk through whether it fits your team.',
+  callLoading: 'Loading the calendar…', callSlow: 'Calendar not showing? Book on', callFailed: 'The calendar could not load here. Book on',
 
   eyebrow: 'One pult for the whole business', h1: 'One pult for',
   // The hero's last word, changing every 2.4 s in this order (as on the earlier pultly.com).
@@ -86,7 +90,10 @@ export type Copy = typeof en;
 const sr: Copy = {
   langLabel: 'Jezik', menu: 'Meni', mainNav: 'Glavni meni',
   navProduct: 'Proizvod', navHow: 'Kako radi', navModules: 'Moduli', navTeam: 'Tim', navBlog: 'Blog',
-  demoCta: 'Zakažite demo', demoHint: 'Otvara stranicu za zakazivanje',
+  demoCta: 'Zakažite demo',
+  callTitle: 'Zakažite poziv', callMetaTitle: 'Zakažite poziv · Pultly',
+  callMetaDescription: 'Izaberite termin za 15-minutni video poziv sa osnivačima Pultlyja. Pokažemo šta radi danas i razgovaramo da li odgovara vašem timu.',
+  callLoading: 'Učitavamo kalendar…', callSlow: 'Kalendar se ne prikazuje? Zakažite na', callFailed: 'Kalendar ne može da se učita ovde. Zakažite na',
 
   eyebrow: 'Jedan pult za ceo biznis', h1: 'Jedan pult za',
   h1Words: ['prodaju.', 'planiranje.', 'projekte.', 'ljude.', 'izveštaje.'],

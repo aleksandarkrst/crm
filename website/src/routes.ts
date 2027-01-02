@@ -35,7 +35,7 @@ export function localize(path: string, lang: Lang): string {
 
 /** English paths of every public page: what the prerender writes and the sitemap lists. */
 export function pagePaths(): string[] {
-  return ['/', '/blog', ...POSTS.map((p) => `/blog/${p.id}`)];
+  return ['/', '/demo', '/blog', ...POSTS.map((p) => `/blog/${p.id}`)];
 }
 
 export interface Alternate { hreflang: string; href: string }
@@ -74,6 +74,7 @@ export function headFor(pathname: string): PageHead {
   const page = (title: string, description: string): PageHead =>
     ({ lang, title, description, canonical: SITE_URL + localize(base, lang), alternates: alternates(base) });
   if (base === '/') return page(t.metaTitle, t.metaDescription);
+  if (base === '/demo') return page(t.callMetaTitle, t.callMetaDescription);
   if (base === '/blog') return page(`${t.blogTitle} · Pultly`, t.blogSub);
   const post = POSTS.find((p) => `/blog/${p.id}` === base);
   if (post) return page(`${post[lang].title} · Pultly`, post[lang].excerpt);

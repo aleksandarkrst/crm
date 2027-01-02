@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ScrollManager, SiteLayout } from './components/Layout';
 import { LangProvider } from './lang';
 import { Article, Blog } from './pages/Blog';
+import { Demo } from './pages/Demo';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 
@@ -9,6 +10,7 @@ import { NotFound } from './pages/NotFound';
 function pages() {
   return [
     <Route key="home" index element={<Home />} />,
+    <Route key="demo" path="demo" element={<Demo />} />,
     <Route key="blog" path="blog" element={<Blog />} />,
     <Route key="article" path="blog/:id" element={<Article />} />,
     <Route key="404" path="*" element={<NotFound />} />,

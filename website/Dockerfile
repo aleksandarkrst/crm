@@ -9,9 +9,7 @@ ARG VITE_APP_URL=https://app.pultly.com
 # The MailerLite embedded form for newsletter signups (public IDs); empty = signups aren't stored.
 ARG VITE_MAILERLITE_ACCOUNT_ID=
 ARG VITE_MAILERLITE_FORM_ID=
-# Overrides where "Book a demo" points. Empty = https://cal.com/pultly/demo (src/appLinks.ts).
-ARG VITE_DEMO_URL=
-ENV VITE_APP_URL=$VITE_APP_URL VITE_MAILERLITE_ACCOUNT_ID=$VITE_MAILERLITE_ACCOUNT_ID VITE_MAILERLITE_FORM_ID=$VITE_MAILERLITE_FORM_ID VITE_DEMO_URL=$VITE_DEMO_URL
+ENV VITE_APP_URL=$VITE_APP_URL VITE_MAILERLITE_ACCOUNT_ID=$VITE_MAILERLITE_ACCOUNT_ID VITE_MAILERLITE_FORM_ID=$VITE_MAILERLITE_FORM_ID
 RUN npm run build
 
 FROM nginx:1.29-alpine
