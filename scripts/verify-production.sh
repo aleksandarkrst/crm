@@ -54,8 +54,10 @@ run 'API readiness endpoint passes inside its container' docker compose exec -T 
   "fetch('http://127.0.0.1:3000/api/health/ready').then(r => { if (!r.ok) throw Error(String(r.status)) })"
 run 'nginx serves the frontend and can proxy API readiness' docker compose exec -T frontend \
   sh -c "wget -qO- http://127.0.0.1/healthz | grep -qx ok && wget -qO /dev/null http://127.0.0.1/api/health/ready"
-run 'nginx serves the website and its blog route' docker compose exec -T website \
-  sh -c "wget -qO- http://127.0.0.1/healthz | grep -qx ok && wget -qO /dev/null http://127.0.0.1/blog"
+# The blog is hidden for now (CD-601), so the pages checked are the home and demo pages in both languages.
+run 'nginx serves the website: /, /demo and /sr/demo' docker compose exec -T website \
+  sh -c "wget -qO- http://127.0.0.1/healthz | grep -qx ok && wget -qO /dev/null http://127.0.0.1/ \
+    && wget -qO /dev/null http://127.0.0.1/demo && wget -qO /dev/null http://127.0.0.1/sr/demo"
 
 # Production services must not bind ports on the host. An empty HostPort list is expected.
 if published_ports="$(
@@ -117,8 +119,11 @@ fi
 WEBSITE_URL="$(sed -n 's/^WEBSITE_URL=//p' .env | tail -n 1)"
 WEBSITE_URL="${WEBSITE_URL%/}"
 if [ -n "$WEBSITE_URL" ]; then
-  run "$WEBSITE_URL serves the website through the tunnel" curl --fail --silent --show-error \
-    --max-time 20 --output /dev/null "$WEBSITE_URL/blog"
+  run "$WEBSITE_URL serves the website (/demo)" curl --fail --silent --show-error \
+    --max-time 20 --output /dev/null "$WEBSITE_URL/demo"
+  # The blog is hidden for now (CD-601): its address must answer 404, not a page.
+  run "$WEBSITE_URL keeps the blog hidden (/blog answers 404)" sh -c \
+    '[ "$(curl --silent --max-time 20 --output /dev/null --write-out "%{http_code}" "$1/blog")" = 404 ]' _ "$WEBSITE_URL"
 fi
 
 if [ "$failures" -ne 0 ]; then
